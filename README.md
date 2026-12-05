@@ -484,6 +484,7 @@ Versions follow [SemVer 2.0.0](https://semver.org/), with tags that start with `
 | Step | Command | What it does |
 |---|---|---|
 | Preview | `mise run release-notes` | Prints the items the next release will list, grouped by kind. It warns about changes without valid release notes, and lists commits on `main` that no change covers. It changes no files. Write the release summary from this output |
+| Fill the map cache | `mise run maps:check` | Fills and verifies the map artwork cache at `.dart_tool/maps/sources-v1`. Two artwork qualification tests in `test:all` read this cache, so `release:prepare` fails in a fresh checkout without it. It downloads missing sources, so run the gaming check first. Once the cache is filled, `-- --cache-only` checks it without downloading |
 | Prepare | `mise run release:prepare -- <version> --summary-file <file>`, or `--summary "<text>"` | See [Preparing a release](#preparing-a-release). It does not push. It prints the push and pull request commands |
 | Merge | Push the branch, open a pull request titled `chore(release): v<version>`, and merge it | |
 | Tag | `mise run release:tag` | Run it on `main` right after the release merge. It checks the merge and the version in `pubspec.yaml`, creates the annotated tag `v<version>` and pushes only that tag, as the `github.login` user from [`openspec/specwright.yaml`](openspec/specwright.yaml). It then prints a link to the Publish run. The merge can be a merge commit, or a squash commit titled `chore(release): v<version> (#N)` that the pull request API confirms |
@@ -494,7 +495,7 @@ Versions follow [SemVer 2.0.0](https://semver.org/), with tags that start with `
 
 `release:prepare` needs a release summary of at most 600 characters that does not start with `#`. It joins the summary into one line. Keep the summary file outside the checkout.
 
-It runs only on a clean `main` that matches `origin/main`, with a version higher than every release tag. It builds the notes, and refuses if no change was archived since the last final release. It then runs `analyze`, `format:check` and `test:all`, and commits `chore(release): v<version>` on the branch `release/v<version>`. The commit contains the new version in `pubspec.yaml` and the new section of `CHANGELOG.md`.
+It runs only on a clean `main` that matches `origin/main`, with a version higher than every release tag. It builds the notes, and refuses if no change was archived since the last final release. It then runs `analyze`, `format:check` and `test:all`, which needs the cache that `maps:check` fills, and commits `chore(release): v<version>` on the branch `release/v<version>`. The commit contains the new version in `pubspec.yaml` and the new section of `CHANGELOG.md`.
 
 Pass `--trailer "<line>"` to add commit trailers. The commit and the tag use the Git identity from the environment (`GIT_AUTHOR_*`, `GIT_COMMITTER_*`).
 
@@ -521,6 +522,7 @@ A final release drops the sections of its own prereleases and lists everything s
 ```text
 mise run release-notes
 mise run release-notes -- --check openspec/changes/<change>/proposal.md
+mise run maps:check
 mise run release:prepare -- 0.7.0 --summary-file ../release-summary.txt
 ```
 </details>
