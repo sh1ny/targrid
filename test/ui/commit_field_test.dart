@@ -126,7 +126,7 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('a flush saves two pending fields one after the other', (
+  testWidgets('a flush submits both pending fields before the page closes', (
     tester,
   ) async {
     final commits = <String>[];
@@ -151,14 +151,14 @@ void main() {
     final done = flush.flush();
     // The page closes in the frame that starts the flush.
     await tester.pumpWidget(const SizedBox());
-    expect(commits, ['one'], reason: 'the second save waits for the first');
+    expect(commits, ['one', 'two']);
 
     first.complete(null);
     await done;
     expect(commits, ['one', 'two']);
   });
 
-  testWidgets('a flush waits for the save another field has in flight', (
+  testWidgets('a flush submits the new edit while another is in flight', (
     tester,
   ) async {
     final commits = <String>[];
@@ -186,7 +186,7 @@ void main() {
 
     final done = flush.flush();
     await tester.pumpWidget(const SizedBox());
-    expect(commits, ['one'], reason: 'the first save is still running');
+    expect(commits, ['one', 'two']);
 
     first.complete(null);
     await done;

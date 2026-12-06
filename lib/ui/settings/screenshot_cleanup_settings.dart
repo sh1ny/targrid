@@ -1,51 +1,34 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../application/screenshot_cleanup_controller.dart';
-import '../../application/settings_controller.dart';
-import 'raid_timer_input.dart';
-import 'settings_row.dart';
+import 'preference_control.dart';
 
 /// The opt-in raid screenshot cleanup switch and its latest result.
-class ScreenshotCleanupSettings extends StatefulWidget {
-  /// Creates the row over saved [settings] and the optional live [cleanup].
+class ScreenshotCleanupSettings extends StatelessWidget {
   const ScreenshotCleanupSettings({
     super.key,
-    required this.settings,
+    required this.saved,
+    required this.onSave,
     this.cleanup,
   });
 
-  /// The owner of the saved cleanup setting.
-  final SettingsController settings;
+  final bool saved;
+  final Future<bool> Function(bool) onSave;
 
   /// The owner of the last cleanup result, when wired by the app.
   final ScreenshotCleanupController? cleanup;
 
   @override
-  State<ScreenshotCleanupSettings> createState() =>
-      _ScreenshotCleanupSettingsState();
-}
-
-class _ScreenshotCleanupSettingsState extends State<ScreenshotCleanupSettings> {
-  String? _saveError;
-
-  Future<void> _save(bool enabled) async {
-    final saved = await widget.settings.setCleanUpRaidScreenshots(enabled);
-    if (mounted) setState(() => _saveError = saved ? null : notSavedMessage);
-  }
-
-  @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([widget.settings, ?widget.cleanup]),
+    listenable: Listenable.merge([?cleanup]),
     builder: (context, _) {
-      final result = widget.cleanup?.lastResult;
-      final lines = [?_saveError, if (result != null) _resultLine(result)];
-      return SettingsRow.toggle(
+      final result = cleanup?.lastResult;
+      return PreferenceToggle(
         name: "Delete a raid's screenshots after it ends",
         explanation: 'Moves game screenshots to the Recycle Bin for raids Targrid saw start.',
-        value: widget.settings.settings.cleanUpRaidScreenshots,
-        enabled: !widget.settings.busy,
-        onChanged: _save,
-        message: lines.isEmpty ? null : lines.join('\n'),
+        saved: saved,
+        onSave: onSave,
+        note: result == null ? null : _resultLine(result),
       );
     },
   );

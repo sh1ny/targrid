@@ -516,8 +516,10 @@ class AppServices {
     return !_disposed && transition == _modeTransition;
   }
 
+  /// Refreshes history and waits for the mode read after a committed import.
   Future<void> reloadAfterImport() async {
-    await initialize();
+    await history.load();
+    await _modeChange;
     selection.closeHistory();
   }
 
@@ -552,6 +554,7 @@ class AppServices {
       // reader the timers listen to.
       alerts.dispose();
       raidTimers.dispose();
+      await settings.closeWrites();
       selection.dispose();
       progress.dispose();
       await localProgress.close();

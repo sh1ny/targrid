@@ -1929,11 +1929,10 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
 
   /// The Scanner switch.
   ///
-  /// Switching on saves first: a failed or busy save reverts the switch and
-  /// starts nothing. Switching off stops the pipeline at once, before and
-  /// whatever the save does; a failed or busy save shows an error and the
-  /// pipeline stays off for the session. Of taps that overlap a save, only
-  /// the latest saves and acts, once the earlier saves have landed.
+  /// Switching on saves first: a failed save reverts the switch and starts
+  /// nothing. Switching off stops the pipeline at once, whatever the save
+  /// does. A failed save shows an error; the pipeline stays off for the session.
+  /// Of taps that overlap saves, only the latest acts once prior saves land.
   Future<void> setLiveScan(bool on) async {
     if (_disposed) return;
     _started = true;
@@ -1969,8 +1968,7 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
   /// Saves the switch-off of tap [epoch]. Dispose waits for it, so an off
   /// tap right before exit still reaches the setting.
   Future<void> _persistOff(int epoch) async {
-    // Let a save still running land first, so this save replaces it instead
-    // of being refused as busy or skipped; a later tap decides instead.
+    // Let an earlier on-save land first. A later tap may supersede this one.
     await _savesLanded();
     if (epoch != _intent) return;
     if (!settings.settings.liveScan) return;
@@ -1990,26 +1988,14 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
   Future<bool> _saveHotkey(ScanHotkey key) =>
       _trackedSave((current) => current.copyWith(scanHotkey: key));
 
-  /// Queues [change] behind every tracked save already started, so two
-  /// callers released by the same landed save run one after the other
-  /// instead of the second being refused as busy.
+  /// Tracks [change] for scan actions that must wait for its result.
   Future<bool> _trackedSave(AppSettings Function(AppSettings) change) async {
-    final save = _saving = _queuedSave(_saving, change);
+    final save = _saving = settings.save(change);
     try {
       return await save;
     } finally {
       if (identical(_saving, save)) _saving = null;
     }
-  }
-
-  /// Applies [change] to the settings as they are once [previous] landed.
-  Future<bool> _queuedSave(
-    Future<bool>? previous,
-    AppSettings Function(AppSettings) change,
-  ) async {
-    // A failed save is its caller's error to report, not this save's.
-    if (previous != null) await previous.then((_) {}, onError: (Object _) {});
-    return settings.save(change(settings.settings));
   }
 
   /// Completes once no save started by [setLiveScan] or [setHotkey] is

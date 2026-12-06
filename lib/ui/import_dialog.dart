@@ -79,8 +79,9 @@ class _ImportDialogState extends State<ImportDialog> {
       error = null;
     });
     try {
+      final bool preferencesReloaded;
       try {
-        await widget.services.importer.commit(
+        preferencesReloaded = await widget.services.settings.commitImport(
           candidate,
           replaceExisting: replace,
         );
@@ -98,9 +99,16 @@ class _ImportDialogState extends State<ImportDialog> {
       }
       // The import is saved from here on, so a failed reload must not say
       // that nothing changed.
-      try {
-        await (widget.reload ?? widget.services.reloadAfterImport)();
-      } catch (_) {
+      var reloaded = false;
+      if (preferencesReloaded) {
+        try {
+          await (widget.reload ?? widget.services.reloadAfterImport)();
+          reloaded = true;
+        } catch (_) {
+          // The committed import is still present on disk.
+        }
+      }
+      if (!reloaded) {
         if (mounted) {
           setState(() {
             preview = null;

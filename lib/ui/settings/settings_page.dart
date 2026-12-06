@@ -1,28 +1,25 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../application/app_services.dart';
 import '../../application/alerts_controller.dart';
 import '../../application/app_version.dart' as app_version;
-import '../../application/live_map_data_controller.dart';
 import '../../application/screenshot_cleanup_controller.dart';
-import '../../domain/catalog.dart';
-import '../../domain/raid_timers.dart';
-import '../../domain/settings.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
-import '../labels.dart';
+import '../evidence_panels.dart';
+import '../map_diagnostics.dart';
 import '../panels.dart';
+import '../scan_evidence_panel.dart';
 import 'alerts_settings.dart';
 import 'commit_field.dart';
+import 'game_files_settings.dart';
+import 'general_settings.dart';
+import 'item_map_data_settings.dart';
 import 'live_scan_settings.dart';
 import 'local_progress_settings.dart';
-import 'map_artwork_settings.dart';
-import 'raid_timer_input.dart';
+import 'maps_settings.dart';
+import 'raid_timers_settings.dart';
 import 'settings_diagnostics_body.dart';
-import 'settings_row.dart';
-import 'screenshot_cleanup_settings.dart';
 import 'settings_section.dart';
 
 /// The Settings page: a sidebar of sections beside one scrolling column of
@@ -186,8 +183,6 @@ class _SettingsPageState extends State<SettingsPage> {
                         listenable: Listenable.merge([
                           _services.settings,
                           _services.catalog,
-                          _services.progress,
-                          _services.mapData,
                         ]),
                         builder: (context, _) => _column(context),
                       ),
@@ -286,32 +281,99 @@ class _SettingsPageState extends State<SettingsPage> {
               style: problem,
             ),
           ),
-        _section(context, SettingsSection.general, _general(context)),
-        _section(context, SettingsSection.liveScan, [
+        _section(
+          context,
+          SettingsSection.general,
+          GeneralSettings(
+            theme: settings.settings.themeMode,
+            mode: _services.catalog.mode,
+            version: widget.version,
+            setTheme: settings.setThemeChoice,
+            setMode: settings.setMode,
+          ),
+        ),
+        _section(
+          context,
+          SettingsSection.liveScan,
           LiveScanSettings(
             scanner: _services.scanner,
             timingLog: _services.scanTimingLog,
           ),
-        ], contentKey: const Key('settings-live-scan')),
+          contentKey: const Key('settings-live-scan'),
+        ),
         _section(
           context,
           SettingsSection.itemData,
-          _itemAndMapData(context),
+          ItemMapDataSettings(
+            catalog: _services.catalog,
+            map: _services.mapData,
+          ),
           contentKey: const Key('settings-item-data'),
         ),
-        _section(context, SettingsSection.localProgress, [
+        _section(
+          context,
+          SettingsSection.localProgress,
           LocalProgressSettings(
             controller: _services.localProgress,
             manualProgress: _services.manualProgress,
           ),
-        ], contentKey: const Key('settings-local-progress')),
-        _section(context, SettingsSection.gameFiles, _gameFiles()),
-        _section(context, SettingsSection.raidTimers, _raidTimers(context)),
-        _section(context, SettingsSection.alerts, [
-          AlertsSettings(settings: settings, alerts: widget.alerts),
-        ], contentKey: const Key('settings-alerts')),
-        _section(context, SettingsSection.maps, _maps()),
-        _section(context, SettingsSection.diagnostics, [
+          contentKey: const Key('settings-local-progress'),
+        ),
+        _section(
+          context,
+          SettingsSection.gameFiles,
+          GameFilesSettings(
+            logs: settings.settings.gameLogDirectory,
+            screenshots: settings.settings.screenshotDirectory,
+            followLogs: settings.settings.followGameLogs,
+            cleanUp: settings.settings.cleanUpRaidScreenshots,
+            setLogs: (path) => settings.setMapInputs(gameLogDirectory: path),
+            setScreenshots: (path) =>
+                settings.setMapInputs(screenshotDirectory: path),
+            setFollowLogs: (follow) =>
+                settings.setMapInputs(followGameLogs: follow),
+            setCleanUp: settings.setCleanUpRaidScreenshots,
+            cleanup: widget.screenshotCleanup,
+          ),
+        ),
+        _section(
+          context,
+          SettingsSection.raidTimers,
+          RaidTimersSettings(
+            timers: settings.raidTimers,
+            mode: _services.catalog.mode,
+            editTimers: settings.setRaidTimers,
+            setReputation: settings.setFenceReputation,
+          ),
+        ),
+        _section(
+          context,
+          SettingsSection.alerts,
+          AlertsSettings(
+            preferences: settings.alerts,
+            setOn: settings.setAlertOn,
+            setSound: settings.setAlertSound,
+            setVoice: settings.setAlertVoice,
+            setSpeed: settings.setAlertSpeed,
+            setVolume: settings.setAlertVolume,
+            alerts: widget.alerts,
+          ),
+          contentKey: const Key('settings-alerts'),
+        ),
+        _section(
+          context,
+          SettingsSection.maps,
+          MapsSettings(
+            saveMarkerFilters: settings.settings.saveMarkerFilters,
+            setSaveMarkerFilters: (save) => settings.save(
+              (current) => current.copyWith(saveMarkerFilters: save),
+            ),
+            artwork: _services.artwork,
+          ),
+        ),
+        _section(
+          context,
+          SettingsSection.diagnostics,
           CollapsibleGridPanel(
             title: 'Technical detail',
             icon: Icons.folder_open_outlined,
@@ -319,9 +381,19 @@ class _SettingsPageState extends State<SettingsPage> {
             onExpandedChanged: (value) =>
                 setState(() => _diagnosticsExpanded = value),
             toggleKey: const Key('settings-diagnostics-toggle'),
-            child: SettingsDiagnosticsBody(services: _services),
+            child: SettingsDiagnosticsBody(
+              mapInputs: MapDiagnostics(
+                key: const Key('map-input-status'),
+                services: _services,
+              ),
+              scans: ScanDiagnostics(
+                scanner: _services.scanner,
+                catalog: _services.catalog,
+              ),
+              dataSources: DataSourceDiagnostics(services: _services),
+            ),
           ),
-        ]),
+        ),
       ],
     );
   }
@@ -330,7 +402,7 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget _section(
     BuildContext context,
     SettingsSection section,
-    List<Widget> rows, {
+    Widget content, {
     Key? contentKey,
   }) {
     final ember = context.ember;
@@ -356,272 +428,9 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
           ),
           const SizedBox(height: EmberSpace.sm),
-          ...rows,
+          content,
         ],
       ),
     );
   }
-
-  List<Widget> _general(BuildContext context) {
-    final settings = _services.settings;
-    final mode = _services.catalog.mode;
-    return [
-      SettingsRow(
-        name: 'Theme',
-        explanation: 'System follows the Windows light or dark setting.',
-        trailing: SegmentedButton<ThemeChoice>(
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(value: ThemeChoice.system, label: Text('System')),
-            ButtonSegment(value: ThemeChoice.dark, label: Text('Dark')),
-            ButtonSegment(value: ThemeChoice.light, label: Text('Light')),
-          ],
-          selected: {settings.settings.themeMode},
-          onSelectionChanged: (choice) {
-            final next = choice.single;
-            if (next == settings.settings.themeMode) return;
-            unawaited(settings.setThemeChoice(next));
-          },
-        ),
-      ),
-      SettingsRow(
-        name: 'Game mode',
-        explanation: 'Used when the game logs do not say which mode you play.',
-        trailing: SegmentedButton<GameMode>(
-          showSelectedIcon: false,
-          emptySelectionAllowed: true,
-          segments: [
-            for (final value in [GameMode.pvp, GameMode.pve, GameMode.seasonal])
-              ButtonSegment(value: value, label: Text(modeLabel(value))),
-          ],
-          selected: mode == GameMode.unknown ? const {} : {mode},
-          onSelectionChanged: settings.busy
-              ? null
-              : (choice) {
-                  // Pressing the chosen mode again would empty the selection.
-                  if (choice.length == 1 && choice.single != mode) {
-                    unawaited(_services.setMode(choice.single));
-                  }
-                },
-        ),
-      ),
-      SettingsRow(
-        name: 'Version',
-        explanation: 'The version of Targrid you are running.',
-        trailing: Text(
-          widget.version,
-          style: EmberType.body.copyWith(color: context.ember.ink),
-        ),
-      ),
-    ];
-  }
-
-  List<Widget> _itemAndMapData(BuildContext context) {
-    final catalog = _services.catalog;
-    final map = _services.mapData;
-    final state = map.state;
-    final known = catalog.mode != GameMode.unknown;
-    final mapLine = switch (state) {
-      _ when state.mode == GameMode.unknown => 'Choose a game mode first.',
-      LiveMapDataState(refreshing: true) => 'Refreshing map data…',
-      LiveMapDataState(source: LiveMapDataSource.unavailable) =>
-        'No map data is available.',
-      LiveMapDataState(checkedAt: null) => 'Not checked yet.',
-      LiveMapDataState(:final checkedAt?) =>
-        'Checked ${checkedTimeLabel(checkedAt, now: DateTime.now())}.',
-    };
-    final problems = [
-      ?catalog.error,
-      for (final failure in catalog.snapshot?.localizationErrors ?? const [])
-        'Some item names could not be loaded: $failure',
-      ...catalog.questCorrectionDiagnostics,
-    ];
-    final itemDataMessage = problems.isEmpty ? null : problems.join('\n');
-    return [
-      SettingsRow(
-        name: 'Item data',
-        explanation: _sentence(catalogStatusLabel(catalog.status)),
-        message: itemDataMessage,
-        trailing: OutlinedButton(
-          onPressed: known && !catalog.loading ? catalog.refresh : null,
-          child: const Text('Refresh item data'),
-        ),
-      ),
-      SettingsRow(
-        name: 'Map data',
-        explanation: mapLine,
-        message:
-            state.failure != null &&
-                state.source != LiveMapDataSource.unavailable
-            ? 'Map data refresh failed. The map keeps the data it had.'
-            : null,
-        trailing: OutlinedButton(
-          onPressed:
-              state.refreshing ||
-                  state.mode == GameMode.unknown ||
-                  state.source == LiveMapDataSource.unavailable
-              ? null
-              : map.refresh,
-          child: Text(
-            state.refreshing ? 'Refreshing map data…' : 'Refresh map data',
-          ),
-        ),
-      ),
-    ];
-  }
-
-  List<Widget> _gameFiles() {
-    final settings = _services.settings;
-    Future<String?> save({String? logs, String? shots}) async {
-      final saved = await settings.setMapInputs(
-        gameLogDirectory: logs,
-        screenshotDirectory: shots,
-      );
-      return saved ? null : notSavedMessage;
-    }
-
-    return [
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: EmberSpace.sm),
-        child: CommitField(
-          label: 'Game log folder',
-          helper: "Leave empty to find the game's Logs folder automatically. Logs are watched even when Follow logs is off.",
-          value: settings.settings.gameLogDirectory,
-          onCommit: (text) => save(logs: text.trim()),
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: EmberSpace.sm),
-        child: CommitField(
-          label: 'Screenshot folder',
-          helper:
-              r'Leave empty to use Documents\Escape from Tarkov\Screenshots.',
-          value: settings.settings.screenshotDirectory,
-          onCommit: (text) => save(shots: text.trim()),
-        ),
-      ),
-      ScreenshotCleanupSettings(
-        settings: settings,
-        cleanup: widget.screenshotCleanup,
-      ),
-      SettingsRow.toggle(
-        name: 'Follow logs',
-        explanation: 'Use the map found in the game logs. Choosing a map yourself turns this off.',
-        value: settings.settings.followGameLogs,
-        enabled: !settings.busy,
-        onChanged: (value) =>
-            unawaited(settings.setMapInputs(followGameLogs: value)),
-      ),
-    ];
-  }
-
-  List<Widget> _raidTimers(BuildContext context) {
-    final services = _services;
-    final timers = services.settings.raidTimers;
-    final mode = services.catalog.mode;
-    final idle = !services.settings.busy;
-    void save(RaidTimerSettings next) =>
-        unawaited(services.settings.setRaidTimers(next));
-    SettingsRow show(
-      String name,
-      String explanation,
-      bool value,
-      RaidTimerSettings Function(bool) change,
-    ) => SettingsRow.toggle(
-      name: name,
-      explanation: explanation,
-      value: value,
-      enabled: idle,
-      onChanged: (on) => save(change(on)),
-    );
-    return [
-      show(
-        'Show raid timers',
-        'A strip under the header, worked out from the game logs.',
-        timers.enabled,
-        (on) => timers.copyWith(enabled: on),
-      ),
-      show(
-        'Time in raid',
-        'How long the raid has run.',
-        timers.showTimeInRaid,
-        (on) => timers.copyWith(showTimeInRaid: on),
-      ),
-      show(
-        'Run-through',
-        'The run-through countdown.',
-        timers.showRunThrough,
-        (on) => timers.copyWith(showRunThrough: on),
-      ),
-      show(
-        'Scav cooldown',
-        'The time until you can play a scav again.',
-        timers.showScavCooldown,
-        (on) => timers.copyWith(showScavCooldown: on),
-      ),
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: EmberSpace.sm),
-        child: CommitField(
-          label: 'Run-through length (m:ss)',
-          helper: 'From 1:00 to 30:00.',
-          value: formatTimerSeconds(timers.runThroughSeconds),
-          onCommit: (text) async {
-            final seconds = parseRunThrough(text);
-            if (seconds == null) return runThroughMessage;
-            final saved = await services.settings.setRaidTimers(
-              services.settings.raidTimers.copyWith(runThroughSeconds: seconds),
-            );
-            return saved ? null : notSavedMessage;
-          },
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: EmberSpace.sm),
-        child: CommitField(
-          label: 'Fence reputation',
-          helper: mode == GameMode.unknown
-              ? null
-              : 'For ${modeLabel(mode)}, with two decimals. Used for the scav cooldown.',
-          value: timers.fenceReputationFor(mode).toStringAsFixed(2),
-          enabled: mode != GameMode.unknown,
-          onCommit: (text) async {
-            final value = parseReputation(text);
-            if (value == null) return reputationMessage;
-            final saved = await services.settings.setFenceReputation(
-              mode,
-              value,
-            );
-            return saved ? null : notSavedMessage;
-          },
-        ),
-      ),
-      if (mode == GameMode.unknown)
-        Text(
-          'Choose a game mode first.',
-          style: EmberType.label.copyWith(color: context.ember.inkTertiary),
-        ),
-    ];
-  }
-
-  List<Widget> _maps() {
-    final settings = _services.settings;
-    return [
-      SettingsRow.toggle(
-        name: 'Save marker filters',
-        explanation:
-            'Keep which marker types are shown the next time Targrid starts.',
-        value: settings.settings.saveMarkerFilters,
-        enabled: !settings.busy,
-        onChanged: (value) => unawaited(
-          settings.save(settings.settings.copyWith(saveMarkerFilters: value)),
-        ),
-      ),
-      if (_services.artwork case final artwork?)
-        MapArtworkSettings(artwork: artwork),
-    ];
-  }
 }
-
-/// Capitalises the first letter of a status [label] that reads mid-sentence.
-String _sentence(String label) =>
-    label.isEmpty ? label : '${label[0].toUpperCase()}${label.substring(1)}';

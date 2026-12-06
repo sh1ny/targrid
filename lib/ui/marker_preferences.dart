@@ -353,9 +353,9 @@ class MarkerPreferences extends StatelessWidget {
                       onPressed: services.settings.busy
                           ? null
                           : () => services.settings.save(
-                              services.settings.settings.copyWith(
+                              (current) => current.copyWith(
                                 markerFilters: {
-                                  ...services.settings.settings.markerFilters,
+                                  ...current.markerFilters,
                                   for (final key in facts.keys) key: value,
                                 },
                               ),

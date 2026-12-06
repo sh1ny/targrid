@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../data/database.dart';
 import '../domain/alerts.dart';
 import '../domain/catalog.dart';
+import '../domain/import_preview.dart';
 import '../domain/settings.dart';
 import 'alerts_controller.dart' show AlertSettingsSource;
 import 'raid_timers_controller.dart';
@@ -22,11 +25,17 @@ class SettingsController extends ChangeNotifier
   @override
   RaidTimerSettings get raidTimers => _settings.raidTimers;
 
+  static const _saveError =
+      'Settings could not be saved. Your previous settings are kept.';
+
   String? error;
   bool busy = false;
   bool _settingsUnreadable = false;
   bool _loaded = false;
-  bool _flushAfterBusy = false;
+  bool _reloadNeeded = false;
+  bool _closing = false;
+  bool _cooldownQueued = false;
+  Future<void>? _tail;
   final Map<GameMode, DateTime> _pendingStarts = {};
   int _pinsSkipped = 0;
 
@@ -50,6 +59,12 @@ class SettingsController extends ChangeNotifier
   }
 
   Future<void> load() async {
+    await _readSettings();
+    await _readPins();
+    notifyListeners();
+  }
+
+  Future<void> _readSettings() async {
     final stored = await database.readSettings();
     final saved = stored.settings;
     _settings = saved.saveMarkerFilters
@@ -57,8 +72,7 @@ class SettingsController extends ChangeNotifier
         : saved.copyWith(markerFilters: const {}, showAllQuests: false);
     _settingsUnreadable = stored.unreadable;
     _loaded = true;
-    await _readPins();
-    notifyListeners();
+    _reloadNeeded = false;
   }
 
   Future<void> _readPins() async {
@@ -88,43 +102,86 @@ class SettingsController extends ChangeNotifier
 
   /// Records the start of [mode]'s scav cooldown without ever moving it back.
   ///
-  /// A start at or before the stored or pending one changes nothing. A later
-  /// one is kept pending and saved at once, or right after the save in flight.
-  /// Nothing is saved before [load] completes or while the stored record is
-  /// unreadable: the user's first save writes the pending starts then.
+  /// Newer starts merge into at most one automatic write waiting behind edits
+  /// already submitted. Before a readable load, or if import readback failed,
+  /// only a later allowed user save can write the pending starts.
   @override
   Future<void> recordScavCooldownStart(GameMode mode, DateTime start) async {
+    if (_closing) return;
     final current = effectiveScavCooldownStarts[mode];
     if (current != null && !start.isAfter(current)) return;
     _pendingStarts[mode] = start;
     notifyListeners();
-    if (busy) {
-      _flushAfterBusy = true;
-      return;
+    if (_cooldownQueued || !_canSaveCooldown) return;
+    final waiting = _tail != null;
+    _cooldownQueued = true;
+    final flush = _enqueue(() async {
+      _cooldownQueued = false;
+      if (_canSaveCooldown && _pendingStarts.isNotEmpty) {
+        await _write(_settings);
+      }
+    });
+    if (!waiting) await flush;
+  }
+
+  bool get _canSaveCooldown =>
+      _loaded && !_settingsUnreadable && !_reloadNeeded;
+
+  Future<T> _enqueue<T>(Future<T> Function() operation) async {
+    final previous = _tail;
+    final finished = Completer<void>();
+    _tail = finished.future;
+    if (previous == null) {
+      busy = true;
+      error = null;
+      notifyListeners();
     }
-    if (!_loaded || _settingsUnreadable) return;
-    await _write(_settings);
-    await _flushQueued();
+    try {
+      if (previous != null) await previous;
+      return await operation();
+    } finally {
+      if (identical(_tail, finished.future)) {
+        _tail = null;
+        busy = false;
+        notifyListeners();
+      }
+      finished.complete();
+    }
+  }
+
+  /// Completes when admitted preference and pin writes finish.
+  Future<void> get writesSettled async {
+    for (var tail = _tail; tail != null; tail = _tail) {
+      await tail;
+    }
+  }
+
+  /// Stops new writes and waits for admitted work before disposal.
+  Future<void> closeWrites() {
+    _closing = true;
+    return writesSettled;
   }
 
   /// Writes [value] with every start max-merged with the stored and pending
   /// ones, so no caller can move a cooldown start back.
   Future<bool> _write(AppSettings value) async {
-    busy = true;
-    error = null;
-    notifyListeners();
-    final sent = Map.of(_pendingStarts);
-    final merged = value.copyWith(
-      raidTimers: value.raidTimers.copyWith(
-        scavCooldownStarts: _maxMerge(
-          _maxMerge(
-            value.raidTimers.scavCooldownStarts,
-            _settings.raidTimers.scavCooldownStarts,
-          ),
-          sent,
-        ),
-      ),
-    );
+    final sent = _pendingStarts.isEmpty
+        ? const <GameMode, DateTime>{}
+        : Map.of(_pendingStarts);
+    final storedStarts = _settings.raidTimers.scavCooldownStarts;
+    final nextStarts = value.raidTimers.scavCooldownStarts;
+    final merged = identical(storedStarts, nextStarts) && sent.isEmpty
+        ? value
+        : value.copyWith(
+            raidTimers: value.raidTimers.copyWith(
+              scavCooldownStarts: _maxMerge(
+                identical(storedStarts, nextStarts)
+                    ? storedStarts
+                    : _maxMerge(nextStarts, storedStarts),
+                sent,
+              ),
+            ),
+          );
     try {
       await database.saveSettings(merged);
       _settings = merged;
@@ -137,61 +194,81 @@ class SettingsController extends ChangeNotifier
       }
       return true;
     } catch (_) {
-      error = 'Settings could not be saved. Your previous settings are kept.';
+      error = _saveError;
       return false;
     } finally {
-      busy = false;
       notifyListeners();
     }
   }
 
-  /// Saves the starts recorded while another write was in flight.
+  /// Saves only the changes [edit] makes to the last successfully saved value.
   ///
-  /// A start recorded while this flush writes queues another round, so the
-  /// loop ends only when no start arrived during the last write.
-  Future<void> _flushQueued() async {
-    while (_flushAfterBusy) {
-      _flushAfterBusy = false;
-      if (!_loaded || _settingsUnreadable || _pendingStarts.isEmpty) return;
-      await _write(_settings);
-    }
+  /// The callback runs when this edit reaches the front of the queue, not at
+  /// submission. Each call completes with its own save result.
+  Future<bool> save(AppSettings Function(AppSettings) edit) async {
+    if (_closing) return false;
+    return _enqueue(() async {
+      if (_reloadNeeded) {
+        try {
+          await _readSettings();
+        } catch (_) {
+          error = _saveError;
+          notifyListeners();
+          return false;
+        }
+      }
+      return _write(edit(_settings));
+    });
   }
 
-  Future<bool> save(AppSettings value) async {
-    if (busy) return false;
-    final saved = await _write(value);
-    await _flushQueued();
-    return saved;
+  /// Commits the import and reloads settings and pins before another write.
+  ///
+  /// An import failure throws. A failed readback after a committed import
+  /// returns `false`; an ordinary edit must read preferences before it writes.
+  Future<bool> commitImport(
+    ImportPreview preview, {
+    required bool replaceExisting,
+  }) async {
+    if (_closing) throw StateError('Settings is closing.');
+    return _enqueue(() async {
+      await database.commitImport(preview, replaceExisting: replaceExisting);
+      _reloadNeeded = true;
+      try {
+        await load();
+        return true;
+      } catch (_) {
+        notifyListeners();
+        return false;
+      }
+    });
   }
 
-  Future<bool> setRaidTimers(RaidTimerSettings timers) =>
-      save(_settings.copyWith(raidTimers: timers));
+  /// Applies [edit] to the timer preferences when this save runs.
+  Future<bool> setRaidTimers(
+    RaidTimerSettings Function(RaidTimerSettings) edit,
+  ) =>
+      save((current) => current.copyWith(raidTimers: edit(current.raidTimers)));
 
   /// Sets [mode]'s Fence reputation, rounded to two decimals.
-  Future<bool> setFenceReputation(GameMode mode, double value) => save(
-    _settings.copyWith(
-      raidTimers: _settings.raidTimers.copyWith(
-        fenceReputation: {
-          ..._settings.raidTimers.fenceReputation,
-          mode: (value * 100).round() / 100,
-        },
-      ),
+  Future<bool> setFenceReputation(GameMode mode, double value) => setRaidTimers(
+    (timers) => timers.copyWith(
+      fenceReputation: {
+        ...timers.fenceReputation,
+        mode: (value * 100).round() / 100,
+      },
     ),
   );
 
   /// Saves the chosen theme through [save].
   Future<bool> setThemeChoice(ThemeChoice choice) =>
-      save(_settings.copyWith(themeMode: choice));
+      save((current) => current.copyWith(themeMode: choice));
 
-  Future<bool> _saveAlerts(AlertSettings alerts) =>
-      save(_settings.copyWith(alerts: alerts));
+  Future<bool> _saveAlerts(AlertSettings Function(AlertSettings) edit) =>
+      save((current) => current.copyWith(alerts: edit(current.alerts)));
 
   /// Switches the [kind] alert on or off through [save].
   Future<bool> setAlertOn(AlertKind kind, bool on) => _saveAlerts(
-    _settings.alerts.withItem(
-      kind,
-      _settings.alerts.itemFor(kind).copyWith(on: on),
-    ),
+    (alerts) => alerts.withItem(kind, alerts.itemFor(kind).copyWith(on: on)),
   );
 
   /// Sets the sound of the [kind] alert.
@@ -205,39 +282,36 @@ class SettingsController extends ChangeNotifier
       return 'Only WAV and MP3 files can be used as an alert sound.';
     }
     final saved = await _saveAlerts(
-      _settings.alerts.withItem(
-        kind,
-        _settings.alerts.itemFor(kind).copyWith(sound: sound),
-      ),
+      (alerts) =>
+          alerts.withItem(kind, alerts.itemFor(kind).copyWith(sound: sound)),
     );
-    return saved
-        ? null
-        : error ??
-              'Settings could not be saved. Your previous settings are kept.';
+    return saved ? null : _saveError;
   }
 
   /// Sets the voice of every spoken alert; `null` is the Windows default.
   Future<bool> setAlertVoice(String? voice) =>
-      _saveAlerts(_settings.alerts.copyWith(voice: voice));
+      _saveAlerts((alerts) => alerts.copyWith(voice: voice));
 
   /// Sets the speech speed, clamped to -5 through 5.
   Future<bool> setAlertSpeed(int speed) =>
-      _saveAlerts(_settings.alerts.copyWith(speed: speed));
+      _saveAlerts((alerts) => alerts.copyWith(speed: speed));
 
   /// Sets the volume in percent, clamped to 0 through 100.
   Future<bool> setAlertVolume(int volume) =>
-      _saveAlerts(_settings.alerts.copyWith(volume: volume));
+      _saveAlerts((alerts) => alerts.copyWith(volume: volume));
 
-  Future<bool> setMode(GameMode mode) => save(_settings.copyWith(mode: mode));
-  Future<bool> setMap(String map) =>
-      save(_settings.copyWith(selectedMap: map, followGameLogs: false));
+  Future<bool> setMode(GameMode mode) =>
+      save((current) => current.copyWith(mode: mode));
+  Future<bool> setMap(String map) => save(
+    (current) => current.copyWith(selectedMap: map, followGameLogs: false),
+  );
 
   Future<bool> setMapInputs({
     String? gameLogDirectory,
     String? screenshotDirectory,
     bool? followGameLogs,
   }) => save(
-    _settings.copyWith(
+    (current) => current.copyWith(
       gameLogDirectory: gameLogDirectory,
       screenshotDirectory: screenshotDirectory,
       followGameLogs: followGameLogs,
@@ -246,56 +320,40 @@ class SettingsController extends ChangeNotifier
 
   /// Saves whether raid screenshots are recycled after a raid ends.
   Future<bool> setCleanUpRaidScreenshots(bool value) =>
-      save(_settings.copyWith(cleanUpRaidScreenshots: value));
+      save((current) => current.copyWith(cleanUpRaidScreenshots: value));
 
   Future<bool> setMarker(String key, bool value) => save(
-    _settings.copyWith(markerFilters: {..._settings.markerFilters, key: value}),
+    (current) =>
+        current.copyWith(markerFilters: {...current.markerFilters, key: value}),
   );
 
   /// Saves whether the map shows every quest's markers through [save].
   Future<bool> setShowAllQuests(bool value) =>
-      save(_settings.copyWith(showAllQuests: value));
+      save((current) => current.copyWith(showAllQuests: value));
 
-  Future<bool> savePin(CustomPin pin) async {
-    if (busy) return false;
-    busy = true;
-    error = null;
-    notifyListeners();
-    try {
-      pin.validate();
-      await database.savePin(pin);
-      await _readPins();
-      error = null;
-      notifyListeners();
-      return true;
-    } catch (_) {
-      error = 'Pin could not be saved. Check its position.';
-      return false;
-    } finally {
-      busy = false;
-      notifyListeners();
-      await _flushQueued();
-    }
-  }
+  Future<bool> savePin(CustomPin pin) => _mutatePin(
+    () => database.savePin(pin),
+    'Pin could not be saved. Check its position.',
+  );
 
-  Future<bool> removePin(CustomPin pin) async {
-    if (busy) return false;
-    busy = true;
-    error = null;
-    notifyListeners();
-    try {
-      await database.removePin(pin);
-      await _readPins();
-      error = null;
-      notifyListeners();
-      return true;
-    } catch (_) {
-      error = 'Pin could not be removed. The pin is kept.';
-      return false;
-    } finally {
-      busy = false;
-      notifyListeners();
-      await _flushQueued();
-    }
+  Future<bool> removePin(CustomPin pin) => _mutatePin(
+    () => database.removePin(pin),
+    'Pin could not be removed. The pin is kept.',
+  );
+
+  Future<bool> _mutatePin(Future<void> Function() write, String failure) async {
+    if (_closing || busy) return false;
+    return _enqueue(() async {
+      try {
+        await write();
+        await _readPins();
+        return true;
+      } catch (_) {
+        error = failure;
+        return false;
+      } finally {
+        notifyListeners();
+      }
+    });
   }
 }

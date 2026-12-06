@@ -1,0 +1,91 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../domain/catalog.dart';
+import '../../domain/settings.dart';
+import '../ember/ember_tokens.dart';
+import '../labels.dart';
+import '../ember/theme_access.dart';
+import 'preference_control.dart';
+import 'settings_row.dart';
+
+/// The theme, fallback mode and version rows in Settings.
+class GeneralSettings extends StatelessWidget {
+  const GeneralSettings({
+    super.key,
+    required this.theme,
+    required this.mode,
+    required this.version,
+    required this.setTheme,
+    required this.setMode,
+  });
+
+  final ThemeChoice theme;
+  final GameMode mode;
+  final String version;
+  final Future<bool> Function(ThemeChoice) setTheme;
+  final Future<bool> Function(GameMode) setMode;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      PreferenceControl<ThemeChoice>(
+        saved: theme,
+        onSave: setTheme,
+        builder: (value, edit, error) => SettingsRow(
+          name: 'Theme',
+          explanation: 'System follows the Windows light or dark setting.',
+          message: error,
+          trailing: SegmentedButton<ThemeChoice>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: ThemeChoice.system, label: Text('System')),
+              ButtonSegment(value: ThemeChoice.dark, label: Text('Dark')),
+              ButtonSegment(value: ThemeChoice.light, label: Text('Light')),
+            ],
+            selected: {value},
+            onSelectionChanged: (choice) {
+              if (choice.single != value) edit(choice.single);
+            },
+          ),
+        ),
+      ),
+      PreferenceControl<GameMode>(
+        saved: mode,
+        onSave: setMode,
+        builder: (value, edit, error) => SettingsRow(
+          name: 'Game mode',
+          explanation:
+              'Used when the game logs do not say which mode you play.',
+          message: error,
+          trailing: SegmentedButton<GameMode>(
+            showSelectedIcon: false,
+            emptySelectionAllowed: true,
+            segments: [
+              for (final mode in [
+                GameMode.pvp,
+                GameMode.pve,
+                GameMode.seasonal,
+              ])
+                ButtonSegment(value: mode, label: Text(modeLabel(mode))),
+            ],
+            selected: value == GameMode.unknown ? const {} : {value},
+            onSelectionChanged: (choice) {
+              if (choice.length == 1 && choice.single != value) {
+                edit(choice.single);
+              }
+            },
+          ),
+        ),
+      ),
+      SettingsRow(
+        name: 'Version',
+        explanation: 'The version of Targrid you are running.',
+        trailing: Text(
+          version,
+          style: EmberType.body.copyWith(color: context.ember.ink),
+        ),
+      ),
+    ],
+  );
+}

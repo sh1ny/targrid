@@ -388,19 +388,31 @@ void main() {
       await rig.restoreSaves();
     });
 
-    test('a save refused as busy shows the same error and stops', () async {
-      await ready();
-      rig.settings.busy = true;
+    test(
+      'switch-off stops immediately and saves after another preference',
+      () async {
+        await ready();
+        final gate = rig.db.saveGate = Completer<void>();
+        final other = rig.settings.setThemeChoice(ThemeChoice.light);
+        await rig.db.saveEntered.future;
 
-      await rig.coordinator.setLiveScan(false);
-      await rig.coordinator.settled;
-      rig.settings.busy = false;
+        final off = rig.coordinator.setLiveScan(false);
+        await rig.coordinator.settled;
+        expect(rig.coordinator.status.state, LiveScanState.off);
+        expect(rig.settings.settings.liveScan, isTrue);
+        expect(rig.trigger.stopCalls, 1);
+        expect(rig.visions.single.closeCalls, 1);
 
-      expect(rig.coordinator.status.state, LiveScanState.off);
-      expect(rig.coordinator.error, contains('not saved'));
-      expect(rig.trigger.stopCalls, 1);
-      expect(rig.visions.single.closeCalls, 1);
-    });
+        rig.db.saveGate = null;
+        gate.complete();
+        expect(await other, isTrue);
+        await off;
+        final stored = (await rig.db.readSettings()).settings;
+        expect(stored.liveScan, isFalse);
+        expect(stored.themeMode, ThemeChoice.light);
+        expect(rig.coordinator.error, isNull);
+      },
+    );
   });
 
   test('unrelated save after failed switch-off keeps live scan off', () async {
@@ -442,17 +454,27 @@ void main() {
       await rig.restoreSaves();
     });
 
-    test('a switch-on refused as busy shows the same error', () async {
-      rig = await _Rig.create();
-      rig.settings.busy = true;
+    test(
+      'switch-on waits for another preference and starts after saving',
+      () async {
+        rig = await _Rig.create();
+        final gate = rig.db.saveGate = Completer<void>();
+        final other = rig.settings.setThemeChoice(ThemeChoice.light);
+        await rig.db.saveEntered.future;
 
-      await rig.coordinator.setLiveScan(true);
-      rig.settings.busy = false;
-
-      expect(rig.coordinator.switchOn, isFalse);
-      expect(rig.coordinator.error, contains('not saved'));
-      expect(rig.events, isEmpty);
-    });
+        final on = rig.coordinator.setLiveScan(true);
+        expect(rig.coordinator.switchOn, isFalse);
+        expect(rig.events, isEmpty);
+        rig.db.saveGate = null;
+        gate.complete();
+        expect(await other, isTrue);
+        await on;
+        await rig.coordinator.settled;
+        expect(rig.coordinator.switchOn, isTrue);
+        expect(rig.templateSawSavedSetting, [true]);
+        expect(rig.coordinator.error, isNull);
+      },
+    );
   });
 
   group('switch flipped during a switch-on save', () {

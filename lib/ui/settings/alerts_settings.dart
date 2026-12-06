@@ -3,27 +3,37 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../application/alerts_controller.dart';
-import '../../application/settings_controller.dart';
 import '../../domain/alerts.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
-import 'raid_timer_input.dart';
+import 'preference_control.dart';
 import 'settings_row.dart';
 
 /// The rows of the Settings page's Alerts section: one voice, speed and volume
 /// for every spoken alert, then a switch, a sound and a test button for each of
 /// the eight alerts.
 ///
-/// It listens to [settings] and [alerts] and keeps only view state: the volume
-/// being dragged and the messages of the last save or file choice. Without an
-/// [alerts] controller the switches and sliders still save, but the buttons
-/// that make a sound or open a dialog are disabled.
+/// Keeps only view state: pending choices, slider drafts and row messages.
+/// Without [alerts], the preference controls still save, but playback and
+/// dialog actions are disabled.
 class AlertsSettings extends StatefulWidget {
-  /// Creates the rows over [settings] and [alerts].
-  const AlertsSettings({super.key, required this.settings, this.alerts});
+  const AlertsSettings({
+    super.key,
+    required this.preferences,
+    required this.setOn,
+    required this.setSound,
+    required this.setVoice,
+    required this.setSpeed,
+    required this.setVolume,
+    this.alerts,
+  });
 
-  /// Where the alert preferences are read and saved.
-  final SettingsController settings;
+  final AlertSettings preferences;
+  final Future<bool> Function(AlertKind, bool) setOn;
+  final Future<String?> Function(AlertKind, AlertSound) setSound;
+  final Future<bool> Function(String?) setVoice;
+  final Future<bool> Function(int) setSpeed;
+  final Future<bool> Function(int) setVolume;
 
   /// The controller behind the test, preview, voice and file buttons, or
   /// `null` while none is wired.
@@ -34,9 +44,7 @@ class AlertsSettings extends StatefulWidget {
 }
 
 class _AlertsSettingsState extends State<AlertsSettings> {
-  /// The save failure shown under a row, by row: an [AlertKind], or one of
-  /// `voice`, `speed` and `volume`.
-  final Map<Object, String> _saveFailures = {};
+  final _changingSound = <AlertKind>{};
 
   /// The refusal of the last file choice or sound change, by alert.
   final Map<AlertKind, String> _soundMessages = {};
@@ -57,41 +65,16 @@ class _AlertsSettingsState extends State<AlertsSettings> {
     if (old.alerts != widget.alerts) unawaited(widget.alerts?.refreshVoices());
   }
 
-  /// Records the outcome of a save under [row]: a message on failure, nothing
-  /// on success.
-  Future<void> _save(Object row, Future<bool> save) async {
-    final saved = await save;
+  Future<void> _changeSound(
+    AlertKind kind,
+    Future<String?> Function() change,
+  ) async {
+    if (_changingSound.contains(kind)) return;
+    setState(() => _changingSound.add(kind));
+    final message = await change();
     if (!mounted) return;
     setState(() {
-      if (saved) {
-        _saveFailures.remove(row);
-      } else {
-        _saveFailures[row] = notSavedMessage;
-      }
-    });
-  }
-
-  Future<void> _chooseFile(AlertKind kind) async {
-    final alerts = widget.alerts;
-    if (alerts == null) return;
-    final message = await alerts.pickSoundFile(kind);
-    if (!mounted) return;
-    setState(() {
-      if (message == null) {
-        _soundMessages.remove(kind);
-      } else {
-        _soundMessages[kind] = message;
-      }
-    });
-  }
-
-  Future<void> _useSpeech(AlertKind kind) async {
-    final message = await widget.settings.setAlertSound(
-      kind,
-      const SpeechSound(),
-    );
-    if (!mounted) return;
-    setState(() {
+      _changingSound.remove(kind);
       if (message == null) {
         _soundMessages.remove(kind);
       } else {
@@ -103,7 +86,7 @@ class _AlertsSettingsState extends State<AlertsSettings> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.settings, ?widget.alerts]),
+      listenable: Listenable.merge([?widget.alerts]),
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -143,67 +126,69 @@ class _AlertsSettingsState extends State<AlertsSettings> {
 
   List<Widget> _voiceRows(BuildContext context) {
     final alerts = widget.alerts;
-    final saved = widget.settings.alerts.voice;
     final voices = alerts?.voices ?? const [];
-    // A saved voice that is not installed shows as the default, which is the
-    // voice that speaks.
-    final shown = voices.any((voice) => voice.id == saved) ? saved : null;
-    final busy = widget.settings.busy;
     return [
-      SettingsRow(
-        name: 'Voice',
-        explanation: 'One voice for every spoken alert.',
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
+      PreferenceControl<String?>(
+        saved: widget.preferences.voice,
+        onSave: widget.setVoice,
+        builder: (voice, edit, error) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            SizedBox(
-              width: 200,
-              child: DropdownButton<String?>(
-                key: const Key('alert-voice'),
-                isExpanded: true,
-                value: shown,
-                items: [
-                  const DropdownMenuItem<String?>(
-                    value: null,
-                    child: Text('Windows default'),
-                  ),
-                  for (final voice in voices)
-                    DropdownMenuItem<String?>(
-                      value: voice.id,
-                      child: Text(voice.name),
+            SettingsRow(
+              name: 'Voice',
+              explanation: 'One voice for every spoken alert.',
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: 200,
+                    child: DropdownButton<String?>(
+                      key: const Key('alert-voice'),
+                      isExpanded: true,
+                      value: voices.any((item) => item.id == voice)
+                          ? voice
+                          : null,
+                      items: [
+                        const DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text('Windows default'),
+                        ),
+                        for (final voice in voices)
+                          DropdownMenuItem<String?>(
+                            value: voice.id,
+                            child: Text(voice.name),
+                          ),
+                      ],
+                      onChanged: edit,
                     ),
+                  ),
+                  const SizedBox(width: EmberSpace.sm),
+                  OutlinedButton(
+                    key: const Key('alert-voice-preview'),
+                    onPressed: alerts?.previewVoice,
+                    child: const Text('Preview'),
+                  ),
+                  const SizedBox(width: EmberSpace.sm),
+                  TextButton(
+                    key: const Key('alert-more-voices'),
+                    onPressed: alerts == null
+                        ? null
+                        : () => unawaited(alerts.openVoiceSettings()),
+                    child: const Text('Get more voices'),
+                  ),
                 ],
-                onChanged: busy
-                    ? null
-                    : (voice) => unawaited(
-                        _save('voice', widget.settings.setAlertVoice(voice)),
-                      ),
               ),
             ),
-            const SizedBox(width: EmberSpace.sm),
-            OutlinedButton(
-              key: const Key('alert-voice-preview'),
-              onPressed: alerts?.previewVoice,
-              child: const Text('Preview'),
-            ),
-            const SizedBox(width: EmberSpace.sm),
-            TextButton(
-              key: const Key('alert-more-voices'),
-              onPressed: alerts == null
-                  ? null
-                  : () => unawaited(alerts.openVoiceSettings()),
-              child: const Text('Get more voices'),
-            ),
+            if (error != null)
+              _line(
+                context,
+                error,
+                const Key('alert-save-failure-voice'),
+                error: true,
+              ),
           ],
         ),
       ),
-      if (_saveFailures['voice'] case final failure?)
-        _line(
-          context,
-          failure,
-          const Key('alert-save-failure-voice'),
-          error: true,
-        ),
       if (alerts != null && alerts.voicesUnavailable)
         _line(
           context,
@@ -215,103 +200,104 @@ class _AlertsSettingsState extends State<AlertsSettings> {
     ];
   }
 
-  List<Widget> _speakingRows(BuildContext context) {
-    final ember = context.ember;
-    final alerts = widget.settings.alerts;
-    final busy = widget.settings.busy;
-    List<Widget> slider({
-      required Key key,
-      required String name,
-      required String explanation,
-      required String row,
-      required double value,
-      required double min,
-      required double max,
-      required String Function(double) label,
-      required ValueChanged<double> onDrag,
-      required ValueChanged<double> onEnd,
-    }) => [
-      SettingsRow(
-        name: name,
-        explanation: explanation,
-        trailing: SizedBox(
-          width: 320,
-          child: Row(
-            children: [
-              Expanded(
-                child: Slider(
-                  key: key,
-                  min: min,
-                  max: max,
-                  divisions: (max - min).round(),
-                  value: value.clamp(min, max),
-                  label: label(value),
-                  semanticFormatterCallback: label,
-                  onChanged: busy ? null : onDrag,
-                  onChangeEnd: busy ? null : onEnd,
-                ),
+  List<Widget> _speakingRows(BuildContext context) => [
+    _slider(
+      context,
+      row: 'speed',
+      name: 'Speed',
+      explanation: 'How fast the voice speaks, from slowest to fastest.',
+      saved: widget.preferences.speed,
+      draft: _speedDraft,
+      min: AlertSettings.minSpeed,
+      max: AlertSettings.maxSpeed,
+      label: (value) => value > 0 ? '+$value' : '$value',
+      onDrag: (value) => setState(() => _speedDraft = value),
+      onSave: widget.setSpeed,
+    ),
+    _slider(
+      context,
+      row: 'volume',
+      name: 'Volume',
+      explanation: 'How loud alerts play, including sound files.',
+      saved: widget.preferences.volume,
+      draft: _volumeDraft,
+      min: AlertSettings.minVolume,
+      max: AlertSettings.maxVolume,
+      label: (value) => '$value%',
+      onDrag: (value) => setState(() => _volumeDraft = value),
+      onSave: widget.setVolume,
+    ),
+  ];
+
+  Widget _slider(
+    BuildContext context, {
+    required String row,
+    required String name,
+    required String explanation,
+    required int saved,
+    required double? draft,
+    required int min,
+    required int max,
+    required String Function(int) label,
+    required ValueChanged<double?> onDrag,
+    required Future<bool> Function(int) onSave,
+  }) => PreferenceControl<int>(
+    key: ValueKey(row),
+    saved: saved,
+    onSave: onSave,
+    builder: (pending, edit, error) {
+      final value = draft ?? pending.toDouble();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SettingsRow(
+            name: name,
+            explanation: explanation,
+            trailing: SizedBox(
+              width: 320,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Slider(
+                      key: Key('alert-$row'),
+                      min: min.toDouble(),
+                      max: max.toDouble(),
+                      divisions: max - min,
+                      value: value.clamp(min.toDouble(), max.toDouble()),
+                      label: label(value.round()),
+                      semanticFormatterCallback: (value) =>
+                          label(value.round()),
+                      onChanged: onDrag,
+                      onChangeEnd: (value) {
+                        onDrag(null);
+                        edit(value.round());
+                      },
+                    ),
+                  ),
+                  SizedBox(
+                    width: 48,
+                    child: Text(
+                      label(value.round()),
+                      textAlign: TextAlign.end,
+                      style: EmberType.body.copyWith(color: context.ember.ink),
+                    ),
+                  ),
+                ],
               ),
-              SizedBox(
-                width: 48,
-                child: Text(
-                  label(value),
-                  textAlign: TextAlign.end,
-                  style: EmberType.body.copyWith(color: ember.ink),
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
-      if (_saveFailures[row] case final failure?)
-        _line(context, failure, Key('alert-save-failure-$row'), error: true),
-    ];
-    return [
-      ...slider(
-        key: const Key('alert-speed'),
-        name: 'Speed',
-        explanation: 'How fast the voice speaks, from slowest to fastest.',
-        row: 'speed',
-        value: _speedDraft ?? alerts.speed.toDouble(),
-        min: AlertSettings.minSpeed.toDouble(),
-        max: AlertSettings.maxSpeed.toDouble(),
-        label: (value) {
-          final step = value.round();
-          return step > 0 ? '+$step' : '$step';
-        },
-        onDrag: (value) => setState(() => _speedDraft = value),
-        onEnd: (value) {
-          setState(() => _speedDraft = null);
-          unawaited(
-            _save('speed', widget.settings.setAlertSpeed(value.round())),
-          );
-        },
-      ),
-      ...slider(
-        key: const Key('alert-volume'),
-        name: 'Volume',
-        explanation: 'How loud alerts play, including sound files.',
-        row: 'volume',
-        value: _volumeDraft ?? alerts.volume.toDouble(),
-        min: AlertSettings.minVolume.toDouble(),
-        max: AlertSettings.maxVolume.toDouble(),
-        label: (value) => '${value.round()}%',
-        onDrag: (value) => setState(() => _volumeDraft = value),
-        onEnd: (value) {
-          setState(() => _volumeDraft = null);
-          unawaited(
-            _save('volume', widget.settings.setAlertVolume(value.round())),
-          );
-        },
-      ),
-    ];
-  }
+          if (error != null)
+            _line(context, error, Key('alert-save-failure-$row'), error: true),
+        ],
+      );
+    },
+  );
 
   List<Widget> _alertRows(BuildContext context, AlertKind kind) {
     final ember = context.ember;
     final alerts = widget.alerts;
-    final item = widget.settings.alerts.itemFor(kind);
-    final busy = widget.settings.busy;
+    final item = widget.preferences.itemFor(kind);
+    final changingSound = _changingSound.contains(kind);
     final problem = alerts?.rowProblem(kind) ?? _soundMessages[kind];
     final note = switch (kind) {
       // One note for both reminders, under the second.
@@ -330,14 +316,29 @@ class _AlertsSettingsState extends State<AlertsSettings> {
       FileSound(:final path) => (_fileName(path), true),
     };
     return [
-      SettingsRow.toggle(
-        key: Key('alert-row-${kind.id}'),
-        name: kind.line,
-        explanation: _explanation(kind),
-        value: item.on,
-        enabled: !busy,
-        onChanged: (on) =>
-            unawaited(_save(kind, widget.settings.setAlertOn(kind, on))),
+      PreferenceControl<bool>(
+        key: ValueKey(kind),
+        saved: item.on,
+        onSave: (on) => widget.setOn(kind, on),
+        builder: (on, edit, error) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SettingsRow.toggle(
+              key: Key('alert-row-${kind.id}'),
+              name: kind.line,
+              explanation: _explanation(kind),
+              value: on,
+              onChanged: edit,
+            ),
+            if (error != null)
+              _line(
+                context,
+                error,
+                Key('alert-save-failure-${kind.id}'),
+                error: true,
+              ),
+          ],
+        ),
       ),
       Padding(
         padding: const EdgeInsets.only(bottom: EmberSpace.sm),
@@ -353,15 +354,24 @@ class _AlertsSettingsState extends State<AlertsSettings> {
             ),
             OutlinedButton(
               key: Key('alert-choose-${kind.id}'),
-              onPressed: alerts == null || busy
+              onPressed: alerts == null || changingSound
                   ? null
-                  : () => unawaited(_chooseFile(kind)),
+                  : () => unawaited(
+                      _changeSound(kind, () => alerts.pickSoundFile(kind)),
+                    ),
               child: Text(onSpeech ? 'Change file' : 'Choose file'),
             ),
             if (onSpeech)
               TextButton(
                 key: Key('alert-speech-${kind.id}'),
-                onPressed: busy ? null : () => unawaited(_useSpeech(kind)),
+                onPressed: changingSound
+                    ? null
+                    : () => unawaited(
+                        _changeSound(
+                          kind,
+                          () => widget.setSound(kind, const SpeechSound()),
+                        ),
+                      ),
                 child: const Text('Use speech'),
               ),
             OutlinedButton(
@@ -372,13 +382,6 @@ class _AlertsSettingsState extends State<AlertsSettings> {
           ],
         ),
       ),
-      if (_saveFailures[kind] case final failure?)
-        _line(
-          context,
-          failure,
-          Key('alert-save-failure-${kind.id}'),
-          error: true,
-        ),
       if (problem != null)
         _line(context, problem, Key('alert-problem-${kind.id}'), error: true),
       if (note case (final text?, final key?)) _line(context, text, key),

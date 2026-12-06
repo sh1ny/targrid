@@ -15,6 +15,7 @@ import 'package:targrid/domain/settings.dart';
 import 'package:targrid/domain/raid_lifecycle.dart';
 import 'package:targrid/domain/screenshot_cleanup.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
+import 'package:targrid/ui/ember/ember_toggle_switch.dart';
 import 'package:targrid/ui/ember/theme_access.dart';
 import 'package:targrid/ui/settings/commit_field.dart';
 import 'package:targrid/ui/settings/raid_timer_input.dart' show notSavedMessage;
@@ -27,6 +28,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import '../application/support/gated_database.dart';
 import '../fixtures/m1/catalog/fixture.dart';
 import '../support/m1_harness.dart';
 import '../support/m1_widget_harness.dart';
@@ -162,6 +164,53 @@ Finder _rowNamed(String name) =>
     find.ancestor(of: find.text(name), matching: find.byType(SettingsRow));
 
 AppSettings _settings(M1Harness h) => h.services.settings.settings;
+
+bool _toggleValue(WidgetTester tester, String name) => tester
+    .widget<EmberToggleSwitch>(
+      find.descendant(
+        of: _rowNamed(name),
+        matching: find.byType(EmberToggleSwitch),
+      ),
+    )
+    .on;
+
+Future<void> _overlapSettingsEdit(
+  WidgetTester tester,
+  M1Harness h,
+  GatedDatabase db, {
+  required Future<void> Function() begin,
+  required Future<void> Function() editWhileSaving,
+  bool failFirst = false,
+}) async {
+  final gate = db.saveGate = Completer<void>();
+  try {
+    await begin();
+    await tester.runAsync(() => db.saveEntered.future);
+    await editWhileSaving();
+  } finally {
+    db.saveGate = null;
+    await tester.runAsync(() async {
+      final idle = Completer<void>();
+      void changed() {
+        if (!h.services.settings.busy && !idle.isCompleted) idle.complete();
+      }
+
+      h.services.settings.addListener(changed);
+      try {
+        if (failFirst) {
+          gate.completeError(StateError('settings write failed'));
+        } else {
+          gate.complete();
+        }
+        changed();
+        await idle.future;
+      } finally {
+        h.services.settings.removeListener(changed);
+      }
+    });
+    await tester.pumpAndSettle();
+  }
+}
 
 /// Types [text] in the field labelled [label] and commits it with the done
 /// action, the way a user presses Enter.
@@ -633,25 +682,161 @@ void main() {
     });
 
     testWidgets('settings-page: Setting disabled while saving', (tester) async {
-      final h = await _harness(tester);
-      final follow = _settings(h).followGameLogs;
-      final filters = _settings(h).saveMarkerFilters;
-      // A save is in flight when the page opens.
-      h.services.settings.busy = true;
+      final db = GatedDatabase(NativeDatabase.memory());
+      final h = await _harness(tester, database: db, ports: ScanFakePorts());
       await _pump(tester, h.services);
+      final record = find.byKey(const Key('record-frames-switch'));
+      await _show(tester, record);
+      await _overlapSettingsEdit(
+        tester,
+        h,
+        db,
+        begin: () async {
+          await tester.runAsync(() async {
+            unawaited(h.services.settings.setThemeChoice(ThemeChoice.light));
+          });
+        },
+        editWhileSaving: () async {
+          expect(_rowTap(tester, record), isNull);
+          await tester.tap(record);
+        },
+      );
+      expect(_rowTap(tester, record), isNull);
+    });
 
-      for (final name in ['Follow logs', 'Save marker filters']) {
-        await _show(tester, find.text(name));
-        expect(_rowTap(tester, _rowNamed(name)), isNull, reason: name);
-        await tester.tap(find.text(name));
-        await tester.pumpAndSettle();
-      }
+    for (final (name, failFirst) in [
+      ('Second switch while saving', false),
+      ('Another queued save does not clear a failure', true),
+    ]) {
+      testWidgets('settings-page: $name', (tester) async {
+        final db = GatedDatabase(NativeDatabase.memory());
+        final h = await _harness(tester, database: db);
+        await _pump(tester, h.services);
+        final follow = _settings(h).followGameLogs;
+        final filters = _settings(h).saveMarkerFilters;
+        final logs = find.text('Follow logs');
+        final markers = find.text('Save marker filters');
+        await _show(tester, logs);
+        await _overlapSettingsEdit(
+          tester,
+          h,
+          db,
+          begin: () => tester.runAsync(() => tester.tap(logs)),
+          editWhileSaving: () async {
+            await _show(tester, markers);
+            await tester.runAsync(() => tester.tap(markers));
+            await tester.pump();
+            expect(_settings(h).followGameLogs, follow);
+          },
+          failFirst: failFirst,
+        );
+        final stored = (await tester.runAsync(db.readSettings))!.settings;
+        expect(stored.followGameLogs, failFirst ? follow : !follow);
+        expect(stored.saveMarkerFilters, !filters);
+        expect(_toggleValue(tester, 'Follow logs'), stored.followGameLogs);
+        if (failFirst) {
+          expect(
+            find.descendant(
+              of: _rowNamed('Follow logs'),
+              matching: find.text(notSavedMessage),
+            ),
+            findsOneWidget,
+          );
+        }
+      });
+    }
 
-      expect(_settings(h).followGameLogs, follow);
-      expect(_settings(h).saveMarkerFilters, filters);
-      final stored = (await tester.runAsync(h.services.database.readSettings))!;
-      expect(stored.settings.followGameLogs, follow);
-      expect(stored.settings.saveMarkerFilters, filters);
+    testWidgets('settings-page: Second tap on the same switch', (tester) async {
+      final db = GatedDatabase(NativeDatabase.memory());
+      final h = await _harness(tester, database: db);
+      await _pump(tester, h.services);
+      final follow = _settings(h).followGameLogs;
+      final priorWrites = db.saved.length;
+      final logs = find.text('Follow logs');
+      await _show(tester, logs);
+      await _overlapSettingsEdit(
+        tester,
+        h,
+        db,
+        begin: () => tester.runAsync(() => tester.tap(logs)),
+        editWhileSaving: () async {
+          await tester.pump();
+          expect(_toggleValue(tester, 'Follow logs'), !follow);
+          expect(_settings(h).followGameLogs, follow);
+          await tester.runAsync(() => tester.tap(logs));
+          await tester.pump();
+          expect(_toggleValue(tester, 'Follow logs'), follow);
+        },
+      );
+      expect(db.saved.skip(priorWrites).map((value) => value.followGameLogs), [
+        !follow,
+        follow,
+      ]);
+    });
+
+    testWidgets('settings-page: Reverse the pending game mode', (tester) async {
+      final db = GatedDatabase(NativeDatabase.memory());
+      final h = await _harness(tester, database: db);
+      await _pump(tester, h.services);
+      final before = db.saved.length;
+      final mode = find.byType(SegmentedButton<GameMode>);
+      Finder option(String label) =>
+          find.descendant(of: mode, matching: find.text(label));
+      await _overlapSettingsEdit(
+        tester,
+        h,
+        db,
+        begin: () => tester.runAsync(() => tester.tap(option('PvE'))),
+        editWhileSaving: () async {
+          await tester.pump();
+          expect(tester.widget<SegmentedButton<GameMode>>(mode).selected, {
+            GameMode.pve,
+          });
+          expect(h.services.catalog.mode, GameMode.pvp);
+          await tester.runAsync(() => tester.tap(option('PvP')));
+          await tester.pump();
+          expect(tester.widget<SegmentedButton<GameMode>>(mode).selected, {
+            GameMode.pvp,
+          });
+        },
+      );
+      expect(db.saved.skip(before).map((value) => value.mode), [
+        GameMode.pve,
+        GameMode.pvp,
+      ]);
+      expect(h.services.catalog.mode, GameMode.pvp);
+    });
+
+    testWidgets('settings-page: Retype the saved folder during a save', (
+      tester,
+    ) async {
+      final db = GatedDatabase(NativeDatabase.memory());
+      final h = await _harness(tester, database: db);
+      const saved = r'C:\targrid-test-logs-a';
+      const pending = r'C:\targrid-test-logs-b';
+      await tester.runAsync(
+        () => h.services.settings.setMapInputs(gameLogDirectory: saved),
+      );
+      await _pump(tester, h.services);
+      final before = db.saved.length;
+      final logs = find.widgetWithText(TextField, 'Game log folder');
+      await _overlapSettingsEdit(
+        tester,
+        h,
+        db,
+        begin: () => _typeAndSubmit(tester, 'Game log folder', pending),
+        editWhileSaving: () async {
+          await tester.enterText(logs, saved);
+          final shots = find.widgetWithText(TextField, 'Screenshot folder');
+          await _show(tester, shots);
+          await tester.runAsync(() => tester.tap(shots));
+        },
+      );
+      expect(db.saved.skip(before).map((value) => value.gameLogDirectory), [
+        pending,
+        saved,
+      ]);
+      expect(tester.widget<TextField>(logs).controller!.text, saved);
     });
 
     testWidgets('settings-page: Switch saves at once', (tester) async {

@@ -19,13 +19,18 @@ class _ControlledDatabase extends BlackgridDatabase {
 
   /// Holds the next save until completed, then clears itself.
   Completer<void>? gate;
+  Completer<void>? gateEntered;
 
   @override
   Future<void> saveSettings(AppSettings settings) async {
     attempts++;
     final held = gate;
     gate = null;
-    if (held != null) await held.future;
+    if (held != null) {
+      gateEntered?.complete();
+      gateEntered = null;
+      await held.future;
+    }
     if (failSaves) throw StateError('synthetic save failure');
     await super.saveSettings(settings);
   }
@@ -87,7 +92,10 @@ void main() {
     final older = controller.settings;
     await controller.recordScavCooldownStart(GameMode.seasonal, seasonal2005);
     expect((await storedStarts())[GameMode.seasonal], seasonal2005);
-    expect(await controller.save(older.copyWith(mode: GameMode.pvp)), isTrue);
+    expect(
+      await controller.save((_) => older.copyWith(mode: GameMode.pvp)),
+      isTrue,
+    );
     expect((await storedStarts())[GameMode.seasonal], seasonal2005);
     expect(
       controller.settings.raidTimers.scavCooldownStarts[GameMode.seasonal],
@@ -166,6 +174,7 @@ void main() {
     });
     gate.complete();
     expect(await saving, isTrue);
+    await controller.writesSettled;
     expect(db.attempts, 2);
     expect(controller.busy, isFalse);
     final stored = (await db.readSettings()).settings;
@@ -189,6 +198,7 @@ void main() {
     expect(db.attempts, 1);
     gate.complete();
     await first;
+    await controller.writesSettled;
     expect(db.attempts, 2);
     expect(controller.busy, isFalse);
     expect((await storedStarts())[GameMode.seasonal], later);
@@ -206,13 +216,15 @@ void main() {
     await controller.recordScavCooldownStart(GameMode.seasonal, second);
     // Hold the flush write that saves the second start.
     final flushGate = db.gate = Completer<void>();
+    final entered = db.gateEntered = Completer<void>();
     firstGate.complete();
-    await pumpEventQueue();
+    await entered.future;
     expect(db.attempts, 2);
     expect(controller.busy, isTrue);
     await controller.recordScavCooldownStart(GameMode.seasonal, third);
     flushGate.complete();
     await first;
+    await controller.writesSettled;
     expect(db.attempts, 3);
     expect(controller.busy, isFalse);
     expect((await storedStarts())[GameMode.seasonal], third);
@@ -230,15 +242,16 @@ void main() {
   });
 
   test(
-    'timer setters save through the guarded save and keep recorded starts',
+    'queued timer edits keep each others values and recorded starts',
     () async {
       await controller.load();
       await controller.recordScavCooldownStart(GameMode.seasonal, seasonal2005);
-      final timers = controller.settings.raidTimers.copyWith(
-        runThroughSeconds: 480,
-        enabled: false,
+      expect(
+        await controller.setRaidTimers(
+          (timers) => timers.copyWith(runThroughSeconds: 480, enabled: false),
+        ),
+        isTrue,
       );
-      expect(await controller.setRaidTimers(timers), isTrue);
       expect(
         await controller.setFenceReputation(GameMode.seasonal, 3.2),
         isTrue,
@@ -251,9 +264,16 @@ void main() {
 
       final gate = db.gate = Completer<void>();
       final saving = controller.setFenceReputation(GameMode.pve, 1);
-      expect(await controller.setRaidTimers(timers), isFalse);
+      final toggle = controller.setRaidTimers(
+        (timers) => timers.copyWith(showRunThrough: false),
+      );
       gate.complete();
       expect(await saving, isTrue);
+      expect(await toggle, isTrue);
+      final saved = (await db.readSettings()).settings.raidTimers;
+      expect(saved.showRunThrough, isFalse);
+      expect(saved.fenceReputationFor(GameMode.pve), 1);
+      expect(saved.scavCooldownStarts[GameMode.seasonal], seasonal2005);
     },
   );
 }
