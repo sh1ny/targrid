@@ -76,6 +76,8 @@ class RaidTimersSettings extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.symmetric(vertical: EmberSpace.sm),
         child: CommitField(
+          // A draft belongs to this mode, even if its save has not landed.
+          key: ValueKey(mode),
           label: 'Fence reputation',
           helper: mode == GameMode.unknown
               ? null

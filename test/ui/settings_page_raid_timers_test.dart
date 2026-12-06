@@ -135,6 +135,33 @@ void main() {
     expect(find.text(_chooseMode), findsNWidgets(2));
   });
 
+  testWidgets('a failed reputation edit does not follow a mode change', (
+    tester,
+  ) async {
+    final h = await pumpTimerSettingsPage(tester);
+    final settings = h.services.settings;
+    await tester.runAsync(() async {
+      await settings.setFenceReputation(GameMode.pve, 1.25);
+      await h.db.customStatement(
+        'CREATE TRIGGER reject_reputation BEFORE INSERT ON preferences '
+        "BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END",
+      );
+    });
+    await _enterAndSubmit(tester, _reputation, '2.50');
+    await tester.runAsync(() => settings.writesSettled);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(_reputation).controller!.text, '2.50');
+    expect(find.text(_notSavedMessage), findsOneWidget);
+
+    await tester.runAsync(() async {
+      await h.db.customStatement('DROP TRIGGER reject_reputation');
+      await h.services.setMode(GameMode.pve);
+    });
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(_reputation).controller!.text, '1.25');
+    expect(find.text(_notSavedMessage), findsNothing);
+  });
+
   testWidgets(
     'timer entries wait for another save and apply without resubmitting',
     (tester) async {
