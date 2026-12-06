@@ -53,37 +53,42 @@ void main() {
     expect((await db.readSettings()).settings.selectedMap, 'woods');
     expect((await db.readSettings()).settings.followGameLogs, isTrue);
   });
-  test('pin operations share busy protection and expose failures without replacing durable records', () async {
-    final db = BlackgridDatabase(NativeDatabase.memory());
-    final settings = SettingsController(db);
-    addTearDown(() async {
-      settings.dispose();
-      await db.close();
-    });
-    await settings.load();
-    final pin = CustomPin(
-      id: 'pin',
-      mapId: 'woods',
-      x: 0,
-      y: 0,
-      frame: 'legacy-normalized',
-      frameRevision: 0,
-      label: 'Offline pin',
-      updatedAt: DateTime(2026),
-    );
-    final saving = settings.savePin(pin);
-    expect(settings.busy, isTrue);
-    expect(await settings.setMap('thelab'), isFalse);
-    expect(await settings.removePin(pin), isFalse);
-    expect(await saving, isTrue);
-    expect(settings.busy, isFalse);
-    expect(settings.pins.single.id, 'pin');
-    await db.customStatement(
-      "CREATE TRIGGER pin_failure BEFORE DELETE ON pin_records BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END",
-    );
-    expect(await settings.removePin(pin), isFalse);
-    expect(settings.error, isNotNull);
-    expect(settings.pins.single.id, 'pin');
-    expect((await db.readPins()).pins.single.id, 'pin');
-  });
+  test(
+    'pin edits stay guarded, while preferences wait for the pin save',
+    () async {
+      final db = BlackgridDatabase(NativeDatabase.memory());
+      final settings = SettingsController(db);
+      addTearDown(() async {
+        settings.dispose();
+        await db.close();
+      });
+      await settings.load();
+      final pin = CustomPin(
+        id: 'pin',
+        mapId: 'woods',
+        x: 0,
+        y: 0,
+        frame: 'legacy-normalized',
+        frameRevision: 0,
+        label: 'Offline pin',
+        updatedAt: DateTime(2026),
+      );
+      final saving = settings.savePin(pin);
+      expect(settings.busy, isTrue);
+      final map = settings.setMap('thelab');
+      expect(await settings.removePin(pin), isFalse);
+      expect(await saving, isTrue);
+      expect(await map, isTrue);
+      expect((await db.readSettings()).settings.selectedMap, 'thelab');
+      expect(settings.busy, isFalse);
+      expect(settings.pins.single.id, 'pin');
+      await db.customStatement(
+        "CREATE TRIGGER pin_failure BEFORE DELETE ON pin_records BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END",
+      );
+      expect(await settings.removePin(pin), isFalse);
+      expect(settings.error, isNotNull);
+      expect(settings.pins.single.id, 'pin');
+      expect((await db.readPins()).pins.single.id, 'pin');
+    },
+  );
 }

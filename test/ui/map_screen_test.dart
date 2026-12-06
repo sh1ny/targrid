@@ -69,7 +69,7 @@ void main() {
       final h = await pumpMapFixture(tester);
       await tester.runAsync(
         () => h.services.settings.save(
-          h.services.settings.settings.copyWith(saveMarkerFilters: true),
+          (current) => current.copyWith(saveMarkerFilters: true),
         ),
       );
       final search = find.byKey(const ValueKey('marker-section-search'));
@@ -183,7 +183,7 @@ void main() {
     // Filters survive a reload only while Save marker filters is on.
     await tester.runAsync(
       () => h.services.settings.save(
-        h.services.settings.settings.copyWith(saveMarkerFilters: true),
+        (current) => current.copyWith(saveMarkerFilters: true),
       ),
     );
 

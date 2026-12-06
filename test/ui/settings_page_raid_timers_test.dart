@@ -1,7 +1,12 @@
+import 'dart:async';
+
+import 'package:drift/native.dart';
+import 'package:targrid/domain/settings.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../application/support/gated_database.dart';
 import '../support/m1_harness.dart';
 import '../support/raid_timer_support.dart';
 
@@ -31,7 +36,9 @@ Future<void> _enterAndSubmit(
   await tester.ensureVisible(field);
   await tester.pumpAndSettle();
   await tester.enterText(field, text);
-  await tester.testTextInput.receiveAction(TextInputAction.done);
+  await tester.runAsync(
+    () => tester.testTextInput.receiveAction(TextInputAction.done),
+  );
   await tester.pump();
 }
 
@@ -128,40 +135,40 @@ void main() {
     expect(find.text(_chooseMode), findsNWidgets(2));
   });
 
-  testWidgets('a value typed during another save is not shown as saved', (
-    tester,
-  ) async {
-    final h = await pumpTimerSettingsPage(tester);
-    await _openSettings(tester);
-    final runThrough = h.services.settings.raidTimers.runThroughSeconds;
-    final reputation = h.services.settings.raidTimers.fenceReputationFor(
-      h.services.catalog.mode,
-    );
-    // Another save is in flight, so the settings controller skips these.
-    h.services.settings.busy = true;
-    await _enterAndSubmit(tester, _runThrough, '8:00');
-    await _enterAndSubmit(tester, _reputation, '2.50');
-    await tester.pumpAndSettle();
-    expect(find.text(_notSavedMessage), findsNWidgets(2));
-    expect(tester.widget<TextField>(_runThrough).controller!.text, '8:00');
-    expect(h.services.settings.raidTimers.runThroughSeconds, runThrough);
-    expect(
-      h.services.settings.raidTimers.fenceReputationFor(
-        h.services.catalog.mode,
-      ),
-      reputation,
-    );
-
-    // Once the other save is done, committing the same text saves it.
-    h.services.settings.busy = false;
-    await _enterAndSubmit(tester, _runThrough, '8:00');
-    await pumpUntil(
-      tester,
-      () => h.services.settings.raidTimers.runThroughSeconds == 480,
-    );
-    await tester.pumpAndSettle();
-    expect(find.text(_notSavedMessage), findsOneWidget);
-  });
+  testWidgets(
+    'timer entries wait for another save and apply without resubmitting',
+    (tester) async {
+      final db = GatedDatabase(NativeDatabase.memory());
+      final h = await pumpTimerSettingsPage(tester, database: db);
+      await _openSettings(tester);
+      final settings = h.services.settings;
+      final runThrough = settings.raidTimers.runThroughSeconds;
+      final mode = h.services.catalog.mode;
+      final reputation = settings.raidTimers.fenceReputationFor(mode);
+      final gate = db.saveGate = Completer<void>();
+      await tester.runAsync(() async {
+        unawaited(settings.setThemeChoice(ThemeChoice.light));
+        await db.saveEntered.future;
+      });
+      try {
+        await _enterAndSubmit(tester, _runThrough, '8:00');
+        await _enterAndSubmit(tester, _reputation, '2.50');
+        expect(tester.widget<TextField>(_runThrough).controller!.text, '8:00');
+        expect(settings.raidTimers.runThroughSeconds, runThrough);
+        expect(settings.raidTimers.fenceReputationFor(mode), reputation);
+      } finally {
+        db.saveGate = null;
+        await tester.runAsync(() async {
+          gate.complete();
+          await settings.writesSettled;
+        });
+      }
+      await tester.pumpAndSettle();
+      expect(find.text(_notSavedMessage), findsNothing);
+      expect(settings.raidTimers.runThroughSeconds, 480);
+      expect(settings.raidTimers.fenceReputationFor(mode), 2.5);
+    },
+  );
 
   testWidgets('timer switches are saved', (tester) async {
     final h = await pumpTimerSettingsPage(tester);

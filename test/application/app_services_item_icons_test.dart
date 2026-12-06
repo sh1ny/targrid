@@ -8,7 +8,6 @@ import 'package:targrid/application/item_icon_cache.dart';
 import 'package:targrid/data/database.dart';
 import 'package:targrid/data/item_icon_client.dart';
 import 'package:targrid/domain/catalog.dart';
-import 'package:targrid/domain/settings.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -93,7 +92,7 @@ void main() {
     );
     addTearDown(services.dispose);
     await services.settings.save(
-      AppSettings(mode: GameMode.pvp, selectedMap: 'woods'),
+      (current) => current.copyWith(mode: GameMode.pvp, selectedMap: 'woods'),
     );
 
     await services.initialize();

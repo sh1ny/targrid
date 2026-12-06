@@ -13,6 +13,9 @@ class GatedDatabase extends BlackgridDatabase {
   /// Completes when a held settings write starts waiting.
   final Completer<void> saveEntered = Completer<void>();
 
+  /// Values committed successfully, in write order.
+  final saved = <AppSettings>[];
+
   @override
   Future<void> saveSettings(AppSettings settings) async {
     final gate = saveGate;
@@ -21,5 +24,6 @@ class GatedDatabase extends BlackgridDatabase {
       await gate.future;
     }
     await super.saveSettings(settings);
+    saved.add(settings);
   }
 }
