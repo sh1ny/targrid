@@ -1842,7 +1842,7 @@ void main() {
       for (final timersShown in [true, false]) {
         await tester.runAsync(
           () => h.services.settings.setRaidTimers(
-            h.services.settings.raidTimers.copyWith(
+            (timers) => timers.copyWith(
               showTimeInRaid: timersShown,
               showRunThrough: timersShown,
               showScavCooldown: timersShown,
@@ -1913,7 +1913,7 @@ void main() {
     final h = await pumpM1(tester, size: const Size(960, 720), scale: 2);
     await tester.runAsync(
       () => h.services.settings.setRaidTimers(
-        h.services.settings.raidTimers.copyWith(showRunThrough: false),
+        (timers) => timers.copyWith(showRunThrough: false),
       ),
     );
     await tester.pumpAndSettle();

@@ -188,9 +188,7 @@ class RefreshRig {
 
   /// Selects [mode] in the settings and initializes the app.
   Future<void> launch(GameMode mode) async {
-    await services.settings.save(
-      services.settings.settings.copyWith(mode: mode),
-    );
+    await services.settings.setMode(mode);
     await services.initialize();
   }
 
@@ -363,10 +361,7 @@ class _MarkerRefreshRig {
     mapData.addListener(observe);
     try {
       await services.settings.save(
-        services.settings.settings.copyWith(
-          mode: GameMode.pve,
-          selectedMap: 'woods',
-        ),
+        (current) => current.copyWith(mode: GameMode.pve, selectedMap: 'woods'),
       );
       await services.initialize();
       return await admitted.future;
@@ -748,7 +743,7 @@ void main() {
       net = rig.net;
       database = rig.database;
       await services.settings.save(
-        services.settings.settings.copyWith(
+        (current) => current.copyWith(
           mode: GameMode.pvp,
           selectedMap: 'woods',
           screenshotDirectory: screenshots.path,
@@ -815,9 +810,7 @@ void main() {
       if (!releaseMapResponses.isCompleted) releaseMapResponses.complete();
       await services.dispose();
     });
-    await services.settings.save(
-      services.settings.settings.copyWith(mode: GameMode.pvp),
-    );
+    await services.settings.setMode(GameMode.pvp);
 
     await services.initialize();
     await mapRequestStarted.future;

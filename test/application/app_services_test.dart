@@ -9,7 +9,6 @@ import 'package:targrid/data/database.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/local_progress.dart';
 import 'package:targrid/domain/local_progress_store.dart';
-import 'package:targrid/domain/settings.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart' show FlutterError;
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +18,7 @@ import 'package:http/testing.dart';
 import '../fixtures/m1/catalog/fixture.dart';
 import '../support/fake_audio_port.dart';
 import '../support/fake_recycle_port.dart';
+import 'support/gated_database.dart';
 
 Future<void> _whenMapSession(
   AppServices services,
@@ -124,7 +124,7 @@ void main() {
       await root.delete(recursive: true);
     });
     await services.settings.save(
-      AppSettings(
+      (current) => current.copyWith(
         gameLogDirectory: '${root.path}/logs',
         screenshotDirectory: shots.path,
         cleanUpRaidScreenshots: true,
@@ -177,7 +177,7 @@ void main() {
       client: MockClient((request) async => http.Response('', 503)),
     );
     addTearDown(services.dispose);
-    await services.settings.save(AppSettings(mode: GameMode.pvp));
+    await services.settings.setMode(GameMode.pvp);
     await services.mapSession.initialize();
     await services.localProgress.ready;
     await services.catalog.setMode(GameMode.pvp);
@@ -265,7 +265,7 @@ void main() {
         if (!disposed) await services.dispose();
         await root.delete(recursive: true);
       });
-      await services.settings.save(AppSettings(gameLogDirectory: root.path));
+      await services.settings.setMapInputs(gameLogDirectory: root.path);
       await services.initialize();
       await services.localProgress.settled;
 
@@ -322,7 +322,7 @@ void main() {
       await services.dispose();
       await root.delete(recursive: true);
     });
-    await services.settings.save(AppSettings(gameLogDirectory: root.path));
+    await services.settings.setMapInputs(gameLogDirectory: root.path);
     await services.initialize();
 
     expect(services.catalog.mode, GameMode.pve);
@@ -366,7 +366,7 @@ void main() {
         if (!disposed) await services.dispose();
         await root.delete(recursive: true);
       });
-      await services.settings.save(AppSettings(gameLogDirectory: root.path));
+      await services.settings.setMapInputs(gameLogDirectory: root.path);
       await services.initialize();
       await pumpEventQueue();
 
@@ -433,7 +433,7 @@ void main() {
         await root.delete(recursive: true);
       });
       await services.settings.save(
-        AppSettings(
+        (current) => current.copyWith(
           mode: GameMode.pvp,
           selectedMap: 'woods',
           gameLogDirectory: '${root.path}/first',
@@ -485,28 +485,54 @@ void main() {
       expect(requests.map((r) => r.url.host), everyElement('json.tarkov.dev'));
     },
   );
-  test(
-    'review 1 rejected busy preference cannot cancel a durable mode transition',
-    () async {
-      final database = _DelayedCatalogDatabase();
-      final services = AppServices(
-        database: database,
-        client: MockClient((r) async => http.Response('', 503)),
-      );
-      addTearDown(services.dispose);
-      await services.initialize();
-      database.hold = true;
-      final first = services.setMode(GameMode.pve);
-      expect(await services.setMode(GameMode.pvp), isFalse);
-      await database.entered(GameMode.pve);
-      expect(services.catalog.mode, GameMode.pve);
-      expect(services.progress.mode, GameMode.pve);
-      database.reads[GameMode.pve]!.complete(null);
-      expect(await first, isTrue);
-      expect(services.settings.settings.mode, GameMode.pve);
-      expect(services.catalog.mode, GameMode.pve);
-    },
-  );
+  test('second mode change during a save is applied', () async {
+    final database = GatedDatabase(NativeDatabase.memory());
+    final services = AppServices(
+      database: database,
+      client: MockClient((r) async => http.Response('', 503)),
+    );
+    addTearDown(services.dispose);
+    await services.initialize();
+    final gate = database.saveGate = Completer<void>();
+    final first = services.setMode(GameMode.pve);
+    await database.saveEntered.future;
+    final second = services.setMode(GameMode.pvp);
+    final duringSave = services.catalog.mode;
+    database.saveGate = null;
+    gate.complete();
+    await first;
+    expect(await second, isTrue);
+    expect(duringSave, GameMode.unknown);
+    expect(database.saved.map((value) => value.mode), [
+      GameMode.pve,
+      GameMode.pvp,
+    ]);
+    expect((await database.readSettings()).settings.mode, GameMode.pvp);
+    expect(services.catalog.mode, GameMode.pvp);
+    expect(services.progress.mode, GameMode.pvp);
+  });
+  test('failed first settings save does not discard the next edit', () async {
+    final database = GatedDatabase(NativeDatabase.memory());
+    final services = AppServices(
+      database: database,
+      client: MockClient((r) async => http.Response('', 503)),
+    );
+    addTearDown(services.dispose);
+    await services.initialize();
+    final gate = database.saveGate = Completer<void>();
+    final first = services.settings.setMapInputs(gameLogDirectory: r'C:\logs');
+    await database.saveEntered.future;
+    final second = services.settings.setMapInputs(
+      screenshotDirectory: r'C:\shots',
+    );
+    database.saveGate = null;
+    gate.completeError(StateError('settings write failed'));
+    expect(await first, isFalse);
+    expect(await second, isTrue);
+    final value = (await database.readSettings()).settings;
+    expect(value.gameLogDirectory, isEmpty);
+    expect(value.screenshotDirectory, r'C:\shots');
+  });
   test(
     'review 1 obsolete catalog read cannot restore catalog activity mode',
     () async {

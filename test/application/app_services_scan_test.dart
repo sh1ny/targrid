@@ -70,7 +70,9 @@ class _Rig {
 
   Future<void> start() async {
     if (liveScanSaved) {
-      await services.settings.save(AppSettings(liveScan: true));
+      await services.settings.save(
+        (current) => current.copyWith(liveScan: true),
+      );
     }
     await services.initialize();
     await services.scanner.settled;

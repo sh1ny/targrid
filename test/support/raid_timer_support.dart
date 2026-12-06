@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:targrid/data/database.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/ui/app.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
@@ -61,13 +62,18 @@ Future<M1Harness> pumpTimerApp(
 Future<M1Harness> pumpTimerSettingsPage(
   WidgetTester tester, {
   GameMode mode = GameMode.pvp,
+  BlackgridDatabase? database,
 }) async {
   tester.view.physicalSize = const Size(1672, 941);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   final h = (await tester.runAsync(() async {
-    final result = M1Harness(clock: () => timerNow, shapeWire: addScavCooldown);
+    final result = M1Harness(
+      clock: () => timerNow,
+      shapeWire: addScavCooldown,
+      database: database,
+    );
     await result.initialize(mode: mode);
     return result;
   }))!;

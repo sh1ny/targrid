@@ -1,5 +1,4 @@
 import 'package:targrid/domain/raid_timers.dart';
-import 'package:targrid/domain/settings.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -43,8 +42,9 @@ void main() {
     expect(_inStrip(find.byType(Text)), findsWidgets);
 
     await tester.runAsync(
-      () =>
-          h.services.settings.setRaidTimers(RaidTimerSettings(enabled: false)),
+      () => h.services.settings.setRaidTimers(
+        (timers) => timers.copyWith(enabled: false),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -66,7 +66,8 @@ void main() {
     final h = await pumpTimerApp(tester);
     await tester.runAsync(
       () => h.services.settings.setRaidTimers(
-        RaidTimerSettings(showTimeInRaid: false, showRunThrough: false),
+        (timers) =>
+            timers.copyWith(showTimeInRaid: false, showRunThrough: false),
       ),
     );
     await tester.pumpAndSettle();

@@ -40,7 +40,10 @@ void main() {
     final preview = parseLegacySources(
       legacyBytes(settings: syntheticSettings(), history: syntheticHistory()),
     );
-    await h.services.importer.commit(preview, replaceExisting: false);
+    expect(
+      await h.services.settings.commitImport(preview, replaceExisting: false),
+      isTrue,
+    );
     await h.services.reloadAfterImport();
     expect(h.services.history.rows.length, 2);
     expect(h.services.settings.pins.length, 1);

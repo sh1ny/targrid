@@ -805,9 +805,8 @@ class BlackgridDatabase extends _$BlackgridDatabase
   /// read through the tolerant [readSettings], so local inputs (folders, follow
   /// switch, live scan and scan hotkey) always keep their stored values. With
   /// [replaceExisting] off and a settings row present, nothing is written to
-  /// settings. A settings save that lands between this commit and the app's
-  /// reload can still overwrite the imported preferences; that is existing
-  /// behaviour.
+  /// settings. The app serializes this transaction and the settings readback
+  /// with ordinary preference writes.
   Future<void> commitImport(
     ImportPreview preview, {
     required bool replaceExisting,
