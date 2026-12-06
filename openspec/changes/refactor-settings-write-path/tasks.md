@@ -21,7 +21,7 @@
 
 ## 1. Record Settings ownership
 
-- [ ] 1.1 Write ADR 0064 and update the architecture index and ownership notes for C2, C3 and C5. Check that the ADR preserves the existing database and feature contracts and records the Settings-only amendments to 0002 and 0031.
+- [x] 1.1 Write ADR 0064 and update the architecture index and ownership notes for C2, C3 and C5. Check that the ADR preserves the existing database and feature contracts and records the Settings-only amendments to 0002 and 0031.
 
 ## 2. Queue edits and split the sections
 
