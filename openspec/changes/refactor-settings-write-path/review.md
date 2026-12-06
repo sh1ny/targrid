@@ -2,35 +2,36 @@
 
 ## Metadata
 
-- **Round:** 2 (recheck of required changes)
-- **Prior round:** Round 2 returned APPROVE_WITH_CHANGES. Round 1's C-1 and M-1 to M-5 were resolved, and S-1 and S-2 were applied. One Moderate remained open: M-6, where a text draft that returns to the saved value while a different value is pending is never submitted. It came with three required edits. Suggestion S-3 was optional.
+- **Round:** 3 (recheck of a wording-only amendment)
+- **Prior round:** Round 2 rechecked the required changes and recorded VERDICT: APPROVE_WITH_CHANGES with CHANGES_APPLIED: yes. C-1 and M-1 to M-6 were resolved. S-1 and S-2 were applied. S-3 was rebutted and the reviewer accepted the rebuttal, because this OpenSpec version rejects a MODIFIED delta that leaves out an existing scenario title. The three M-6 required edits were applied at `design.md:171`, `design.md:84` and `spec.md:48-51`. This round does not reopen any of those findings. Editing the delta spec after approval voids the earlier verdict for the edited contents, so this round rechecks only the amended paragraph.
 - **Reviewer:** fresh-context agent (Claude Agent SDK, claude-opus-5-5)
 - **Reviewed:**
-  - Artifacts: `openspec/changes/refactor-settings-write-path/review.md` (prior round), `design.md` (Flow & State Gaps, Carried constraints), and `specs/settings-page/spec.md`. Also `AGENTS.md` and `openspec/schemas/specwright/templates/review.md`.
-  - Skills: `.claude/skills/dart-write-documentation/SKILL.md` and `.claude/skills/flutter-add-widget-test/SKILL.md`.
-  - Source: `lib/ui/settings/commit_field.dart:1-204`.
-  - Scope: only the three M-6 required edits. Unrelated changes and settled decisions were not reopened.
+  - Artifacts: `openspec/changes/refactor-settings-write-path/review.md` (round 2), `specs/settings-page/spec.md` ("Requirement: Changes save as they are made", `:26-61`), `design.md` (D4 `:51-59`, C7 and C8 `:84-85`, State & Ownership `:141`, Flow & State Gaps `:168` and `:171`), and the canonical `openspec/specs/settings-page/spec.md` ("Requirement: Game files section" `:135-156` and "Requirement: Changes save as they are made" `:158-167`). Also `AGENTS.md` and `openspec/schemas/specwright/templates/review.md`.
+  - Skills: `.claude/skills/dart-write-documentation/SKILL.md`. It applies only to the C7 `CommitField` doc comment written during apply. This round reviewed no Dart.
+  - Scope: only the distinction between a failed text edit and a failed switch, selector or slider. No source code under development, no game interaction and no runtime checks.
 
 ## Findings
 
-**Prior disposition (round 2)**
+**The amended distinction (`spec.md:27`)**
 
-- C-1 and M-1 to M-5 were resolved in round 2. S-1 and S-2 were applied in round 2. None of them was rechecked.
-- **S-3 (title of the retained scenario "Setting disabled while saving"): not applied, accepted.** This was a suggestion, not a required change. This OpenSpec version rejects a MODIFIED delta that leaves out an existing scenario title, so the title stays as it is (spec.md:16-19).
-- **M-6 (a text draft equal to the old saved value is not submitted): resolved.** The required-change recheck follows.
+The amendment reads: "When a save fails, the last saved value SHALL remain in use. A switch, selector or slider SHALL return to that value unless it has a newer edit. A text field SHALL keep the typed text."
 
-**Required-change recheck**
+1. **It preserves the canonical Game files rule.**
+   - The delta does not modify "Requirement: Game files section", so that requirement stays in force after archive.
+   - That requirement says a failed folder save keeps the typed text and shows that it was not saved, and the folder in use does not change (canonical `:136`, `:146-148`).
+   - The amended paragraph now matches that rule on both points: the text field keeps the typed text, and the last saved value stays in use.
+   - A version that told every control to return to the saved value would have contradicted Game files. Separating text fields from the other controls removes that conflict.
 
-1. **Flow & State Gaps draft submission rule: applied.**
-   - `design.md:171` now ends with the required text, word for word: "A field submits its draft when the draft differs from the field's latest submitted text, or from the published value when nothing is pending, so a draft equal to the old saved value is submitted while a newer value is pending. A previous text result cannot replace a newer draft."
-   - The old sentence, which only said to keep such a draft, is gone.
-2. **C7 and its doc-comment destination: applied.**
-   - `design.md:84` matches the required wording, Kind and Destination word for word.
-   - The destination exists: `CommitField` is public at `lib/ui/settings/commit_field.dart:67`, and its `///` block is at `:55-66`, which is a valid place for a dartdoc invariant.
-   - During apply, that block must be rewritten. The current sentence "An edit that equals [value], or that is already being committed, is not committed again" (`:62-63`) contradicts C7. It describes the `widget.value` early return at `:161-164` that the change replaces. This is expected apply work, not an outstanding design edit.
-3. **"Retype the saved folder during a save" scenario: applied.**
-   - The scenario is at `spec.md:48-51`, under "Requirement: Changes save as they are made". Its GIVEN, WHEN and THEN text matches the required change word for word.
-   - It can be asserted with a `CommitField` widget test. A hand-written fake `onCommit` would hold the B save on a completer. The test would then use `enterText` and a focus change, as `flutter-add-widget-test` describes. This follows AGENTS.md: no sleeps and no mocking package.
+2. **It is consistent with the approved design.**
+   - D4 (`design.md:53`) and its rejected alternative are about pending *choices*: a switch tap, and the mode and theme selection. The Flow & State Gaps entry at `:168` limits the inversion and selection rules to switches and segmented controls.
+   - Text fields are handled separately at `:171` and by C7 (`:84`): "an older field result cannot replace a newer draft." Nothing in either says a failed text result rewrites the field.
+   - C8 (`:85`) holds: app consumers use committed settings ("the last saved value SHALL remain in use"), and the failure stays visible.
+   - "Unless it has a newer edit" matches D4's "unless a newer edit is waiting".
+
+3. **It is consistent with the existing delta scenarios.**
+   - "Another queued save does not clear a failure" (`spec.md:58-61`): the Follow logs switch shows its previous value. This is the switch branch.
+   - "A failed first save does not discard the next edit" (`:53-56`): "the old game log folder remains in use" describes the value in use, not the field's text, so keeping the typed text does not conflict.
+   - "Retype the saved folder during a save" (`:48-51`): if save B fails, the field keeps its newer draft A, which agrees with both "keep the typed text" and C7.
 
 ### Critical (blocking)
 
@@ -38,24 +39,26 @@ None.
 
 ### Moderate
 
-None open. M-6 is resolved.
+None.
 
 ### Suggestions
 
-None new. S-3 was not applied, for the reason above.
+- **S-4 (optional, wording):** The State & Ownership row for "Pending control values, text, and focus" (`design.md:141`) says "once it settles, show the published value unless a newer draft exists."
+  - Read literally for a text field, a failed save could reset the field to the published value when there is no *newer* draft than the failed one. That reading would conflict with canonical `:136`.
+  - The binding spec text and C7 settle the behavior, so this does not block.
+  - If the design is touched again, the row could say: "a failed text save keeps its draft; other controls show the published value unless a newer edit exists."
+  - Editing `design.md` would void this verdict, so apply it only together with another recheck.
 
 ## Verdict
 
-VERDICT: APPROVE_WITH_CHANGES
+VERDICT: APPROVE
 
 ## Required Changes
 
-1. In `design.md`, Flow & State Gaps (line 171), replace the last sentence with the required draft submission rule. **Applied** (`design.md:171`).
-2. In `design.md`, Carried constraints, change C7 and give it the `CommitField` doc-comment destination. **Applied** (`design.md:84`).
-3. In `specs/settings-page/spec.md`, add the scenario "Retype the saved folder during a save". **Applied** (`spec.md:48-51`).
+None.
 
-CHANGES_APPLIED: yes
+CHANGES_APPLIED: n/a
 
 ## Rebuttals
 
-- **S-3:** rebutted. This OpenSpec version rejects a MODIFIED delta that leaves out an existing scenario title, so "Setting disabled while saving" keeps its title. Accepted by reviewer. It was a suggestion and does not block.
+- **S-3 (round 2):** rebutted, and the reviewer accepted the rebuttal. This round did not reopen it.
