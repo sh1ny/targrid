@@ -1045,7 +1045,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ## Resolved selection
 
-Versions come from the committed `pubspec.lock` and the pinned Flutter 3.50.1 / Dart 3.14.0 toolchain. Some transitive packages supply native build hooks rather than application Dart code; they are included conservatively in this record. Verbatim license texts below were read from the resolved packages through the official Dart tooling.
+Versions come from the committed `pubspec.lock` and the pinned Flutter 3.50.2 / Dart 3.14.2 toolchain. Some transitive packages supply native build hooks rather than application Dart code; they are included conservatively in this record. Verbatim license texts below were read from the resolved packages through the official Dart tooling.
 
 | Input | Resolved version | Use | Source |
 | --- | --- | --- | --- |
@@ -1059,8 +1059,8 @@ Versions come from the committed `pubspec.lock` and the pinned Flutter 3.50.1 / 
 | drift | 2.35.4 | Application dependency or native build hook| [pub.dev](https://pub.dev/packages/drift/versions/2.35.4) |
 | ffi | 2.2.0 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/ffi/versions/2.2.0) |
 | file | 7.0.1 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/file/versions/7.0.1) |
-| flutter | Flutter 3.50.1 | Framework / desktop runtime | [Flutter](https://github.com/flutter/flutter/tree/3.50.1) |
-| flutter_localizations | Flutter 3.50.1 | Flutter SDK localization | [Flutter](https://github.com/flutter/flutter/tree/3.50.1/packages/flutter_localizations) |
+| flutter | Flutter 3.50.2 | Framework / desktop runtime | [Flutter](https://github.com/flutter/flutter/tree/3.50.2) |
+| flutter_localizations | Flutter 3.50.2 | Flutter SDK localization | [Flutter](https://github.com/flutter/flutter/tree/3.50.2/packages/flutter_localizations) |
 | glob | 2.2.0 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/glob/versions/2.2.0) |
 | hooks | 2.2.0 | Application dependency or native build hook| [pub.dev](https://pub.dev/packages/hooks/versions/2.2.0) |
 | http | 1.6.0 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/http/versions/1.6.0) |
@@ -1069,24 +1069,24 @@ Versions come from the committed `pubspec.lock` and the pinned Flutter 3.50.1 / 
 | listen | 1.0.1 | Flutter framework dependency | [pub.dev](https://pub.dev/packages/listen/versions/1.0.1) |
 | logging | 1.3.0 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/logging/versions/1.3.0) |
 | material_color_utilities | 0.13.0 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/material_color_utilities/versions/0.13.0) |
-| material_ui | 1.11.1 | Material widgets and theme | [pub.dev](https://pub.dev/packages/material_ui/versions/1.11.1) |
+| material_ui | 1.12.0 | Material widgets and theme | [pub.dev](https://pub.dev/packages/material_ui/versions/1.12.0) |
 | meta | 1.19.0 | Application dependency or native build hook| [pub.dev](https://pub.dev/packages/meta/versions/1.19.0) |
 | native_toolchain_c | 0.19.2 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/native_toolchain_c/versions/0.19.2) |
 | path | 1.9.1 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/path/versions/1.9.1) |
 | pub_semver | 2.2.1 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/pub_semver/versions/2.2.1) |
 | record_use | 1.1.1 | Application dependency or native build hook| [pub.dev](https://pub.dev/packages/record_use/versions/1.1.1) |
-| sky_engine | Flutter 3.50.1 | Engine / aggregate native notices | [Flutter](https://github.com/flutter/flutter/tree/3.50.1) |
+| sky_engine | Flutter 3.50.2 | Engine / aggregate native notices | [Flutter](https://github.com/flutter/flutter/tree/3.50.2) |
 | source_span | 1.10.2 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/source_span/versions/1.10.2) |
-| sqlite3 | 3.9.2 | Application dependency or native build hook| [pub.dev](https://pub.dev/packages/sqlite3/versions/3.9.2) |
+| sqlite3 | 3.9.3 | Application dependency or native build hook| [pub.dev](https://pub.dev/packages/sqlite3/versions/3.9.3) |
 | stack_trace | 1.12.2 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/stack_trace/versions/1.12.2) |
 | stream_channel | 2.1.4 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/stream_channel/versions/2.1.4) |
 | string_scanner | 1.4.1 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/string_scanner/versions/1.4.1) |
 | term_glyph | 1.2.2 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/term_glyph/versions/1.2.2) |
 | typed_data | 1.4.0 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/typed_data/versions/1.4.0) |
 | unorm_dart | 0.3.4 | Item-title NFKC normalisation | [pub.dev](https://pub.dev/packages/unorm_dart/versions/0.3.4) |
-| vector_graphics | 1.3.1 | Native compiled-vector rendering| [pub.dev](https://pub.dev/packages/vector_graphics/versions/1.3.1) |
+| vector_graphics | 1.3.2 | Native compiled-vector rendering| [pub.dev](https://pub.dev/packages/vector_graphics/versions/1.3.2) |
 | vector_graphics_codec | 1.2.0 | Compiled-vector decoding | [pub.dev](https://pub.dev/packages/vector_graphics_codec/versions/1.2.0) |
-| vector_graphics_compiler | 1.3.7 | Offline map preparation| [pub.dev](https://pub.dev/packages/vector_graphics_compiler/versions/1.3.7) |
+| vector_graphics_compiler | 1.3.8 | Offline map preparation| [pub.dev](https://pub.dev/packages/vector_graphics_compiler/versions/1.3.8) |
 | xml | 7.0.1 | Offline SVG dependency/style preparation | [pub.dev](https://pub.dev/packages/xml/versions/7.0.1) |
 | image | 4.13.1 | Offline PNG validation| [pub.dev](https://pub.dev/packages/image/versions/4.13.1) |
 | petitparser | 7.0.2 | Preparation parser dependency | [pub.dev](https://pub.dev/packages/petitparser/versions/7.0.2) |
