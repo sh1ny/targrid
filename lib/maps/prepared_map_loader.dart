@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 
 import '../domain/settings.dart' show supportedMaps;
+import 'artwork_output_closure.dart';
 import 'downloaded_map_pack.dart';
 import 'prepared_map.dart';
 
@@ -121,14 +122,10 @@ class PreparedMapPackLoader {
         throw const FormatException('Duplicate prepared output identity.');
       }
     }
-    for (final map in maps) {
-      for (final path in [
-        for (final component in map.components) component.path,
-        for (final tile in map.tiles) tile.path,
-        for (final dependency in map.rasterDependencies)
-          ...dependency.assetPaths,
-      ]) {
-        if (!outputs.contains(path)) {
+    for (final value
+        in (manifest['maps'] as List).cast<Map<String, dynamic>>()) {
+      for (final path in ArtworkOutputClosure.drawablePaths(value)) {
+        if (!outputs.contains(preparedAssetPath(root, path))) {
           throw const FormatException('Prepared scene escapes output closure.');
         }
       }

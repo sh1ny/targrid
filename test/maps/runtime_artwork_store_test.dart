@@ -13,6 +13,30 @@ import 'support/runtime_artwork_fixture.dart';
 
 typedef Fixture = ({RuntimeArtworkPlan plan, Map<Uri, Uint8List> originals});
 
+Future<(Directory, Map<String, dynamic>)> _restorePreviousFactory(
+  Directory profile,
+) async {
+  final fixture = jsonDecode(
+    await File(
+      'test/fixtures/maps/runtime_artwork/previous_factory_receipt.json',
+    ).readAsString(),
+  ) as Map<String, dynamic>;
+  final receipt = fixture['receipt'] as Map<String, dynamic>;
+  final id = receipt['payload']['identity'] as String;
+  final destination = Directory('${profile.path}/map-art/maps/factory/$id');
+  await destination.create(recursive: true);
+  for (final file in (fixture['files'] as Map<String, dynamic>).entries) {
+    final output = File('${destination.path}/${file.key}');
+    await output.parent.create(recursive: true);
+    await output.writeAsBytes(base64Decode(file.value as String));
+  }
+  await File('${destination.path}/receipt.json')
+      .writeAsString(jsonEncode(receipt));
+  await File('${profile.path}/map-art/leases/factory/$id.lock')
+      .create(recursive: true);
+  return (destination, receipt);
+}
+
 void main() {
   late Fixture a, b, c;
   late Directory profile;
@@ -126,6 +150,66 @@ void main() {
       RuntimeArtworkAvailability.unavailable,
     );
   });
+
+  test(
+    'reopens an unchanged receipt from the previous publisher without fetching',
+    () async {
+      await _restorePreviousFactory(profile);
+      final current = await store.resolve(a.plan.maps['factory']!);
+      addTearDown(() => current.generation?.close());
+      expect(current.availability, RuntimeArtworkAvailability.current);
+      const path = 'artwork/factory/Base.vec';
+      final bytes = await current.generation!.readAsset(path);
+      expect(
+        fixtureSha(bytes),
+        a.plan.maps['factory']!.outputs[path]!.originalSha256,
+      );
+      await current.generation!.close();
+      final earlier = await store.resolve(b.plan.maps['factory']!);
+      addTearDown(() => earlier.generation?.close());
+      expect(earlier.availability, RuntimeArtworkAvailability.earlier);
+      expect(await earlier.generation!.readAsset(path), bytes);
+    },
+  );
+
+  test(
+    'refuses a resealed receipt whose outputs or substitutions exceed its map',
+    () async {
+      for (final change in ['missing', 'extra', 'unused']) {
+        final root = await profile.createTemp('$change-');
+        final (directory, receipt) = await _restorePreviousFactory(root);
+        final payload = receipt['payload'] as Map<String, dynamic>;
+        final outputs = payload['outputs'] as Map<String, dynamic>;
+        switch (change) {
+          case 'missing':
+            const path = 'artwork/factory/Base.compiler.svg';
+            outputs.remove(path);
+            await File('${directory.path}/$path').delete();
+          case 'extra':
+            const path = 'artwork/factory/extra.svg';
+            final bytes = utf8.encode('<svg/>');
+            await File('${directory.path}/$path').writeAsBytes(bytes);
+            outputs[path] = fixtureSha(bytes);
+          case 'unused':
+            final substitutions =
+                payload['canonicalSources'] as Map<String, dynamic>;
+            substitutions[fixtureSha([0])] = fixtureSha([1]);
+        }
+        receipt['sha256'] = fixtureSha(utf8.encode(canonicalJson(payload)));
+        await File('${directory.path}/receipt.json')
+            .writeAsString(jsonEncode(receipt));
+        final result = await RuntimeArtworkStore(root)
+            .resolve(a.plan.maps['factory']!);
+        await result.generation?.close();
+        expect(
+          result.availability,
+          RuntimeArtworkAvailability.unavailable,
+          reason: change,
+        );
+        expect(result.rejectedLocal, isTrue, reason: change);
+      }
+    },
+  );
 
   test('a validly sealed receipt cannot opt into an unsupported preparation format', () async {
     final map = a.plan.maps['factory']!;

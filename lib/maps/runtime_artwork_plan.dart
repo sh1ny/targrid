@@ -4,7 +4,8 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 
 import '../domain/settings.dart' show supportedMaps;
-import 'artwork_geometry.dart' show rawTilePath, vectorSourcePath;
+import 'artwork_geometry.dart' show vectorSourcePath;
+import 'artwork_output_closure.dart';
 import 'downloaded_map_pack.dart';
 import 'prepared_map.dart';
 
@@ -30,9 +31,6 @@ final _revisionPattern = RegExp(r'^[a-f0-9]{40}$');
 
 /// The two trusted checks and encoded size of a canonical PNG representation.
 typedef RuntimePngPin = ({String pixelsSha256, String fileSha256, int length});
-
-/// An ordinary reviewed file, plus its canonical representation for PNG tiles.
-typedef RuntimeArtworkOutput = ({String originalSha256, RuntimePngPin? png});
 
 /// One exact source carrier and its authorized representations.
 class RuntimeArtworkSource {
@@ -80,7 +78,7 @@ class RuntimeArtworkMap {
     this.calibration,
     this.svgRecord,
     Map<String, RuntimeArtworkSource> sources,
-    Map<String, RuntimeArtworkOutput> outputs,
+    Map<String, ArtworkOutputPin> outputs,
   ) : sources = Map.unmodifiable(sources),
       outputs = Map.unmodifiable(outputs);
 
@@ -100,7 +98,7 @@ class RuntimeArtworkMap {
   final Map<String, RuntimeArtworkSource> sources;
 
   /// The complete output oracle, including compiled vectors and witnesses.
-  final Map<String, RuntimeArtworkOutput> outputs;
+  final Map<String, ArtworkOutputPin> outputs;
 }
 
 /// The released artwork inputs and output oracles, independent of Flutter.
@@ -219,7 +217,6 @@ class RuntimeArtworkPlan {
         _invalid('$id calibration identity');
       }
       final sources = <String, RuntimeArtworkSource>{};
-      final outputs = <String, RuntimeArtworkOutput>{};
 
       RuntimeArtworkSource addSource(String path, {required bool tile}) {
         if (sources.containsKey(path)) _invalid('$id duplicate input $path');
@@ -235,57 +232,6 @@ class RuntimeArtworkPlan {
         return source;
       }
 
-      void output(
-        String path, [
-        RuntimeArtworkSource? tile,
-        bool shared = false,
-      ]) {
-        final hash = expected[path] ?? _invalid('unlisted output $path');
-        if (tile != null && tile.sha256 != hash) {
-          _invalid('unbound raster output $path');
-        }
-        final firstMapUse = usedOutputs.add(path);
-        if ((!firstMapUse || outputs.containsKey(path)) && !shared) {
-          _invalid('duplicate output $path');
-        }
-        outputs[path] = (originalSha256: hash, png: tile?.png);
-      }
-
-      void tiles(Object? value, String grid, String outputRoot) {
-        final seen = <(int, int)>{};
-        for (final item in _list(value, '$id/$grid tile inventory')) {
-          final tile = _object(item, 'tile');
-          final x = tile['x'];
-          final y = tile['y'];
-          if (x is! int ||
-              y is! int ||
-              x < 0 ||
-              y < 0 ||
-              x >= 16 ||
-              y >= 16 ||
-              !seen.add((x, y))) {
-            _invalid('$id/$grid tile coordinate');
-          }
-          final path = rawTilePath(id, grid, x, y);
-          if (tile['sourcePath'] != path) _invalid('$path source identity');
-          final source = addSource(path, tile: true);
-          if (tile['sourceSha256'] != source.sha256) {
-            _invalid('$path source hash');
-          }
-          switch (tile['empty']) {
-            case true when !tile.containsKey('path'):
-              output('evidence/tile-alpha/${source.sha256}.png', source, true);
-            case false when tile['path'] == '$outputRoot/$x/$y.png':
-              output('$outputRoot/$x/$y.png', source);
-            default:
-              _invalid('$path output path');
-          }
-        }
-        if (seen.length != 16 * 16) {
-          _invalid('$id/$grid incomplete tile inventory');
-        }
-      }
-
       Map<String, dynamic>? svgRecord;
       if (record['kind'] == 'vector') {
         final path = _path(record['sourceSvgPath'] ?? vectorSourcePath);
@@ -298,43 +244,22 @@ class RuntimeArtworkPlan {
       } else if (record['kind'] != 'raster') {
         _invalid('$id artwork kind');
       }
-      for (final item in _list(record['floors'], '$id floors')) {
-        final floor = _object(item, '$id floor');
-        final floorId = _part(floor['id']);
-        final artwork = _object(floor['artwork'], '$id/$floorId artwork');
-        if (artwork.containsKey('tiles')) {
-          tiles(artwork['tiles'], floorId, 'artwork/$id/$floorId');
-          continue;
-        }
-        if (svgRecord == null) _invalid('$id/$floorId vector input');
-        for (final raw in _list(
-          artwork['components'],
-          '$id/$floorId components',
-        )) {
-          final component = _object(raw, 'vector component');
-          final part = _part(component['id']);
-          for (final (key, suffix) in const [
-            ('path', '.vec'),
-            ('sourceSvg', '.svg'),
-            ('compilerSvg', '.compiler.svg'),
-          ]) {
-            final path = 'artwork/$id/$part$suffix';
-            if (component[key] != path) _invalid('$id vector $key');
-            output(path);
-          }
+      final closure = ArtworkOutputClosure.fromRecord(record);
+      for (final tile in closure.rasterOutputs) {
+        final source = addSource(tile.sourcePath, tile: true);
+        if (source.sha256 != tile.sourceSha256) {
+          _invalid('${tile.sourcePath} source hash');
         }
       }
-      for (final item in _list(
-        record['rasterDependencies'] ?? const [],
-        '$id dependencies',
-      )) {
-        final dep = _object(item, '$id dependency');
-        final name = _part(dep['id']);
-        tiles(
-          _object(dep['artwork'], '$id/$name artwork')['tiles'],
-          'dependency-$name',
-          'artwork/dependencies/$id/$name',
-        );
+      final outputs = closure.bind(
+        expected,
+        canonicalPin: (hash) => pins[hash]?.fileSha256,
+        requireListedRasterOriginals: true,
+      );
+      for (final path in outputs.keys) {
+        if (!usedOutputs.add(path) && !ArtworkOutputClosure.isWitness(path)) {
+          _invalid('duplicate output $path');
+        }
       }
       if (sources.isEmpty || outputs.isEmpty) {
         _invalid('$id empty artwork plan');
@@ -352,8 +277,7 @@ class RuntimeArtworkPlan {
         usedOutputs.length > _pathLimit ||
         expected.keys.any(
           (path) =>
-              (path.startsWith('artwork/') ||
-                  path.startsWith('evidence/tile-alpha/')) &&
+              ArtworkOutputClosure.containsArtwork(path) &&
               !usedOutputs.contains(path),
         )) {
       _invalid('unbounded or incomplete artwork closure');

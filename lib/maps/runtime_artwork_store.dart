@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
+import 'artwork_output_closure.dart';
 import 'live_map_normalizer.dart' show canonicalJson;
 import 'prepared_map.dart';
 import 'runtime_artwork_cache.dart';
@@ -585,6 +586,12 @@ _checkGeneration(String path, RuntimeArtworkMap plan, String identity) async {
     }
     final outputs = _hashes(rawOutputs);
     final canonicalSources = _hashes(rawCanonical);
+    final closure = ArtworkOutputClosure.fromRecord(record);
+    ArtworkOutputClosure.verifyExact(
+      closure.bind(outputs, canonicalPin: (hash) => canonicalSources[hash]),
+      outputs,
+      canonicalSources: canonicalSources,
+    );
     final root = path.replaceAll('\\', '/');
     final seen = <String>{};
     var bytes = 0;
@@ -598,9 +605,7 @@ _checkGeneration(String path, RuntimeArtworkMap plan, String identity) async {
       }
       if (relative == _receiptName) continue;
       final wanted = outputs[relative];
-      if (wanted == null ||
-          !seen.add(relative) ||
-          !_outputPath(relative, plan.id)) {
+      if (wanted == null || !seen.add(relative)) {
         throw FormatException('Unexpected output $relative');
       }
       final size = await entry.length();
@@ -616,18 +621,6 @@ _checkGeneration(String path, RuntimeArtworkMap plan, String identity) async {
     }
     final assetRoot = '$localArtworkAssetPrefix${plan.id}/$identity/';
     final map = PreparedMap.fromJson(record, assetRoot: assetRoot);
-    for (final relative in [
-      for (final component in map.components) component.path,
-      for (final tile in map.tiles) tile.path,
-      for (final dependency in map.rasterDependencies) ...dependency.assetPaths,
-    ]) {
-      if (!outputs.containsKey(relative.substring(assetRoot.length))) {
-        throw const FormatException(
-          'Installed scene escapes its verified artwork',
-        );
-      }
-    }
-    _verifyRasterRepresentation(record, outputs, canonicalSources);
     var current = true;
     try {
       verifyRuntimeArtworkCandidate(
@@ -645,52 +638,12 @@ _checkGeneration(String path, RuntimeArtworkMap plan, String identity) async {
   throw const FormatException('Invalid artwork receipt');
 }
 
-bool _outputPath(String path, String id) =>
-    path.startsWith('artwork/$id/') ||
-    path.startsWith('artwork/dependencies/$id/') ||
-    RegExp(r'^evidence/tile-alpha/[a-f0-9]{64}\.png$').hasMatch(path);
-
 Map<String, String> _hashes(Map<String, dynamic> input) => {
   for (final e in input.entries)
     e.key: e.value is String && _digest.hasMatch(e.value as String)
         ? e.value as String
         : (throw const FormatException('Invalid artwork receipt hash')),
 };
-
-void _verifyRasterRepresentation(
-  Map<String, dynamic> scene,
-  Map<String, String> outputs,
-  Map<String, String> canonicalSources,
-) {
-  final variants = <String>{};
-  for (final group in [
-    ...scene['floors'] as List,
-    ...?scene['rasterDependencies'] as List?,
-  ]) {
-    if (group case {'artwork': {'tiles': final List tiles}}) {
-      for (final row in tiles) {
-        if (row case {
-          'sourceSha256': final String hash,
-          'empty': final bool empty,
-        }) {
-          final canonical = canonicalSources[hash];
-          if (canonical != null) variants.add(hash);
-          final output = empty ? 'evidence/tile-alpha/$hash.png' : row['path'];
-          if (outputs[output] != (canonical ?? hash)) {
-            throw const FormatException(
-              'Installed raster representation mismatch',
-            );
-          }
-        } else {
-          throw const FormatException('Invalid raster source identity');
-        }
-      }
-    }
-  }
-  if (variants.length != canonicalSources.length) {
-    throw const FormatException('Unused canonical raster representation');
-  }
-}
 
 Future<Directory> _renameGeneration(Directory stage, String destination) =>
     stage.rename(destination);

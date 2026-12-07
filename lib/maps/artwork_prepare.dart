@@ -7,6 +7,7 @@ import 'package:vector_graphics_compiler/vector_graphics_compiler.dart'
     as vector;
 
 import 'artwork_geometry.dart';
+import 'artwork_output_closure.dart';
 import 'artwork_svg.dart';
 import 'live_map_normalizer.dart' show canonicalJson;
 
@@ -100,10 +101,6 @@ PngInspection inspectPng(Uint8List bytes, {int expectedSize = 256}) {
   }
   return PngInspection(right == 0, left, top, right, bottom);
 }
-
-/// The evidence path of an omitted tile, keyed by its original source hash.
-String emptyTileWitnessPath(String sourceHash) =>
-    'evidence/tile-alpha/$sourceHash.png';
 
 /// Whether a floor of a vector map is drawn solely with raster tiles.
 bool isRasterOverlay(Map floor) => floor['sourceTileUrl'] != null;

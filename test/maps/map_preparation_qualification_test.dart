@@ -133,6 +133,24 @@ void main() {
   Future<Directory> candidate(String name) =>
       fixtures.copyCandidate(Directory('${temporary.path}/$name'));
 
+  test(
+    'promotion refuses an artwork inventory outside the map records',
+    () async {
+      final private = await candidate('extra-artwork');
+      final manifest = await readManifest(private);
+      const path = 'artwork/factory/extra.svg';
+      await packFile(private, path).writeAsString('<svg/>');
+      (manifest['outputs'] as List).add({'path': path});
+      await saveManifest(private, manifest, refreshOutputs: true);
+      final packs = Directory('${temporary.path}/packs');
+      await expectLater(
+        promoteCandidate(private, packs),
+        throwsFormatException,
+      );
+      expect(await File('${packs.path}/active.json').exists(), isFalse);
+    },
+  );
+
   test('candidate rejects divergent extents and legacy floor keys', () async {
     for (final mutation in ['extent', 'manifest', 'calibration']) {
       final private = await candidate('floor-$mutation');

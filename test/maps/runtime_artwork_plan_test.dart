@@ -71,7 +71,7 @@ void main() {
       final output =
           plan.maps['groundzero']!.outputs['evidence/tile-alpha/$old.png']!;
       expect(output.originalSha256, old);
-      expect(output.png!.fileSha256, first.fileSha256);
+      expect(output.canonicalSha256, first.fileSha256);
     },
   );
 
