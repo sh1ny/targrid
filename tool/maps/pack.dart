@@ -1383,9 +1383,9 @@ Future<Map<String, dynamic>> _validateDownloadedControls(
 
 /// Projects a verified materialized candidate into a metadata-only release.
 ///
-/// The tile rows retain their reviewed original hashes even if preparation
-/// used a verified canonical representation. The other artwork hashes remain
-/// exact; no source or compiled art is copied into [destination].
+/// The downloaded manifest keeps the reviewed original file hashes, including
+/// raster hashes in its tile rows and output list, even when the tool
+/// materialized verified canonical PNGs. No artwork is copied to [destination].
 Future<Map<String, dynamic>> writeDownloadedCandidate(
   Directory materialized,
   Directory destination,

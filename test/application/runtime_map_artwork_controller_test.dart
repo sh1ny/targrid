@@ -221,6 +221,7 @@ void main() {
     final store = RecheckingArtworkStore(profile);
     addTearDown(() => profile.delete(recursive: true));
     final file = await seedSyntheticFactory(store, fixture);
+    final verifiedBytes = await file.readAsBytes();
     final client = MockClient((_) async => http.Response('', 404));
     final artwork = RuntimeMapArtworkController(
       store: store,
@@ -232,7 +233,9 @@ void main() {
       client.close();
     });
     PreparedMap? bound;
+    var reject = false;
     await artwork.open((map, publish) async {
+      if (reject) return false;
       bound = map;
       publish();
       return true;
@@ -250,6 +253,15 @@ void main() {
       artwork.readAsset(path, _noBundle),
       throwsFormatException,
     );
+
+    await file.writeAsBytes(verifiedBytes);
+    reject = true;
+    await artwork.install();
+    expect(bound, same(previous));
+    final retry = artwork.statusFor('factory');
+    expect(retry.rejectedLocal, isFalse);
+    expect(retry.keptPrevious, isFalse);
+    expect(retry.progress?.message, 'Could not open downloaded map artwork.');
   }, timeout: const Timeout(Duration(minutes: 2)));
 }
 

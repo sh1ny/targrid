@@ -221,9 +221,10 @@ class RuntimeMapArtworkController extends ChangeNotifier {
     final status = _state(id);
     final previous = status.bound;
     status.rejectedLocal = choice.rejectedLocal;
+    status.keptPrevious =
+        previous != null && choice.rejectedLocal && generation == null;
     if (generation == null) {
       status.resolved = true;
-      if (previous != null && choice.rejectedLocal) status.keptPrevious = true;
       if (expectCurrent) _failedHandoff(status, id);
       _notify();
       return;
@@ -241,7 +242,6 @@ class RuntimeMapArtworkController extends ChangeNotifier {
         status.bound = offer;
         status.availability = choice.availability;
         status.resolved = true;
-        status.keptPrevious = false;
       });
     } finally {
       if (accepted && previous != null && !identical(previous, offer)) {
