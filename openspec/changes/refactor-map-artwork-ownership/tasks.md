@@ -17,7 +17,7 @@
 
 ## 1. Record map artwork authority
 
-- [ ] 1.1 Record the closure and artwork owner in a new ADR extending ADR-0062 and ADR-0063. Update the architecture's module and ownership rows. Check that the ADR preserves existing download pins, byte formats, store writer and marker ownership.
+- [x] 1.1 Record the closure and artwork owner in a new ADR extending ADR-0062 and ADR-0063. Update the architecture's module and ownership rows. Check that the ADR preserves existing download pins, byte formats, store writer and marker ownership.
 
 ## 2. Share artwork output checks
 
