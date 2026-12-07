@@ -31,7 +31,7 @@
 
 ## 4. Verify the app and tool together
 
-- [ ] 4.1 Run the download and install regressions for consent, availability before the rest of the queue finishes, request identities and resume without new requests. Run `mise run analyze`, `mise run test`, and `mise run maps:check` if the gaming check permits; otherwise record the reason and require the same checks from hosted CI. Keep C1, C2, C3, C6 and C10 in the spec. Record the commands and outcomes in the PR.
+- [x] 4.1 Run the download and install regressions for consent, availability before the rest of the queue finishes, request identities and resume without new requests. Run `mise run analyze`, `mise run test`, and `mise run maps:check` if the gaming check permits; otherwise record the reason and require the same checks from hosted CI. Keep C1, C2, C3, C6 and C10 in the spec. Record the commands and outcomes in the PR.
 
 ## Workflow follow-up
 
