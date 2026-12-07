@@ -588,6 +588,8 @@ _checkGeneration(String path, RuntimeArtworkMap plan, String identity) async {
     final outputs = _hashes(rawOutputs);
     final canonicalSources = _hashes(rawCanonical);
     final closure = ArtworkOutputClosure.fromRecord(record);
+    // Earlier generations use their own receipt for canonical substitutions.
+    // Only current generations also have to match the release pins.
     ArtworkOutputClosure.verifyExact(
       closure.bind(outputs, canonicalPin: (hash) => canonicalSources[hash]),
       outputs,

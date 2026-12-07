@@ -1627,6 +1627,8 @@ Future<Map<String, dynamic>> _validateMaterializedCandidate(
       );
     }
     final closure = ArtworkOutputClosure.fromRecord(map, compiled: compiled);
+    // The closure checks whether each recorded substitution is used.
+    // The raster check below proves the substitution against the source pixels.
     final pins = closure.bind(
       outputs,
       canonicalPin: (hash) => canonicalSources[hash],
