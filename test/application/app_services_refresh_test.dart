@@ -17,6 +17,7 @@ import 'package:targrid/domain/map_coordinates.dart';
 import 'package:targrid/domain/raid_panel_text_parser.dart';
 import 'package:targrid/maps/prepared_map.dart';
 import 'package:targrid/maps/live_map_snapshot.dart';
+import 'package:targrid/maps/map_artwork_assets.dart';
 import 'package:targrid/maps/native_map_scene.dart';
 import 'package:targrid/maps/prepared_map_loader.dart';
 import 'package:drift/native.dart';
@@ -286,7 +287,7 @@ class _MarkerRefreshRig {
       ..['artworkStorage'] = 'downloaded';
     final loader = PreparedMapPackLoader(
       loadBytes: preparedPackBytes(manifest),
-      loadLocalBytes: (_) async => ByteData.sublistView(
+      readArtwork: (_, _) async => ByteData.sublistView(
         compiler.encodeSvg(
           xml:
               '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">'
@@ -301,6 +302,7 @@ class _MarkerRefreshRig {
     maps = MapController(
       loader: loader,
       resources: NativeMapResourceOwner(loader),
+      canDrawArtwork: (_, map) => map != null && identical(map, _verifiedWoods),
     )..updateViewport(const Size(320, 320));
     final sources = _markerSources('Fresh PvE exit');
     services = AppServices(
@@ -327,6 +329,7 @@ class _MarkerRefreshRig {
   final releaseFirst = Completer<bool>();
   late final AppServices services;
   late final MapController maps;
+  PreparedMap? _verifiedWoods;
   int fetches = 0;
 
   Future<void> seedCache() {
@@ -370,9 +373,13 @@ class _MarkerRefreshRig {
     }
   }
 
-  Future<bool> publishVerifiedWoods() => maps.replaceArtwork(
-    PreparedMap.fromJson(_woods, assetRoot: 'local-map-art/woods/verified/'),
-  );
+  Future<bool> publishVerifiedWoods() {
+    final map = PreparedMap.fromJson(
+      _woods,
+      assetRoot: localArtworkRoot('woods', 'verified'),
+    );
+    return maps.replaceArtwork(map, () => _verifiedWoods = map);
+  }
 
   Future<void> dispose() async {
     if (!releaseFirst.isCompleted) releaseFirst.complete(false);

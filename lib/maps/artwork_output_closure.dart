@@ -138,8 +138,9 @@ class ArtworkOutputClosure {
       for (final row in _rows(art[raster ? 'tiles' : 'components'])) {
         if (raster && row['empty'] == true) continue;
         final path = row['path'];
-        if (path is! String)
+        if (path is! String) {
           throw const FormatException('Missing artwork path');
+        }
         yield path;
       }
     }
@@ -165,8 +166,9 @@ class ArtworkOutputClosure {
     final pins = <String, ArtworkOutputPin>{};
     for (final MapEntry(key: path, value: rasterHash) in _paths.entries) {
       final pinned = listed[path];
-      if (pinned == null)
+      if (pinned == null) {
         throw FormatException('Unlisted artwork output $path');
+      }
       if (rasterHash != null &&
           requireListedRasterOriginals &&
           pinned != rasterHash) {

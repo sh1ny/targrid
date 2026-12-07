@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../domain/settings.dart' show supportedMaps;
 import 'artwork_output_closure.dart';
 import 'downloaded_map_pack.dart';
+import 'map_artwork_assets.dart';
 import 'prepared_map.dart';
 
 /// Explains that a pack's vector format differs from [supported].
@@ -17,36 +18,27 @@ String unsupportedVectorFormatMessage(int recorded, int supported) =>
 
 /// Loads the active bundled pack and reads assets from immutable sources.
 ///
-/// [loadBytes] is the bundle or offline fixture reader. [loadLocalBytes]
-/// handles only the profile-local namespace; it never receives control assets.
+/// [loadBytes] is the bundle or offline fixture reader. [readArtwork] reads
+/// scene resources and never receives control assets.
 class PreparedMapPackLoader {
   PreparedMapPackLoader({
     AssetBundle? bundle,
     String assetPrefix = 'assets/maps/',
     Future<ByteData> Function(String path)? loadBytes,
-    this._loadLocalBytes,
+    this._readArtwork = readBundledMapArtwork,
   }) : assetPrefix = assetPrefix.endsWith('/') ? assetPrefix : '$assetPrefix/',
        _loadBytes = loadBytes ?? (bundle ?? rootBundle).load;
 
   final String assetPrefix;
   final Future<ByteData> Function(String path) _loadBytes;
-  final Future<ByteData> Function(String path)? _loadLocalBytes;
+  final MapArtworkAssetRoute _readArtwork;
   Future<PreparedMapPack>? _pack;
 
   /// Loads and caches metadata without decoding native artwork.
   Future<PreparedMapPack> load() => _pack ??= _readPack();
 
   /// Loads a complete asset path in its original immutable source namespace.
-  Future<ByteData> loadAsset(String path) async {
-    if (path.startsWith(localArtworkAssetPrefix)) {
-      final load = _loadLocalBytes;
-      if (load == null) {
-        throw const FormatException('Local artwork is not available');
-      }
-      return load(path);
-    }
-    return _loadBytes(path);
-  }
+  Future<ByteData> loadAsset(String path) => _readArtwork(path, _loadBytes);
 
   Future<Map<String, dynamic>> _json(String path) async {
     final bytes = await _loadBytes(path);
@@ -117,7 +109,7 @@ class PreparedMapPackLoader {
       if (value is! Map<String, dynamic> || value['path'] is! String) {
         throw const FormatException('Invalid prepared output identity.');
       }
-      final path = preparedAssetPath(root, value['path'] as String);
+      final path = preparedAssetPath('', value['path'] as String);
       if (!outputs.add(path)) {
         throw const FormatException('Duplicate prepared output identity.');
       }
@@ -125,7 +117,7 @@ class PreparedMapPackLoader {
     for (final value
         in (manifest['maps'] as List).cast<Map<String, dynamic>>()) {
       for (final path in ArtworkOutputClosure.drawablePaths(value)) {
-        if (!outputs.contains(preparedAssetPath(root, path))) {
+        if (!outputs.contains(path)) {
           throw const FormatException('Prepared scene escapes output closure.');
         }
       }

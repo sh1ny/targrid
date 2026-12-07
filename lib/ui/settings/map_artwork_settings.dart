@@ -53,15 +53,20 @@ class MapArtworkSettings extends StatelessWidget {
   );
 
   Widget _mapRow(String id, TextStyle statusStyle) {
-    final availability = artwork.availabilityFor(id);
-    final progress = artwork.progressFor(id);
+    final (
+      :availability,
+      :checkingSaved,
+      :rejectedLocal,
+      :keptPrevious,
+      :progress,
+    ) = artwork.statusFor(
+      id,
+    );
     final label = switch (availability) {
       RuntimeArtworkAvailability.current => 'Downloaded map available',
       RuntimeArtworkAvailability.earlier => 'Earlier download available',
       RuntimeArtworkAvailability.unavailable =>
-        artwork.checkingSaved(id)
-            ? 'Checking saved artwork…'
-            : 'Map unavailable',
+        checkingSaved ? 'Checking saved artwork…' : 'Map unavailable',
     };
     final status = switch (progress?.stage) {
       RuntimeArtworkStage.queued => 'Queued',
@@ -72,15 +77,20 @@ class MapArtworkSettings extends StatelessWidget {
       null => null,
     };
     final usable = availability != RuntimeArtworkAvailability.unavailable;
-    final message =
-        progress?.message ??
-        (artwork.rejectedLocal(id)
-            ? 'Saved artwork did not pass verification.'
-            : null);
+    final savedFailure = rejectedLocal
+        ? 'Saved artwork did not pass verification.'
+        : null;
+    final message = keptPrevious
+        ? savedFailure
+        : progress?.message ?? savedFailure;
+    final failedReplacement =
+        progress?.stage == RuntimeArtworkStage.failed &&
+        progress?.message != null &&
+        usable;
     return SettingsRow(
       key: ValueKey('map-artwork-$id'),
       name: mapLabel(id),
-      explanation: progress?.stage == RuntimeArtworkStage.failed && usable
+      explanation: keptPrevious || failedReplacement
           ? 'Previous map still available'
           : label,
       trailing: status == null

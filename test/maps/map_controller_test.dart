@@ -1524,7 +1524,10 @@ void main() {
       jsonDecode(jsonEncode(_map('interchange'))) as Map<String, dynamic>,
       assetRoot: 'local-map-art/interchange/new/',
     );
-    final changing = controller.replaceArtwork(local);
+    PreparedMap? publishedSceneMap;
+    final changing = controller.replaceArtwork(local, () {
+      publishedSceneMap = controller.scene?.map;
+    });
     await Future.any([
       reading.future,
       changing.then<void>(
@@ -1538,6 +1541,7 @@ void main() {
     expect(fileReads, 2);
     expect(controller.preparedMap, same(local));
     expect(controller.scene!.map, same(local));
+    expect(publishedSceneMap, same(local));
     expect(controller.floorSelection!.selectedOverlayIds, {'Upper'});
     expect(controller.transform, same(transform));
     final point = GamePoint(8, 24);
@@ -1567,7 +1571,10 @@ void main() {
       jsonDecode(jsonEncode(_map('interchange'))) as Map<String, dynamic>,
       assetRoot: 'local-map-art/interchange/new/',
     );
-    final changing = controller.replaceArtwork(local);
+    PreparedMap? publishedRecord;
+    final changing = controller.replaceArtwork(local, () {
+      publishedRecord = controller.pack?.byId[local.id];
+    });
     await Future.any([
       entered.future,
       changing.then<void>(
@@ -1582,6 +1589,7 @@ void main() {
     expect(controller.preparedMap!.id, 'icebreaker');
     expect(controller.scene!.map.id, 'icebreaker');
     expect(controller.pack!.byId['interchange'], same(local));
+    expect(publishedRecord, same(local));
   });
 
   group('place labels', () {
@@ -1856,7 +1864,7 @@ MapController _controller({
       ),
       other: (path) async => artwork == null ? _picture() : artwork(path),
     ),
-    loadLocalBytes: artwork,
+    readArtwork: (path, fixture) => fixture(path),
   );
   return MapController(
     loader: loader,

@@ -4,40 +4,63 @@ import 'dart:isolate';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../maps/map_artwork_assets.dart';
 import '../maps/prepared_map.dart';
 import '../maps/runtime_artwork_install.dart';
 import '../maps/runtime_artwork_plan.dart';
 import '../maps/runtime_artwork_store.dart';
-import 'map_controller.dart';
 
-/// Coordinates explicit installation, usable map sources and file leases.
+/// Binds verified artwork to the map view.
+///
+/// The callback runs synchronously when the record or scene becomes current,
+/// before Map notifies listeners. The future settles after the handoff.
+typedef ArtworkMapBinding = Future<bool> Function(
+  PreparedMap map,
+  VoidCallback onBound,
+);
+
+/// The bound source, saved verification and independent install progress.
+typedef RuntimeMapArtworkStatus = ({
+  RuntimeArtworkAvailability availability,
+  bool checkingSaved,
+  bool rejectedLocal,
+  bool keptPrevious,
+  RuntimeArtworkProgress? progress,
+});
+
+class _MapArtworkState {
+  RuntimeArtworkGeneration? bound;
+  RuntimeArtworkAvailability availability =
+      RuntimeArtworkAvailability.unavailable;
+  RuntimeArtworkProgress? progress;
+  bool resolved = false;
+  bool rejectedLocal = false;
+  bool keptPrevious = false;
+}
+
+/// Owns per-map artwork status, resolved generations and their keyed reads.
+///
+/// A pending offer can supply bytes but cannot replace the bound status until
+/// Map accepts it. The prior owner lease stays alive through the handoff.
 class RuntimeMapArtworkController extends ChangeNotifier {
   RuntimeMapArtworkController({
     required this._store,
     required this._installer,
-    required this._maps,
     Future<RuntimeArtworkPlan> Function()? loadPlan,
-  }) : _loadPlan = loadPlan ?? _loadReleasePlan {
-    _maps.addListener(_reapRetiredSources);
-  }
+  }) : _loadPlan = loadPlan ?? _loadReleasePlan;
 
   final RuntimeArtworkStore _store;
   final RuntimeArtworkInstaller _installer;
-  final MapController _maps;
   final Future<RuntimeArtworkPlan> Function() _loadPlan;
-  final _generations = <String, RuntimeArtworkGeneration>{};
-  final _wanted = <String, String>{};
-  final _availability = <String, RuntimeArtworkAvailability>{};
-  final _rejectedLocal = <String>{};
-  final _progress = <String, RuntimeArtworkProgress>{};
-  final _released = <Future<void>>{};
+  final _generations = <(String, String), RuntimeArtworkGeneration>{};
+  final _maps = <String, _MapArtworkState>{};
+  ArtworkMapBinding? _bind;
   Future<RuntimeArtworkPlan>? _plan;
   Future<void>? _opening;
   Future<void>? _running;
   String? _message;
   bool _checkingSaved = false;
   bool _installStopped = false;
-  int _observedArtwork = 0;
   bool _offeredPrompt = false;
   bool _closed = false;
 
@@ -47,32 +70,40 @@ class RuntimeMapArtworkController extends ChangeNotifier {
   /// Whether an explicit install failed and its action should offer retry.
   bool get canRetry =>
       _installStopped ||
-      _progress.values.any(
-        (progress) => progress.stage == RuntimeArtworkStage.failed,
+      _maps.values.any(
+        (state) => state.progress?.stage == RuntimeArtworkStage.failed,
       );
 
   /// An install-wide refusal or profile preference write failure.
   String? get message => _message;
 
-  /// The independent operation state for the requested map.
-  RuntimeArtworkProgress? progressFor(String mapId) => _progress[mapId];
+  /// The single status used by both Map and Maps in Settings.
+  RuntimeMapArtworkStatus statusFor(String mapId) {
+    final state = _maps[mapId];
+    return (
+      availability:
+          state?.availability ?? RuntimeArtworkAvailability.unavailable,
+      checkingSaved: _checkingSaved && state?.resolved != true,
+      rejectedLocal: state?.rejectedLocal ?? false,
+      keptPrevious: state?.keptPrevious ?? false,
+      progress: state?.progress,
+    );
+  }
 
-  /// The artwork the player can use while a map is prepared.
-  RuntimeArtworkAvailability availabilityFor(String mapId) =>
-      _availability[mapId] ?? RuntimeArtworkAvailability.unavailable;
-
-  /// Whether startup is still checking the saved artwork for this map.
-  bool checkingSaved(String mapId) =>
-      _checkingSaved && !_availability.containsKey(mapId);
-
-  /// Whether a published file generation failed verification for this map.
-  bool rejectedLocal(String mapId) => _rejectedLocal.contains(mapId);
+  /// Whether this exact record can draw from a bound source.
+  bool canDraw(PreparedMapPack pack, PreparedMap? map) =>
+      canDrawBundledMap(pack, map) ||
+      (map != null && identical(_maps[map.id]?.bound?.map, map));
 
   /// Resolves published local maps without requesting any artwork.
-  Future<void> open() => _opening ??= _open();
+  Future<void> open(ArtworkMapBinding bind) {
+    if (_closed) return Future.value();
+    _bind ??= bind;
+    return _opening ??= _open();
+  }
 
   Future<void> _open() async {
-    if (_closed || _maps.pack == null) return;
+    if (_closed) return;
     _checkingSaved = true;
     _notify();
     try {
@@ -134,20 +165,23 @@ class RuntimeMapArtworkController extends ChangeNotifier {
   Future<void> _install() async {
     _message = null;
     _installStopped = false;
-    _progress.clear();
+    for (final state in _maps.values) {
+      state.progress = null;
+    }
     try {
-      await open();
+      await _opening;
       if (_closed) return;
       final plan = await _releasePlan();
       if (_closed) return;
       final run = await _installer.install(
         plan,
         onProgress: (progress) {
+          final state = _state(progress.mapId);
           if (progress.stage == RuntimeArtworkStage.ready &&
-              _progress[progress.mapId]?.stage == RuntimeArtworkStage.failed) {
+              state.progress?.stage == RuntimeArtworkStage.failed) {
             return;
           }
-          _progress[progress.mapId] = progress;
+          state.progress = progress;
           _notify();
         },
         onReady: (id) => _resolve(plan, id, expectCurrent: true),
@@ -159,11 +193,13 @@ class RuntimeMapArtworkController extends ChangeNotifier {
         RuntimeArtworkRun.stopped =>
           _installer.lastError ?? 'Artwork installation stopped.',
       };
-      _progress.removeWhere(
-        (_, progress) =>
-            progress.stage != RuntimeArtworkStage.ready &&
-            progress.stage != RuntimeArtworkStage.failed,
-      );
+      for (final state in _maps.values) {
+        final stage = state.progress?.stage;
+        if (stage != RuntimeArtworkStage.ready &&
+            stage != RuntimeArtworkStage.failed) {
+          state.progress = null;
+        }
+      }
     } on Exception {
       _installStopped = true;
       _message = 'Map artwork could not be installed.';
@@ -182,72 +218,85 @@ class RuntimeMapArtworkController extends ChangeNotifier {
       await generation?.close();
       return;
     }
-    if (choice.rejectedLocal) {
-      _rejectedLocal.add(id);
-    } else {
-      _rejectedLocal.remove(id);
-    }
-    PreparedMap? candidate;
+    final status = _state(id);
+    final previous = status.bound;
+    status.rejectedLocal = choice.rejectedLocal;
     if (generation == null) {
-      _wanted.remove(id);
-    } else {
-      final key = '$id/${generation.identity}';
-      final source = _generations.putIfAbsent(key, () => generation);
-      if (!identical(source, generation)) await generation.close();
-      _wanted[id] = key;
-      candidate = source.map;
+      status.resolved = true;
+      if (previous != null && choice.rejectedLocal) status.keptPrevious = true;
+      if (expectCurrent) _failedHandoff(status, id);
+      _notify();
+      return;
     }
-    final bound = candidate == null || await _maps.replaceArtwork(candidate);
+
+    final key = (id, generation.identity);
+    final offer = _generations.putIfAbsent(key, () => generation);
+    if (!identical(offer, generation)) await generation.close();
     if (_closed) return;
-    if (bound) {
-      _availability[id] = choice.availability;
-    } else {
-      _wanted.remove(id);
+    var accepted = false;
+    try {
+      await _bind?.call(offer.map, () {
+        if (_closed) return;
+        accepted = true;
+        status.bound = offer;
+        status.availability = choice.availability;
+        status.resolved = true;
+        status.keptPrevious = false;
+      });
+    } finally {
+      if (accepted && previous != null && !identical(previous, offer)) {
+        await _retire(previous);
+      } else if (!accepted && !identical(previous, offer)) {
+        await _retire(offer);
+      }
     }
-    if (!bound ||
+    if (_closed) return;
+    if (!accepted ||
         (expectCurrent &&
             choice.availability != RuntimeArtworkAvailability.current)) {
-      _progress[id] = (
-        mapId: id,
-        stage: RuntimeArtworkStage.failed,
-        message: 'Could not open downloaded map artwork.',
+      _failedHandoff(
+        status,
+        id,
+        savedVerification: accepted && choice.rejectedLocal,
       );
     }
-    _reapRetiredSources(force: true);
     _notify();
   }
 
-  /// Reads only from the immutable, currently retained local namespace.
-  Future<ByteData> readAsset(String path) async {
-    final relative = path.substring(localArtworkAssetPrefix.length);
-    final parts = relative.split('/');
-    if (parts.length < 3) {
-      throw const FormatException('Invalid local artwork asset');
-    }
-    final key = '${parts[0]}/${parts[1]}';
-    final owner = _generations[key];
-    if (owner == null) {
-      throw const FormatException('Local artwork lease is no longer available');
-    }
-    final bytes = await owner.readAsset(relative.substring(key.length + 1));
-    return ByteData.sublistView(bytes);
+  _MapArtworkState _state(String id) =>
+      _maps.putIfAbsent(id, _MapArtworkState.new);
+
+  void _failedHandoff(
+    _MapArtworkState state,
+    String id, {
+    bool savedVerification = false,
+  }) {
+    state.progress = (
+      mapId: id,
+      stage: RuntimeArtworkStage.failed,
+      message: savedVerification
+          ? null
+          : 'Could not open downloaded map artwork.',
+    );
   }
 
-  void _reapRetiredSources({bool force = false}) {
-    final version = _maps.artworkGeneration;
-    if (!force && _observedArtwork == version) return;
-    _observedArtwork = version;
-    _generations.removeWhere((key, generation) {
-      final id = generation.map.id;
-      if (key == _wanted[id] ||
-          identical(_maps.pack?.byId[id], generation.map)) {
-        return false;
-      }
-      final closing = generation.close();
-      _released.add(closing);
-      closing.whenComplete(() => _released.remove(closing)).ignore();
-      return true;
-    });
+  /// Reads local artwork only through its verified generation key and lease.
+  ///
+  /// An invalid or retired local key never falls back to [bundle]. Non-local
+  /// paths use the configured bundle reader.
+  Future<ByteData> readAsset(String path, MapArtworkAssetReader bundle) async {
+    final key = localArtworkKey(path);
+    if (key == null) return bundle(path);
+    final owner = _generations[(key.mapId, key.identity)];
+    if (_closed || owner == null) {
+      throw const FormatException('Local artwork lease is no longer available');
+    }
+    return ByteData.sublistView(await owner.readAsset(key.relative));
+  }
+
+  Future<void> _retire(RuntimeArtworkGeneration generation) async {
+    _generations.remove((generation.map.id, generation.identity));
+    await generation.close();
   }
 
   void _notify() {
@@ -258,17 +307,16 @@ class RuntimeMapArtworkController extends ChangeNotifier {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
-    _maps.removeListener(_reapRetiredSources);
     _installer.cancel();
     try {
       await _opening;
       await _running;
     } finally {
       await Future.wait([
-        ..._released,
         for (final source in _generations.values) source.close(),
       ]);
       _generations.clear();
+      _maps.clear();
       dispose();
     }
   }

@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 
 import 'artwork_output_closure.dart';
 import 'live_map_normalizer.dart' show canonicalJson;
+import 'map_artwork_assets.dart';
 import 'prepared_map.dart';
 import 'runtime_artwork_cache.dart';
 import 'runtime_artwork_plan.dart';
@@ -619,7 +620,7 @@ _checkGeneration(String path, RuntimeArtworkMap plan, String identity) async {
     if (seen.length != outputs.length) {
       throw const FormatException('Missing installed artwork');
     }
-    final assetRoot = '$localArtworkAssetPrefix${plan.id}/$identity/';
+    final assetRoot = localArtworkRoot(plan.id, identity);
     final map = PreparedMap.fromJson(record, assetRoot: assetRoot);
     var current = true;
     try {
