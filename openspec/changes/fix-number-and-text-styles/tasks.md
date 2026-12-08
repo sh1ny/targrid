@@ -4,12 +4,12 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| `interface-theme` → Controls and numbers use the interface face | An item title beside controls | `test/ui/real_fonts_layout_test.dart` | item title keeps Literata beside Geist search and results | red |
-| `interface-theme` → Controls and numbers use the interface face | An open picker is still a control | `test/ui/real_fonts_layout_test.dart` | map picker trigger and options use Geist | red |
-| `interface-theme` → Controls and numbers use the interface face | Different digits occupy the same space | `test/ui/real_fonts_layout_test.dart` | grouped prices and counts have tabular advances | red |
-| `interface-theme` → Controls and numbers use the interface face | Times keep their time format | `test/ui/freshness_tag_test.dart`, `test/ui/raid_timer_strip_test.dart` | quote time uses tabular Geist; strip shows all three entries on Map and Scanner | red |
-| `interface-theme` → Controls and numbers use the interface face | Diagnostic durations keep their precision | `test/ui/scan_diagnostics_test.dart` | diagnostic durations use tabular Geist without grouping | red |
-| `interface-theme` → Controls and numbers use the interface face | A volume percentage keeps its unit | `test/ui/settings_page_alerts_test.dart` | volume percent uses tabular Geist | red |
+| `interface-theme` → Controls and numbers use the interface face | An item title beside controls | `test/ui/real_fonts_layout_test.dart` | item title keeps Literata beside Geist search and results | green |
+| `interface-theme` → Controls and numbers use the interface face | An open picker is still a control | `test/ui/real_fonts_layout_test.dart` | map picker trigger and options use Geist | green |
+| `interface-theme` → Controls and numbers use the interface face | Different digits occupy the same space | `test/ui/real_fonts_layout_test.dart` | grouped prices and counts have tabular advances | green |
+| `interface-theme` → Controls and numbers use the interface face | Times keep their time format | `test/ui/freshness_tag_test.dart`, `test/ui/raid_timer_strip_test.dart` | quote time uses tabular Geist; scav countdown renders 31:42 in tabular Geist | green |
+| `interface-theme` → Controls and numbers use the interface face | Diagnostic durations keep their precision | `test/ui/scan_diagnostics_test.dart` | diagnostic durations use tabular Geist without grouping | green |
+| `interface-theme` → Controls and numbers use the interface face | A volume percentage keeps its unit | `test/ui/settings_page_alerts_test.dart` | volume percent uses tabular Geist | green |
 | `player-facing-text` → Prices and counts use thousands separators | Large prices and counts | `test/domain/number_text_test.dart`, `test/ui/stats_dialog_test.dart`, `test/ui/requirement_rows_test.dart` | groups the whole part without changing precision; shows the current mode's maps by count, total and sales; groups fractional needs and yield independently | green |
 | `player-facing-text` → Prices and counts use thousands separators | Below the grouping threshold or unavailable | `test/domain/number_text_test.dart` | leaves small counts and a missing price alone | green |
 | `player-facing-text` → Prices and counts use thousands separators | Numbers that are not amounts | `test/ui/scan_diagnostics_test.dart`, `test/ui/map_workspace_controls_test.dart` | scan identifiers are not grouped; numeric pin editing retains raw digits | green |
@@ -64,8 +64,8 @@
 
 ## 3. Use Geist for controls and numeric data
 
-- [ ] 3.1 Verify A1: inspect the pinned `material_ui` defaults for input text and list rows, and confirm what they inherit in the widget harness. Red-test effective fonts on the selected item, search input, hint, results and picker trigger/options in both rooms with the real fonts. Check the existing field and option row sizes. Red-test tabular digits where the font feature is missing, including quote time, the raid timer value within its named entry, scan duration and slider percent.
-- [ ] 3.2 Implement D2 through the app theme and explicit styles. Add bundled-font width checks for equal-length prices and counts and for grouped content at 960 px and wide; re-run the 1300 px strip test. Confirm C2 in the interface-theme spec, the title-only rule next to the shared hierarchy in DESIGN.md, and the updates to Fields, X13 and `.impeccable/design.json`. The override must cover user material in inputs and lists, title and description fields, and tabular digits for Label-role counts. Confirm C3 and C4 already live in ADRs 0037 and 0066; change neither ADR nor the shared kit.
+- [x] 3.1 Verify A1: inspect the pinned `material_ui` defaults for input text and list rows, and confirm what they inherit in the widget harness. Red-test effective fonts on the selected item, search input, hint, results and picker trigger/options in both rooms with the real fonts. Check the existing field and option row sizes. Red-test tabular digits where the font feature is missing, including quote time, the raid timer value within its named entry, scan duration and slider percent.
+- [x] 3.2 Implement D2 through the app theme and explicit styles. Add bundled-font width checks for equal-length prices and counts and for grouped content at 960 px and wide; re-run the 1300 px strip test. Confirm C2 in the interface-theme spec, the title-only rule next to the shared hierarchy in DESIGN.md, and the updates to Fields, X13 and `.impeccable/design.json`. The override must cover user material in inputs and lists, title and description fields, and tabular digits for Label-role counts. Confirm C3 and C4 already live in ADRs 0037 and 0066; change neither ADR nor the shared kit.
 
 ## 4. Verify the combined change
 

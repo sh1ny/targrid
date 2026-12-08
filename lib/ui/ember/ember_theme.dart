@@ -32,6 +32,7 @@ ThemeData blackgridTheme(Brightness brightness) {
   );
   const pill = StadiumBorder();
   final hairline = BorderSide(color: c.hairlineStrong);
+  final body = EmberType.body.copyWith(color: c.ink);
   return ThemeData(
     brightness: brightness,
     colorScheme: scheme,
@@ -43,13 +44,13 @@ ThemeData blackgridTheme(Brightness brightness) {
       displaySmall: EmberType.display.copyWith(color: c.ink),
       headlineSmall: EmberType.headline.copyWith(color: c.ink),
       titleLarge: EmberType.title.copyWith(color: c.ink),
-      bodyLarge: EmberType.prose.copyWith(color: c.prose),
-      bodyMedium: EmberType.body.copyWith(color: c.ink),
-      titleSmall: EmberType.uiHeading.copyWith(color: c.ink),
-      labelLarge: EmberType.control.copyWith(color: c.ink),
-      labelSmall: EmberType.label.copyWith(color: c.inkTertiary),
-      bodySmall: EmberType.label.copyWith(color: c.inkSecondary),
-      titleMedium: EmberType.uiHeading.copyWith(color: c.ink),
+      bodyLarge: body,
+      bodyMedium: body,
+      titleSmall: BlackgridType.heading.copyWith(color: c.ink),
+      labelLarge: BlackgridType.control.copyWith(color: c.ink),
+      labelSmall: BlackgridType.label.copyWith(color: c.inkTertiary),
+      bodySmall: BlackgridType.label.copyWith(color: c.inkSecondary),
+      titleMedium: BlackgridType.heading.copyWith(color: c.ink),
     ),
     // One motion family: no ink splashes, no hover fades.
     splashFactory: NoSplash.splashFactory,
@@ -63,7 +64,7 @@ ThemeData blackgridTheme(Brightness brightness) {
         minimumSize: const Size(0, EmberSize.control),
         padding: const EdgeInsets.symmetric(horizontal: EmberSpace.md),
         shape: pill,
-        textStyle: EmberType.control,
+        textStyle: BlackgridType.control,
         animationDuration: Duration.zero,
       ),
     ),
@@ -74,7 +75,7 @@ ThemeData blackgridTheme(Brightness brightness) {
         minimumSize: const Size(0, EmberSize.control),
         padding: const EdgeInsets.symmetric(horizontal: EmberSpace.md),
         shape: pill,
-        textStyle: EmberType.control,
+        textStyle: BlackgridType.control,
         animationDuration: Duration.zero,
       ),
     ),
@@ -84,7 +85,7 @@ ThemeData blackgridTheme(Brightness brightness) {
         minimumSize: const Size(0, EmberSize.control),
         padding: const EdgeInsets.symmetric(horizontal: EmberSpace.md),
         shape: pill,
-        textStyle: EmberType.control,
+        textStyle: BlackgridType.control,
         animationDuration: Duration.zero,
       ),
     ),
@@ -115,7 +116,7 @@ ThemeData blackgridTheme(Brightness brightness) {
       shape: StadiumBorder(side: hairline),
       backgroundColor: Colors.transparent,
       selectedColor: c.accentSoft,
-      labelStyle: EmberType.label.copyWith(color: c.inkSecondary),
+      labelStyle: BlackgridType.label.copyWith(color: c.inkSecondary),
       padding: const EdgeInsets.symmetric(horizontal: 10),
     ),
     menuTheme: MenuThemeData(
@@ -133,7 +134,7 @@ ThemeData blackgridTheme(Brightness brightness) {
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: c.raised,
-      contentTextStyle: EmberType.control.copyWith(color: c.ink),
+      contentTextStyle: BlackgridType.control.copyWith(color: c.ink),
       actionTextColor: c.accentText,
       shape: StadiumBorder(side: hairline),
     ),
@@ -157,7 +158,7 @@ ThemeData blackgridTheme(Brightness brightness) {
         side: hairline,
       ),
       titleTextStyle: EmberType.title.copyWith(color: c.ink),
-      contentTextStyle: EmberType.body.copyWith(color: c.ink),
+      contentTextStyle: body,
       actionsPadding: const EdgeInsets.fromLTRB(
         EmberSpace.xl,
         0,
@@ -185,7 +186,7 @@ ThemeData blackgridTheme(Brightness brightness) {
         selectedForegroundColor: c.ink,
         selectedBackgroundColor: c.segmentOn,
         side: hairline,
-        textStyle: EmberType.control,
+        textStyle: BlackgridType.control,
         minimumSize: const Size(0, EmberSize.segment + 4),
       ),
     ),

@@ -7,6 +7,8 @@ import 'package:targrid/ui/verdict_plate.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/rendered_text_style.dart';
+
 const _rooms = [Brightness.dark, Brightness.light];
 
 EmberColors _ember(Brightness room) =>
@@ -189,6 +191,7 @@ void main() {
       await _pumpPlate(tester, room, _decision(Recommendation.flea));
       expect(find.text('Flea'), findsOneWidget);
       expect(find.text('₽38,277'), findsOneWidget);
+      expectTabularGeist(renderedTextStyle(tester, find.text('₽38,277')));
       final look = _look(tester);
       expect(look.price, _ember(room).ink, reason: '$room price ink');
       expect(look.text, _ember(room).inkSecondary);
@@ -196,6 +199,7 @@ void main() {
       await _pumpPlate(tester, room, _decision(Recommendation.trader));
       expect(find.text('Trader'), findsOneWidget);
       expect(find.text('₽7,695'), findsOneWidget);
+      expectTabularGeist(renderedTextStyle(tester, find.text('₽7,695')));
       expect(_look(tester).price, _ember(room).ink);
     }
   });

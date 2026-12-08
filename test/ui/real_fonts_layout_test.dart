@@ -4,6 +4,8 @@ import 'package:targrid/domain/inspection_context.dart';
 import 'package:targrid/domain/verdict_reason.dart';
 import 'package:targrid/ui/answer_strip.dart';
 import 'package:targrid/ui/app.dart';
+import 'package:targrid/ui/labels.dart' show mapLabel;
+import 'package:targrid/ui/top_item_search.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,13 +14,163 @@ import '../support/m1_harness.dart';
 import '../support/m1_widget_harness.dart';
 import '../support/real_fonts.dart';
 import '../support/pump_async.dart';
+import '../support/rendered_text_style.dart';
 
 Finder _inStrip(Finder matching) => find.descendant(
   of: find.byKey(const Key('answer-strip')),
   matching: matching,
 );
 
+void _useRoom(WidgetTester tester, Brightness room) {
+  tester.platformDispatcher.platformBrightnessTestValue = room;
+  addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+}
+
+double _textWidth(String text, TextStyle style) {
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  return width;
+}
+
 void main() {
+  for (final (room, size) in [
+    (Brightness.dark, const Size(960, 720)),
+    (Brightness.light, const Size(1660, 870)),
+  ]) {
+    testWidgets(
+      'item title keeps Literata beside Geist search and results ($room)',
+      (tester) async {
+        await tester.runAsync(loadRealFonts);
+        _useRoom(tester, room);
+        final h = await pumpM1(tester, size: size);
+        final item = h.services.catalog.snapshot!.items['item-a']!;
+        await tester.runAsync(() => h.services.selection.selectManual(item));
+        await tester.pumpAndSettle();
+
+        expect(
+          renderedTextStyle(tester, _inStrip(find.text(item.name))).fontFamily,
+          'Literata',
+        );
+        final hint = find.text('Search items…');
+        expect(renderedTextStyle(tester, hint).fontFamily, 'Geist');
+        final field = find.descendant(
+          of: find.byType(TopItemSearch),
+          matching: find.byType(TextField),
+        );
+        expect(tester.getSize(field).height, 39);
+        await tester.enterText(field, 'Component');
+        await tester.pumpAndSettle();
+        final editable = find.descendant(
+          of: field,
+          matching: find.byType(EditableText),
+        );
+        expect(tester.widget<EditableText>(editable).style.fontFamily, 'Geist');
+        final result = find.descendant(
+          of: find.byKey(const Key('top-search-results')),
+          matching: find.text(item.name),
+        );
+        expect(renderedTextStyle(tester, result).fontFamily, 'Geist');
+        final tile = find.ancestor(of: result, matching: find.byType(ListTile));
+        expect(tester.getSize(tile).height, 56);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('map picker trigger and options use Geist ($room)', (
+      tester,
+    ) async {
+      await tester.runAsync(loadRealFonts);
+      _useRoom(tester, room);
+      final h = await pumpM1(tester, size: size);
+      final picker = find.byKey(const Key('map-picker'));
+      final current =
+          h.services.maps.selectedMapId ??
+          h.services.settings.settings.selectedMap;
+      Finder textIn(Finder parent) =>
+          find.descendant(of: parent, matching: find.byType(Text));
+      expect(renderedTextStyle(tester, textIn(picker)).fontFamily, 'Geist');
+      await tester.tap(picker);
+      await tester.pumpAndSettle();
+      final selected = find.byKey(Key('map-picker-item-$current'));
+      expect(
+        find.descendant(of: selected, matching: find.byIcon(Icons.check)),
+        findsOneWidget,
+      );
+      expect(renderedTextStyle(tester, textIn(selected)).fontFamily, 'Geist');
+      final otherId = current == 'woods' ? 'customs' : 'woods';
+      final other = find.byKey(Key('map-picker-item-$otherId'));
+      expect(
+        renderedTextStyle(
+          tester,
+          find.descendant(of: other, matching: find.text(mapLabel(otherId))),
+        ).fontFamily,
+        'Geist',
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('grouped prices and counts have tabular advances ($room)', (
+      tester,
+    ) async {
+      await tester.runAsync(loadRealFonts);
+      _useRoom(tester, room);
+      final h = await pumpM1(
+        tester,
+        size: size,
+        shapeWire: (wire) {
+          final item = wire['items']['data']['items']['item-a'] as Map;
+          item['avg24hPrice'] = 11111;
+          item['sellToTrader'] = [
+            {'trader': 'trader-a', 'price': 8888, 'currency': 'RUB'},
+          ];
+          final station = wire['hideout']['data']['station-a'] as Map;
+          final level = (station['levels'] as List).single as Map;
+          final part = (level['itemRequirements'] as List).first as Map;
+          part['count'] = 11111;
+        },
+      );
+      await tester.runAsync(() async {
+        await h.progressReady();
+        await h.services.selection.selectManual(
+          h.services.catalog.snapshot!.items['item-a']!,
+        );
+      });
+      await tester.pumpAndSettle();
+      final answerPrice = find.descendant(
+        of: find.byKey(const Key('answer-price')),
+        matching: find.text('₽11,111'),
+      );
+      expectTabularGeist(renderedTextStyle(tester, answerPrice));
+      final strip = tester.getRect(find.byKey(const Key('answer-strip')));
+      expect(strip.contains(tester.getTopLeft(answerPrice)), isTrue);
+      expect(tester.getRect(answerPrice).right, lessThanOrEqualTo(strip.right));
+
+      await tester.tap(find.byKey(const Key('nav-scanner')));
+      await tester.pumpAndSettle();
+      Finder price(String row, String value) =>
+          find.descendant(of: find.byKey(Key(row)), matching: find.text(value));
+      final flea = price('prices-flea', '₽11,111');
+      final trader = price('prices-trader', '₽8,888');
+      expect(tester.getTopRight(flea).dx, tester.getTopRight(trader).dx);
+      final priceStyle = renderedTextStyle(tester, flea);
+      final count = find.byKey(const Key('why-summary'));
+      expect(tester.widget<Text>(count).data, contains('11,111'));
+      final countStyle = renderedTextStyle(tester, count);
+      for (final (style, a, b) in [
+        (priceStyle, '₽11,111', '₽88,888'),
+        (countStyle, '11,111', '88,888'),
+      ]) {
+        expectTabularGeist(style);
+        expect(_textWidth(a, style), closeTo(_textWidth(b, style), 0.001));
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('workspace-shell: Wide top bar fits at 1300px', (tester) async {
     await tester.runAsync(loadRealFonts);
     await pumpM1(tester, size: const Size(1300, 870));

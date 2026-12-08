@@ -9,6 +9,8 @@ import 'package:targrid/ui/scan_evidence_panel.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../application/support/fake_scan_ports.dart' show FakeScanClock;
+import '../support/rendered_text_style.dart';
 import 'support/scan_ui_support.dart';
 
 /// Ticks per millisecond of the fake clock (10 MHz).
@@ -246,6 +248,30 @@ void main() {
     expect(_text(tester, 'scan-timing-targeted-vision'), 'Vision 90 ms');
     expect(_text(tester, 'scan-timing-targeted-matching'), 'Matching 180 ms');
     expect(_text(tester, 'scan-timing-total'), 'Total 180 ms');
+  });
+
+  testWidgets('diagnostic durations use tabular Geist without grouping', (
+    tester,
+  ) async {
+    final scan = _PublishedScan(
+      ScanReport(
+        id: 1,
+        utc: DateTime.utc(2026),
+        end: const ScanRejected(reason: ScanRejectReason.catalogUnavailable),
+        timeline: const ScanTimeline(
+          trigger: 0,
+          published: 12345000,
+          targeted: PassTimeline(captureAnswered: 12345000),
+        ),
+        droppedTriggers: 0,
+        supersededTriggers: 0,
+      ),
+      clock: FakeScanClock(),
+    );
+    addTearDown(scan.dispose);
+    await _pump(tester, shown: scan);
+    final capture = find.text('Capture 1234.5 ms');
+    expectTabularGeist(renderedTextStyle(tester, capture));
   });
 
   testWidgets('absent stages are shown as absent, not 0', (tester) async {
