@@ -18,7 +18,7 @@ The change has no specs (`skip_specs: true`). It writes design documents and cha
 
 ## 1. ADR
 
-- [ ] 1.1 Write `docs/adr/0066-one-app-frame.md` (MADR, status accepted, dated 2026-12-08) from design D1 to D4, D11 and D13, carrying C1, C2, C3, C4, C5, C6, C7, C8, C9, C10 and C11, and add it to "In-force ADRs" in `openspec/architecture.md`; verify every carried id's fact is in the ADR text and the index row links the file
+- [x] 1.1 Write `docs/adr/0066-one-app-frame.md` (MADR, status accepted, dated 2026-12-08) from design D1 to D4, D11 and D13, carrying C1, C2, C3, C4, C5, C6, C7, C8, C9, C10 and C11, and add it to "In-force ADRs" in `openspec/architecture.md`; verify every carried id's fact is in the ADR text and the index row links the file
 
 ## 2. DESIGN.md
 
