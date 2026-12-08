@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../support/map_widget_harness.dart';
+import '../support/rendered_text_style.dart';
 
 Finder get _rail => find.byKey(const Key('map-floor-control'));
 Finder get _list => find.byKey(const Key('map-floor-list'));
@@ -173,8 +174,11 @@ void main() {
     expect(find.textContaining('more above'), findsOneWidget);
     await tester.drag(_list, const Offset(0, 250));
     await tester.pumpAndSettle();
-    expect(find.textContaining('more above'), findsOneWidget);
-    expect(find.textContaining('more below'), findsOneWidget);
+    for (final suffix in ['more above', 'more below']) {
+      expectTabularGeist(
+        renderedTextStyle(tester, find.textContaining(suffix)),
+      );
+    }
     expect(h.services.maps.transform, same(before));
     await _focusMap(tester);
     await _key(tester, LogicalKeyboardKey.keyF);

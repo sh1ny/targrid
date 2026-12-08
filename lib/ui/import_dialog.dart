@@ -5,6 +5,7 @@ import '../data/database.dart';
 import '../domain/import_preview.dart';
 import '../domain/number_text.dart';
 import 'labels.dart';
+import 'ember/blackgrid_tokens.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 import 'settings/settings_row.dart';
@@ -186,7 +187,7 @@ class _ImportDialogState extends State<ImportDialog> {
               : '${formatCount(candidate.accounting.length)} records found • '
                     '${formatCount(candidate.pins.length)} pins • '
                     '${formatCount(candidate.winningActivity.length)} history entries to keep',
-          style: EmberType.uiHeading.copyWith(color: ember.ink),
+          style: BlackgridType.heading.copyWith(color: ember.ink),
         ),
         (_) => const SizedBox(height: EmberSpace.sm),
         if (candidate.settings != null)

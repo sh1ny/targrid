@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../application/quest_tree_controller.dart';
 import '../../domain/local_progress.dart';
 import '../../domain/number_text.dart';
+import '../ember/blackgrid_tokens.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import '../labels.dart';
@@ -541,6 +542,6 @@ class _Note extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     text,
-    style: EmberType.label.copyWith(color: context.ember.inkSecondary),
+    style: BlackgridType.label.copyWith(color: context.ember.inkSecondary),
   );
 }

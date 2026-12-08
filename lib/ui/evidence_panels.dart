@@ -11,6 +11,7 @@ import 'item_icon.dart';
 import 'labels.dart';
 import 'requirement_rows.dart';
 import 'panels.dart';
+import 'ember/blackgrid_tokens.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 import 'verdict_plate.dart' show DashedBorderPainter;
@@ -263,7 +264,7 @@ class _RequirementRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ember = context.ember;
-    final small = EmberType.label.copyWith(color: ember.inkSecondary);
+    final small = BlackgridType.label.copyWith(color: ember.inkSecondary);
     final facts = [?row.needs, ?row.remaining].join(' • ');
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -274,7 +275,7 @@ class _RequirementRow extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(row.title, style: EmberType.uiHeading),
+            Text(row.title, style: BlackgridType.heading),
             Text('${row.kindTag} • ${row.stateLabel}', style: small),
             if (row.sourceLine case final line?) Text(line, style: small),
             if (facts.isNotEmpty) Text(facts, style: small),

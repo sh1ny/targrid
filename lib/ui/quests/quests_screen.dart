@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../application/quest_tree_controller.dart';
 import '../../domain/number_text.dart';
+import '../ember/blackgrid_tokens.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import '../labels.dart';
@@ -500,7 +501,7 @@ class QuestsScreenState extends State<QuestsScreen> {
       _layout(view, constraints.maxWidth);
       final chain = _chain!;
       final grid = _grid!;
-      final meta = EmberType.label.copyWith(color: colors.inkTertiary);
+      final meta = BlackgridType.label.copyWith(color: colors.inkTertiary);
       final local = view.localIds.length;
       final external = view.externalIds.length;
       final item = q.rewardItemId;
@@ -853,7 +854,9 @@ class _TraderChipsState extends State<_TraderChips> {
                   const SizedBox(width: 6),
                   Text(
                     formatCount(trader.questCount),
-                    style: EmberType.label.copyWith(color: colors.inkTertiary),
+                    style: BlackgridType.label.copyWith(
+                      color: colors.inkTertiary,
+                    ),
                   ),
                   if (hitCount != null) ...[
                     const SizedBox(width: 6),
@@ -870,7 +873,9 @@ class _TraderChipsState extends State<_TraderChips> {
                           const SizedBox(width: 3),
                           Text(
                             hitCount,
-                            style: EmberType.label.copyWith(color: colors.ink),
+                            style: BlackgridType.label.copyWith(
+                              color: colors.ink,
+                            ),
                           ),
                         ],
                       ),

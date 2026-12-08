@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/markers/icon_set.dart';
 import '../support/map_widget_harness.dart';
+import '../support/rendered_text_style.dart';
 
 const _manifestPath = 'assets/map_markers/manifest.json';
 const _background = Color(0xFF090F0D);
@@ -370,7 +371,9 @@ void main() {
       ('CustomPins', 'Saved pins', '1'),
     ]) {
       expect(_label(key, label), findsOneWidget);
-      expect(_label(key, count), findsOneWidget, reason: 'count of $key');
+      final countLabel = _label(key, count);
+      expect(countLabel, findsOneWidget, reason: 'count of $key');
+      expectTabularGeist(renderedTextStyle(tester, countLabel));
     }
     for (final raw in ['PmcExtracts', 'lootLoose', 'CustomPins']) {
       expect(find.text(raw), findsNothing);

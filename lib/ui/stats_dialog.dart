@@ -4,6 +4,7 @@ import '../application/local_stats_controller.dart';
 import '../domain/local_stats.dart';
 import '../domain/number_text.dart';
 import 'labels.dart';
+import 'ember/blackgrid_tokens.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 
@@ -126,7 +127,7 @@ class StatsDialog extends StatelessWidget {
         totals.salesNotInRoubles == 1
             ? '1 sale not paid in roubles'
             : '${formatCount(totals.salesNotInRoubles)} sales not paid in roubles',
-        style: EmberType.label.copyWith(color: context.ember.inkTertiary),
+        style: BlackgridType.label.copyWith(color: context.ember.inkTertiary),
       ),
   ];
 

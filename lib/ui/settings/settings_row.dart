@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../ember/blackgrid_tokens.dart';
 import '../ember/ember_toggle_switch.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
@@ -115,7 +116,7 @@ class SettingsRow extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: EmberSpace.sm),
             child: Text(
               note,
-              style: EmberType.label.copyWith(color: ember.errInk),
+              style: BlackgridType.label.copyWith(color: ember.errInk),
             ),
           ),
       ],

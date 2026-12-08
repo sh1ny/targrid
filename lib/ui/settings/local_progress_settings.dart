@@ -7,6 +7,7 @@ import '../../application/task_log_progress_controller.dart';
 import '../../domain/catalog.dart';
 import '../../domain/number_text.dart';
 import '../../domain/progress_wipe_store.dart';
+import '../ember/blackgrid_tokens.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import '../labels.dart';
@@ -110,7 +111,7 @@ class _LocalProgressSettingsState extends State<LocalProgressSettings> {
     builder: (context, _) {
       final controller = widget.controller;
       final ember = context.ember;
-      final note = EmberType.label.copyWith(color: ember.inkTertiary);
+      final note = BlackgridType.label.copyWith(color: ember.inkTertiary);
       final error = EmberType.label.copyWith(color: ember.errInk);
       final reason =
           controller.disabledReason ??

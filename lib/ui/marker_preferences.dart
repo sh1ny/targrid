@@ -7,6 +7,7 @@ import '../domain/marker_categories.dart';
 import '../domain/number_text.dart';
 import '../maps/map_marker_icons.dart';
 import '../maps/prepared_map.dart';
+import 'ember/blackgrid_tokens.dart';
 import 'ember/ember_toggle_switch.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
@@ -585,7 +586,7 @@ class _MarkerRow extends StatelessWidget {
               ),
               Text(
                 formatCount(count),
-                style: EmberType.label.copyWith(color: ember.inkTertiary),
+                style: BlackgridType.label.copyWith(color: ember.inkTertiary),
               ),
               const SizedBox(width: 10),
               EmberToggleSwitch(key: switchKey, on: shown),

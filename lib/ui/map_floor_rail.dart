@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import '../domain/map_coordinates.dart';
 import '../domain/map_floors.dart';
 import '../domain/number_text.dart';
+import 'ember/blackgrid_tokens.dart';
 import 'ember/ember_toggle_switch.dart';
 import 'ember/ember_tokens.dart';
 
@@ -765,7 +766,7 @@ Widget _meta(String label) => Text(
   label,
   maxLines: 1,
   overflow: TextOverflow.ellipsis,
-  style: EmberType.label.copyWith(color: _ink.inkSecondary),
+  style: BlackgridType.label.copyWith(color: _ink.inkSecondary),
 );
 
 class _FloorTag extends StatelessWidget {

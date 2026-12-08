@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../application/quest_tree_controller.dart';
 import '../../domain/local_progress.dart';
+import '../ember/blackgrid_tokens.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import 'quest_tree_layout.dart';
@@ -375,7 +376,7 @@ class _Badge extends StatelessWidget {
           children: [
             Icon(questRewardIcon, color: c.inkSecondary, size: 11),
             const SizedBox(width: 3),
-            Text(text, style: EmberType.label.copyWith(color: c.ink)),
+            Text(text, style: BlackgridType.label.copyWith(color: c.ink)),
           ],
         ),
       ),

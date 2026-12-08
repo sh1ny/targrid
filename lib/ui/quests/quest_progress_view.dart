@@ -8,6 +8,7 @@ import '../../application/quest_tree_controller.dart';
 import '../../domain/catalog.dart';
 import '../../domain/local_progress.dart';
 import '../../domain/number_text.dart';
+import '../ember/blackgrid_tokens.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import '../labels.dart';
@@ -69,7 +70,9 @@ class QuestProgressView extends StatelessWidget {
     final missingTraders =
         catalog.traders == null ||
         catalog.traders!.any((trader) => trader.levels == null);
-    final note = EmberType.label.copyWith(color: context.ember.inkSecondary);
+    final note = BlackgridType.label.copyWith(
+      color: context.ember.inkSecondary,
+    );
 
     return ListView.builder(
       key: const ValueKey('quest-progress-scroll'),
@@ -152,7 +155,7 @@ class _Goal extends StatelessWidget {
             finishedCount == null
                 ? 'Finished quests unknown · ${formatCount(flags.requiredCount)} $questLabel quests'
                 : '${formatCount(finishedCount)} of ${formatCount(flags.requiredCount)} $questLabel quests finished',
-            style: EmberType.control,
+            style: BlackgridType.control,
           ),
           Text('${formatCount(flags.uncheckedCount)} unchecked', style: note),
         ] else
