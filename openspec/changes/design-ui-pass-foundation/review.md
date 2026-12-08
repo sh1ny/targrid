@@ -56,3 +56,10 @@ CHANGES_APPLIED: n/a
 | M4 | **Partly fixed.** Clock scope and two-way scan-key rejection are specified. The design still needs a rule for a binding already using `T` when the clock ships. |
 | M9 | **Partly fixed.** Bars grow with text, the status bar scrolls, and a 150% test is specified. The top bar still needs a fallback after its last compaction step. |
 | Suggestion | **Fixed.** D6 ends guidance when its target no longer exists on the active map, including pin deletion and map changes. |
+## Pre-ship review
+
+Pre-ship decision: USER_OVERRIDE
+
+User decision: "Fix all three, open the PR" (owner, 2026-12-08, Orca item 353)
+
+The OMP pre-ship review ran four times on this branch. After round 3 the owner approved a third fix round and waived the 320 px guide card and clock popover finding: "Fix all but the 320 px case, one more review" (owner, 2026-12-08). The fourth review, on a1a31e7, raised three P1 findings: the Map hid a pending scan review while an earlier item was current, two specs were missing from the handoff, and the 640 px test could not prove the top bar wraps. The `Preship-Round: 4` commit fixes all three. On the owner's decision no further pre-ship review ran on that head, and the PR reviewers check it.
