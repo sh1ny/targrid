@@ -21,24 +21,29 @@ Wherever a verdict is shown, which is the answer strip on both areas, the verdic
 - **THEN** none of its fill, border or text colours equals the room's `accent` or `accent-text` value
 
 ### Requirement: Price on the Flea and Trader plates
-The Flea and Trader plates SHALL show the price that decided them after the verdict word, in the same type role, with the price in the `ink` role. Flea shows the Flea price and Trader shows the best trader cash price.
+The Flea and Trader plates SHALL show the price that decided them after the verdict word, in the same type role, with the price in the `ink` role and with thousands separators and tabular figures. Flea shows the Flea price and Trader shows the best trader cash price.
 
 #### Scenario: Flea plate with its price
 - **GIVEN** a decision of Flea with a Flea price of 38277 roubles
 - **WHEN** the plate is rendered
-- **THEN** it reads "Flea" followed by "₽38277"
+- **THEN** it reads "Flea" followed by "₽38,277"
 
 #### Scenario: A plate whose verdict has no price
 - **WHEN** the verdict is Keep, Keep for later, Check / May Need or Price unavailable
 - **THEN** the plate shows only the verdict word
 
 ### Requirement: One-line verdict reason
-Below every plate the answer strip SHALL show one plain-language reason, derived from the decision alone, never empty. It SHALL wrap onto further lines rather than clip, fade or truncate, at every strip width. Developer terms and internal IDs SHALL NOT appear in it.
+Below every plate the answer strip SHALL show one plain-language reason, derived from the decision alone, never empty. It SHALL wrap onto further lines rather than clip, fade or truncate, at every strip width. Prices and counts in the reason SHALL use thousands separators. Developer terms and internal IDs SHALL NOT appear in it.
 
 #### Scenario: Keep names the need that decided it
 - **GIVEN** a Keep decision whose first actionable need is the task "Shortage" needing 3 found-in-raid items
 - **WHEN** the reason is derived
 - **THEN** it reads "Needed now for Shortage: 3 found in raid"
+
+#### Scenario: Keep shows a large count
+- **GIVEN** a Keep decision whose first actionable need is the task "Shortage" needing 1234 found-in-raid items
+- **WHEN** the reason is derived
+- **THEN** it reads "Needed now for Shortage: 1,234 found in raid"
 
 #### Scenario: Keep with an unknown count
 - **GIVEN** a Keep decision whose first actionable need is "Shortage" with no known remaining count
@@ -87,12 +92,12 @@ Below every plate the answer strip SHALL show one plain-language reason, derived
 #### Scenario: Flea and Trader compare the prices
 - **GIVEN** a Flea decision with a Flea price of 38277 and the best trader Therapist at 7695, both gross prices as the engine compares them
 - **WHEN** the reason is derived
-- **THEN** it reads "Flea pays more than Therapist (₽7695)"
+- **THEN** it reads "Flea pays more than Therapist (₽7,695)"
 
 #### Scenario: Trader for each way the engine reaches it
 - **GIVEN** a Trader decision whose best trader is Therapist at a gross price of 7695
 - **WHEN** the item cannot be sold on the Flea, has no Flea price, or has a Flea price no higher than 7695
-- **THEN** the reason reads "Can't be sold on the Flea; Therapist pays ₽7695", "No Flea price; Therapist pays ₽7695" or "Therapist pays at least the Flea (₽7695)" respectively
+- **THEN** the reason reads "Can't be sold on the Flea; Therapist pays ₽7,695", "No Flea price; Therapist pays ₽7,695" or "Therapist pays at least the Flea (₽7,695)" respectively
 
 #### Scenario: Flea with no trader offer
 - **GIVEN** a Flea decision where no trader buys the item for roubles
