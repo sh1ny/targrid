@@ -612,7 +612,7 @@ No verdict uses Ember: Ember stays on what the player is touching (the One Lamp 
 
 **In Ember's idiom.** The answer shows on the Scanner and the Map only (owner answer, 2026-12-08). Quests, and later Market, Hideout, Stats and Settings, never show it.
 - **Scanner.** The answer block is first in the Scanner's main column at every width (X7). In M13 it keeps every state of the answer strip, the no-item states included: "Opening saved item data…", "Find an item" with the search hint, "Scan needs review" with the correction offers, "Item data unavailable", the earlier-mode scan line, and "Back to latest scan". Found in raid (Unknown, Yes, No) stays beside the plate, because it belongs to this item and can change its verdict. `add-empty-and-error-states` rewords the states under X23, and M15's `redesign-scanner-workspace` redraws the block; until then `answer-strip` is the Scanner's answer block.
-- **Map.** A floating answer card (X18) while there is a current item with a decision, and a separate Scan needs review notice (X18) while a correction offer is pending, beside the card when an earlier item is still current. With no current item and no offer, no card, notice or placeholder takes space on the Map.
+- **Map.** A floating answer card (X18) while there is a current item with a decision, and a separate Scan needs review notice (X18) while a correction offer is pending, under the card when an earlier item is still current. With no current item and no offer, no card, notice or placeholder takes space on the Map.
 
 Direction B's answer strip (approved 2026-11-06), one full-width strip under the top bar in every area, is replaced. Its owner table stays below as history.
 
