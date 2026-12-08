@@ -69,7 +69,7 @@
 
 ## 4. Verify the combined change
 
-- [ ] 4.1 Run format, targeted tests and strict OpenSpec validation after the last edit. Run the pre-push analysis and fast test checks if the gaming gate allows; otherwise record the local deferral and require both checks on the PR head in CI. Do not launch the app or the game. The owner checks the new frame separately at M13 close.
+- [x] 4.1 Run format, targeted tests and strict OpenSpec validation after the last edit. Run the pre-push analysis and fast test checks if the gaming gate allows; otherwise record the local deferral and require both checks on the PR head in CI. Do not launch the app or the game. The owner checks the new frame separately at M13 close.
 
 ## Workflow follow-up
 
