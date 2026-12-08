@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-06T15:05:40+00:00",
+  "generatedAt": "2026-12-08T17:21:15+00:00",
   "title": "Design System: Blackgrid",
   "extensions": {
     "colorMeta": {
@@ -1028,11 +1028,11 @@
       "css": ".ds-input { font-family: Geist, system-ui, sans-serif; font-size: 13px; background: #18181c; color: #e8e6e1; border: 1px solid rgba(255,255,255,.12); border-radius: 8px; padding: 7px 10px; width: 260px; } .ds-input::placeholder { color: #87837c; } .ds-input:focus { outline: none; border-color: #e9a14b; box-shadow: 0 0 0 3px rgba(233,161,75,.13); }"
     },
     {
-      "name": "Segmented Area Switch",
+      "name": "Segmented View Tabs",
       "kind": "nav",
       "refersTo": "segmented",
-      "description": "Map | Scanner as a segmented control.",
-      "html": "<div class=\"ds-seg\"><button aria-pressed=\"true\">Map</button><button>Scanner</button></div>",
+      "description": "An area's views in the top bar, and the inspector's tabs (X11).",
+      "html": "<div class=\"ds-seg\"><button aria-pressed=\"true\">Raid</button><button>Plan</button><button>Markers</button><button>Pins</button></div>",
       "css": ".ds-seg { display: inline-flex; padding: 2px; gap: 2px; background: #18181c; border: 1px solid rgba(255,255,255,.07); border-radius: 999px; } .ds-seg button { font-family: Geist, system-ui, sans-serif; font-size: 12.5px; font-weight: 500; height: 24px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: #aaa69f; cursor: pointer; } .ds-seg button[aria-pressed=true] { background: #26262c; color: #e8e6e1; box-shadow: 0 1px 2px rgba(0,0,0,.25); } .ds-seg button:focus-visible { outline: 2px solid #e9a14b; outline-offset: 2px; }"
     },
     {
@@ -1071,15 +1071,15 @@
       "name": "Status Bar with Live-Scan State",
       "kind": "custom",
       "refersTo": "status-bar",
-      "description": "Ember status bar; live scan reuses the save-state dot (extension X4).",
-      "html": "<div class=\"ds-status\"><span><i class=\"d d-on\"></i>Live scan on · F8 or click</span><span>Seasonal</span><span>Item data up to date</span></div>",
-      "css": ".ds-status { font-family: Geist, system-ui, sans-serif; display: flex; gap: 16px; align-items: center; height: 28px; padding: 0 12px; background: #0c0c0e; border-top: 1px solid rgba(255,255,255,.07); color: #87837c; font-size: 11.5px; font-weight: 500; } .ds-status .d { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; vertical-align: middle; } .ds-status .d-on { background: #e9a14b; }"
+      "description": "Ember status bar (X11): screenshots, game logs and live scan on the left; item data, map data and progress on the right. Live scan's listening dot is ink (X4).",
+      "html": "<div class=\"ds-status\"><span><i class=\"d d-on\"></i>Screenshots · last 12 s ago</span><span>Following game logs</span><span><i class=\"d d-on\"></i>Live scan on · F9 or click</span><span class=\"sp\"></span><span>Item data 14 min old</span></div>",
+      "css": ".ds-status { font-family: Geist, system-ui, sans-serif; display: flex; gap: 16px; align-items: center; height: 28px; padding: 0 12px; background: #0c0c0e; border-top: 1px solid rgba(255,255,255,.07); color: #87837c; font-size: 11.5px; font-weight: 500; } .ds-status .d { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; vertical-align: middle; } .ds-status .d-on { background: #e8e6e1; } .ds-status .sp { flex: 1; }"
     },
     {
       "name": "Answer Strip",
       "kind": "custom",
       "refersTo": "answer-strip",
-      "description": "Blackgrid extension X10 (Direction B): one full-width strip under the top bar on Map and Scanner with item frame, serif item name, verdict plate and reason, price and freshness.",
+      "description": "The Scanner's answer block (X10) until M15 redraws it. The Map shows the answer card (X18) instead; other areas show no answer.",
       "html": "<div class=\"ds-as\"><div class=\"ds-as-frame\">GPU</div><div class=\"ds-as-name\">Graphics card</div><div class=\"ds-as-verdict\"><div class=\"ds-as-plate\">Keep</div><div class=\"ds-as-reason\">Needed for Bitcoin farm level 2</div></div><div class=\"ds-as-price\">₽412,000 <span class=\"ds-as-fresh\">prices 11:08</span></div></div>",
       "css": ".ds-as { display: flex; align-items: center; gap: 16px; height: 76px; padding: 0 16px; background: #121215; border-bottom: 1px solid rgba(255,255,255,.07); font-family: Geist, system-ui, sans-serif; font-size: 13px; color: #e8e6e1; } .ds-as-frame { width: 48px; height: 48px; border-radius: 12px; background: #18181c; display: grid; place-items: center; font-size: 11.5px; font-weight: 500; color: #eeab5c; } .ds-as-name { font-family: Literata, Georgia, serif; font-size: 19px; font-weight: 500; letter-spacing: -0.01em; } .ds-as-verdict { display: flex; flex-direction: column; gap: 2px; } .ds-as-plate { height: 44px; padding: 0 16px; border-radius: 8px; background: #6fcf8e; color: #0c0c0e; font-size: 22px; font-weight: 600; display: inline-flex; align-items: center; } .ds-as-reason { color: #aaa69f; } .ds-as-price { margin-left: auto; font-variant-numeric: tabular-nums; } .ds-as-fresh { margin-left: 8px; font-size: 11.5px; font-weight: 500; color: #87837c; }"
     },
@@ -1110,10 +1110,58 @@
     {
       "name": "Raid Timers",
       "kind": "status",
-      "refersTo": "answer-strip",
-      "description": "Top-bar raid timers (X11). Run-through takes warn ink while it counts down.",
-      "html": "<div class=\"ds-tm\"><span>In raid<b>3:48</b></span><i></i><span class=\"run\">Run-through<b>3:22</b></span><i></i><span>Scav<b>14:05</b></span></div>",
-      "css": ".ds-tm { display: flex; align-items: center; gap: 14px; font: 400 12px Geist, system-ui, sans-serif; color: #87837c; font-variant-numeric: tabular-nums; } .ds-tm b { margin-left: 6px; color: #e8e6e1; font-weight: 500; } .ds-tm .run b { color: #f0b49a; } .ds-tm i { width: 1px; height: 18px; background: rgba(255,255,255,.12); }"
+      "refersTo": "raid-clock",
+      "description": "The raid clock chip in the top bar's clock slot (X20). In M13 it holds today's enabled timers; run-through takes warn ink while it counts down.",
+      "html": "<div class=\"ds-clock\"><i></i><span><b>12:34</b>In raid</span><span class=\"run\"><b>3:22</b>Run-through</span><span><b>Ready</b>Scav</span></div>",
+      "css": ".ds-clock { display: inline-flex; align-items: center; gap: 10px; height: 30px; padding: 0 4px 0 10px; background: #121215; border: 1px solid rgba(255,255,255,.12); border-radius: 999px; font-family: Geist, system-ui, sans-serif; font-size: 11.5px; font-weight: 500; color: #87837c; font-variant-numeric: tabular-nums; } .ds-clock i { width: 14px; height: 14px; border: 1.5px solid #aaa69f; border-radius: 50%; } .ds-clock b { margin-right: 4px; font-size: 13px; font-weight: 600; color: #e8e6e1; } .ds-clock .run b { color: #f0b49a; }"
+    },
+    {
+      "name": "Labelled Rail",
+      "kind": "nav",
+      "refersTo": "rail-labelled",
+      "description": "The frame's 64px rail (X16): 56px items with an 18px icon and a Label-type label; current item in Ember Glow; areas still to come at 45%.",
+      "html": "<nav class=\"ds-rail\"><a aria-current=\"page\"><i></i>Map</a><a><i></i>Scanner</a><a class=\"dim\"><i></i>Market</a><a><i></i>Quests</a></nav>",
+      "css": ".ds-rail { display: flex; flex-direction: column; gap: 2px; align-items: center; width: 64px; padding: 8px 0; background: #0c0c0e; border-right: 1px solid rgba(255,255,255,.07); } .ds-rail a { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 56px; padding: 7px 0 5px; border-radius: 8px; font-family: Geist, system-ui, sans-serif; font-size: 11.5px; font-weight: 500; color: #aaa69f; } .ds-rail a i { width: 18px; height: 18px; border: 1.5px solid currentColor; border-radius: 4px; } .ds-rail a:hover { background: #1f1f24; color: #e8e6e1; } .ds-rail a[aria-current] { background: rgba(233,161,75,.13); color: #eeab5c; } .ds-rail a.dim { opacity: .45; }"
+    },
+    {
+      "name": "Answer Card",
+      "kind": "card",
+      "refersTo": "answer-card",
+      "description": "The Map's answer card (X18), one-row form: 48px frame, name and provenance, compact plate, price and source, Open in Scanner, Dismiss.",
+      "html": "<div class=\"ds-ac\"><span class=\"f\"></span><span class=\"n\"><b>Salewa first aid kit</b><em>Scanned 12 s ago</em></span><span class=\"p\">Keep</span><span class=\"pr\"><b>21,500 ₽</b><em>Flea · 11:08</em></span><button>Open in Scanner</button><button class=\"x\" aria-label=\"Dismiss\">×</button></div>",
+      "css": ".ds-ac { display: flex; align-items: center; gap: 12px; padding: 8px 10px 8px 8px; background: #18181c; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.5), 0 2px 6px rgba(0,0,0,.35); font-family: Geist, system-ui, sans-serif; } .ds-ac .f { width: 48px; height: 48px; border-radius: 8px; background: #26262c; } .ds-ac .n, .ds-ac .pr { display: flex; flex-direction: column; } .ds-ac .n b { font: 500 15px Literata, Georgia, serif; color: #e8e6e1; } .ds-ac em { font-style: normal; font-size: 11.5px; color: #87837c; } .ds-ac .p { height: 26px; line-height: 26px; padding: 0 8px; border-radius: 6px; background: #6fcf8e; color: #0c0c0e; font-size: 12.5px; font-weight: 600; } .ds-ac .pr b { font-size: 14px; font-weight: 600; color: #e8e6e1; font-variant-numeric: tabular-nums; } .ds-ac button { height: 28px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.12); background: transparent; color: #e8e6e1; font: 500 12.5px Geist, system-ui, sans-serif; } .ds-ac button.x { width: 28px; padding: 0; border: 0; color: #aaa69f; }"
+    },
+    {
+      "name": "Guide Card",
+      "kind": "card",
+      "refersTo": "guide-card",
+      "description": "The guide card in the map's bottom-left stack (X19): Distance, Turn and Height in Geist 600 at 22px, with the reading's source and age below.",
+      "html": "<div class=\"ds-gc\"><div class=\"h\">Guiding to stop 1</div><div class=\"v\"><span><em>Distance</em><b>148<small> m</small></b></span><span><em>Turn</em><b>Right 35°</b></span><span><em>Height</em><b>+4<small> m</small></b></span></div><div class=\"f\">From your screenshot 12 s ago · facing north-east</div></div>",
+      "css": ".ds-gc { width: 340px; background: #18181c; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; font-family: Geist, system-ui, sans-serif; } .ds-gc .h { padding: 10px 8px 8px 12px; border-bottom: 1px solid rgba(255,255,255,.07); font-size: 13px; font-weight: 600; color: #e8e6e1; } .ds-gc .v { display: grid; grid-template-columns: 1fr 1.25fr 1fr; padding: 10px 12px; } .ds-gc em { display: block; font-style: normal; font-size: 11.5px; color: #87837c; } .ds-gc b { font-size: 22px; font-weight: 600; color: #e8e6e1; font-variant-numeric: tabular-nums; } .ds-gc small { font-size: 12px; font-weight: 500; color: #aaa69f; } .ds-gc .f { padding: 0 12px 10px; font-size: 11.5px; color: #87837c; }"
+    },
+    {
+      "name": "Data Table",
+      "kind": "custom",
+      "refersTo": "data-table-row",
+      "description": "Data table (X17): sticky Label-type header, 34px rows with a hairline rule, right-aligned tabular numbers, the selected row in Ember Glow with a 3px inset edge.",
+      "html": "<table class=\"ds-dt\"><thead><tr><th>Item</th><th class=\"num\">Flea ▾</th></tr></thead><tbody><tr><td>Salewa first aid kit</td><td class=\"num\">21,500 ₽</td></tr><tr aria-selected=\"true\"><td>Graphics card</td><td class=\"num\">412,000 ₽</td></tr></tbody></table>",
+      "css": ".ds-dt { width: 360px; border-collapse: collapse; font-family: Geist, system-ui, sans-serif; font-size: 13px; color: #aaa69f; } .ds-dt th { padding: 10px 8px 8px; text-align: left; font-size: 11.5px; font-weight: 500; color: #87837c; border-bottom: 1px solid rgba(255,255,255,.07); } .ds-dt td { height: 33px; padding: 0 8px; border-bottom: 1px solid rgba(255,255,255,.07); } .ds-dt td:first-child, .ds-dt th:first-child { padding-left: 16px; color: #e8e6e1; } .ds-dt .num { text-align: right; padding-right: 16px; color: #e8e6e1; font-variant-numeric: tabular-nums; } .ds-dt tr[aria-selected] td { background: rgba(233,161,75,.13); } .ds-dt tr[aria-selected] td:first-child { box-shadow: inset 3px 0 0 #e9a14b; }"
+    },
+    {
+      "name": "Command Palette",
+      "kind": "custom",
+      "refersTo": "palette",
+      "description": "Ctrl K palette (X22): 48px input row, grouped 38px rows with ink match highlight, compact verdict plate, footer with key hints.",
+      "html": "<div class=\"ds-pal\"><div class=\"in\">sale<kbd>Esc</kbd></div><div class=\"g\">Items</div><div class=\"r\"><span class=\"f\"></span><span><b>Sale</b>wa first aid kit</span><span class=\"p\">Keep</span></div><div class=\"ft\">↑ ↓ move · Enter open · Tab next group</div></div>",
+      "css": ".ds-pal { width: 640px; background: #18181c; border: 1px solid rgba(255,255,255,.12); border-radius: 12px; font-family: Geist, system-ui, sans-serif; font-size: 13px; color: #aaa69f; } .ds-pal .in { display: flex; align-items: center; height: 48px; padding: 0 14px; border-bottom: 1px solid rgba(255,255,255,.07); color: #e8e6e1; } .ds-pal kbd { margin-left: auto; padding: 3px 5px; border: 1px solid rgba(255,255,255,.12); border-radius: 4px; background: #121215; font: 500 11px Geist, system-ui, sans-serif; color: #87837c; } .ds-pal .g { padding: 10px 10px 6px; font-size: 11.5px; color: #87837c; } .ds-pal .r { display: flex; align-items: center; gap: 10px; height: 38px; margin: 0 6px; padding: 0 10px; border-radius: 8px; background: #1f1f24; } .ds-pal .r b { font-weight: 600; color: #e8e6e1; } .ds-pal .f { width: 30px; height: 30px; border-radius: 6px; background: #26262c; } .ds-pal .p { margin-left: auto; height: 26px; line-height: 26px; padding: 0 8px; border-radius: 6px; background: #6fcf8e; color: #0c0c0e; font-size: 12.5px; font-weight: 600; } .ds-pal .ft { padding: 8px 14px; border-top: 1px solid rgba(255,255,255,.07); font-size: 11.5px; color: #87837c; }"
+    },
+    {
+      "name": "Empty State",
+      "kind": "custom",
+      "refersTo": "empty-state",
+      "description": "Empty state (X23): 44px icon circle, a UI Heading title, one sentence saying what to do, at most one action.",
+      "html": "<div class=\"ds-es\"><span class=\"c\"></span><b>No pins on this map</b><p>Press N on the map to add one.</p></div>",
+      "css": ".ds-es { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px; font-family: Geist, system-ui, sans-serif; } .ds-es .c { width: 44px; height: 44px; border-radius: 50%; background: #18181c; } .ds-es b { font-size: 13px; font-weight: 600; color: #e8e6e1; } .ds-es p { margin: 0; max-width: 300px; font-size: 12.5px; color: #87837c; text-align: center; }"
     }
   ],
   "narrative": {

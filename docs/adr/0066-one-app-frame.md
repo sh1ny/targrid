@@ -7,7 +7,7 @@
 
 ## Context
 
-Today every screen draws its own top bar. Map, Scanner and Quests are segments of a three-way switch, and one answer strip sits above every area. M13 gives the whole app one frame, following the UI pass the owner approved on 2026-12-01 (`openspec/roadmap.md:17-19`), and M14 to M18 add Market, Hideout, Loadout and more areas that must fit the same frame. DESIGN.md changes with each restyle. The frame binds the layout of every later area, so it needs a record that outlives the styling.
+Today one top bar holds a three-segment Map, Scanner and Quests switch, and one answer strip sits above every area. M13 gives the whole app one frame, following the UI pass the owner approved on 2026-12-01 (`openspec/roadmap.md:17-19`), and M14 to M18 add Market, Hideout, Loadout and more areas that must fit the same frame. DESIGN.md changes with each restyle. The frame binds the layout of every later area, so it needs a record that does not change when DESIGN.md is restyled.
 
 DESIGN.md holds the components and their values: X16 labelled rail, X17 data table, X18 answer card, X19 guide card, X20 raid clock, X21 quest spot styles, X22 command palette and X23 empty states, with X4, X10 and X11 amended and pointers in X7 and X12. This ADR records the structure they sit in and the rules the later changes must keep.
 

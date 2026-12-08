@@ -22,13 +22,13 @@ The change has no specs (`skip_specs: true`). It writes design documents and cha
 
 ## 2. DESIGN.md
 
-- [ ] 2.1 Add the frontmatter components of D12 (`rail-labelled`, `rail-item-labelled`, `answer-card`, `guide-card`, `raid-clock`, `data-table-row`, `data-table-header`, `palette`, `palette-row`, `kbd`, `empty-state`), built only from existing tokens; verify no existing token value changed (`git diff` of the frontmatter shows additions only)
-- [ ] 2.2 Write X16 labelled rail (D1, D2), amend X11 into the frame's top bar, inspector and status bar (D3), amend X4 (the listening dot becomes Ink; Off, Starting and Stopping use Ink Tertiary) and point X12 at the clock slot (D7); X11 states A2 (the 960 px one-line top bar is a sum of widths, settled by `redesign-app-shell`'s layout tests at 960 px); verify each entry cites its decision
-- [ ] 2.3 Write X18 answer card and amend X10 (D4), point X7 at the Scanner rule, and write X17 data table (D5); verify the X10 owner table of 2026-11-06 stays as history
-- [ ] 2.4 Write X19 guide card (D6), X20 raid clock with the M13 interim chip (D7) and the same A2 note, X21 quest spot styles and the player marker (D8), X22 command palette and shortcuts sheet (D9) and X23 empty, loading, error and offline states (D10); verify each entry's sizes and keys match the design
-- [ ] 2.5 Add the "Owner decisions (2026-12-01)" table and the "Owner answers (2026-12-08)" table with the seven answers, and the second use of the Verdict role (D11, D12); verify the seven answers match D2, D4, D7 and D9
-- [ ] 2.6 Update `.impeccable/design.json` with the new extensions and components; run `impeccable doctor --json` and confirm no finding beyond those on `main`
-- [ ] 2.7 Run `ce-noslop` in `mode:edit` on the new DESIGN.md text and the ADR, keeping every value, name and identifier; verify with a re-read that no size, token or key changed
+- [x] 2.1 Add the frontmatter components of D12 (`rail-labelled`, `rail-item-labelled`, `answer-card`, `guide-card`, `raid-clock`, `data-table-row`, `data-table-header`, `palette`, `palette-row`, `kbd`, `empty-state`), built only from existing tokens; verify no existing token value changed (`git diff` of the frontmatter shows additions only)
+- [x] 2.2 Write X16 labelled rail (D1, D2), amend X11 into the frame's top bar, inspector and status bar (D3), amend X4 (the listening dot becomes Ink; Off, Starting and Stopping use Ink Tertiary) and point X12 at the clock slot (D7); X11 states A2 (the 960 px one-line top bar is a sum of widths, settled by `redesign-app-shell`'s layout tests at 960 px); verify each entry cites its decision
+- [x] 2.3 Write X18 answer card and amend X10 (D4), point X7 at the Scanner rule, and write X17 data table (D5); verify the X10 owner table of 2026-11-06 stays as history
+- [x] 2.4 Write X19 guide card (D6), X20 raid clock with the M13 interim chip (D7) and the same A2 note, X21 quest spot styles and the player marker (D8), X22 command palette and shortcuts sheet (D9) and X23 empty, loading, error and offline states (D10); verify each entry's sizes and keys match the design
+- [x] 2.5 Add the "Owner decisions (2026-12-01)" table and the "Owner answers (2026-12-08)" table with the seven answers, and the second use of the Verdict role (D11, D12); verify the seven answers match D2, D4, D7 and D9
+- [x] 2.6 Update `.impeccable/design.json` with the new extensions and components; run `impeccable doctor --json` and confirm no finding beyond those on `main`
+- [x] 2.7 Run `ce-noslop` in `mode:edit` on the new DESIGN.md text and the ADR, keeping every value, name and identifier; verify with a re-read that no size, token or key changed
 
 ## 3. Verification
 
