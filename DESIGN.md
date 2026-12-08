@@ -310,6 +310,65 @@ components:
     rounded: "{rounded.m}"
     height: "38px"
     padding: "0 8px"
+  rail-labelled:
+    backgroundColor: "{colors.canvas}"
+    textColor: "{colors.ink-secondary}"
+    typography: "{typography.label}"
+    width: "64px"
+    padding: "8px 0"
+  rail-item-labelled:
+    textColor: "{colors.ink-secondary}"
+    typography: "{typography.label}"
+    rounded: "{rounded.m}"
+    width: "56px"
+    padding: "7px 0 5px"
+  answer-card:
+    backgroundColor: "{colors.raised}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.l}"
+    padding: "8px 10px 8px 8px"
+  verdict-compact:
+    rounded: "{rounded.s}"
+    height: "26px"
+    padding: "0 8px"
+  guide-card:
+    backgroundColor: "{colors.raised}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.l}"
+    width: "340px"
+  raid-clock:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.pill}"
+    height: "30px"
+    padding: "0 4px 0 10px"
+  data-table-row:
+    textColor: "{colors.ink-secondary}"
+    typography: "{typography.body}"
+    height: "34px"
+    padding: "0 8px"
+  data-table-header:
+    textColor: "{colors.ink-tertiary}"
+    typography: "{typography.label}"
+    padding: "10px 8px 8px"
+  palette:
+    backgroundColor: "{colors.raised}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.l}"
+    width: "640px"
+  palette-row:
+    textColor: "{colors.ink-secondary}"
+    typography: "{typography.body}"
+    rounded: "{rounded.m}"
+    height: "38px"
+  kbd:
+    backgroundColor: "{colors.panel}"
+    textColor: "{colors.ink-tertiary}"
+    rounded: "4px"
+    padding: "3px 5px"
+  empty-state:
+    textColor: "{colors.ink-tertiary}"
+    padding: "24px"
 ---
 
 # Design System: Targrid
@@ -517,7 +576,7 @@ No verdict uses Ember: Ember stays on what the player is touching (the One Lamp 
 ### X4. Live-scan state
 **Need.** Live scan watches the player's clicks and the scan key, and the player must always know whether it is listening.
 
-**In Ember's idiom.** It reuses the Save state pattern unchanged: a 6px dot plus words. Off has an Ink Tertiary dot; Listening ("Live scan on · F9 or click", with the player's key) has an Ember dot, Ember's established "busy" signal; Unavailable has an Error Ink dot and the reason. It lives in the status bar, and clicking it turns live scan on or off (X11). The key and the other live-scan options are in Settings (X12). No new token is needed.
+**In Ember's idiom.** It reuses the Save state pattern: a 6px dot plus words. Off, Starting and Stopping have an Ink Tertiary dot with their own words; Listening ("Live scan on · F9 or click", with the player's key) has an Ink dot; Unavailable has an Error Ink dot and the reason. The word and the dot's strength tell the states apart. Listening used an Ember dot until the 2026-12-01 owner decisions kept amber for the selection and the one primary action. It lives in the status bar, and clicking it turns live scan on or off (X11). When the status bar is short of room, the reason shortens to 24 characters; the on and off words never shorten. The key and the other live-scan options are in Settings (X12). No new token is needed.
 
 ### X5. Item frame (`item-frame`)
 **Need.** The game's item picture is the fastest recognition cue, and it needs more room than a 48px monogram.
@@ -536,6 +595,8 @@ No verdict uses Ember: Ember stays on what the player is touching (the One Lamp 
 
 **The Answer First Rule.** At every width, the current item's verdict and its reason are the first thing in the main column, above the fold. Settings, evidence and history may collapse, move into the inspector, or drop below; they never go above the answer.
 
+**In the app frame** (X10). The rule binds the Scanner: its answer block is first in the main column at every width. On the Map the answer is the answer card (X18), shown only while there is a current item.
+
 ### X8. Theme switch (System, Dark, Light)
 **Need.** Ember designs both rooms, but Targrid has shipped only the dark one. The owner chose to ship both (Q6).
 
@@ -546,27 +607,53 @@ No verdict uses Ember: Ember stays on what the player is touching (the One Lamp 
 
 **In Ember's idiom.** The hex logo, wordmark and tagline form one brand asset. It is exempt from the no-uppercase rule and the Flat Chrome Scale Rule (Q5). The exemption covers only that lockup, in the top bar and on the startup screen. Every other label stays in sentence case.
 
-### X10. The answer strip (Direction B shell)
-**Need.** Players glance at Targrid for a few seconds at a time. The answer stays above the area they are using.
+### X10. Where the answer shows
+**Need.** Players glance at Targrid for a few seconds at a time. The answer has to be where they look, without taking room from areas that have nothing to answer.
 
-**In Ember's idiom.** The shell keeps its top bar, main column and status bar. The top bar switches between Map, Scanner and Quests. One full-width strip (`answer-strip`) sits below it in all three areas and holds:
-- the item frame (X5) at 48px;
-- the item name in Literata Title;
-- the verdict plate (X1), with its reason below;
-- the price and its freshness (X3).
+**In Ember's idiom.** The answer shows on the Scanner and the Map only (owner answer, 2026-12-08). Quests, and later Market, Hideout, Stats and Settings, never show it.
+- **Scanner.** The answer block is first in the Scanner's main column at every width (X7). In M13 it keeps every state of the answer strip, the no-item states included: "Opening saved item data…", "Find an item" with the search hint, "Scan needs review" with the correction offers, "Item data unavailable", the earlier-mode scan line, and "Back to latest scan". Found in raid (Unknown, Yes, No) stays beside the plate, because it belongs to this item and can change its verdict. `add-empty-and-error-states` rewords the states under X23, and M15's `redesign-scanner-workspace` redraws the block; until then `answer-strip` is the Scanner's answer block.
+- **Map.** A floating answer card (X18) while there is a current item with a decision, and a separate Scan needs review notice (X18) while a correction offer is pending, under the card when an earlier item is still current. With no current item and no offer, no card, notice or placeholder takes space on the Map.
 
-The Found in raid control (Unknown, Yes, No) sits beside the verdict plate, because it belongs to this item and can change its verdict.
+Direction B's answer strip (approved 2026-11-06), one full-width strip under the top bar in every area, is replaced. Its owner table stays below as history.
 
-With no item, the strip says "Find an item" with the Ctrl K hint. The main column holds the map and its controls (X13), Scanner details (requirements, price breakdown and scan evidence), or the trader's quest graph (X15). The right inspector holds the area's working lists: recent items on Scanner (X14); extracts, markers, pins and the started-quest checklist on Map; the selected quest or reward matches on Quests. The top bar closes the inspector. In a narrow window the strip wraps but stays first (X7), and the inspector floats over the main column. The strip is a Panel with a hairline below it and no shadow.
+### X11. Top bar, inspector and status bar
+**Need.** The frame (X16) moves the areas into the rail. The top bar keeps what belongs to the area in front of the player and what is read as often as the verdict: the area's views, search, the raid clock, the game mode and the inspector toggle. The status bar says whether Targrid can see the game's files.
 
-The approved state of this shell is the B view of `.impeccable/preview/ember-directions.html` (round 2, owner approval 2026-11-06). It is a static mock-up: names, prices and the map are illustrative.
+**In Ember's idiom.**
+- **Top bar**, 44px on Canvas with a Hairline bottom edge, 10px right padding, 10px gaps. Left to right:
+  - the hex logo in the 64px cell over the rail;
+  - the "TARGRID" wordmark (X9);
+  - the area's context: its views as an Ember segmented control (24px options, a 12px icon and label per tab, `segment-on` for the current tab), or, for an area with one view, its name in UI Heading;
+  - the search field, an Ember input 30px tall, at most 480px and at least 160px wide, with a 14px search icon and a "Ctrl K" key cap (`kbd`, X22);
+  - free space;
+  - the raid clock slot (X20);
+  - the game mode chip: a 24px pill with a Strong Hairline border, a 6px state dot and the mode in Label type, opening the mode menu;
+  - the inspector toggle, an Ember default button 28px tall with a panel icon and the word "Inspector", `aria-pressed` while open, tooltip "Inspector (I)". It keeps its word at every width. While Settings is open it is disabled, with the reason in its tooltip.
+- **When the top bar is short of room**, it gives way in this order: the wordmark hides; the search shrinks from 480 to 160px; the clock chip compacts (X20). Nothing else shrinks; at 960px every other part keeps its size. That 960px fits on one line is a sum of widths (about 880px), not yet a measurement: `redesign-app-shell`'s layout tests at 960px settle it. The final fallback is in X16.
+- Map, Scanner and Quests leave the top bar for the rail, and so do Stats, Import and Settings.
+- **Search until `add-command-palette`.** The field and Ctrl K stay today's item search; `add-command-palette` makes them open the palette (X22). Ctrl F stays the Quests search (X15).
+- **Inspector**, 352px on Panel with a Hairline left edge. Its header holds the area's inspector tabs as a segmented control, a tab's count in Ink Tertiary after its name, 10px vertical and 14px horizontal padding, and a Hairline bottom edge. The body scrolls on its own, with 14px padding and 14px between sections. Each area keeps its own current tab for the session. The current card in an inspector is Ember's current card (Lifted Card, Ember Thread border, 3px inset Ember edge). Until `redesign-map-inspector`, the Map inspector keeps today's sections (This raid, Markers, Pins, Quests) as its tabs; that change replaces them with Raid, Plan, Markers and Pins, moves the started-quest checklist into Raid as this map's objectives, and leaves Plan empty until M16.
+- **Status bar**, 28px on Canvas with a Hairline top edge and 10px side padding. Items are quiet, 22px tall, 6px radius, Label type in Ink Tertiary, each with an optional 6px state dot: Ink (on, listening), Ink Tertiary (off, starting, stopping), `warn-ink` or `err-ink`. `ok` stays Ember's saved-state dot and is not used here. Hover is the Hover fill with Ink Secondary; an item in error uses Error Ink text.
+  - Left group: screenshots, the game logs, and live scan (X4) until M15 retires it.
+  - Right group, after free space: item data status, map data, progress. Item data status comes from the catalog's own status and its last successful download, never from a price's time: "Item data 14 min old" from the download time, "Item data out of date" from the status.
+  - Live scan keeps its click to turn it on or off; every other item opens its Settings section. The game mode is in the top bar, not here.
+- **Screenshot words**, by the watcher's status:
 
-### X11. Top bar and status bar
-**Need.** The raid timers (time in raid, run-through, scav cooldown) are read during and between raids, as often as the verdict. Today they sit in a strip under the header. Settings, Stats and Import must be easy to find; an unlabelled gear icon was missed in review (owner feedback 2026-11-06).
+| Status | Words | Dot |
+|---|---|---|
+| `disabled` | "Not watching screenshots" | Ink Tertiary |
+| `missing` | "Screenshot folder not found" | warning |
+| `empty` | "Watching screenshots · none yet" | Ink |
+| `watching` | "Watching screenshots" before any screenshot is read; "Screenshots · last 12 s ago" after one | Ink |
+| `reading` | "Reading screenshot" | Ink |
+| `unavailable` | "Latest screenshot not ready", in Ink Tertiary, since it clears on the next read; a file still being written stays here | Ink Tertiary |
+| `error`, folder can't be opened | "Can't open the screenshot folder", in Error Ink | error |
+| `error`, file couldn't be read | "Last screenshot couldn't be read" | warning |
+| `error`, file too large | "Last screenshot too large to read" | warning |
+| `error`, checking files failed | "Couldn't check the screenshot folder" | warning |
 
-**In Ember's idiom.** The top bar holds, from left to right: the brand lockup (X9), the Map/Scanner/Quests switch, item search (Ctrl K), then the raid timers, inspector button, Stats, Import and Settings at the right edge. The area switch is one segmented control with an icon and label on each segment. While Settings is open none is selected. Picking any area closes Settings to it, including the one it opened from. Item search is at most 480px wide; the unused width goes between search and the timers. Each timer uses a Label-type name and tabular figures in Ink, with hairlines between timers. The run-through value uses `warn-ink` while it counts down. The raid timer settings decide which timers show (X12). Stats, Import and Settings are quiet text buttons with icons and no outline. In a narrow window they keep their tooltips and use icons only, and the lockup keeps only the hex logo.
-
-The status bar holds status that can be changed in one click: the game mode (click to switch), item data freshness and Tracker state (click to open their Settings section), and live scan (X4, click to turn on or off). Each item is a quiet text button that shows a Hover fill. Everything there is also in Settings.
+  `redesign-app-shell` passes the cause of an `error` with the status. Separately, the watcher (its sole writer) reports a polling-only flag for the current folder: set when the watch cannot be set up or its stream fails, cleared when a watch is set up again for that folder or the folder changes. A failed stream is not a folder or file status: the watcher sets the flag and keeps its current status instead of reporting `error`, so a readable folder reads "Watching screenshots · polling". `error` stays for an inaccessible folder and a file that cannot be read or checked. `redesign-app-shell` tests a failed stream with a readable folder apart from a missing and an inaccessible folder. The flag never hides a status: `missing` and `error` keep their own words, and while it is set the other statuses gain "· polling" ("Watching screenshots · polling") with a warning dot. Tooltips say what to do next; paths and raw errors stay in Diagnostics.
+- **When the status bar is short of room**: logs, map data and progress shorten with an ellipsis first, in that order; then live scan's reason shortens to 24 characters. Screenshots, item data age and live scan's on and off words never shorten. Each item's full text is its tooltip and its accessible label, so a keyboard user hears it on focus; live scan stays one toggle.
 
 ### X12. Settings page
 **Need.** Moving configuration out of the Map and Scanner rails (X7) needs one place where every setting lives. With seven groups, a dialog would scroll inside a scroll.
@@ -575,16 +662,19 @@ The status bar holds status that can be changed in one click: the game mode (cli
 
 | Section | Settings |
 |---|---|
-| General | Theme (System, Dark, Light; X8), game mode (PvP, PvE, Seasonal; also in the status bar) |
+| General | Theme (System, Dark, Light; X8), game mode (PvP, PvE, Seasonal; also in the top bar) |
 | Live scan | Live scan on/off (also in the status bar), scan key, record scan frames. A click scans whenever live scan is on, as today; there is no separate setting for it |
-| Item data | Refresh item data, with its freshness |
-| Tracker progress | Use Tracker progress, token (save, remove), refresh progress |
+| Item and map data | Refresh item data, with its freshness |
+| Local progress | As the `settings-page` spec describes |
 | Game files | Game log folder, screenshot folder, follow logs |
 | Raid timers | Show raid timers; time in raid, run-through and scav cooldown each on or off; run-through length (m:ss); Fence reputation per game mode |
+| Alerts | As the `settings-page` spec describes |
 | Maps | Save marker filters; download map artwork from tarkov.dev and GitHub, with each map's progress and what is available to use |
 | Diagnostics | A collapsed section at the end, closed each time Settings opens: the log, screenshot and raid-panel status lines, the folders in use, and the saved screenshot's source and age (Map inputs); the latest scan's evidence, its stage timings and the 10 recent scans (Scans); and the data source URL, UTC times, record counts, cooldown end and age limits (Data sources). It holds the debug detail the Map and Scanner do not show |
 
-Two controls stay on the work screens because they belong to what is in front of the player: Found in raid sits with the verdict (X10), and the marker switches and filters sit in the Map inspector (X13).
+Two controls stay on the work screens because they belong to what is in front of the player: Found in raid sits with the verdict on the Scanner (X10), and the marker switches and filters sit in the Map inspector (X13).
+
+**In the app frame** (X11, X16). Settings opens from the rail's Settings item; its Back button and page layout stay. The game mode is also in the top bar, not the status bar. The section table follows the `settings-page` spec's sections and order.
 
 ### X13. Map controls and the marker list
 **Need.** The player has to switch maps by hand, pick a floor, and turn each marker type on or off. They also search markers and quests. Direction B's first mock-up dropped all of these, and its colour dots lost the marker icons (owner feedback 2026-11-06).
@@ -617,6 +707,170 @@ Two controls stay on the work screens because they belong to what is in front of
 - **Menu and inspector.** Right-click, the Menu key or Shift F10 opens an Ember Menu: Lifted Card, at least 220px wide, a 12px radius and a Float shadow. The menu offers Mark, Clear, Undo or Redo, an owning-trader jump when applicable, and Show details. The inspector has the state and its source, the unlock path, direct unlocks and rewards by phase, or reward matches when no quest is selected. Show details and double-click open it. Closing a panel opened this way returns focus to the quest.
 - **Missing data and progress.** The pane explains whether it needs a mode, is loading or has no task data. No data or invalid prerequisites offer a jump to Item and map data in Settings. An unreadable progress file leaves the graph visible, shows Unknown and disables state edits. Larger graphs with more than 2,000 gutter crossings draw one "All quests" grid without links; the inspector still shows the unlock path.
 
+### X16. The app frame and the labelled rail (`rail-labelled`, `rail-item-labelled`)
+**Need.** Every area needs a place that does not move when the next area ships. A switch in the top bar has room for three areas; M14 to M18 add Market, Hideout and Loadout. ADR-0066 records the frame; this entry holds its values.
+
+**In Ember's idiom.**
+- **Frame grid.** Columns: the labelled rail 64px, the main column `minmax(0, 1fr)`, the inspector 352px. Rows: the top bar 44px, the content, the status bar 28px. The top and status bars span the full width; the rail starts below the top bar, and the top bar's first 64px hold the hex logo centred over the rail. Ember's 268px sidebar column is not part of the frame: an area that needs a list on its left (Settings sections, later Market categories) draws it inside its main column, and its own entry says how wide it is and what it does at 1,080px and below.
+- **Inspector.** Above 1,080px it is docked. At 1,080px and below it is the overlay sheet it is today: 352px (never more than 86% of the main area), under the top bar and above the status bar, with Float shadow, over a scrim that covers the main column. Clicking the scrim closes it. Opening moves focus into the sheet, closing returns focus to the opener, and while it is open the covered area is out of the keyboard order. The areas stay mounted under it. An open inspector that becomes an overlay takes focus, as today; one that becomes docked leaves focus where it is. Only the inspector sheet moves (200ms, none with reduced motion); the palette, sheet, menus, popovers and map cards appear and go without motion.
+- **Widths.** The rail stays docked and labelled at every width; Ember's 760px drawer rule does not apply. Layouts are specified and tested at three sizes: 960 × 720 (the smallest, the M13 exit criterion), 1,081 × 720 (the first docked width, where the main column is narrowest: 1,081 − 64 − 352 = 665px) and 1,920 × 1,080. 960px is a test point, not a minimum window size; below it the same rules apply and nothing is tested.
+- **Focus layers**, top first: the palette or shortcuts sheet (modal); an open menu or popover; the overlay inspector; the area. Escape goes to the top layer only.
+- **Restoring focus.** One rule for every case (a layer closes, Settings opens or closes, the palette runs a row or closes on Escape, the area changes, the opener is gone), considering only controls that are visible, focusable and not under a scrim:
+  1. a destination that names its own focus takes it (a Settings section, which the `settings-page` spec focuses; a dialog's first focus);
+  2. else the opener;
+  3. else the top remaining layer's default, the overlay inspector's current tab;
+  4. else the area's main region (Map canvas, Scanner answer block, Quests graph).
+
+  So at 960px with the inspector open: Settings' Back returns focus to the rail's Settings item; a palette item confirmed on Map, with the palette opened from inside the inspector, returns to that control; the palette's failed-source row opens Item and map data with focus on that section. Tests at 960 × 720 with the inspector open cover Settings' Back, Escape from Settings, a palette item confirmed on Map, and the failed-source row.
+- **Final fallback.** When even the compacted top bar (X11) does not fit, as in a window narrower than the test points or with enlarged text:
+  1. The search field becomes a 30px icon button ("Search (Ctrl K)") that opens the same search. The status bar items that never shorten drop their words only when they show a state dot, keeping the dot with the full text as tooltip and accessible label; an item without a dot (item data age) keeps its words. The mode chip, the Inspector toggle and every status action stay reachable by pointer and keyboard.
+  2. The area's view tabs collapse into one menu button with the current view's name.
+  3. The clock chip shows only its icon (values in its tooltip, accessible label and, from M16, its popover).
+  4. The status bar's groups scroll sideways, each item still a Tab stop.
+  5. The top bar becomes two 44px rows: the first keeps the logo, the area's view control, the search icon and the Inspector toggle; the second holds the clock chip and the mode chip, right-aligned. The content starts below both.
+  6. When the first row still does not fit, its items wrap onto further 44px rows in the same order, each row starting at the left, so every control keeps its size and stays reachable. Nothing clips or overlaps.
+
+  The labelled rail and the Inspector toggle with its word never collapse. Bar heights are minimums: the top bar, the status bar and their items grow with the text scale instead of clipping. A test at 1,081 × 720 with 150% text checks that every top bar and status bar action is reachable, a test at 640 × 720 checks the same, and a test at 320 × 720 with 150% text, where the measured compact controls exceed the width, asserts that the two-row top bar is active, that its first row has wrapped and that every top bar control is still hit-testable and in the keyboard order.
+- **Rail.** `rail-labelled` is a Targrid component beside Ember's 52px `rail`, whose value does not change. It is 64px wide on Canvas with a Hairline right edge and 8px top and bottom padding.
+- **Rail items.** Each item is 56px wide with an 8px radius, 7px top and 5px bottom padding: an 18px one-stroke icon, a 3px gap and a one-line label in the Label role, sentence case, never wrapped or truncated. Items sit 2px apart. States: rest Ink Secondary; hover the Hover fill with Ink; current (`aria-current`) Ember Glow fill with Ember Text icon and label; dimmed at 45% opacity.
+- **Order.** Top group: Map, Scanner, Market, Quests, Hideout, Loadout; a 28 × 1px Hairline divider with 6px above and below; Stats and Import. Bottom group, pinned to the bottom: What's New (label "New", tooltip "What's new") and Settings. If the window is too short for every item, the top group scrolls and the bottom group stays pinned.
+- **Areas still to come.** In M13, Market, Hideout and Loadout are dimmed (owner answer, 2026-12-08). They keep their label and stay reachable by keyboard so their tooltip can say "Market, coming later"; pressing them or their number key does nothing. Until `add-update-check-and-whats-new`, "New" is dimmed the same way ("What's new, coming later").
+- **What the items open.** Stats, Import and What's New open dialogs and never take the current state. Settings is current while its page is open. Every item has a tooltip naming the area and its key ("Map (1)").
+- **Count and unread dot.** A count, when an area's entry asks for one, is a 15px read-only tag with 4px corners at the item's top right, on Press with Ink text, Geist 600 at 11px; no area asks for one in M13. An unread dot (What's New after an update) is a 6px Ink dot. Neither is amber.
+- **Keys.** 1 to 5 open Map, Scanner, Market, Quests and Hideout, and "," opens Settings; 6 is Loadout's key, reserved now so no binding can take it, and opens Loadout when it ships. They act only while Targrid's window has focus and no text field has it.
+- **Keyboard.** The rail is one Tab stop. Up and Down move focus, Home and End jump, Enter or Space activates. Focus is the 2px Focus outline at 2px offset, inside the 64px column.
+
+### X17. Data table (`data-table-row`, `data-table-header`)
+**Need.** Market, Ammo, Crafts, quest Progress and similar lists hold many comparable rows with pictures, plates and two-line cells. X2's 24px row is for short fact lists.
+
+**In Ember's idiom.**
+- **Rows.** Single-line rows are 34px; two-line rows are 46px (the name in Body at 13px × 1.45, the second line in Label type at 11.5px × 1.45, Ink Tertiary, 4px top and bottom padding). Both heights include the 1px Hairline rule at the bottom of each row. A table uses one row height throughout. Cells have 8px side padding, 16px for the first and last cell. Text cells are Ink Secondary and the row's name Ink. Number cells are Ink with tabular figures, right-aligned, with thousands separators and the unit next to the value.
+- **Header.** Label type in Ink Tertiary, 10px top and 8px bottom padding, a Hairline bottom edge, sticky, on the surface it sits on.
+- **Sorting.** A sortable header is a button. The sorted column's header is Ink with a 12px direction arrow. One column sorts at a time; activating the sorted header flips the direction. Sorting keeps the selected row selected and the keyboard row on its record. After a sort or a resize one row scrolls into view: the keyboard row while the body has focus, else the selected row. If the sorted column hides, the table sorts by its default column. If the focused header hides, for any reason, focus moves to the nearest visible sortable header, or to the body when none is left.
+- **Row states.** Hover is the Hover fill. The keyboard row is separate from the selected row. The keyboard row shows the 2px Focus outline inset by 2px (rows touch). The selected row (`aria-selected`, at most one) has Ember Glow with a 3px inset Ember edge on the first cell and is what the inspector shows.
+- **Keyboard.** Two Tab stops: the header row and the body. In the header, Left and Right move between sortable headers and Enter sorts. In the body, Up and Down move the keyboard row without changing the selection, Home and End jump, and Enter or a click selects the row and opens it in the inspector.
+- **Width.** No horizontal scrolling. Each table lists its columns by priority and measures its own width (smaller with a docked inspector or an area sidebar); the lowest-priority columns hide first, never the name or the table's main number. At 1,081px with the inspector docked, every table shows at least its name and main number.
+- Empty and loading states follow X23. X2's 24px rows stay for short fact lists in panels and inspectors.
+
+### X18. Answer card and Scan needs review notice (`answer-card`, `verdict-compact`)
+**Need.** On the Map the answer is read over the map, only while there is something to answer (X10).
+
+**In Ember's idiom.**
+- **Card.** It uses the map float tokens in both rooms (X6): Lifted Card, Strong Hairline border, 12px radius, Float shadow, 8px padding (10px on the right), 12px gaps. Content:
+  - the 48px item frame (X5 at 48px, 8px radius);
+  - the item name in Literata 500 at 15px over the provenance line in Label type, Ink Tertiary;
+  - the compact verdict plate;
+  - the shown price in Geist 600 at 14px, tabular, over its source in Label type ("Flea" with the quote's X3 freshness label, or the trader's name);
+  - an "Open in Scanner" default button, 28px;
+  - a 28px Dismiss icon button.
+- **Shown price.** For Flea and Trader it is the plate's own price. For Keep, Keep for later and Check it is the Flea price when the item can be sold on the Flea (`fleaEligible` not false) and has a quote; else the trader price with the trader's name and no age, since trader offers carry no time ("Therapist", with "Not on the Flea" when that is why); else "No price" in Ink Tertiary. A Flea price's age is the freshness tag for its quote: fresh, stale in the warning tone after an hour, "price time unknown" for a missing or future time. An item not sold on the Flea shows no Flea age. The verdict always comes from the decision; a missing price never changes the plate.
+- **No Found in raid, no corrections** (owner answer, 2026-12-08). The card has no Found in raid control and no correction offers. Its plate shows the verdict for the item's current Found in raid setting, and "Open in Scanner" is the way to change it.
+- **Compact verdict plate** (`verdict-compact`, used here and in X22). 26px tall, 6px radius, 0 8px padding, the verdict word in Geist 600 at 12.5px, with X1's tones, fills, borders and dashes unchanged. It never carries the price.
+- **Layout on the map**, from measured rectangles: the left column (picker, and the floor deck 6px under it), the right column (map actions), the bottom-left stack (X19), the toast and the marker bubble.
+  - The card lives in the top band, from 12px right of the left column's widest part to 12px left of the right column. It is centred in the band and at most 600px wide.
+  - It is one row when its own width (the band, capped at 600px) is at least its measured one-row width: the 48px frame, the full provenance line or 120px of name (whichever is wider), the plate, the price block and both buttons, with their gaps and padding.
+  - Otherwise it is two rows (frame, name and Dismiss; then plate, price and Open in Scanner), as wide as the band.
+  - When even the two-row form does not fit (it needs about 300px), the card takes the top row across the map (14px insets), and the picker, floor deck and map actions lay out below it. The floor deck's height shrinks as it does today.
+  - When the top row is narrower than the two-row form, the card stacks into three rows: frame, name and Dismiss; then plate and price; then Open in Scanner across the row. The notice keeps its icon, words and Dismiss on the first row, its words wrapping to a second line, and puts Open in Scanner on its own row.
+  - Only the name and the source line take an ellipsis; the plate, price and both buttons never do.
+  - The card or notice and the no-marker note (X23) form one top-band stack. The note is not an answer and never holds the answer's place: with no card or notice it is alone in the top band, and otherwise it sits 8px under the card or notice, with the same width rules. In the top-row fallback the picker, floor deck and map actions lay out below the whole stack.
+- **Marker bubble.** The reserved rectangles are the left and right columns, the top-band stack and the bottom-left stack. The bubble keeps its rule (above the badge, then below, clamped, tethered, long content scrolls) inside the free region: the map pane minus the reserved rectangles, with 8px gaps.
+  - It may use only a free part that holds its compact minimum in both width and height (the Close control and title line with padding). Among those it takes the one nearest the badge, and its content scrolls.
+  - When no free part qualifies, the bubble may also use the top-band stack's and the bottom-left stack's space, never the left or right column. It draws above those floats, which leave the pointer and keyboard order while it is open and return when it closes (Close or Escape).
+  - So the bubble never overlaps the floor rail, X13's rail priority rule stays as it is, and no control is ever covered while operable.
+  - When even that space cannot hold the compact minimum, no bubble is drawn. The marker stays selected without a bubble, as for an offscreen anchor; its details show in the inspector's Markers tab; Escape on the canvas or a click on empty map clears it, as today.
+- **Overlay inspector.** While it is open the card stays under the scrim with the rest of the map.
+- **Layout tests** at 960 × 720 (inspector closed), 1,081 × 720 (docked) and 1,920 × 1,080 cover the card with the note, floor deck, map actions and bottom stack: once with a marker bubble open, once with a selected pin's action bar (selecting a marker clears the selected pin), and, in change 6 (`add-empty-and-error-states`), once with the no-marker note (which never shows with a bubble); plus a narrow case where the fallback applies, and X16's 320 × 720 case with the stacked card and, separately, the wrapped notice, where every card and notice control is hit-testable and in the keyboard order. They assert more than that nothing overflows. Outside the fallback, every control is hit-testable and in the keyboard order. In the fallback, the bubble's Close works by pointer and keyboard, the displaced controls are out of the pointer and keyboard order while it is open, and they return when it closes. In a pane too small for the fallback, no bubble draws, and Escape and an empty-map click clear the selection.
+- **Lifetime** (owner answer, 2026-12-08). The card stays until the player dismisses it (the button, or Escape) or a new inspection starts: a manual pick, an accepted scan, showing a scan, a correction or opening a history row, even for the same item. A Found in raid edit, a catalog refresh, an import or a mode change keeps the dismissal. The card has no timer. "Open in Scanner" only switches the area to the Scanner: it does not select the item again, so Found in raid and provenance stay as they are.
+- **Focus.** The card never takes focus when it appears. In the Tab order it comes after the floor deck.
+- **Scan needs review notice** (owner answer, 2026-12-08). While a scan needs review (a correction offer is pending), the Map shows a compact notice, separate from the item card. With no current item it takes the card's slot. When an earlier item A is still current, A stays current and its card is unchanged: the notice sits 8px under A's card in the top-band stack, above the no-marker note, or alone in the slot when A's card is dismissed. The correction controls stay on the Scanner. It uses the same float tokens, one row, 8px 10px padding and 10px gaps: a 16px warning icon in `warn-ink`, "Scan needs review" in UI Heading, an "Open in Scanner" default button (28px) and a 28px Dismiss icon button. It has no item frame, name, plate or price. Its dismissal is keyed to the offer's `reportId` and kept by the Map: a new offer from another scan shows it again, a re-query of the same offer does not, and an offer resolved to an item removes it, that item's card showing as a new inspection. `redesign-app-shell` tests a pending offer while A is current, once with A's card shown and once with it dismissed. It follows the card's slot, focus and Escape rules.
+
+### X19. Guide card (`guide-card`)
+**Need.** While guiding to a target, the player reads distance, turn and height with the map, not in a side panel.
+
+**In Ember's idiom.**
+- **Placement.** A map float (X6 tokens in both rooms), 340px wide (300px when the map is narrower than 700px), in the bottom-left stack. The credit line stays lowest, the guide card sits 8px above it, and the pin action bar sits 8px above the guide card. The floor deck's height shrinks to fit above the stack, as it does above the pin bar today. The toast keeps the bottom centre; when it would overlap the stack, it rises above the stack's top.
+- **Header row**, Hairline below, padding 10px 8px 8px 12px: the target's glyph at 14px in its role colour; "Guiding to stop 1" (or "Guiding to <target>") in UI Heading; the target's name in Label type, Ink Tertiary, with an ellipsis; and a 28px close button, "Stop guiding".
+- **Values.** Three values in a grid (1 : 1.25 : 1), 10px 12px padding: Distance, Turn and Height. Each has a Label-type name in Ink Tertiary over its value in Geist 600 at 22px, tabular, with the unit in Geist 500 at 12px, Ink Secondary. Turn shows a 14px turn icon and a word: "Right 35°", "Left 80°", "Ahead" within 10°, "Turn around" within 10° of 180°. Height shows a sign: "+4 m", "−3 m", "±0 m".
+- **Footer**, Label type in Ink Tertiary with a 12px camera icon: which reading it used and how old ("From your screenshot 12 s ago · facing north-east"). When the reading is older than the limit `add-guide-to-target` sets, the footer takes `warn-ink` and says so ("Position 4 min old"), and the values stay.
+- **Missing readings.** With a position but no facing, Distance and Height show and Turn reads "–" ("No facing in this screenshot"). With no height, Height reads "–". With no position, all three read "–" and the footer says what is missing.
+- **Guide line.** A dashed line from the player to the target (2.2px, 7 on 6 off), Ember while the target is the selection. Selecting another marker keeps guiding to the old target; the line then turns Ink Secondary until the player stops guiding or starts guiding to the new one. Guidance ends by itself when its target no longer exists on the active map (a deleted pin, another map chosen).
+
+### X20. Raid clock (`raid-clock`)
+**Need.** Raid time, the end time, Tarkov time and the scav cooldown are read as often as the verdict, and a sentence of timers is hard to read at a glance.
+
+**In Ember's idiom.**
+- **Chip.** In the top bar's clock slot (X11): a 30px pill on Panel with a Strong Hairline border, 10px left and 4px right padding, 10px between parts, with the Hover fill on hover and while its popover is open. Parts: a 14px clock icon; values in Geist 600 at 13px, Ink, tabular, each followed by a Label-type word in Ink Tertiary; a phase tag at the end (a 20px tag with 6px corners on Press, Label type: "In raid", "Menu").
+- **From `add-raid-clock` (M16).** In a raid: time left ("31:42 left"), end time ("21:37 ends") and the player's side's Tarkov time with a sun or moon icon. Between raids: both sides' Tarkov time and the scav cooldown ("Scav ready").
+- **Compaction**, in order, as the top bar runs short (X11): drop Tarkov time in a raid; then drop the end time and the scav cooldown. Time left and the phase tag never drop. The tooltip and accessible label read every value.
+- **Popover.** An Ember menu float, 330px wide, its right edge under the chip's. In a raid it starts with time left, end time and time in raid in a three-column grid (Geist 600 at 13px over Label words). Then 28px rows (14px icon, name in Ink Secondary, value right-aligned in tabular Ink) under Label-type headers in Ink Tertiary: run-through (`warn-ink` while it counts), Tarkov time for both sides, this map's bosses with their chance, raid length, the armored train (shown only once a schedule source exists, as M16 says), the scav cooldown, the last raid. An unknown value reads "–" with a word saying why. Enter or a click opens it, and so does its single key once `add-command-palette` lists one (X22). Escape or a click outside closes it, and focus returns to the chip.
+- **In M13, until `add-raid-clock`** (owner answer, 2026-12-08), the chip holds today's enabled timers, at most three, with the same values, labels and settings:
+  - time in raid ("In raid 12:34" or "Last raid 41:02");
+  - run-through ("Run-through done" or its countdown, `warn-ink` while it counts);
+  - scav cooldown ("Scav ready" or its countdown).
+
+  Values are m:ss, and h:mm:ss from an hour. Unknown values read as today: "–" for time in raid and run-through, "Scav unknown" with its reason for the cooldown. There is no phase tag and no popover; clicking the chip opens Raid timers in Settings. With no timer enabled the slot is empty and takes no width. Compaction never drops an entry or a value: labels take their short forms, run-through first ("Run"), then time in raid ("Raid", "Last"); "Scav" is already short. The chip's tooltip and accessible label always read every entry in full, with the reason for an unknown value. Tests cover a lone Last raid entry, an unknown scav cooldown, and all three entries at 960px. That all three fit at 960px is a sum of widths until `redesign-app-shell`'s layout tests at 960px settle it.
+
+### X21. Quest spot styles and the player marker
+**Need.** A quest objective can be an exact spot, an area, or one of several possible spots. One glyph style for all three hides whether a spot is exact.
+
+**In Ember's idiom.**
+- **Styles**, in the quest role colour (`#c5e063`, ADR-0039):
+  - **Exact** is the objective's X6 badge, drawn as today: a 24px circle with a 2px ring, 30px when selected or highlighted.
+  - **Area** is a dashed outline (1.6px, 6 on 4 off) with a 9% fill of the role colour.
+  - **One of several** is a 14px dashed ring (1.6px, 3 on 2.5 off) on the badge background with a 2.2px centre dot, plus a "one of N" label in Geist 600 at 11px in the role colour with a 3px halo of the map ground.
+- **States**, following ADR-0039's precedence (selected beats highlighted beats rest):
+  - **Selected:** the exact badge's ring and glyph, the area's outline (2.2px), and the ring, dot and "one of N" label take the selection colour (`#E9A14B`), and the area's fill becomes 12% of it.
+  - **Highlighted** (linked, or this raid): the same parts take the cyan highlight, and the area's fill becomes 12% cyan.
+  - **Dimmed** (a visible marker that does not match the marker search, or a spot not on the plan): the whole spot, label included, at 22% opacity on top of any state, as badges today.
+  - **Hidden** (its group switched off): nothing is drawn, label included.
+- The hover hint says "Possible spot · 1 of 3" for one of several. The Markers tab shows the three styles as a legend. New objective glyphs wait for M16's planned ADR-0023 amendment.
+- **Player marker.** Ink (`#e8e6e1`, the dark room's Ink, because the map is always the dark room) with a 2px map-ground stroke, inside a 22px Ink halo at 10% and a 14px Ink ring at 45%, 1.5px, drawn above every other marker and label. Geometry: a 12px dot (today's 6px radius); with a facing, today's triangle along it, from 8 to 22px out with a 12px base, both in Ink with the stroke. It is never Ember (owner decision, 2026-12-01).
+
+### X22. Command palette and shortcuts sheet (`palette`, `palette-row`, `kbd`)
+**Need.** Items, quests, maps and commands each need a way in from the keyboard, and the keys need one list the player can read and change.
+
+**In Ember's idiom.** `add-command-palette` builds both.
+- **Palette.** Ctrl K opens it from anywhere in Targrid's window, a text field included. It is a modal float over a Scrim: Lifted Card, Strong Hairline, 12px radius, Float shadow, no padding; `min(640px, window − 32px)` wide, centred, its top 72px below the window's top. It does not animate.
+- **Input row**, 48px tall, 14px side padding, Hairline below: a 16px search icon, the query in Body type, and an "Esc" key cap at the end. The caret and the input's focus ring keep Ember, as in every Ember input.
+- **Results** scroll inside at most `min(470px, window height − 72 − 48 − footer − 32)`, so the footer always shows, with 4px 6px 6px padding. They are grouped under Label-type headers in Ink Tertiary (10px 10px 6px padding) in this order: Items, Quests, Maps, Commands; later milestones add Ammo after Items.
+  - Each group shows at most 8 rows and ends with a "Show all N" row when it has more. It is a row like the others, reached with Up and Down. Enter expands that group in place to at most 200 rows ("Refine the search to see more" after that) and keeps the palette open, with the keyboard row on the first newly shown row. Changing the query collapses it again.
+  - When results refresh (the query changes or a source finishes loading), the keyboard row stays on the same result if it is still listed, else it goes to the first row.
+- **Rows** (`palette-row`), 38px, 8px radius, 10px gaps: a 30px item frame (the item's cached icon, else the generic icon; a palette row never requests an icon), trader monogram or 14px icon; the name in Ink Secondary with the matched letters in Ink, weight 600; a Label-type kind or trader in Ink Tertiary; at the end, for an item, its shown price (X18's rule) in tabular Ink and its compact verdict plate, computed as a manual pick of that item computes it (Found in raid reset), so Enter shows the same verdict; for a quest its map; for a command its key cap. The keyboard row is the Hover fill. Matches are never amber.
+- **Footer**, Hairline above, 8px 14px, Label type in Ink Tertiary: "↑ ↓ move", "Enter open", "Tab next group", and an "All shortcuts" text button.
+- **Focus.** Focus is trapped in the palette. It stays in the input while Up and Down move the keyboard row (wrapping) and Tab and Shift Tab jump between groups. Tab from the last group, or from the input when no row can be run, moves focus to "All shortcuts"; Tab from there returns to the input.
+- **Running a row.** Enter on "Show all N" acts in place. Enter on any other row runs it and closes the palette (owner answer, 2026-12-08):
+  - an item becomes current: on the Map the player stays and the answer card shows it; from any other area the Scanner opens with it;
+  - a quest opens Quests with it selected;
+  - a map opens the Map with it chosen;
+  - a command runs.
+
+  After a row that closes the palette, and after Escape, focus follows X16's restoring rule.
+- **Palette states.** With an empty query only Commands show. With no match the list shows one line, "Nothing matches “<query>”". A source still loading shows one line under its header ("Quests are loading"). A source that failed shows a "Quests could not be loaded · open Item and map data" row, reached and run like any row, that opens that Settings section.
+- **Shortcuts sheet.** "?" opens it when no text field has focus; "All shortcuts" opens it from the palette, closing the palette, and the sheet takes over the palette's own opener as its opener. It is a modal dialog float whose first focus is its list: Lifted Card, 12px radius, Float shadow, 20px 22px padding, "Shortcuts" in Literata Headline, an "Esc" cap, a two-column list of 28px rows (the name in Control type, Ink Secondary; its key cap on the right) and one help line: "Single keys work when no text field has focus. Change them in Settings." Escape closes it, and focus follows X16's restoring rule.
+- **Key cap** (`kbd`). Geist 500 at 11px, Ink Tertiary, Strong Hairline border, 4px radius, 3px 5px padding, on Panel.
+- **Key inventory**, with scopes:
+  - Ctrl K: Targrid's window, text fields included.
+  - Frame keys (Targrid's window, no text field): 1 to 5, ",", I and "?".
+  - Map canvas keys (focus on the map): arrows, + and −, Enter, Delete, Escape, N (add pin), C (jump to player) and Home (fit map).
+  - Floor rail keys: Page Up, Page Down, A and F (X13).
+  - T for the raid clock, once M16 builds its popover. It is a frame key.
+- **Rebinding.** Rebindable, with today's keys as defaults: "jump to player" (C), "fit map" (Home), the four floor rail keys and, from M16, the raid clock key. Every other key is fixed. `add-command-palette` reserves T for the raid clock and 6 for Loadout, so no binding can take T before M16 ships the popover or 6 before Loadout ships. A key may be bound to one action wherever two actions can be active together: frame keys are active with every scope, and the Map canvas and floor rail scopes are active together while the map has focus. So a binding may not repeat a frame key, a fixed key, or a key in the same group. Settings also refuses an app binding equal to the scan key, and the scan key's own rebind path refuses a key Targrid already binds, since ADR-0019 registers any unmodified F1 to F24 at system level. Settings names the action holding the key. Bindings are saved through `SettingsController`, the one Settings writer (ADR-0064), from a Shortcuts section of Settings.
+- **The scan key.** The scan key (X4, F9 by default) is not part of this dispatcher. It stays a system hotkey on its existing rebind path (ADR-0019) and is the one key that acts outside Targrid's focus, until M15 retires it. Every other key acts only while Targrid's window has focus and, for single keys, while no text field has it. That guard covers the shortcuts above only. The focused control's and the top layer's own keys are not shortcuts and always act: in the palette's input, Up, Down, Tab, Shift Tab, Enter and Escape work as **Focus** and **Running a row** describe.
+
+### X23. Empty, loading, error and offline states (`empty-state`)
+**Need.** Every empty or failed view has its own reason and next step; one generic "Nothing here" says neither.
+
+**In Ember's idiom.**
+- **Empty**, centred in the region it fills, 24px padding, 8px gaps: a 44px circle on Lifted Card holding a 16px icon in Ink Secondary; a title in UI Heading in Ink; one sentence in Ink Tertiary at 12.5px, at most 300px wide, saying what to do; at most one action, a default button unless it is the view's one primary action. In an inspector or panel narrower than 400px, the compact form drops the circle and aligns left.
+- **Loading.** Skeleton rows of the final row height with Lifted Card bars, static (One Motion Rule).
+- **Error and offline.** An Ember banner inline above what it affects, never a modal: what happened, what was kept, and at most one action. Warning and Error tones use their triplets; offline uses the neutral banner.
+  - Item data with a cached snapshot: "Item data out of date" over the catalog's own error message (for example "Item data could not be downloaded: no connection to tarkov.dev. The last item data is still in use.") and "Refresh".
+  - Without one: "No item data yet" over its message, and "Refresh".
+  - The banner never rewrites the cause and never promises an automatic retry: a failed automatic refresh is not retried.
+- **Wording.** The player's words; no "published", "pipeline", ids or error codes outside Diagnostics; every state names the next step.
+- **Map without markers.** A map that shows no markers says why, in the compact form as a map float in the top band (X18): when switched-off groups hide them, which ones ("Quests and Loot are off"); when the current floor has none of the visible groups, "No markers on this floor"; when the groups are on but the marker search or the quest filters hide every marker, "Filters hide every marker" with a "Show filters" action that opens the inspector's Markers tab.
+
 ## Owner decisions (2026-11-06)
 
 The owner answered the questions raised when this file was started. Q1, Q2, Q3 and Q5 widen shared Ember rules. They apply to Targrid only, as approved family extensions; the shared kit in `brand/` and the Mythspine repository are not changed.
@@ -647,8 +901,50 @@ The owner answered the questions raised when this file was started. Q1, Q2, Q3 a
 | C3 | Marker and quest search | Its own filters in the Map inspector; the top search stays for items |
 | C4 | What Settings opens as | A full page with a section list (not a larger dialog) |
 
+## Owner decisions (2026-12-01)
+
+The owner approved the UI pass for the app frame (M13). Where its mockups and these decisions differ, the decisions win. ADR-0066 records the frame.
+
+| # | Decision |
+|---|---|
+| F1 | The answer strip becomes a card that appears only when there is a current item, and the answer stays first on the Scanner (X10, X18) |
+| F2 | A labelled side rail for every area (X16) |
+| F3 | The area's views are tabs in the top bar (X11) |
+| F4 | A right-hand inspector with tabs (X11) |
+| F5 | Marker group chips and detail switches stay in the inspector (2026-11-06 decision C2) |
+| F6 | Market is its own area (X16) |
+| F7 | Areas still to come show dimmed in the rail (X16) |
+| F8 | The player marker is drawn in ink (X21) |
+| F9 | Amber marks only the selection and the one primary action. Unread dots, counts, progress, values, search matches, the live scan dot (X4) and the player marker are not amber; the focus ring and the text caret keep their Ember roles |
+| F10 | Ember stays: its shared token values do not change, and the wider rail is a Targrid component (X16) |
+
+**Sizes outside Ember's roles.** They come from the approved pass and apply to Targrid only, like Q1.
+
+| # | Where | Style | Why it is allowed |
+|---|---|---|---|
+| S1 | Answer card item name (X18) | Literata 500 at 15px | A title treatment in the subject's serif, within the Flat Chrome Scale Rule's serif allowance |
+| S2 | Answer card price (X18) | Geist 600 at 14px, tabular | A widening of Q1's price |
+| S3 | Guide card values (X19) | Geist 600 at 22px, tabular | The second use of the Verdict role's size, a separate exception from Q1, for three map readings |
+| S4 | Compact verdict plate (X18, X22) | 26px plate, word in Geist 600 at 12.5px | The verdict plate (X1) at map and palette scale |
+| S5 | Rail count tag (X16) and key cap (X22) | 11px | At the Flat Chrome Scale's floor |
+| S6 | "One of N" spot label (X21) | Geist 600 at 11px in the quest role colour | Map content, drawn with the spot |
+
+## Owner answers (2026-12-08)
+
+The owner answered six questions raised while the frame's entries were written, and one from their design review.
+
+| # | Question | Answer |
+|---|---|---|
+| A1 | How long the Map answer card stays | Until dismissed (× or Escape) or replaced by a new inspection. No timer (X18) |
+| A2 | Which areas show the answer | The Scanner and the Map only. Other areas never show it (X10) |
+| A3 | What Enter on an item in Ctrl K does | It makes the item current. On the Map the player stays and the card shows it; anywhere else the Scanner opens with it (X22) |
+| A4 | Found in raid on the Map card | No switch. The card shows the verdict for the current setting, plus an Open in Scanner button (X18) |
+| A5 | Raid timers before `add-raid-clock` | The three raid timers move into one chip in the clock slot now, with the same values and settings (X20) |
+| A6 | Rail entries for areas still to come | Market, Hideout and Loadout show at 45% with their label and a "coming later" tooltip, and do nothing when pressed (X16) |
+| A7 | A scan that needs review, on the Map | A compact Scan needs review notice with an Open in Scanner button, dismissed per scan and separate from the item card; no item, plate or price (X18) |
+
 ## Adopting the kit in Targrid
 
 - The Flutter token and theme files stay in `brand/flutter/` until the first M8.5 implementation change. They have never been compiled; the first implementation change moves them into `lib/` and runs `mise run analyze`.
 - Flutter needs Geist and Literata as `.ttf` font assets (from the google/fonts repository, OFL). The `.woff2` files in `brand/fonts/` are for the web only. Bundling them adds their OFL texts to `THIRD_PARTY_NOTICES.md`.
-- Token values come from `brand/tokens.json`. Regenerate with `node brand/tools/build.mjs` and keep this file's frontmatter in step. Targrid's extensions (X1–X15) stay here, outside the shared kit.
+- Token values come from `brand/tokens.json`. Regenerate with `node brand/tools/build.mjs` and keep this file's frontmatter in step. Targrid's extensions (X1–X23) stay here, outside the shared kit.
