@@ -32,7 +32,7 @@ The change has no specs (`skip_specs: true`). It writes design documents and cha
 
 ## 3. Verification
 
-- [ ] 3.1 Run `openspec validate design-ui-pass-foundation` and the release-notes check, and confirm with `git diff --name-only main...HEAD` that no file under `lib/`, `test/`, `assets/`, `windows/` or `tool/` changed; `mise run analyze` and `mise run test` run in the PR's CI, since no Dart file changes
+- [x] 3.1 Run `openspec validate design-ui-pass-foundation` and the release-notes check, and confirm with `git diff --name-only main...HEAD` that no file under `lib/`, `test/`, `assets/`, `windows/` or `tool/` changed; `mise run analyze` and `mise run test` run in the PR's CI, since no Dart file changes
 
 ## Workflow follow-up
 
