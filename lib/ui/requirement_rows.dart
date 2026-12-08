@@ -4,6 +4,7 @@ library;
 import '../domain/catalog.dart';
 import '../domain/decision.dart';
 import '../domain/need_title.dart';
+import '../domain/number_text.dart';
 
 /// One requirement row, ready to show; every field is final display text.
 class RequirementRowView {
@@ -79,9 +80,9 @@ RequirementRowView requirementRow(NeedReason need, CatalogSnapshot? catalog) {
         ? 'Tool, not used up'
         : count == null
         ? null
-        : 'Needs ${_formatCount(count)}',
+        : 'Needs ${formatCount(count)}',
     remaining: showRemaining && remaining != null
-        ? '${_formatCount(remaining)} remaining'
+        ? '${formatCount(remaining)} remaining'
         : null,
     foundInRaidLine: switch (r.foundInRaid) {
       true => 'Found in raid required',
@@ -158,7 +159,7 @@ String _title(ItemRequirement r, CatalogSnapshot? catalog) {
       final count = r.productCount;
       return count == null || count == 1
           ? name
-          : '$name ×${_formatCount(count)}';
+          : '$name ×${formatCount(count)}';
   }
 }
 
@@ -193,7 +194,3 @@ String? _sourceLine(ItemRequirement r, CatalogSnapshot? catalog) {
       ? 'unlocked by $unlock'
       : '$origin, unlocked by $unlock';
 }
-
-/// Writes whole numbers without decimals and other numbers as they are.
-String _formatCount(num value) =>
-    value == value.truncate() ? value.truncate().toString() : '$value';

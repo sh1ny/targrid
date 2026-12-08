@@ -188,14 +188,14 @@ void main() {
     for (final room in _rooms) {
       await _pumpPlate(tester, room, _decision(Recommendation.flea));
       expect(find.text('Flea'), findsOneWidget);
-      expect(find.text('₽38277'), findsOneWidget);
+      expect(find.text('₽38,277'), findsOneWidget);
       final look = _look(tester);
       expect(look.price, _ember(room).ink, reason: '$room price ink');
       expect(look.text, _ember(room).inkSecondary);
 
       await _pumpPlate(tester, room, _decision(Recommendation.trader));
       expect(find.text('Trader'), findsOneWidget);
-      expect(find.text('₽7695'), findsOneWidget);
+      expect(find.text('₽7,695'), findsOneWidget);
       expect(_look(tester).price, _ember(room).ink);
     }
   });

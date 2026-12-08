@@ -6,7 +6,7 @@ import '../data/vision/inspection_fir.dart';
 import '../domain/catalog.dart';
 import '../domain/decision.dart';
 import '../domain/inspection_context.dart';
-import '../domain/roubles.dart';
+import '../domain/number_text.dart';
 import '../domain/verdict_reason.dart';
 import 'age_tick.dart';
 import 'correction_offer_block.dart';

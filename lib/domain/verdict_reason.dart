@@ -1,6 +1,6 @@
 import 'decision.dart';
 import 'need_title.dart';
-import 'roubles.dart';
+import 'number_text.dart';
 
 /// The one-line, plain-language reason shown below a verdict.
 ///
@@ -29,7 +29,7 @@ String _need(String lead, Iterable<NeedReason> candidates) {
   final name = need.requirement.sourceName;
   final count = need.remaining;
   if (count == null) return '$lead $name';
-  final amount = count % 1 == 0 ? count.toInt().toString() : '$count';
+  final amount = formatCount(count);
   final suffix = need.requirement.foundInRaid == true ? ' found in raid' : '';
   return '$lead $name: $amount$suffix';
 }

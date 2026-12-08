@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../application/selection_controller.dart';
 import '../domain/decision.dart';
-import '../domain/roubles.dart';
+import '../domain/number_text.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 import 'evidence_panels.dart';
@@ -57,12 +57,7 @@ String _emptyText(SelectionController selection, String subject) =>
     ? 'Pick or scan an item to see its $subject.'
     : 'Item data unavailable';
 
-/// [value] as a whole number, or `Unknown` when it is not known.
-String _whole(num? value) => value == null
-    ? 'Unknown'
-    : value % 1 == 0
-    ? value.toInt().toString()
-    : '$value';
+String _needTotal(num? value) => value == null ? 'Unknown' : formatCount(value);
 
 /// What the inspected item is still needed for.
 ///
@@ -104,8 +99,8 @@ class WhySection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Still needed · Found in raid ${_whole(decision.firNeed)}'
-              ' · Not found in raid ${_whole(decision.nonFirNeed)}',
+              'Still needed · Found in raid ${_needTotal(decision.firNeed)}'
+              ' · Not found in raid ${_needTotal(decision.nonFirNeed)}',
               key: const Key('why-summary'),
               style: EmberType.body.copyWith(
                 color: ember.ink,

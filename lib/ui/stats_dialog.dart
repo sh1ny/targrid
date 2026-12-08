@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../application/local_stats_controller.dart';
 import '../domain/local_stats.dart';
-import '../domain/roubles.dart';
+import '../domain/number_text.dart';
 import 'labels.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
@@ -100,7 +100,7 @@ class StatsDialog extends StatelessWidget {
   }
 
   List<Widget> _totals(BuildContext context, LocalStatsTotals totals) => [
-    Text('Raids counted: ${totals.raidTotal}'),
+    Text('Raids counted: ${formatCount(totals.raidTotal)}'),
     for (final MapEntry(:key, :value) in totals.raidsByMap.entries)
       Padding(
         key: Key('stats-map-${key ?? 'unknown'}'),
@@ -112,20 +112,20 @@ class StatsDialog extends StatelessWidget {
               Expanded(
                 child: Text(key == null ? 'Unknown map' : mapLabel(key)),
               ),
-              Text('$value'),
+              Text(formatCount(value)),
             ],
           ),
         ),
       ),
     const SizedBox(height: 12),
-    Text('Flea sales: ${totals.sales}'),
-    Text('Items sold: ${totals.items}'),
+    Text('Flea sales: ${formatCount(totals.sales)}'),
+    Text('Items sold: ${formatCount(totals.items)}'),
     Text('Roubles earned: ${rub(totals.roubles)}'),
     if (totals.salesNotInRoubles > 0)
       Text(
         totals.salesNotInRoubles == 1
             ? '1 sale not paid in roubles'
-            : '${totals.salesNotInRoubles} sales not paid in roubles',
+            : '${formatCount(totals.salesNotInRoubles)} sales not paid in roubles',
         style: EmberType.label.copyWith(color: context.ember.inkTertiary),
       ),
   ];
