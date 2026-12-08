@@ -662,18 +662,19 @@ Direction B's answer strip (approved 2026-11-06), one full-width strip under the
 
 | Section | Settings |
 |---|---|
-| General | Theme (System, Dark, Light; X8), game mode (PvP, PvE, Seasonal; also in the status bar) |
+| General | Theme (System, Dark, Light; X8), game mode (PvP, PvE, Seasonal; also in the top bar) |
 | Live scan | Live scan on/off (also in the status bar), scan key, record scan frames. A click scans whenever live scan is on, as today; there is no separate setting for it |
-| Item data | Refresh item data, with its freshness |
-| Tracker progress | Use Tracker progress, token (save, remove), refresh progress |
+| Item and map data | Refresh item data, with its freshness |
+| Local progress | As the `settings-page` spec describes |
 | Game files | Game log folder, screenshot folder, follow logs |
 | Raid timers | Show raid timers; time in raid, run-through and scav cooldown each on or off; run-through length (m:ss); Fence reputation per game mode |
+| Alerts | As the `settings-page` spec describes |
 | Maps | Save marker filters; download map artwork from tarkov.dev and GitHub, with each map's progress and what is available to use |
 | Diagnostics | A collapsed section at the end, closed each time Settings opens: the log, screenshot and raid-panel status lines, the folders in use, and the saved screenshot's source and age (Map inputs); the latest scan's evidence, its stage timings and the 10 recent scans (Scans); and the data source URL, UTC times, record counts, cooldown end and age limits (Data sources). It holds the debug detail the Map and Scanner do not show |
 
 Two controls stay on the work screens because they belong to what is in front of the player: Found in raid sits with the verdict on the Scanner (X10), and the marker switches and filters sit in the Map inspector (X13).
 
-**In the app frame** (X11, X16). Settings opens from the rail's Settings item; its Back button and page layout stay. The game mode is also in the top bar, not the status bar. The section table follows the `settings-page` spec (Local progress, not Tracker progress).
+**In the app frame** (X11, X16). Settings opens from the rail's Settings item; its Back button and page layout stay. The game mode is also in the top bar, not the status bar. The section table follows the `settings-page` spec's sections and order.
 
 ### X13. Map controls and the marker list
 **Need.** The player has to switch maps by hand, pick a floor, and turn each marker type on or off. They also search markers and quests. Direction B's first mock-up dropped all of these, and its colour dots lost the marker icons (owner feedback 2026-11-06).
@@ -722,13 +723,14 @@ Two controls stay on the work screens because they belong to what is in front of
 
   So at 960px with the inspector open: Settings' Back returns focus to the rail's Settings item; a palette item confirmed on Map, with the palette opened from inside the inspector, returns to that control; the palette's failed-source row opens Item and map data with focus on that section. Tests at 960 × 720 with the inspector open cover Settings' Back, Escape from Settings, a palette item confirmed on Map, and the failed-source row.
 - **Final fallback.** When even the compacted top bar (X11) does not fit, as in a window narrower than the test points or with enlarged text:
-  1. The search field becomes a 30px icon button ("Search (Ctrl K)") that opens the same search. The status bar items that never shorten keep their dot and drop their words, with the full text as tooltip and accessible label. The mode chip, the Inspector toggle and every status action stay reachable by pointer and keyboard.
+  1. The search field becomes a 30px icon button ("Search (Ctrl K)") that opens the same search. The status bar items that never shorten drop their words only when they show a state dot, keeping the dot with the full text as tooltip and accessible label; an item without a dot (item data age) keeps its words. The mode chip, the Inspector toggle and every status action stay reachable by pointer and keyboard.
   2. The area's view tabs collapse into one menu button with the current view's name.
   3. The clock chip shows only its icon (values in its tooltip, accessible label and, from M16, its popover).
   4. The status bar's groups scroll sideways, each item still a Tab stop.
   5. The top bar becomes two 44px rows: the first keeps the logo, the area's view control, the search icon and the Inspector toggle; the second holds the clock chip and the mode chip, right-aligned. The content starts below both.
+  6. When the first row still does not fit, its items wrap onto further 44px rows in the same order, each row starting at the left, so every control keeps its size and stays reachable. Nothing clips or overlaps.
 
-  The labelled rail and the Inspector toggle with its word never collapse. Bar heights are minimums: the top bar, the status bar and their items grow with the text scale instead of clipping. A test at 1,081 × 720 with 150% text checks that every top bar and status bar action is reachable, and a test at 640 × 720 forces the two-row top bar and checks the same.
+  The labelled rail and the Inspector toggle with its word never collapse. Bar heights are minimums: the top bar, the status bar and their items grow with the text scale instead of clipping. A test at 1,081 × 720 with 150% text checks that every top bar and status bar action is reachable, a test at 640 × 720 asserts that the two-row top bar is active and checks the same, and a test at 320 × 720 with 150% text asserts that the first row has wrapped and that every top bar control is still hit-testable and in the keyboard order.
 - **Rail.** `rail-labelled` is a Targrid component beside Ember's 52px `rail`, whose value does not change. It is 64px wide on Canvas with a Hairline right edge and 8px top and bottom padding.
 - **Rail items.** Each item is 56px wide with an 8px radius, 7px top and 5px bottom padding: an 18px one-stroke icon, a 3px gap and a one-line label in the Label role, sentence case, never wrapped or truncated. Items sit 2px apart. States: rest Ink Secondary; hover the Hover fill with Ink; current (`aria-current`) Ember Glow fill with Ember Text icon and label; dimmed at 45% opacity.
 - **Order.** Top group: Map, Scanner, Market, Quests, Hideout, Loadout; a 28 × 1px Hairline divider with 6px above and below; Stats and Import. Bottom group, pinned to the bottom: What's New (label "New", tooltip "What's new") and Settings. If the window is too short for every item, the top group scrolls and the bottom group stays pinned.
@@ -770,7 +772,7 @@ Two controls stay on the work screens because they belong to what is in front of
   - Otherwise it is two rows (frame, name and Dismiss; then plate, price and Open in Scanner), as wide as the band.
   - When even the two-row form does not fit (it needs about 300px), the card takes the top row across the map (14px insets), and the picker, floor deck and map actions lay out below it. The floor deck's height shrinks as it does today.
   - Only the name and the source line take an ellipsis; the plate, price and both buttons never do.
-  - The card or notice and the no-marker note (X23) form one top-band stack. The note takes the slot alone when there is no card or notice, and sits 8px under it otherwise, with the same width rules. In the top-row fallback the picker, floor deck and map actions lay out below the whole stack.
+  - The card or notice and the no-marker note (X23) form one top-band stack. The note is not an answer and never holds the answer's place: with no card or notice it is alone in the top band, and otherwise it sits 8px under the card or notice, with the same width rules. In the top-row fallback the picker, floor deck and map actions lay out below the whole stack.
 - **Marker bubble.** The reserved rectangles are the left and right columns, the top-band stack and the bottom-left stack. The bubble keeps its rule (above the badge, then below, clamped, tethered, long content scrolls) inside the free region: the map pane minus the reserved rectangles, with 8px gaps.
   - It may use only a free part that holds its compact minimum in both width and height (the Close control and title line with padding). Among those it takes the one nearest the badge, and its content scrolls.
   - When no free part qualifies, the bubble may also use the top-band stack's and the bottom-left stack's space, never the left or right column. It draws above those floats, which leave the pointer and keyboard order while it is open and return when it closes (Close or Escape).
@@ -853,7 +855,7 @@ Two controls stay on the work screens because they belong to what is in front of
   - Floor rail keys: Page Up, Page Down, A and F (X13).
   - T for the raid clock, once M16 builds its popover. It is a frame key.
 - **Rebinding.** Rebindable, with today's keys as defaults: "jump to player" (C), "fit map" (Home), the four floor rail keys and, from M16, the raid clock key. Every other key is fixed. `add-command-palette` reserves T for the raid clock, so no binding can take T before M16 ships the popover. A key may be bound to one action wherever two actions can be active together: frame keys are active with every scope, and the Map canvas and floor rail scopes are active together while the map has focus. So a binding may not repeat a frame key, a fixed key, or a key in the same group. Settings also refuses an app binding equal to the scan key, and the scan key's own rebind path refuses a key Targrid already binds, since ADR-0019 registers any unmodified F1 to F24 at system level. Settings names the action holding the key. Bindings are saved through `SettingsController`, the one Settings writer (ADR-0064), from a Shortcuts section of Settings.
-- **The scan key.** The scan key (X4, F9 by default) is not part of this dispatcher. It stays a system hotkey on its existing rebind path (ADR-0019) and is the one key that acts outside Targrid's focus, until M15 retires it. Every other key acts only while Targrid's window has focus and, for single keys, while no text field has it.
+- **The scan key.** The scan key (X4, F9 by default) is not part of this dispatcher. It stays a system hotkey on its existing rebind path (ADR-0019) and is the one key that acts outside Targrid's focus, until M15 retires it. Every other key acts only while Targrid's window has focus and, for single keys, while no text field has it. That guard covers the shortcuts above only. The focused control's and the top layer's own keys are not shortcuts and always act: in the palette's input, Up, Down, Tab, Shift Tab, Enter and Escape work as **Focus** and **Running a row** describe.
 
 ### X23. Empty, loading, error and offline states (`empty-state`)
 **Need.** Every empty or failed view has its own reason and next step; one generic "Nothing here" says neither.

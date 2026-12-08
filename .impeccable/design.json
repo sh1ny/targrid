@@ -1223,7 +1223,7 @@
       },
       {
         "name": "The Answer First Rule",
-        "body": "At every width, the current item's verdict and its reason are the first thing in the main column, above the fold. Settings, evidence and history may collapse, move into the inspector, or drop below; they never go above the answer.",
+        "body": "On the Scanner, at every width, the current item's verdict and its reason are the first thing in the main column, above the fold. Settings, evidence and history may collapse, move into the inspector, or drop below; they never go above the answer. On the Map the answer is a floating card shown only while there is a current item; other areas show no answer (X7, X10).",
         "section": "blackgrid extensions"
       }
     ],
