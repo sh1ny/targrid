@@ -4,12 +4,16 @@ import 'dart:typed_data';
 
 import 'package:archive/archive.dart' show getCrc32;
 import 'package:crypto/crypto.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:targrid/domain/settings.dart' show supportedMaps;
 import 'package:targrid/maps/artwork_geometry.dart';
 import 'package:targrid/maps/artwork_prepare.dart';
 import 'package:targrid/maps/downloaded_map_pack.dart';
+import 'package:targrid/maps/runtime_artwork_install.dart';
 import 'package:targrid/maps/runtime_artwork_plan.dart';
 import 'package:targrid/maps/runtime_artwork_png.dart';
+import 'package:targrid/maps/runtime_artwork_store.dart';
 
 Uint8List testRgbaPng(Uint8List rgba) {
   const side = 256;
@@ -228,4 +232,55 @@ syntheticArtwork({int revision = 1}) async {
     ),
     originals: urls,
   );
+}
+
+/// Installs only Factory with the real writer and returns its drawn file.
+Future<File> seedSyntheticFactory(
+  RuntimeArtworkStore store,
+  ({RuntimeArtworkPlan plan, Map<Uri, Uint8List> originals}) fixture,
+) async {
+  final client = MockClient(
+    (request) async => request.url.path.endsWith('/factory.svg')
+        ? http.Response.bytes(fixture.originals[request.url]!, 200)
+        : http.Response('', 404),
+  );
+  try {
+    await RuntimeArtworkInstaller(store, client).install(fixture.plan);
+    final chosen = await store.resolve(fixture.plan.maps['factory']!);
+    final generation = chosen.generation!;
+    try {
+      return File(
+        '${generation.directory.path}/${generation.outputs.keys.singleWhere((path) => path.endsWith('.vec'))}',
+      );
+    } finally {
+      await generation.close();
+    }
+  } finally {
+    client.close();
+  }
+}
+
+/// Simulates an on-disk change between installer admission and its UI recheck.
+class RecheckingArtworkStore extends RuntimeArtworkStore {
+  RecheckingArtworkStore(super.profile);
+
+  File? _damage;
+  bool _checked = false;
+
+  void damageAfterFactoryCheck(File file) {
+    _damage = file;
+    _checked = false;
+  }
+
+  @override
+  Future<RuntimeArtworkChoice> resolve(RuntimeArtworkMap plan) async {
+    if (_damage case final file? when plan.id == 'factory') {
+      if (_checked) {
+        _damage = null;
+        await file.writeAsBytes([1]);
+      }
+      _checked = true;
+    }
+    return super.resolve(plan);
+  }
 }

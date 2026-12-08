@@ -14,9 +14,6 @@ const preparedPackVersion = 5;
 /// the dependency version. Regenerate the pack when the format changes.
 const int preparedVectorCodecFormat = 1;
 
-/// Reserved path namespace for leased, profile-local prepared artwork.
-const localArtworkAssetPrefix = 'local-map-art/';
-
 /// Visits prepared floors in the order used to collect raster artwork.
 ///
 /// On additive maps, the base and higher floors precede the below-base
@@ -119,7 +116,6 @@ class PreparedMapPack {
 class PreparedMap {
   PreparedMap._({
     required this.id,
-    required this.localArtwork,
     required this.name,
     required this.kind,
     required this.geometry,
@@ -476,7 +472,6 @@ class PreparedMap {
     };
     return PreparedMap._(
       id: id,
-      localArtwork: assetRoot.startsWith(localArtworkAssetPrefix),
       name: _string(json, 'name'),
       kind: kind,
       geometry: geometry,
@@ -500,9 +495,6 @@ class PreparedMap {
   }
 
   final String id;
-
-  /// Whether this record resolves artwork through a verified profile lease.
-  final bool localArtwork;
   final String name;
   final String kind;
   final MapGeometry geometry;

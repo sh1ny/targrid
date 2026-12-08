@@ -3,6 +3,7 @@ import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 
+import 'artwork_output_closure.dart';
 import 'artwork_prepare.dart';
 import 'live_map_normalizer.dart' show canonicalJson;
 import 'prepared_map.dart' show preparedVectorCodecFormat;
@@ -110,29 +111,11 @@ void verifyRuntimeArtworkCandidate(
       '${map.id}: artwork scene or codec differs from the release',
     );
   }
-  if (outputs.length != map.outputs.length) {
-    throw FormatException(
-      '${map.id}: artwork output closure differs from the release',
-    );
-  }
-  final verifiedCanonical = <String>{};
-  for (final MapEntry(key: path, value: output) in map.outputs.entries) {
-    final replacement = canonicalSources[output.originalSha256];
-    if (replacement != null) {
-      if (replacement != output.png?.fileSha256) {
-        throw FormatException('${map.id}: unapproved canonical output $path');
-      }
-      verifiedCanonical.add(output.originalSha256);
-    }
-    if (outputs[path] != (replacement ?? output.originalSha256)) {
-      throw FormatException('${map.id}: artwork output hash differs for $path');
-    }
-  }
-  if (verifiedCanonical.length != canonicalSources.length) {
-    throw FormatException(
-      '${map.id}: receipt names unplanned canonical inputs',
-    );
-  }
+  ArtworkOutputClosure.verifyExact(
+    map.outputs,
+    outputs,
+    canonicalSources: canonicalSources,
+  );
 }
 
 /// An owned preparation isolate whose result settles only after its exit.

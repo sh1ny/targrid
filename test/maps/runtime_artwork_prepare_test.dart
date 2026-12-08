@@ -88,7 +88,7 @@ void main() {
       (path) => path.startsWith('evidence/tile-alpha/'),
     );
     final output = map.outputs[path]!;
-    final canonical = output.png!.fileSha256;
+    final canonical = output.canonicalSha256!;
     final hashes = {...correctOutputs, path: canonical};
     expect(() => verify(hashes), throwsFormatException);
     final canonicalSources = {output.originalSha256: canonical};

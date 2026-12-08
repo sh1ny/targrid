@@ -8,13 +8,13 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:targrid/application/app_services.dart';
 import 'package:targrid/application/map_controller.dart';
+import 'package:targrid/application/runtime_map_artwork_controller.dart';
 import 'package:targrid/data/database.dart';
 import 'package:targrid/domain/settings.dart';
-import 'package:targrid/maps/native_map_scene.dart';
+import 'package:targrid/maps/map_artwork_assets.dart';
 import 'package:targrid/maps/prepared_map.dart';
-import 'package:targrid/maps/prepared_map_loader.dart';
-import 'package:targrid/maps/runtime_artwork_plan.dart';
 import 'package:targrid/maps/runtime_artwork_install.dart';
+import 'package:targrid/maps/runtime_artwork_plan.dart';
 import 'package:targrid/maps/runtime_artwork_store.dart';
 
 import '../maps/support/runtime_artwork_fixture.dart';
@@ -59,7 +59,7 @@ void main() {
       await first.artwork!.install();
       await local;
       expect(
-        first.artwork!.availabilityFor('factory'),
+        first.artwork!.statusFor('factory').availability,
         RuntimeArtworkAvailability.current,
       );
       expect(first.settings.pins.single.toJson(), pin.toJson());
@@ -82,12 +82,12 @@ void main() {
       expect(await second.settings.setMap('factory'), isTrue);
       second.maps.updateViewport(const Size(380, 240));
       await asked.future;
-      expect(second.artwork!.checkingSaved('factory'), isTrue);
+      expect(second.artwork!.statusFor('factory').checkingSaved, isTrue);
       expect(second.maps.scene, isNull);
       expect(gets, before);
       supply.complete(fixture.plan);
       final local = _localScene(second);
-      await second.artwork!.open();
+      await second.artwork!.open(second.maps.replaceArtwork);
       await local;
       expect(second.maps.pack!.byId['factory'], same(second.maps.scene!.map));
       expect(gets, before);
@@ -97,91 +97,171 @@ void main() {
     }
   }, timeout: const Timeout(Duration(minutes: 2)));
 
-  test('makes no bundled asset requests and renders only a verified local scene after retry', () async {
+  test('rejecting an offered generation keeps the earlier bytes and retires only the offer', () async {
+    final old = await syntheticArtwork(revision: 0);
+    final current = await syntheticArtwork();
+    final profile = await Directory.systemTemp.createTemp(
+      'targrid-artwork-owner-',
+    );
+    final store = RuntimeArtworkStore(profile);
+    addTearDown(() => profile.delete(recursive: true));
+    await seedSyntheticFactory(store, old);
+    var gets = 0;
+    final client = MockClient((req) async {
+      if (!req.url.path.endsWith('/factory.svg')) return http.Response('', 404);
+      gets++;
+      return http.Response.bytes(current.originals[req.url]!, 200);
+    });
+    final artwork = RuntimeMapArtworkController(
+      store: store,
+      installer: RuntimeArtworkInstaller(store, client),
+      loadPlan: () async => current.plan,
+    );
+    final accept = Completer<bool>();
+    final retryAccepted = Completer<void>();
+    final returned = Completer<void>();
+    final offered = Completer<PreparedMap>();
+    PreparedMap? bound;
+    var retry = false;
+    final stages = <RuntimeArtworkStage>{};
+    artwork.addListener(() {
+      if (artwork.statusFor('factory').progress case final progress?) {
+        stages.add(progress.stage);
+      }
+    });
+    addTearDown(() async {
+      if (!accept.isCompleted) accept.complete(false);
+      if (!returned.isCompleted) returned.complete();
+      await artwork.close();
+      client.close();
+    });
+
+    await artwork.open((map, publish) async {
+      if (bound == null) {
+        bound = map;
+        publish();
+        return true;
+      }
+      if (!retry) {
+        offered.complete(map);
+        return accept.future;
+      }
+      bound = map;
+      publish();
+      retryAccepted.complete();
+      await returned.future;
+      return true;
+    });
+    final oldPath = bound!.components.single.path;
+    final oldBytes = await artwork.readAsset(oldPath, _noBundle);
+    final installing = artwork.install();
+    final newMap = await offered.future;
+    final newPath = newMap.components.single.path;
+    final newBytes = await artwork.readAsset(newPath, _noBundle);
+    expect(_bytes(oldBytes), isNot(_bytes(newBytes)));
+    expect(
+      artwork.statusFor('factory').availability,
+      RuntimeArtworkAvailability.earlier,
+    );
+    expect(
+      _bytes(await artwork.readAsset(oldPath, _noBundle)),
+      _bytes(oldBytes),
+    );
+    accept.complete(false);
+    await installing;
+    expect(stages, isNot(contains(RuntimeArtworkStage.ready)));
+    expect(
+      artwork.statusFor('factory').progress?.stage,
+      RuntimeArtworkStage.failed,
+    );
+    expect(artwork.canRetry, isTrue);
+    await expectLater(
+      artwork.readAsset(newPath, _noBundle),
+      throwsFormatException,
+    );
+    expect(
+      _bytes(await artwork.readAsset(oldPath, _noBundle)),
+      _bytes(oldBytes),
+    );
+
+    retry = true;
+    final retrying = artwork.install();
+    await retryAccepted.future;
+    expect(
+      artwork.statusFor('factory').availability,
+      RuntimeArtworkAvailability.current,
+    );
+    expect(bound!.components.single.path, newPath);
+    expect(
+      _bytes(await artwork.readAsset(newPath, _noBundle)),
+      _bytes(newBytes),
+    );
+    expect(
+      _bytes(await artwork.readAsset(oldPath, _noBundle)),
+      _bytes(oldBytes),
+    );
+    returned.complete();
+    await retrying;
+    await expectLater(
+      artwork.readAsset(oldPath, _noBundle),
+      throwsFormatException,
+    );
+    expect(
+      artwork.statusFor('factory').progress?.stage,
+      RuntimeArtworkStage.ready,
+    );
+    expect(gets, 1);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('a saved check with no verified replacement keeps the bound scene but refuses changed bytes', () async {
     final fixture = await syntheticArtwork();
     final profile = await Directory.systemTemp.createTemp(
-      'targrid-app-art-fallback-',
+      'targrid-artwork-recheck-',
     );
+    final store = RecheckingArtworkStore(profile);
     addTearDown(() => profile.delete(recursive: true));
-    var refusesFactory = true;
-    var refusals = 0;
-    var gets = 0;
-    final bundleArtworkReads = <String>[];
-    late final AppServices services;
-    final loader = PreparedMapPackLoader(
-      loadBytes: (path) {
-        if (path.endsWith('.vec') || path.endsWith('.png')) {
-          bundleArtworkReads.add(path);
-        }
-        return rootBundle.load(path);
-      },
-      loadLocalBytes: (path) async {
-        if (refusesFactory &&
-            path.startsWith('${localArtworkAssetPrefix}factory/')) {
-          refusals++;
-          throw const FormatException('Synthetic renderer input failure');
-        }
-        return services.artwork!.readAsset(path);
-      },
+    final file = await seedSyntheticFactory(store, fixture);
+    final verifiedBytes = await file.readAsBytes();
+    final client = MockClient((_) async => http.Response('', 404));
+    final artwork = RuntimeMapArtworkController(
+      store: store,
+      installer: RuntimeArtworkInstaller(store, client),
+      loadPlan: () async => fixture.plan,
     );
-    final maps = MapController(
-      loader: loader,
-      resources: NativeMapResourceOwner(loader),
+    addTearDown(() async {
+      await artwork.close();
+      client.close();
+    });
+    PreparedMap? bound;
+    var reject = false;
+    await artwork.open((map, publish) async {
+      if (reject) return false;
+      bound = map;
+      publish();
+      return true;
+    });
+    final previous = bound!;
+    final path = previous.components.single.path;
+    store.damageAfterFactoryCheck(file);
+    await artwork.install();
+    expect(bound, same(previous));
+    final status = artwork.statusFor('factory');
+    expect(status.availability, RuntimeArtworkAvailability.current);
+    expect(status.rejectedLocal, isTrue);
+    expect(status.keptPrevious, isTrue);
+    await expectLater(
+      artwork.readAsset(path, _noBundle),
+      throwsFormatException,
     );
-    services = AppServices(
-      mapController: maps,
-      artworkStore: RuntimeArtworkStore(profile),
-      loadArtworkPlan: () async => fixture.plan,
-      database: BlackgridDatabase(NativeDatabase.memory()),
-      client: MockClient((req) async {
-        final bytes = fixture.originals[req.url];
-        if (bytes == null) return http.Response('', 404);
-        gets++;
-        return http.Response.bytes(bytes, 200);
-      }),
-    );
-    try {
-      await services.initialize();
-      expect(await services.settings.setMap('factory'), isTrue);
-      maps.updateViewport(const Size(380, 240));
-      await maps.selectPersistedMap('customs');
-      await maps.selectPersistedMap('factory');
-      expect(bundleArtworkReads, isEmpty);
-      expect(maps.scene, isNull);
-      final artwork = services.artwork!;
-      final observed = <RuntimeArtworkStage>[];
-      void listener() {
-        if (artwork.progressFor('factory') case final stage?) {
-          observed.add(stage.stage);
-        }
-      }
 
-      artwork.addListener(listener);
-      await artwork.install();
-      expect(refusals, 1);
-      expect(artwork.progressFor('factory')?.stage, RuntimeArtworkStage.failed);
-      expect(observed, isNot(contains(RuntimeArtworkStage.ready)));
-      expect(
-        artwork.availabilityFor('factory'),
-        RuntimeArtworkAvailability.unavailable,
-      );
-      expect(maps.scene, isNull);
-      expect(artwork.canRetry, isTrue);
-      final before = gets;
-      refusesFactory = false;
-      await artwork.install();
-      expect(artwork.progressFor('factory')?.stage, RuntimeArtworkStage.ready);
-      expect(
-        artwork.availabilityFor('factory'),
-        RuntimeArtworkAvailability.current,
-      );
-      expect(maps.scene?.map.id, 'factory');
-      expect(bundleArtworkReads, isEmpty);
-      expect(gets, before);
-      artwork.removeListener(listener);
-    } finally {
-      await services.dispose();
-    }
+    await file.writeAsBytes(verifiedBytes);
+    reject = true;
+    await artwork.install();
+    expect(bound, same(previous));
+    final retry = artwork.statusFor('factory');
+    expect(retry.rejectedLocal, isFalse);
+    expect(retry.keptPrevious, isFalse);
+    expect(retry.progress?.message, 'Could not open downloaded map artwork.');
   }, timeout: const Timeout(Duration(minutes: 2)));
 }
 
@@ -189,9 +269,7 @@ Future<void> _localScene(AppServices services) => _sceneWhen(
   services.maps,
   (map) =>
       map.id == 'factory' &&
-      map.components.any(
-        (asset) => asset.path.startsWith(localArtworkAssetPrefix),
-      ),
+      map.components.any((asset) => isLocalArtworkPath(asset.path)),
 );
 
 Future<void> _sceneWhen(
@@ -214,3 +292,9 @@ Future<void> _sceneWhen(
   maps.addListener(listener);
   return done.future;
 }
+
+List<int> _bytes(ByteData bytes) =>
+    bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes);
+
+Future<ByteData> _noBundle(String path) async =>
+    fail('Local artwork must not fall through to the bundle: $path');

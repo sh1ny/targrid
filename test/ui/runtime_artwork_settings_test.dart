@@ -10,10 +10,10 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid/application/app_services.dart';
+import 'package:targrid/application/map_controller.dart';
 import 'package:targrid/data/database.dart';
 import 'package:targrid/domain/map_coordinates.dart' show ViewportPoint;
 import 'package:targrid/maps/runtime_artwork_plan.dart';
-import 'package:targrid/maps/runtime_artwork_store.dart';
 import 'package:targrid/ui/app.dart';
 import 'package:targrid/ui/marker_popup.dart';
 import 'package:targrid/ui/settings/settings_page.dart';
@@ -24,6 +24,7 @@ import '../support/pump_async.dart';
 
 void main() {
   late ({RuntimeArtworkPlan plan, Map<Uri, Uint8List> originals}) fixture;
+  late ({RuntimeArtworkPlan plan, Map<Uri, Uint8List> originals}) earlier;
   late Directory profile;
   late _ObservedStore store;
   late List<Uri> artworkGets;
@@ -35,7 +36,10 @@ void main() {
     matching: find.text(text, skipOffstage: false),
   );
 
-  setUpAll(() async => fixture = await syntheticArtwork());
+  setUpAll(() async {
+    fixture = await syntheticArtwork();
+    earlier = await syntheticArtwork(revision: 0);
+  });
   setUp(() async {
     profile = await Directory.systemTemp.createTemp('targrid-maps-ui-');
     store = _ObservedStore(profile);
@@ -73,6 +77,115 @@ void main() {
     await tester.pumpAndSettle();
     return services;
   }
+
+  Future<void> displayFactory(WidgetTester tester, AppServices services) async {
+    await pumpUntilComplete(
+      tester,
+      () => services.artwork!.open(services.maps.replaceArtwork),
+    );
+    await pumpUntilComplete(tester, () => services.settings.setMap('factory'));
+    await pumpUntilComplete(tester, () => _factoryScene(services.maps));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openMapsSettings(WidgetTester tester) async {
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const Key('settings-sidebar')),
+        matching: find.text('Maps'),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a saved current map is available offline in Map and Settings', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await seedSyntheticFactory(store, fixture);
+      await store.rememberPrompt();
+    });
+    final services = await show(tester);
+    await displayFactory(tester, services);
+    expect(services.maps.scene?.map.id, 'factory');
+    expect(services.maps.unavailable, isFalse);
+    expect(artworkGets, isEmpty);
+    await openMapsSettings(tester);
+    expect(row('factory', 'Downloaded map available'), findsOneWidget);
+    expect(artworkGets, isEmpty);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  testWidgets('shows the previous map after a replacement fails', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await seedSyntheticFactory(store, earlier);
+      await store.rememberPrompt();
+    });
+    final services = await show(
+      tester,
+      artworkResponse: (url, bytes) async => url.path.endsWith('/factory.svg')
+          ? http.Response('damaged', 200)
+          : http.Response.bytes(bytes, 200),
+    );
+    await displayFactory(tester, services);
+    final old = services.maps.scene;
+    await pumpUntilComplete(tester, services.artwork!.install);
+    expect(services.maps.scene, same(old));
+    await openMapsSettings(tester);
+    expect(row('factory', 'Previous map still available'), findsOneWidget);
+    expect(row('factory', 'Download failed'), findsOneWidget);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  testWidgets(
+    'reports a previous map when saved verification finds no replacement',
+    (tester) async {
+      final file = (await tester.runAsync(() async {
+        final file = await seedSyntheticFactory(store, fixture);
+        await store.rememberPrompt();
+        return file;
+      }))!;
+      final services = await show(tester);
+      await displayFactory(tester, services);
+      final old = services.maps.scene;
+      store.damageAfterFactoryCheck(file);
+      await pumpUntilComplete(tester, services.artwork!.install);
+      expect(services.maps.scene, same(old));
+      expect(services.maps.unavailable, isFalse);
+      await openMapsSettings(tester);
+      expect(row('factory', 'Previous map still available'), findsOneWidget);
+      expect(
+        row('factory', 'Saved artwork did not pass verification.'),
+        findsOneWidget,
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  testWidgets(
+    'reports a saved verification failure without losing an earlier download',
+    (tester) async {
+      await tester.runAsync(() async {
+        await seedSyntheticFactory(store, earlier);
+        final newest = await seedSyntheticFactory(store, fixture);
+        await newest.writeAsBytes([1]);
+        await store.rememberPrompt();
+      });
+      final services = await show(tester);
+      await displayFactory(tester, services);
+      expect(services.maps.scene?.map.id, 'factory');
+      await openMapsSettings(tester);
+      expect(row('factory', 'Earlier download available'), findsOneWidget);
+      expect(
+        row('factory', 'Saved artwork did not pass verification.'),
+        findsOneWidget,
+      );
+      expect(artworkGets, isEmpty);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
   testWidgets(
     'first-run consent names the hosts, opens Maps, and shows ordered per-map progress',
@@ -286,7 +399,7 @@ void main() {
   );
 }
 
-class _ObservedStore extends RuntimeArtworkStore {
+class _ObservedStore extends RecheckingArtworkStore {
   _ObservedStore(super.profile);
   final promptRead = Completer<void>();
   final promptWritten = Completer<void>();
@@ -308,4 +421,17 @@ class _ObservedStore extends RuntimeArtworkStore {
       promptWritten.complete();
     }
   }
+}
+
+Future<void> _factoryScene(MapController maps) {
+  if (maps.scene?.map.id == 'factory') return Future.value();
+  final rendered = Completer<void>();
+  void observe() {
+    if (maps.scene?.map.id != 'factory') return;
+    maps.removeListener(observe);
+    rendered.complete();
+  }
+
+  maps.addListener(observe);
+  return rendered.future;
 }

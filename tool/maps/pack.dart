@@ -6,6 +6,7 @@ import 'package:targrid/application/output_path_guard.dart';
 import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 import 'package:targrid/maps/artwork_geometry.dart';
+import 'package:targrid/maps/artwork_output_closure.dart';
 import 'package:targrid/maps/artwork_prepare.dart';
 import 'package:targrid/maps/artwork_svg.dart';
 import 'package:targrid/maps/downloaded_map_pack.dart';
@@ -1382,9 +1383,9 @@ Future<Map<String, dynamic>> _validateDownloadedControls(
 
 /// Projects a verified materialized candidate into a metadata-only release.
 ///
-/// The tile rows retain their reviewed original hashes even if preparation
-/// used a verified canonical representation. The other artwork hashes remain
-/// exact; no source or compiled art is copied into [destination].
+/// The downloaded manifest keeps the reviewed original file hashes, including
+/// raster hashes in its tile rows and output list, even when the tool
+/// materialized verified canonical PNGs. No artwork is copied to [destination].
 Future<Map<String, dynamic>> writeDownloadedCandidate(
   Directory materialized,
   Directory destination,
@@ -1403,33 +1404,18 @@ Future<Map<String, dynamic>> writeDownloadedCandidate(
       'Downloaded candidate already exists: ${destination.path}',
     );
   }
-  final tileHashes = <String, String>{};
-  void recordTiles(Object? raw) {
-    final tiles = (raw as Map)['tiles'];
-    if (tiles is! List) return;
-    for (final tile in tiles.cast<Map>()) {
-      final hash = tile['sourceSha256'] as String;
-      final path = tile['empty'] == true
-          ? emptyTileWitnessPath(hash)
-          : tile['path'] as String;
-      tileHashes[path] = hash;
-    }
-  }
-
-  for (final map in (prepared['maps'] as List).cast<Map>()) {
-    for (final floor in (map['floors'] as List).cast<Map>()) {
-      recordTiles(floor['artwork']);
-    }
-    for (final dep
-        in (map['rasterDependencies'] as List? ?? const []).cast<Map>()) {
-      recordTiles(dep['artwork']);
-    }
-  }
   final hashes = <String, String>{
     for (final row in (prepared['outputs'] as List).cast<Map>())
-      row['path'] as String: tileHashes[row['path']] ?? row['sha256'] as String,
+      row['path'] as String: row['sha256'] as String,
     mapPngPinsPath: _hash(pngPins),
   };
+  for (final map in (prepared['maps'] as List).cast<Map<String, dynamic>>()) {
+    final closure = ArtworkOutputClosure.fromRecord(map);
+    for (final MapEntry(key: path, value: pin)
+        in closure.bind(hashes).entries) {
+      if (pin.raster) hashes[path] = pin.originalSha256;
+    }
+  }
   final manifest = <String, dynamic>{
     ...prepared,
     mapArtworkStorageKey: mapArtworkDownloaded,
@@ -1618,6 +1604,8 @@ Future<Map<String, dynamic>> _validateMaterializedCandidate(
         ),
     ],
   );
+  final artworkPaths = <String>{};
+  final unusedCanonical = canonicalSources.keys.toSet();
   for (final map in maps) {
     final expected = calibrationsBySource[map['sourceKey']];
     if (expected == null ||
@@ -1637,6 +1625,23 @@ Future<Map<String, dynamic>> _validateMaterializedCandidate(
         'Markers differ from independently frozen source: '
         'markers/maps.json: ${map['sourceKey']}',
       );
+    }
+    final closure = ArtworkOutputClosure.fromRecord(map, compiled: compiled);
+    // The closure checks whether each recorded substitution is used.
+    // The raster check below verifies the frozen source hash and decoded bounds.
+    final pins = closure.bind(
+      outputs,
+      canonicalPin: (hash) => canonicalSources[hash],
+    );
+    artworkPaths.addAll(pins.keys);
+    ArtworkOutputClosure.verifyListed(
+      pins,
+      outputs,
+      canonicalSources: canonicalSources,
+      onCanonical: unusedCanonical.remove,
+    );
+    for (final tile in closure.rasterOutputs) {
+      await _validateRasterOutput(candidate, tile, frozenHashes, decodedTiles);
     }
     final floors = (map['floors'] as List).cast<Map<String, dynamic>>();
     final upstream = interactiveMetadata(
@@ -1701,17 +1706,6 @@ Future<Map<String, dynamic>> _validateMaterializedCandidate(
           );
         }
         for (final component in components) {
-          final componentRoot = 'artwork/${map['id']}/${component['id']}';
-          if (component['sourceSvg'] != '$componentRoot.svg' ||
-              component['compilerSvg'] != '$componentRoot.compiler.svg' ||
-              component['path'] != '$componentRoot.vec' ||
-              component['type'] != 'vector') {
-            throw const FormatException(
-              'Vector component paths differ from canonical identity',
-            );
-          }
-          required(component['sourceSvg'] as String);
-          required(component['compilerSvg'] as String);
           final normalized = await packFile(
             candidate,
             component['sourceSvg'] as String,
@@ -1745,7 +1739,6 @@ Future<Map<String, dynamic>> _validateMaterializedCandidate(
           }
           if (compiled) {
             final path = component['path'] as String;
-            required(path);
             final payloadFormat = vectorPayloadFormat(
               await packFile(candidate, path).readAsBytes(),
               path,
@@ -1767,19 +1760,6 @@ Future<Map<String, dynamic>> _validateMaterializedCandidate(
             }
           }
         }
-      } else {
-        await _validateRasterGrid(
-          candidate,
-          map['id'] as String,
-          floor['id'] as String,
-          art,
-          frozenHashes,
-          outputs,
-          decodedTiles,
-          required,
-          canonicalSources: canonicalSources,
-          outputRoot: 'artwork/${map['id']}/${floor['id']}',
-        );
       }
     }
     final expectedDependencies = (expected['rasterDependencies'] as List? ?? [])
@@ -1794,18 +1774,6 @@ Future<Map<String, dynamic>> _validateMaterializedCandidate(
       if (canonicalJson(metadata) != canonicalJson(expectedDependencies[i])) {
         throw const FormatException('Raster dependency metadata changed');
       }
-      await _validateRasterGrid(
-        candidate,
-        map['id'] as String,
-        'dependency-${dependency['id']}',
-        Map<String, dynamic>.from(dependency['artwork'] as Map),
-        frozenHashes,
-        outputs,
-        decodedTiles,
-        required,
-        canonicalSources: canonicalSources,
-        outputRoot: 'artwork/dependencies/${map['id']}/${dependency['id']}',
-      );
     }
     final markers = map['markers'] as List;
     final ids = <String>{};
@@ -1844,81 +1812,50 @@ Future<Map<String, dynamic>> _validateMaterializedCandidate(
       throw const FormatException('Invalid artwork frame/crop');
     }
   }
+  for (final path in outputs.keys) {
+    if (ArtworkOutputClosure.containsArtwork(path) &&
+        !artworkPaths.contains(path)) {
+      throw FormatException('Unlisted map artwork output $path');
+    }
+  }
+  if (unusedCanonical.isNotEmpty) {
+    throw FormatException(
+      'Unused canonical raster representation ${unusedCanonical.first}',
+    );
+  }
   return manifest;
 }
 
-Future<void> _validateRasterGrid(
+Future<void> _validateRasterOutput(
   Directory candidate,
-  String mapId,
-  String sourceFloorId,
-  Map<String, dynamic> art,
+  ArtworkRasterOutput tile,
   Map<String, String> frozenHashes,
-  Map<String, String> outputs,
   Map<String, PngInspection> decodedTiles,
-  void Function(String) required, {
-  required Map<String, String> canonicalSources,
-  required String outputRoot,
-}) async {
-  final inventory = art['tiles'] as List;
-  if (inventory.length != 256) {
-    throw const FormatException('Raster floor requires full z4 grid');
+) async {
+  final (:sourcePath, :sourceSha256, :outputPath, :empty, :alphaBounds) = tile;
+  if (frozenHashes[sourcePath] != sourceSha256) {
+    throw const FormatException(
+      'Raster tile differs from frozen source inventory',
+    );
   }
-  final coordinates = <String>{};
-  var visible = false;
-  for (final tile in inventory) {
-    final x = tile['x'] as int, y = tile['y'] as int;
-    if (x < 0 || x > 15 || y < 0 || y > 15 || !coordinates.add('$x/$y')) {
-      throw const FormatException('Invalid raster tile closure');
-    }
-    final rawPath = rawTilePath(mapId, sourceFloorId, x, y);
-    final sourceHash = frozenHashes[rawPath];
-    if (sourceHash == null ||
-        tile['sourcePath'] != rawPath ||
-        tile['sourceSha256'] != sourceHash) {
-      throw const FormatException(
-        'Raster tile differs from frozen source inventory',
-      );
-    }
-    if (tile['empty'] is! bool) {
-      throw const FormatException('Invalid alpha-empty tile record');
-    }
-    final empty = tile['empty'] as bool;
-    if (empty && (tile['path'] != null || tile['alphaBounds'] != null)) {
-      throw const FormatException('Invalid alpha-empty tile record');
-    }
-    if (!empty && tile['path'] != '$outputRoot/$x/$y.png') {
-      throw const FormatException(
-        'Raster path differs from canonical identity',
-      );
-    }
-    final path = empty
-        ? emptyTileWitnessPath(sourceHash)
-        : tile['path'] as String;
-    required(path);
-    if (outputs[path] != (canonicalSources[sourceHash] ?? sourceHash)) {
-      throw const FormatException(
-        'Raster witness differs from frozen source identity',
-      );
-    }
-    var inspection = decodedTiles[sourceHash];
-    if (inspection == null) {
-      inspection = inspectPng(await packFile(candidate, path).readAsBytes());
-      decodedTiles[sourceHash] = inspection;
-    }
-    if (inspection.empty != empty ||
-        (!empty &&
-            canonicalJson(tile['alphaBounds']) !=
-                canonicalJson([
-                  inspection.left,
-                  inspection.top,
-                  inspection.right,
-                  inspection.bottom,
-                ]))) {
-      throw const FormatException('Raster decoded/source closure mismatch');
-    }
-    if (!empty) visible = true;
+  var inspection = decodedTiles[sourceSha256];
+  if (inspection == null) {
+    inspection = inspectPng(
+      await packFile(candidate, outputPath).readAsBytes(),
+    );
+    decodedTiles[sourceSha256] = inspection;
   }
-  if (!visible) throw const FormatException('Raster floor has no artwork');
+  if (inspection.empty != empty ||
+      (!empty &&
+          canonicalJson(alphaBounds) !=
+              canonicalJson([
+                inspection.left,
+                inspection.top,
+                inspection.right,
+                inspection.bottom,
+              ]))) {
+    throw const FormatException('Raster decoded/source closure mismatch');
+  }
 }
 
 /// Returns the generation id that `active.json` under [packs] names.

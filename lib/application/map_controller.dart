@@ -11,6 +11,7 @@ import '../domain/map_zone_style.dart';
 import '../domain/quest_objective_ref.dart';
 import '../domain/settings.dart';
 import '../maps/live_map_normalizer.dart' show canonicalJson;
+import '../maps/map_artwork_assets.dart';
 import '../maps/native_map_scene.dart';
 import '../maps/prepared_map.dart';
 import '../maps/prepared_map_loader.dart';
@@ -44,13 +45,16 @@ class MapController extends ChangeNotifier implements QuestMapSource {
     required this.loader,
     required this.resources,
     this.unknownHeightVisibility = UnknownHeightVisibility.visible,
-  });
+    bool Function(PreparedMapPack, PreparedMap?)? canDrawArtwork,
+  }) : _canDrawArtwork = canDrawArtwork ?? canDrawBundledMap;
   final PreparedMapPackLoader loader;
   final NativeMapResourceOwner resources;
   final UnknownHeightVisibility unknownHeightVisibility;
+  final bool Function(PreparedMapPack, PreparedMap?) _canDrawArtwork;
   PreparedMapPack? _pack;
   PreparedMap? _preparedMap;
-  ({PreparedMap map, Completer<bool> result})? _artworkReplacement;
+  ({PreparedMap map, Completer<bool> result, VoidCallback onBound})?
+  _artworkReplacement;
   NativeMapScene? _scene;
   // Only deliberate pan/zoom views are retained; absence means auto-fit.
   final Map<String, MapViewTransform> _views = {};
@@ -91,7 +95,7 @@ class MapController extends ChangeNotifier implements QuestMapSource {
   /// The already-loaded prepared pack, or `null` before inventory loading.
   PreparedMapPack? get pack => _pack;
 
-  /// Advances when another verified artwork source replaces a pack record.
+  /// Signals a marker geometry rebind, not artwork availability or lease state.
   int get artworkGeneration => _artworkGeneration;
 
   /// The most recent prepared-pack load failure, cleared by a successful load.
@@ -160,13 +164,12 @@ class MapController extends ChangeNotifier implements QuestMapSource {
   Map<String, bool> get categoryVisibility => _categoryVisibility;
   bool get loading => _loading;
   String? get error => _error;
-  bool get unavailable =>
-      _pack != null &&
-      _selectedMapId != null &&
-      (_preparedMap == null || !_canReadArtwork(_preparedMap!));
-
-  bool _canReadArtwork(PreparedMap map) =>
-      _pack?.downloadedArtwork != true || map.localArtwork;
+  bool get unavailable {
+    final pack = _pack;
+    return pack != null &&
+        _selectedMapId != null &&
+        !_canDrawArtwork(pack, _preparedMap);
+  }
 
   /// Opens the local inventory with the caller's already-persisted selection.
   Future<void> initialize({
@@ -234,7 +237,7 @@ class MapController extends ChangeNotifier implements QuestMapSource {
     _invalidateLabels();
     _clearScene();
     _preparedMap = null;
-    if (_artworkReplacement case (map: final ready, result: _)) {
+    if (_artworkReplacement case (map: final ready, result: _, onBound: _)) {
       _publishArtworkRecord(ready);
       _completeArtwork(true);
     }
@@ -247,30 +250,33 @@ class MapController extends ChangeNotifier implements QuestMapSource {
     await _requestScene();
   }
 
-  /// Offers verified artwork, resolving true only when its record is bound.
+  /// Binds an artwork offer already admitted by the artwork owner.
   ///
-  /// The result follows the winning scene demand through viewport changes.
-  /// A failed or retired handoff resolves false without replacing the old map.
-  Future<bool> replaceArtwork(PreparedMap replacement) async {
+  /// Runs [onBound] only with record or scene publication, before notifying
+  /// listeners. The result follows the winning scene demand through viewport
+  /// changes. A failed or retired handoff does not replace the old map.
+  Future<bool> replaceArtwork(
+    PreparedMap replacement,
+    VoidCallback onBound,
+  ) async {
     final old = _pack?.byId[replacement.id];
     if (_disposed || old == null) return false;
     if (replacement.id != _selectedMapId) {
-      if (!identical(old, replacement)) {
-        _publishArtworkRecord(replacement);
-        notifyListeners();
-      }
+      final changed = !identical(old, replacement);
+      if (changed) _publishArtworkRecord(replacement);
+      onBound();
+      if (changed) notifyListeners();
       return true;
     }
-    final pending = _artworkReplacement;
-    if (identical(pending?.map, replacement)) return pending!.result.future;
-    if (identical(old, replacement) && pending == null) return true;
+    final hadOffer = _artworkReplacement != null;
     _completeArtwork(false);
     if (identical(old, replacement)) {
-      await _requestScene();
+      onBound();
+      if (hadOffer) await _requestScene();
       return true;
     }
     final result = Completer<bool>();
-    _artworkReplacement = (map: replacement, result: result);
+    _artworkReplacement = (map: replacement, result: result, onBound: onBound);
     unawaited(_requestScene());
     return result.future;
   }
@@ -278,7 +284,9 @@ class MapController extends ChangeNotifier implements QuestMapSource {
   void _completeArtwork(bool bound) {
     final pending = _artworkReplacement;
     _artworkReplacement = null;
-    pending?.result.complete(bound);
+    if (pending == null) return;
+    if (bound) pending.onBound();
+    pending.result.complete(bound);
   }
 
   void _publishArtworkRecord(PreparedMap map) {
@@ -770,7 +778,7 @@ class MapController extends ChangeNotifier implements QuestMapSource {
             padding: _fitPadding,
           );
     if (map == null ||
-        !_canReadArtwork(map) ||
+        (replacement == null && !_canDrawArtwork(_pack!, map)) ||
         floors == null ||
         !_hasViewport) {
       if (replacement != null && nextState != null) {

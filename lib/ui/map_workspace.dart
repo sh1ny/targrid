@@ -804,7 +804,7 @@ class _MapWorkspaceState extends State<MapWorkspace> {
       final selectedId = maps.selectedMapId;
       final checkingArtwork =
           selectedId != null &&
-          widget.services.artwork?.checkingSaved(selectedId) == true;
+          widget.services.artwork?.statusFor(selectedId).checkingSaved == true;
       final visible = canvasAvailable
           ? maps.visibleMarkers()
           : const <ProjectedMapMarker>[];

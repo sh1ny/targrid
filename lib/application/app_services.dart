@@ -90,27 +90,24 @@ class AppServices {
   }) : _client = client,
        itemIcons = itemIcons ?? ItemIconCache.disabled(),
        markerIcons = markerIcons ?? MapMarkerIcons.disabled() {
-    final loader = PreparedMapPackLoader(
-      loadLocalBytes: artworkStore == null
-          ? null
-          : (path) => artwork!.readAsset(path),
-    );
+    final local = artworkStore == null
+        ? null
+        : RuntimeMapArtworkController(
+            store: artworkStore,
+            installer: RuntimeArtworkInstaller(artworkStore, client),
+            loadPlan: loadArtworkPlan,
+          );
+    artwork = local;
+    final loader = local == null
+        ? PreparedMapPackLoader()
+        : PreparedMapPackLoader(readArtwork: local.readAsset);
     maps =
         mapController ??
         MapController(
           loader: loader,
           resources: NativeMapResourceOwner(loader),
+          canDrawArtwork: local?.canDraw,
         );
-    if (artworkStore != null) {
-      artwork = RuntimeMapArtworkController(
-        store: artworkStore,
-        installer: RuntimeArtworkInstaller(artworkStore, client),
-        maps: maps,
-        loadPlan: loadArtworkPlan,
-      );
-    } else {
-      artwork = null;
-    }
     settings = SettingsController(database);
     history = HistoryController(database);
     catalog = CatalogController(
@@ -397,7 +394,9 @@ class AppServices {
       );
       if (_disposed) return;
       _mapsInitialized = true;
-      if (artwork case final local?) unawaited(local.open());
+      if (artwork case final local? when maps.pack != null) {
+        unawaited(local.open(maps.replaceArtwork));
+      }
     } else {
       _syncMapSettings();
     }
