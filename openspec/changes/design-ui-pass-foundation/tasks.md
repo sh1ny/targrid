@@ -13,8 +13,8 @@ The change has no specs (`skip_specs: true`). It writes design documents and cha
 
 ## 0. Branch gate and assumptions
 
-- [ ] 0.1 Record the branch gate, run by hand on 2026-12-08 because of sh1ny/specwright#258 (the owner approved reusing the Orca worktree): `sw` 0.39.1 present and reporting interface 3; the tree clean apart from this change's folder; `feat/design-ui-pass-foundation` at `f9a3da7`, equal to `origin/main`, 0 commits ahead; no archived change named `design-ui-pass-foundation`
-- [ ] 0.2 Verify A1: read `openspec/roadmap.md:19` and confirm it records the UI pass the owner approved on 2026-12-01; the mockups themselves are checked by the owner at the M13 close
+- [x] 0.1 Record the branch gate, run by hand on 2026-12-08 because of sh1ny/specwright#258 (the owner approved reusing the Orca worktree): `sw` 0.39.1 present and reporting interface 3; the tree clean apart from this change's folder; `feat/design-ui-pass-foundation` at `f9a3da7`, equal to `origin/main`, 0 commits ahead; no archived change named `design-ui-pass-foundation`
+- [x] 0.2 Verify A1: read `openspec/roadmap.md:19` and confirm it records the UI pass the owner approved on 2026-12-01; the mockups themselves are checked by the owner at the M13 close
 
 ## 1. ADR
 
