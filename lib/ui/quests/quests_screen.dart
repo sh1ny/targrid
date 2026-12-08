@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../application/quest_tree_controller.dart';
+import '../../domain/number_text.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import '../labels.dart';
@@ -506,9 +507,9 @@ class QuestsScreenState extends State<QuestsScreen> {
       final counts = item != null && q.matchCount(trader.id) == 0
           ? 'No quests from $name reward ${q.itemName(item)}'
           : chain.linksOmitted
-          ? '$local quests · $external from other traders · links not drawn'
-          : '$local quests · ${chain.chainQuestCount} in chains · ${chain.gridIds.length} standalone'
-                '${external == 0 ? '' : ' · $external from other traders'}';
+          ? '${formatCount(local)} quests · ${formatCount(external)} from other traders · links not drawn'
+          : '${formatCount(local)} quests · ${formatCount(chain.chainQuestCount)} in chains · ${formatCount(chain.gridIds.length)} standalone'
+                '${external == 0 ? '' : ' · ${formatCount(external)} from other traders'}';
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -602,7 +603,7 @@ class QuestsScreenState extends State<QuestsScreen> {
                                           if (chain.band case final band?)
                                             _band(
                                               band,
-                                              'Chains · ${chain.chainQuestCount} quests',
+                                              'Chains · ${formatCount(chain.chainQuestCount)} quests',
                                               meta,
                                               'chains',
                                             ),
@@ -610,8 +611,8 @@ class QuestsScreenState extends State<QuestsScreen> {
                                             _band(
                                               band,
                                               chain.linksOmitted
-                                                  ? 'All quests · ${chain.gridIds.length} (links not drawn)'
-                                                  : 'Standalone · ${chain.gridIds.length} quests (no prerequisite and nothing they unlock for this trader)',
+                                                  ? 'All quests · ${formatCount(chain.gridIds.length)} (links not drawn)'
+                                                  : 'Standalone · ${formatCount(chain.gridIds.length)} quests (no prerequisite and nothing they unlock for this trader)',
                                               meta,
                                               'grid',
                                             ),
@@ -811,6 +812,7 @@ class _TraderChipsState extends State<_TraderChips> {
     final q = widget.controller;
     final selected = q.currentTrader == trader;
     final hits = q.matchCount(trader.id);
+    final hitCount = hits == 0 ? null : formatCount(hits);
     const pill = StadiumBorder();
     final shape = pill.copyWith(
       side: BorderSide(
@@ -850,13 +852,13 @@ class _TraderChipsState extends State<_TraderChips> {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    '${trader.questCount}',
+                    formatCount(trader.questCount),
                     style: EmberType.label.copyWith(color: colors.inkTertiary),
                   ),
-                  if (hits != 0) ...[
+                  if (hitCount != null) ...[
                     const SizedBox(width: 6),
                     Tooltip(
-                      message: '$hits rewarding quests',
+                      message: '$hitCount rewarding quests',
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -867,7 +869,7 @@ class _TraderChipsState extends State<_TraderChips> {
                           ),
                           const SizedBox(width: 3),
                           Text(
-                            '$hits',
+                            hitCount,
                             style: EmberType.label.copyWith(color: colors.ink),
                           ),
                         ],

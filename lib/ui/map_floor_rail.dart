@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../domain/map_coordinates.dart';
 import '../domain/map_floors.dart';
+import '../domain/number_text.dart';
 import 'ember/ember_toggle_switch.dart';
 import 'ember/ember_tokens.dart';
 
@@ -379,7 +380,9 @@ class MapFloorRailState extends State<MapFloorRail> {
           children: [
             const SizedBox(width: 8),
             Expanded(
-              child: _meta('$_count ${_count == 1 ? 'floor' : 'floors'}'),
+              child: _meta(
+                '${formatCount(_count)} ${_count == 1 ? 'floor' : 'floors'}',
+              ),
             ),
             _stepButton(1),
             _stepButton(-1),
@@ -552,7 +555,9 @@ class MapFloorRailState extends State<MapFloorRail> {
             ),
             radius: EmberRadius.s,
             child: Center(
-              child: _meta('$count more ${above ? 'above' : 'below'}'),
+              child: _meta(
+                '${formatCount(count)} more ${above ? 'above' : 'below'}',
+              ),
             ),
           ),
   );

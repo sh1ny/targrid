@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../application/app_services.dart';
 import '../domain/catalog.dart';
 import '../domain/map_session.dart';
+import '../domain/number_text.dart';
 import '../domain/raid_lifecycle.dart';
 import '../domain/raid_panel_text_parser.dart';
 import 'labels.dart';
@@ -168,11 +169,11 @@ class _MapDiagnosticsState extends State<MapDiagnostics> {
               Text(
                 state.raidHighlightIds.isEmpty
                     ? 'No raid highlights from the latest completed panel read.'
-                    : '${state.raidHighlightIds.length} previous raid highlights retained; the latest screenshot has not confirmed them.',
+                    : '${formatCount(state.raidHighlightIds.length)} previous raid highlights retained; the latest screenshot has not confirmed them.',
               ),
             if (!retainedEvidence)
               Text(
-                '${state.raidHighlightIds.length} matched exits from the completed panel evidence.',
+                '${formatCount(state.raidHighlightIds.length)} matched exits from the completed panel evidence.',
               ),
           ],
         ],

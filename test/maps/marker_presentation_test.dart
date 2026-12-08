@@ -159,7 +159,7 @@ void main() {
         filterKey: 'PmcExtracts',
         name: 'North exit',
         details: {
-          'transferItem': {'count': 2, 'item': 'item-id'},
+          'transferItem': {'count': 1234, 'item': 'item-id'},
           'switches': 'switch-id',
         },
       );
@@ -244,7 +244,7 @@ void main() {
         catalogSnapshot: snapshot,
       ).text;
 
-      expect(extractText, contains('2'));
+      expect(extractText, contains('Count: 1,234'));
       expect(extractText, contains('Translated transfer item'));
       expect(extractText, contains('Power control'));
       expect(extractText, contains('Reverse power control'));

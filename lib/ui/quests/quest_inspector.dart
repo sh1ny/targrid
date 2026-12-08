@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../application/quest_tree_controller.dart';
 import '../../domain/local_progress.dart';
+import '../../domain/number_text.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import '../labels.dart';
@@ -118,7 +119,7 @@ class QuestInspector extends StatelessWidget {
       'Unlock path',
       synopsis: ids.isEmpty
           ? null
-          : '${ids.length} known quests before this one',
+          : '${formatCount(ids.length)} known quests before this one',
       children: [
         if (ids.isEmpty)
           _Note(
@@ -216,13 +217,13 @@ class QuestInspector extends StatelessWidget {
       Text(q.itemName(item), style: EmberType.title),
       const SizedBox(height: 4),
       _Note(
-        'Rewarded by ${q.rewardMatches.length} quests in ${modeLabel(q.mode)}',
+        'Rewarded by ${formatCount(q.rewardMatches.length)} quests in ${modeLabel(q.mode)}',
       ),
       for (final trader in q.traders)
         if (q.rewardMatchesByTrader[trader.id] case final matches?)
           _Section(
             trader.name,
-            synopsis: '${matches.length}',
+            synopsis: formatCount(matches.length),
             children: [
               for (final match in matches)
                 _QuestRow(
@@ -266,7 +267,7 @@ String? _statuses(List<TaskStatus>? statuses) {
 }
 
 String _quantity(int? quantity) =>
-    quantity == null ? 'amount unknown' : '×$quantity';
+    quantity == null ? 'amount unknown' : '×${formatCount(quantity)}';
 
 class _StateControls extends StatelessWidget {
   const _StateControls(this.controller, this.id);

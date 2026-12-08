@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../application/app_services.dart';
 import '../data/database.dart';
 import '../domain/import_preview.dart';
+import '../domain/number_text.dart';
 import 'labels.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
@@ -182,7 +183,9 @@ class _ImportDialogState extends State<ImportDialog> {
         (_) => Text(
           candidate.alreadyImported
               ? 'These files were already imported.'
-              : '${candidate.accounting.length} records found • ${candidate.pins.length} pins • ${candidate.winningActivity.length} history entries to keep',
+              : '${formatCount(candidate.accounting.length)} records found • '
+                    '${formatCount(candidate.pins.length)} pins • '
+                    '${formatCount(candidate.winningActivity.length)} history entries to keep',
           style: EmberType.uiHeading.copyWith(color: ember.ink),
         ),
         (_) => const SizedBox(height: EmberSpace.sm),

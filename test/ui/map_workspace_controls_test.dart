@@ -667,6 +667,17 @@ void main() {
     expect(map.contains(bar.bottomRight), isTrue);
   });
 
+  testWidgets('numeric pin editing retains raw digits', (tester) async {
+    final h = await pumpMapFixture(tester);
+    await _selectPin(tester, h, _pin('Bar pin'));
+    await tester.tap(find.byKey(const Key('map-pin-edit')));
+    await tester.pumpAndSettle();
+    final across = find.widgetWithText(TextField, 'Position across (0–1)');
+    await tester.enterText(across, '1234');
+    await tester.pump();
+    expect(tester.widget<TextField>(across).controller!.text, '1234');
+  });
+
   testWidgets('map-controls: Pin closed', (tester) async {
     final semantics = tester.ensureSemantics();
     try {

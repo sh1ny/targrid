@@ -15,6 +15,7 @@ import '../domain/map_marker_query.dart';
 import '../domain/map_place_labels.dart';
 import '../domain/map_zone_style.dart';
 import '../domain/marker_categories.dart';
+import '../domain/number_text.dart';
 import '../domain/settings.dart';
 import '../maps/map_marker_icons.dart';
 import '../maps/map_palette.dart';
@@ -584,7 +585,8 @@ class _MapWorkspaceState extends State<MapWorkspace> {
     setState(
       () => _floorToast = (
         selection.policy.mapId,
-        'Floor: ${floor.label}, ${next + 1} of ${floors.length}',
+        'Floor: ${floor.label}, ${formatCount(next + 1)} of '
+            '${formatCount(floors.length)}',
       ),
     );
     _floorToastTimer = Timer(const Duration(milliseconds: 2600), () {

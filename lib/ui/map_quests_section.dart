@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../application/manual_progress_controller.dart';
 import '../application/quest_checklist.dart';
+import '../domain/number_text.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 
@@ -195,6 +196,7 @@ class _ObjectiveRow extends StatelessWidget {
         target != null && !pending && controller.disabledReason == null;
     final done = objective.done;
     final goal = objective.target;
+    final goalText = goal == null ? null : formatCount(goal);
     final action = target == null ? null : controller.actionLabel(target);
     final failure = target == null ? null : controller.failure(target);
     final shared = objective.sharedWith;
@@ -204,8 +206,8 @@ class _ObjectiveRow extends StatelessWidget {
       children: [
         IconButton(
           key: ValueKey('quest-tick-$_suffix'),
-          tooltip: goal != null
-              ? 'Set to $goal'
+          tooltip: goalText != null
+              ? 'Set to $goalText'
               : done
               ? 'Mark not done'
               : 'Mark done',
@@ -236,7 +238,7 @@ class _ObjectiveRow extends StatelessWidget {
                   spacing: EmberSpace.sm,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    if (goal != null) ...[
+                    if (goalText != null) ...[
                       _StepButton(
                         key: ValueKey('quest-minus-$_suffix'),
                         icon: Icons.remove,
@@ -248,7 +250,7 @@ class _ObjectiveRow extends StatelessWidget {
                             : null,
                       ),
                       Text(
-                        '${objective.count}/$goal',
+                        '${formatCount(objective.count)}/$goalText',
                         style: EmberType.body.copyWith(color: ember.ink),
                       ),
                       _StepButton(

@@ -198,9 +198,9 @@ void main() {
         kind: TaskLogRunKind.replay,
         modes: {GameMode.pve},
         finishedAt: DateTime(2026, 11, 12, 14, 35),
-        foldersRead: 12,
-        eventsRecorded: 9,
-        skippedNoMode: 1,
+        foldersRead: 1234,
+        eventsRecorded: 9876,
+        skippedNoMode: 1234,
         failure: 'Synthetic read failure',
       );
     await _pump(tester, source);
@@ -208,13 +208,8 @@ void main() {
     expect(text, contains('PvE'));
     expect(text, contains('2026-11-12'));
     expect(text, contains('14:35'));
-    final counts = text.replaceAll('2026-11-12', '').replaceAll('14:35', '');
-    expect(counts, matches(RegExp(r'\b12\b')));
-    expect(counts, matches(RegExp(r'\b9\b')));
-    expect(counts, matches(RegExp(r'\b1\b')));
-    expect(text.toLowerCase(), contains('folder'));
-    expect(text.toLowerCase(), contains('event'));
-    expect(text.toLowerCase(), contains('skip'));
+    expect(text, contains('1,234 folders read · 9,876 events recorded'));
+    expect(text, contains('Skipped: 1,234 no mode'));
     expect(text, contains('Synthetic read failure'));
 
     source

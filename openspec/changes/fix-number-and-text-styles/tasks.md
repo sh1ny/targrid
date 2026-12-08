@@ -12,8 +12,8 @@
 | `interface-theme` → Controls and numbers use the interface face | A volume percentage keeps its unit | `test/ui/settings_page_alerts_test.dart` | volume percent uses tabular Geist | red |
 | `player-facing-text` → Prices and counts use thousands separators | Large prices and counts | `test/domain/number_text_test.dart`, `test/ui/stats_dialog_test.dart`, `test/ui/requirement_rows_test.dart` | groups the whole part without changing precision; shows the current mode's maps by count, total and sales; groups fractional needs and yield independently | green |
 | `player-facing-text` → Prices and counts use thousands separators | Below the grouping threshold or unavailable | `test/domain/number_text_test.dart` | leaves small counts and a missing price alone | green |
-| `player-facing-text` → Prices and counts use thousands separators | Numbers that are not amounts | `test/ui/scan_diagnostics_test.dart`, `test/ui/map_workspace_controls_test.dart` | scan identifiers are not grouped; numeric pin editing retains raw digits | red |
-| `player-facing-text` → Prices and counts use thousands separators | An accessible quest reward quantity | `test/application/quest_tree_controller_test.dart` | groups reward badges and their accessible grant quantities | red |
+| `player-facing-text` → Prices and counts use thousands separators | Numbers that are not amounts | `test/ui/scan_diagnostics_test.dart`, `test/ui/map_workspace_controls_test.dart` | scan identifiers are not grouped; numeric pin editing retains raw digits | green |
+| `player-facing-text` → Prices and counts use thousands separators | An accessible quest reward quantity | `test/application/quest_tree_controller_test.dart` | groups reward badges and their accessible grant quantities | green |
 | `player-facing-text` → Prices and counts use thousands separators | The answer and verdict agree on formatting | `test/ui/shell_test.dart` | the answer, verdict and reason group the same prices | green |
 | `scanner-workspace` → Why lists the item's needs | Needs for a selected item | `test/ui/scanner_workspace_test.dart` | scanner-workspace: Needs for a selected item | green |
 | `scanner-workspace` → Why lists the item's needs | A large still-needed total | `test/ui/scanner_workspace_test.dart` | scanner-workspace: A large still-needed total | green |
@@ -59,8 +59,8 @@
 
 ## 2. Group the remaining counts at display time
 
-- [ ] 2.1 Write failing tests for large, read-only objective counts, quest reward amounts in the badge and accessible label, transfer quantities and a Settings summary with large counts. Check that the cases fail on the missing grouping, not on setup.
-- [ ] 2.2 Route the remaining amounts in the display inventory through the same formatter, including optional-use totals, quest screens, Map floors, marker counts, import and Diagnostics, log replay and screenshot cleanup. Verify the named caller files and unchanged numeric input and scan identifier. Keep zero, missing, ordering and quantity-edit behavior as before.
+- [x] 2.1 Write failing tests for large, read-only objective counts, quest reward amounts in the badge and accessible label, transfer quantities and a Settings summary with large counts. Check that the cases fail on the missing grouping, not on setup.
+- [x] 2.2 Route the remaining amounts in the display inventory through the same formatter, including optional-use totals, quest screens, Map floors, marker counts, import and Diagnostics, log replay and screenshot cleanup. Verify the named caller files and unchanged numeric input and scan identifier. Keep zero, missing, ordering and quantity-edit behavior as before.
 
 ## 3. Use Geist for controls and numeric data
 

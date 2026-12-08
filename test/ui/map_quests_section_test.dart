@@ -381,6 +381,35 @@ void main() {
     );
   });
 
+  testWidgets('large objective counts group without changing the step', (
+    tester,
+  ) async {
+    final rig = _Rig(
+      tasks: [
+        CatalogTask(
+          id: 'alpha',
+          name: 'Alpha',
+          traderId: 'prapor',
+          objectives: [
+            TaskObjective(
+              id: 'scavs',
+              description: 'Eliminate Scavs',
+              count: 2400,
+            ),
+          ],
+        ),
+      ],
+    )..start('alpha');
+    rig.access.seed(_count('scavs'), const ProgressInteger(1234));
+    await _pump(tester, rig);
+
+    final row = _objective('alpha', 'scavs');
+    expect(_within(row, '1,234/2,400'), findsOneWidget);
+    await tester.tap(_plus('alpha', 'scavs'));
+    await tester.pumpAndSettle();
+    expect(_within(row, '1,235/2,400'), findsOneWidget);
+  });
+
   testWidgets('tick, plus, minus and Undo reach the controller', (
     tester,
   ) async {

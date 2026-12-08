@@ -1,5 +1,6 @@
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/marker_categories.dart';
+import 'package:targrid/domain/number_text.dart';
 import 'package:targrid/maps/prepared_map.dart';
 
 /// A human-readable summary derived from prepared marker facts.
@@ -76,7 +77,7 @@ MarkerPresentation presentMarker(
   final transferItem = details['transferItem'];
   if (transferItem is Map) {
     final count = transferItem['count'];
-    if (count is int && count >= 0) facts.add('Count: $count');
+    if (count is int && count >= 0) facts.add('Count: ${formatCount(count)}');
     final itemId = _identifier(transferItem['item']);
     if (itemId != null) {
       facts.add('Item: ${_catalogName(itemId, activeMode, catalogSnapshot)}');

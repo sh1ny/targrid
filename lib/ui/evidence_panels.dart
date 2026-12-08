@@ -4,6 +4,7 @@ import '../application/app_services.dart';
 import '../application/selection_controller.dart';
 import '../domain/catalog.dart';
 import '../domain/decision.dart';
+import '../domain/number_text.dart';
 import '../domain/settings.dart';
 import 'age_tick.dart';
 import 'item_icon.dart';
@@ -242,7 +243,7 @@ class _OptionalHeader extends StatelessWidget {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                'Optional uses ($count)',
+                'Optional uses (${formatCount(count)})',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
             ),
@@ -329,7 +330,10 @@ class DataSourceDiagnostics extends StatelessWidget {
             ),
             Text(itemsSourceUpdateLabel(snapshot), style: small),
             ...snapshot.datasetCounts.entries.map(
-              (e) => Text('${e.key}: ${e.value} records', style: small),
+              (e) => Text(
+                '${e.key}: ${formatCount(e.value)} records',
+                style: small,
+              ),
             ),
           ],
           Text(

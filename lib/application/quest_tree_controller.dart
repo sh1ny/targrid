@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../domain/catalog.dart';
 import '../domain/local_progress.dart';
+import '../domain/number_text.dart';
 import '../ui/quests/quest_tree_layout.dart';
 import 'catalog_controller.dart';
 import 'local_progress_access.dart';
@@ -70,7 +71,7 @@ typedef QuestRewardGrant = ({QuestRewardPhase phase, int? quantity});
 /// All grants that make a quest count as one reward match.
 final class QuestRewardMatch {
   QuestRewardMatch._(this.quest, this.grants, int? total)
-    : badge = total == null ? '×?' : '×$total';
+    : badge = total == null ? '×?' : '×${formatCount(total)}';
 
   /// The quest granting the filtered item.
   final CatalogTask quest;
@@ -84,8 +85,11 @@ final class QuestRewardMatch {
   /// Describes each grant separately for the filter badge's accessible label.
   String accessibleLabel(String item) {
     final entries = grants.map((grant) {
-      final quantity = grant.quantity?.toString() ?? 'amount unknown';
-      return '$quantity on ${grant.phase.name}';
+      final quantity = grant.quantity;
+      final amount = quantity == null
+          ? 'amount unknown'
+          : formatCount(quantity);
+      return '$amount on ${grant.phase.name}';
     });
     return 'Rewards $item: ${entries.join(', ')}';
   }
