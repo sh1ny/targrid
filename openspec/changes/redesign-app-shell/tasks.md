@@ -269,7 +269,9 @@
 
 ## 4. Integration verification
 
-- [ ] 4.1 Run the applicable shell, Map, Scanner, Quests and status test files together on the pinned Flutter version. Run the project analyze and offline gates only after the gaming check, or use CI for those heavy checks when the runner executes the same gates on the same head. Validate the OpenSpec change and release notes. Confirm C10 against ADR-0066 and record that the in-play verification belongs to the owner at M13 close.
+- [x] 4.1 Run the applicable shell, Map, Scanner, Quests and status test files together on the pinned Flutter version. Run the project analyze and offline gates only after the gaming check, or use CI for those heavy checks when the runner executes the same gates on the same head. Validate the OpenSpec change and release notes. Confirm C10 against ADR-0066 and record that the in-play verification belongs to the owner at M13 close.
+
+The offline gate passed on Flutter 3.50.2: no analyzer issues, 4,079 app tests and 165 progress package tests. Strict OpenSpec validation and the release-notes check passed. The shell opens its sheets, menus and dialogs in Targrid's own window (ADR-0066 C10). In-play comparison with the mockups remains unverified; the owner checks it at M13 close.
 
 ## Workflow follow-up
 

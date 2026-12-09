@@ -1,5 +1,6 @@
 import 'package:targrid/domain/map_coordinates.dart';
 import 'package:targrid/ui/ember/ember_toggle_switch.dart';
+import 'package:targrid/ui/map_inspector.dart';
 import 'package:targrid/ui/pin_editor.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -53,15 +54,6 @@ Future<void> _tapButton(
   await tapM1Async(tester, button, completed);
 }
 
-/// Opens the inspector when the window is narrow enough to start it closed.
-Future<void> _openInspector(WidgetTester tester) async {
-  if (find.byKey(const Key('shell-inspector')).evaluate().isEmpty) {
-    await tester.tap(find.byKey(const Key('inspector-toggle')));
-    await tester.pumpAndSettle();
-  }
-  expect(find.byKey(const Key('shell-inspector')), findsOneWidget);
-}
-
 void main() {
   testWidgets(
     'marker search survives show/hide-all and dimmed targets remain eligible',
@@ -72,6 +64,7 @@ void main() {
           (current) => current.copyWith(saveMarkerFilters: true),
         ),
       );
+      await openMapInspectorTab(tester, MapInspectorTab.markers);
       final search = find.byKey(const ValueKey('marker-section-search'));
       await _reveal(tester, search);
       await tester.enterText(search, 'exit, tunnel');
@@ -156,6 +149,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(h.services.maps.applicableCategories, isNot(contains('ScavSpawns')));
+    await openMapInspectorTab(tester, MapInspectorTab.markers);
 
     await _tapButton(
       tester,
@@ -179,6 +173,7 @@ void main() {
       extraMarkers: [_extraMarker('zip', 'ziplines', 'Ziplines')],
     );
     expect(h.services.maps.applicableCategories, contains('Ziplines'));
+    await openMapInspectorTab(tester, MapInspectorTab.markers);
     expect(_marker('Ziplines'), findsNothing);
     // Filters survive a reload only while Save marker filters is on.
     await tester.runAsync(
@@ -226,6 +221,7 @@ void main() {
           await tester.runAsync(() => h.services.settings.setMap(map));
           await settleMapFixture(tester, h);
         }
+        await openMapInspectorTab(tester, MapInspectorTab.pins);
         await _reveal(tester, _addPin);
         await tester.tap(_addPin);
         await tester.pumpAndSettle();
@@ -263,6 +259,7 @@ void main() {
           await tester.runAsync(() => h.services.settings.setMap(map));
           await settleMapFixture(tester, h);
         }
+        await openMapInspectorTab(tester, MapInspectorTab.pins);
         await _reveal(tester, _addPin);
         await tester.tap(_addPin);
         await tester.pumpAndSettle();
@@ -426,7 +423,7 @@ void main() {
         () => h.services.settings.pins.isNotEmpty,
       );
       // The saved pin is listed in the inspector, however narrow the window.
-      await _openInspector(tester);
+      await openMapInspectorTab(tester, MapInspectorTab.pins);
       final row = _pinRow(h.services.settings.pins.single.id);
       await _reveal(tester, row);
       expect(
