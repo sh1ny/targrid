@@ -125,8 +125,8 @@ class MarkerFacts {
 
 /// Builds [builder] with the [MarkerFacts] of the map [maps] shows.
 ///
-/// It builds again only when the content generation, the marker inventory or
-/// the selected map changes, never for a pan or a zoom.
+/// It rebuilds when the selected map, its inventory or its metadata readiness
+/// changes, not for a pan or a zoom.
 class MarkerFactsBuilder extends StatelessWidget {
   /// Creates a builder over the map `maps` shows.
   const MarkerFactsBuilder({
@@ -216,11 +216,10 @@ class _BadgePainter extends CustomPainter {
       old.filterKey != filterKey || old.dimmed != dimmed || old.icons != icons;
 }
 
-/// The Markers section: filters, bulk switches and the marker rows.
+/// Group chips, filters and detail switches for the selected map.
 ///
-/// The filters come first: a marker search, a quest name filter and one chip
-/// per trader of the map plus All. Show all and Hide all set every row of the
-/// map. Saving marker filters lives in Settings, not here.
+/// The group chips come first, followed by search, quest filters, bulk actions
+/// and individual categories. All switches use the same marker preferences.
 class MarkerPreferences extends StatelessWidget {
   /// Creates the section for the map `services.maps` shows.
   const MarkerPreferences({
