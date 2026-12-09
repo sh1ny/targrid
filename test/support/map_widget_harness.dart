@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:targrid/application/app_services.dart';
@@ -9,6 +10,7 @@ import 'package:targrid/data/raid_panel_ocr.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/maps/map_marker_icons.dart';
 import 'package:targrid/maps/native_map_scene.dart';
+import 'package:targrid/maps/prepared_map.dart';
 import 'package:targrid/maps/prepared_map_loader.dart';
 import 'package:targrid/ui/app.dart';
 import 'package:targrid/ui/map_inspector.dart';
@@ -22,6 +24,21 @@ import '../fixtures/m1/catalog/fixture.dart';
 import '../ui/support/scan_ui_support.dart';
 import 'prepared_pack_manifest.dart';
 import 'pump_async.dart';
+
+class _FixtureMapLoader extends PreparedMapPackLoader {
+  _FixtureMapLoader(
+    Future<ByteData> Function(String) loadBytes,
+    this.beforeLoad,
+  ) : super(loadBytes: loadBytes);
+
+  final Future<void> Function()? beforeLoad;
+
+  @override
+  Future<PreparedMapPack> load() async {
+    if (beforeLoad case final wait?) await wait();
+    return super.load();
+  }
+}
 
 /// A small prepared pack decoded by the production loader and resource owner.
 /// Marker positions are independent game coordinates, not mocked projections.
@@ -55,6 +72,8 @@ class MapWidgetHarness {
     bool artwork = true,
     bool packFails = false,
     NativeMapResourceOwner Function(PreparedMapPackLoader)? resourcesFor,
+    BlackgridDatabase? database,
+    Future<void> Function()? beforeInventoryLoad,
     http.Client? client,
     Map<String, Object?> attribution = _fixtureAttribution,
     String? shorelineName,
@@ -95,8 +114,8 @@ class MapWidgetHarness {
           ),
       ],
     );
-    final loader = PreparedMapPackLoader(
-      loadBytes: packFails
+    final loader = _FixtureMapLoader(
+      packFails
           ? (path) async => throw StateError('Fixture pack is unreadable.')
           : preparedPackBytes(
               manifest,
@@ -109,13 +128,14 @@ class MapWidgetHarness {
                 throw StateError('Unknown fixture asset: $path');
               },
             ),
+      beforeInventoryLoad,
     );
     final wire = wireFixture();
     final scanLogs = scanPorts == null
         ? null
         : Directory.systemTemp.createTempSync('blackgrid-map-scan-');
     final services = AppServices(
-      database: BlackgridDatabase(NativeDatabase.memory()),
+      database: database ?? BlackgridDatabase(NativeDatabase.memory()),
       clock: () => fixtureNow,
       mapController: MapController(
         loader: loader,
@@ -316,6 +336,8 @@ Future<MapWidgetHarness> pumpMapFixture(
   bool artwork = true,
   bool packFails = false,
   NativeMapResourceOwner Function(PreparedMapPackLoader)? resourcesFor,
+  BlackgridDatabase? database,
+  Future<void> Function()? beforeInventoryLoad,
   http.Client? client,
   bool autoDispose = true,
   Map<String, Object?> attribution = _fixtureAttribution,
@@ -340,6 +362,8 @@ Future<MapWidgetHarness> pumpMapFixture(
       artwork: artwork,
       packFails: packFails,
       resourcesFor: resourcesFor,
+      database: database,
+      beforeInventoryLoad: beforeInventoryLoad,
       client: client,
       attribution: attribution,
       shorelineName: shorelineName,

@@ -82,6 +82,11 @@ class _BlackgridShellState extends State<BlackgridShell>
         tab: MapInspectorTab.raid,
         marker: null,
       ));
+  final _mapTabFocus = {
+    for (final tab in MapInspectorTab.values)
+      tab: FocusNode(debugLabel: 'Map inspector ${tab.label}'),
+  };
+  final _mapCanvasFocus = FocusNode(debugLabel: 'Native map workspace');
   bool _utilityDialogOpen = false;
   FocusNode? _inspectorOpener;
   String? _questInspectorOpener;
@@ -181,6 +186,10 @@ class _BlackgridShellState extends State<BlackgridShell>
     _markerSearchFocus.dispose();
     _searchOpener.dispose();
     _mapInspector.dispose();
+    for (final node in _mapTabFocus.values) {
+      node.dispose();
+    }
+    _mapCanvasFocus.dispose();
     _inspectorFocus.dispose();
     _rootFocus.dispose();
     _inspectorScope.dispose();
@@ -190,14 +199,35 @@ class _BlackgridShellState extends State<BlackgridShell>
     super.dispose();
   }
 
-  void _focusOverlay() {
+  void _focusInspectorDefault() {
+    final tab = _area == 0 ? _mapTabFocus[_mapInspector.value.tab] : null;
+    final target = tab?.context;
+    if (tab != null && target != null && tab.canRequestFocus) {
+      tab.requestFocus();
+      unawaited(Scrollable.ensureVisible(target));
+      return;
+    }
+    final first = FocusTraversalGroup.of(context)
+        .findFirstFocus(_inspectorScope);
+    (first ?? _inspectorScope).requestFocus();
+  }
+
+  void _focusOverlay({bool keepInspectorFocus = false}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _inspectorOpen && _isOverlay && _settings == null) {
-        final first = FocusTraversalGroup.of(context)
-            .findFirstFocus(_inspectorScope);
-        (first ?? _inspectorScope).requestFocus();
+      if (mounted &&
+          _inspectorOpen &&
+          _isOverlay &&
+          _settings == null &&
+          (!keepInspectorFocus || !_inspectorScope.hasFocus)) {
+        _focusInspectorDefault();
       }
     });
+  }
+
+  void _mapExtractRevealed() {
+    if (_area == 0 && _inspectorOpen && _isOverlay) {
+      _setInspectorOpen(false, destination: _mapCanvasFocus);
+    }
   }
 
   void _showMapFilters(FocusNode opener) {
@@ -207,13 +237,17 @@ class _BlackgridShellState extends State<BlackgridShell>
       tab: MapInspectorTab.markers,
       marker: _mapInspector.value.marker,
     );
-    _setInspectorOpen(true);
+    _setInspectorOpen(true, focusOverlay: false);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _markerSearchFocus.context;
       if (mounted &&
           _inspectorOpen &&
           _area == 0 &&
-          _mapInspector.value.tab == MapInspectorTab.markers) {
+          _mapInspector.value.tab == MapInspectorTab.markers &&
+          _settings == null &&
+          target != null) {
         _markerSearchFocus.requestFocus();
+        unawaited(Scrollable.ensureVisible(target));
       }
     });
   }
@@ -224,20 +258,24 @@ class _BlackgridShellState extends State<BlackgridShell>
     _setInspectorOpen(true);
   }
 
-  void _setInspectorOpen(bool open) {
+  void _setInspectorOpen(
+    bool open, {
+    FocusNode? destination,
+    bool focusOverlay = true,
+  }) {
     setState(() {
       _inspectorOpen = open;
       if (open) _inspectorVisible = true;
     });
     if (open) {
-      if (_isOverlay) _focusOverlay();
+      if (focusOverlay && _isOverlay) _focusOverlay();
       return;
     }
     final quest = _questInspectorOpener;
     final opener = _inspectorOpener;
     _questInspectorOpener = null;
     _inspectorOpener = null;
-    _restoreFocus(opener, quest: quest);
+    _restoreFocus(opener, quest: quest, destination: destination);
   }
 
   void _toggleInspector() {
@@ -272,7 +310,11 @@ class _BlackgridShellState extends State<BlackgridShell>
     _restoreFocus(area == null || area == open.backArea ? open.opener : null);
   }
 
-  void _restoreFocus(FocusNode? opener, {String? quest}) {
+  void _restoreFocus(
+    FocusNode? opener, {
+    String? quest,
+    FocusNode? destination,
+  }) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || _settings != null) return;
       if (quest != null &&
@@ -281,6 +323,14 @@ class _BlackgridShellState extends State<BlackgridShell>
         return;
       }
       final covered = _inspectorOpen && _isOverlay;
+      if (destination != null &&
+          destination.context != null &&
+          destination.canRequestFocus &&
+          !covered &&
+          _area == 0) {
+        destination.requestFocus();
+        return;
+      }
       if (opener != null &&
           opener.context != null &&
           opener.canRequestFocus &&
@@ -288,9 +338,7 @@ class _BlackgridShellState extends State<BlackgridShell>
           (!covered || !opener.ancestors.contains(_areaScopes[_area]))) {
         opener.requestFocus();
       } else if (covered) {
-        final first = FocusTraversalGroup.of(context)
-            .findFirstFocus(_inspectorScope);
-        (first ?? _inspectorScope).requestFocus();
+        _focusInspectorDefault();
       } else {
         _areaScopes[_area].requestFocus();
       }
@@ -553,7 +601,7 @@ class _BlackgridShellState extends State<BlackgridShell>
           : TraversalEdgeBehavior.parentScope;
       if (overlay != _wasOverlay) {
         _wasOverlay = overlay;
-        if (overlay && _inspectorOpen) _focusOverlay();
+        if (overlay && _inspectorOpen) _focusOverlay(keepInspectorFocus: true);
       }
       final panelWidth = overlay
           ? (constraints.maxWidth * .86).clamp(0.0, EmberSize.inspector)
@@ -584,6 +632,7 @@ class _BlackgridShellState extends State<BlackgridShell>
                       onOpenScanner: () => _selectArea(1),
                       showAnswer: !_utilityDialogOpen,
                       onMarkerWithoutBubble: _reportMarkerWithoutBubble,
+                      canvasFocus: _mapCanvasFocus,
                     ),
                   ),
                   _mountedArea(
@@ -679,6 +728,8 @@ class _BlackgridShellState extends State<BlackgridShell>
                               ),
                               markerWithoutBubble: use.marker,
                               markerSearchFocus: _markerSearchFocus,
+                              tabFocus: _mapTabFocus,
+                              onExtractRevealed: _mapExtractRevealed,
                             ),
                           ),
                         }

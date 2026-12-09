@@ -443,18 +443,16 @@ class ManualProgressController extends ChangeNotifier {
     return delta != 0 && next >= 0 && next <= goal;
   }
 
-  /// The quest checklist of the effective mode's started tasks.
+  /// The checklist of started tasks with objectives on the selected map.
   ///
-  /// [markerTaskIds] and [markerObjectiveIds] are the task and objective IDs
-  /// carried by the current map's quest markers.
+  /// [objectivesByTask] holds the objective IDs for each task in that map's
+  /// marker inventory, regardless of filter or floor selection.
   QuestChecklist questChecklist({
-    Set<String> markerTaskIds = const {},
-    Set<String> markerObjectiveIds = const {},
+    required Map<String, Set<String>> objectivesByTask,
   }) => buildQuestChecklist(
     catalog: progressCatalog,
     winners: _winners,
-    markerTaskIds: markerTaskIds,
-    markerObjectiveIds: markerObjectiveIds,
+    objectivesByTask: objectivesByTask,
   );
 
   /// The filter for quest markers, or `null` to leave every marker eligible.

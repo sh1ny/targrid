@@ -36,7 +36,6 @@ final class QuestObjective {
     required this.id,
     required this.description,
     required this.optional,
-    required this.onThisMap,
     required this.target,
     required this.count,
     required this.done,
@@ -51,9 +50,6 @@ final class QuestObjective {
 
   /// Whether the objective is optional.
   final bool optional;
-
-  /// Whether a quest marker of the current map carries this objective.
-  final bool onThisMap;
 
   /// The target count of a counter objective, or `null` for any other.
   final int? target;
@@ -78,7 +74,6 @@ final class QuestTask {
     required this.id,
     required this.name,
     required this.traderName,
-    required this.onThisMap,
     required this.objectives,
   });
 
@@ -91,23 +86,23 @@ final class QuestTask {
   /// The assigning trader's name, or `null` when unknown.
   final String? traderName;
 
-  /// Whether a quest marker of the current map carries this task.
-  final bool onThisMap;
-
   /// The objectives in catalog order.
   final List<QuestObjective> objectives;
 }
 
-/// The started tasks of one mode, ordered for display.
+/// The started tasks with objectives on the selected map, ordered for display.
 final class QuestChecklist {
-  /// Creates a checklist from ordered tasks.
-  const QuestChecklist(this.tasks);
+  /// Creates a checklist from ordered tasks and the mode's started state.
+  const QuestChecklist(this.tasks, {this.hasStartedTasks = false});
 
   /// The empty checklist.
   static const empty = QuestChecklist([]);
 
-  /// Tasks on the current map first, then the rest; each by trader and name.
+  /// Tasks with matching objectives, ordered by trader and task name.
   final List<QuestTask> tasks;
+
+  /// Whether the active wipe has any known started task, even on another map.
+  final bool hasStartedTasks;
 }
 
 /// The quest markers' view of progress: which tasks are started and which
@@ -158,51 +153,49 @@ int _recordedCount(Map<ProgressTarget, ProgressEvent> winners, String id) =>
       _ => 0,
     };
 
-/// Derives the checklist of started tasks from the mode's catalog and winners.
+/// Derives the map checklist from the mode's catalog and winners.
 ///
-/// [markerTaskIds] and [markerObjectiveIds] are the task and objective IDs
-/// carried by the current map's quest markers; with none loaded, nothing is
-/// on the map and all tasks form one group. Started IDs the [catalog] does not
-/// list are not shown, and a missing catalog yields an empty checklist.
+/// [objectivesByTask] contains task-scoped objective IDs from the map's
+/// inventory. Started IDs missing from [catalog] are not shown.
 QuestChecklist buildQuestChecklist({
   required ProgressCatalog? catalog,
   required Map<ProgressTarget, ProgressEvent> winners,
-  Set<String> markerTaskIds = const {},
-  Set<String> markerObjectiveIds = const {},
+  required Map<String, Set<String>> objectivesByTask,
 }) {
   if (catalog == null) return QuestChecklist.empty;
-  final traderNames = <String, String>{
+  late final traderNames = <String, String>{
     for (final trader in catalog.traders ?? const <CatalogTraderLevels>[])
       trader.id: trader.name,
   };
-  final listing = <String, List<QuestTaskRef>>{};
-  for (final task in catalog.tasks) {
-    for (final objective in task.objectives) {
-      if (!catalog.sharedObjectiveIds.contains(objective.id)) continue;
-      (listing[objective.id] ??= []).add(
-        QuestTaskRef(id: task.id, name: task.name),
-      );
-    }
-  }
+  late final sharedTasks = _indexSharedTasks(catalog);
   final tasks = <QuestTask>[];
+  var hasStartedTasks = false;
   for (final task in catalog.tasks) {
     if (!_isStarted(winners, task.id)) continue;
+    hasStartedTasks = true;
+    final mapObjectives = objectivesByTask[task.id];
+    if (mapObjectives == null) continue;
+    List<QuestObjective>? rows;
+    for (final objective in task.objectives) {
+      if (!mapObjectives.contains(objective.id)) continue;
+      (rows ??= []).add(
+        _objectiveRow(
+          objective,
+          task.id,
+          winners,
+          catalog.sharedObjectiveIds.contains(objective.id)
+              ? sharedTasks[objective.id]
+              : null,
+        ),
+      );
+    }
+    if (rows == null) continue;
     tasks.add(
       QuestTask(
         id: task.id,
         name: task.name,
         traderName: traderNames[task.traderId],
-        onThisMap: markerTaskIds.contains(task.id),
-        objectives: List.unmodifiable([
-          for (final objective in task.objectives)
-            _objectiveRow(
-              objective,
-              task.id,
-              winners,
-              markerObjectiveIds.contains(objective.id),
-              listing[objective.id],
-            ),
-        ]),
+        objectives: List.unmodifiable(rows),
       ),
     );
   }
@@ -217,18 +210,30 @@ QuestChecklist buildQuestChecklist({
     return _compareText(a.name, b.name);
   }
 
-  tasks.sort((a, b) {
-    if (a.onThisMap != b.onThisMap) return a.onThisMap ? -1 : 1;
-    return byTrader(a, b);
-  });
-  return QuestChecklist(List.unmodifiable(tasks));
+  tasks.sort(byTrader);
+  return QuestChecklist(
+    List.unmodifiable(tasks),
+    hasStartedTasks: hasStartedTasks,
+  );
+}
+
+Map<String, List<QuestTaskRef>> _indexSharedTasks(ProgressCatalog catalog) {
+  final listing = <String, List<QuestTaskRef>>{};
+  for (final task in catalog.tasks) {
+    for (final objective in task.objectives) {
+      if (!catalog.sharedObjectiveIds.contains(objective.id)) continue;
+      (listing[objective.id] ??= []).add(
+        QuestTaskRef(id: task.id, name: task.name),
+      );
+    }
+  }
+  return listing;
 }
 
 QuestObjective _objectiveRow(
   TaskObjective objective,
   String taskId,
   Map<ProgressTarget, ProgressEvent> winners,
-  bool onThisMap,
   List<QuestTaskRef>? listing,
 ) {
   final target = objectiveCounterTarget(objective);
@@ -238,7 +243,6 @@ QuestObjective _objectiveRow(
     description:
         objective.description ?? objective.rawType ?? objective.type.name,
     optional: objective.optional ?? false,
-    onThisMap: onThisMap,
     target: target,
     count: count,
     done: objectiveDone(

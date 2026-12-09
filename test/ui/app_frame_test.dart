@@ -9,9 +9,11 @@ import 'package:targrid/ui/map_screen.dart';
 import 'package:targrid/ui/quests/quests_screen.dart';
 import 'package:targrid/ui/scanner_screen.dart';
 import 'package:targrid/ui/settings/settings_page.dart';
+import 'package:targrid/domain/settings.dart';
 
 import '../support/m1_widget_harness.dart';
 import '../support/real_fonts.dart';
+import '../support/map_widget_harness.dart';
 
 Finder key(String value) => find.byKey(ValueKey(value));
 
@@ -161,6 +163,114 @@ void main() {
       expect(find.text('Find markers'), findsOneWidget);
     },
   );
+
+  testWidgets('Pins survives inspector close, Settings and map changes', (
+    tester,
+  ) async {
+    final h = await pumpMapFixture(tester, size: const Size(1081, 720));
+    await tester.tap(key('map-tab-pins'));
+    await tester.pumpAndSettle();
+    expect(key('pins-add'), findsOneWidget);
+    await tester.tap(key('inspector-toggle'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('nav-settings'));
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.escape);
+    await tester.tap(key('inspector-toggle'));
+    await tester.pumpAndSettle();
+    expect(key('pins-add'), findsOneWidget);
+    await tester.runAsync(() => h.services.settings.setMap('thelab'));
+    await settleMapFixture(tester, h);
+    expect(h.services.maps.selectedMapId, 'thelab');
+    expect(key('pins-add'), findsOneWidget);
+    expect(key('raid-empty'), findsNothing);
+  });
+
+  bool tabFocused(WidgetTester tester, String tab) =>
+      tester.widget<TextButton>(key('map-tab-$tab')).focusNode!.hasPrimaryFocus;
+
+  testWidgets('the overlay focuses the active Map tab from outside', (
+    tester,
+  ) async {
+    await pumpMapFixture(tester, size: const Size(1081, 720));
+    await tester.tap(key('map-tab-pins'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextField, 'Search items…'));
+    await tester.pump();
+    tester.view.physicalSize = const Size(960, 720);
+    await tester.pumpAndSettle();
+    expect(tabFocused(tester, 'pins'), isTrue);
+    await press(tester, LogicalKeyboardKey.escape);
+    await tester.tap(key('inspector-toggle'));
+    await tester.pumpAndSettle();
+    expect(tabFocused(tester, 'pins'), isTrue);
+  });
+
+  testWidgets('overlay fallback returns to the selected Map tab', (
+    tester,
+  ) async {
+    await pumpMapFixture(tester, size: const Size(960, 720));
+    await tester.tap(key('inspector-toggle'));
+    await tester.pumpAndSettle();
+    await tester.tap(key('map-tab-pins'));
+    await tester.pumpAndSettle();
+    await press(tester, LogicalKeyboardKey.digit2);
+    expect(find.byType(ScannerScreen), findsOneWidget);
+    await press(tester, LogicalKeyboardKey.digit1);
+    expect(key('pins-add'), findsOneWidget);
+    expect(tabFocused(tester, 'pins'), isTrue);
+  });
+
+  for (final (width, height, scale) in [
+    (960.0, 720.0, 1.0),
+    (1081.0, 720.0, 1.0),
+    (1920.0, 1080.0, 1.0),
+    (1081.0, 720.0, 1.5),
+  ]) {
+    for (final theme in [ThemeChoice.dark, ThemeChoice.light]) {
+      testWidgets(
+        'Map inspector controls fit $width × $height at $scale in $theme',
+        (tester) async {
+          await tester.runAsync(loadRealFonts);
+          final h = await pumpMapFixture(
+            tester,
+            size: Size(width, height),
+            scale: scale,
+          );
+          await tester.runAsync(
+            () => h.services.settings.setThemeChoice(theme),
+          );
+          await tester.pumpAndSettle();
+          if (width <= 1080) {
+            await tester.tap(key('inspector-toggle'));
+            await tester.pumpAndSettle();
+          }
+          final panel = tester.getRect(key('map-inspector'));
+          for (final (id, label) in [
+            ('raid', 'Raid'),
+            ('plan', 'Plan'),
+            ('markers', 'Markers'),
+            ('pins', 'Pins'),
+          ]) {
+            final tab = key('map-tab-$id');
+            expect(tab.hitTestable(), findsOneWidget);
+            final bounds = tester.getRect(tab);
+            expect(bounds.left, greaterThanOrEqualTo(panel.left));
+            expect(bounds.right, lessThanOrEqualTo(panel.right));
+            final text = find.descendant(of: tab, matching: find.text(label));
+            expect(
+              DefaultTextStyle.of(tester.element(text)).style.fontFamily,
+              'Geist',
+            );
+            await tester.tap(tab);
+            await tester.pumpAndSettle();
+          }
+          expect(key('pins-add').hitTestable(), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
 
   testWidgets(
     'one rail traversal stop, reserved slots and focus after Settings',

@@ -21,6 +21,7 @@ class MapScreen extends StatelessWidget {
     this.onOpenScanner,
     this.showAnswer = true,
     this.onMarkerWithoutBubble,
+    this.canvasFocus,
   });
 
   /// The services whose map and settings the screen shows.
@@ -41,6 +42,9 @@ class MapScreen extends StatelessWidget {
   /// Receives the read-only summary when the selected marker has no room.
   final ValueChanged<MarkerPresentation?>? onMarkerWithoutBubble;
 
+  /// Optional destination for a shell command that moves focus to the canvas.
+  final FocusNode? canvasFocus;
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -59,6 +63,7 @@ class MapScreen extends StatelessWidget {
             onOpenScanner: onOpenScanner,
             showAnswer: showAnswer,
             onMarkerWithoutBubble: onMarkerWithoutBubble,
+            canvasFocus: canvasFocus,
           ),
         ),
       ),

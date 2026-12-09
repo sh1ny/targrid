@@ -987,9 +987,10 @@ void main() {
     final inspector = find.byKey(const Key('shell-inspector'));
     double left(String tab) =>
         tester.getTopLeft(find.byKey(Key('map-tab-$tab'))).dx;
-    expect(left('raid'), lessThan(left('markers')));
+    expect(left('raid'), lessThan(left('plan')));
+    expect(left('plan'), lessThan(left('markers')));
     expect(left('markers'), lessThan(left('pins')));
-    expect(left('pins'), lessThan(left('quests')));
+    expect(find.byKey(const Key('map-tab-quests')), findsNothing);
     await tester.tap(find.byKey(const Key('map-tab-markers')));
     await tester.pumpAndSettle();
     for (final type in [RequirementPanel, HistoryPanel]) {
@@ -1018,15 +1019,14 @@ void main() {
       await tester.pumpAndSettle();
     }
     final inspector = find.byKey(const Key('shell-inspector'));
-    final quests = find.descendant(
-      of: inspector,
-      matching: find.text('Quests'),
+    expect(find.byKey(const Key('map-tab-raid')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: inspector,
+        matching: find.byKey(const Key('raid-empty')),
+      ),
+      findsOneWidget,
     );
-    final pins = find.descendant(of: inspector, matching: find.text('Pins'));
-    expect(quests, findsOneWidget);
-    expect(tester.getTopLeft(pins).dx, lessThan(tester.getTopLeft(quests).dx));
-    await tester.tap(quests);
-    await tester.pumpAndSettle();
     expect(
       find.descendant(
         of: inspector,

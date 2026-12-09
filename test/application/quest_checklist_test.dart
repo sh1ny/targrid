@@ -66,49 +66,63 @@ List<String> _ids(QuestChecklist checklist) => [
 void main() {
   group('QuestChecklist ordering', () {
     final catalog = _catalog([
-      _quest('gunsmith', 'Gunsmith', 'prapor'),
-      _quest('debut', 'Debut', 'prapor'),
-      _quest('farming', 'Farming', 'mechanic'),
-      _quest('burning', 'Burning', 'skier'),
+      _quest('gunsmith', 'Gunsmith', 'prapor', [
+        TaskObjective(id: 'visit'),
+        TaskObjective(id: 'off-map'),
+        TaskObjective(id: 'mark'),
+      ]),
+      _quest('debut', 'Debut', 'prapor', [TaskObjective(id: 'take')]),
+      _quest('farming', 'Farming', 'mechanic', [TaskObjective(id: 'plant')]),
+      _quest('burning', 'Burning', 'skier', [TaskObjective(id: 'find')]),
     ]);
     final started = {
       for (final id in ['gunsmith', 'debut', 'farming', 'burning'])
         _taskState(id): _started,
     };
+    const mapped = {
+      'burning': {'find'},
+      'gunsmith': {'mark', 'visit'},
+      'debut': {'take'},
+    };
 
-    test('started tasks with a quest marker on the map come first, then by trader and name', () {
+    test('the current map scopes objectives before ordering', () {
       final checklist = buildQuestChecklist(
         catalog: catalog,
         winners: _winners(started),
-        markerTaskIds: {'burning', 'gunsmith'},
+        objectivesByTask: mapped,
       );
-      expect(_ids(checklist), ['gunsmith', 'burning', 'farming', 'debut']);
-      expect(
-        [for (final t in checklist.tasks) t.onThisMap],
-        [true, true, false, false],
-      );
-      expect(checklist.tasks.first.traderName, 'Prapor');
+      expect(_ids(checklist), ['debut', 'gunsmith', 'burning']);
+      expect(checklist.tasks[1].objectives.map((o) => o.id), ['visit', 'mark']);
     });
 
-    test('without quest markers every started task is one group and nothing is on this map', () {
+    test('without current-map objectives, started tasks are not displayed', () {
       final checklist = buildQuestChecklist(
         catalog: catalog,
         winners: _winners(started),
+        objectivesByTask: const {},
       );
-      expect(_ids(checklist), ['farming', 'debut', 'gunsmith', 'burning']);
-      expect(checklist.tasks.any((t) => t.onThisMap), isFalse);
+      expect(checklist.tasks, isEmpty);
+      expect(checklist.hasStartedTasks, isTrue);
     });
 
     test('a task without a known trader sorts by name after named traders', () {
       final checklist = buildQuestChecklist(
         catalog: _catalog([
-          CatalogTask(id: 'z', name: 'Zed'),
-          _quest('a', 'Alpha', 'skier'),
+          CatalogTask(
+            id: 'z',
+            name: 'Zed',
+            objectives: [TaskObjective(id: 'z1')],
+          ),
+          _quest('a', 'Alpha', 'skier', [TaskObjective(id: 'a1')]),
         ]),
         winners: _winners({
           _taskState('z'): _started,
           _taskState('a'): _started,
         }),
+        objectivesByTask: const {
+          'a': {'a1'},
+          'z': {'z1'},
+        },
       );
       expect(_ids(checklist), ['a', 'z']);
       expect(checklist.tasks.last.traderName, isNull);
@@ -127,6 +141,7 @@ void main() {
           ),
           _taskState('burning'): const ProgressUnset(),
         }),
+        objectivesByTask: mapped,
       );
       expect(_ids(checklist), ['gunsmith']);
     });
@@ -138,6 +153,7 @@ void main() {
           _taskState('gunsmith'): _started,
           _taskState('ghost'): _started,
         }),
+        objectivesByTask: mapped,
       );
       expect(_ids(checklist), ['gunsmith']);
     });
@@ -146,6 +162,7 @@ void main() {
       final checklist = buildQuestChecklist(
         catalog: null,
         winners: _winners(started),
+        objectivesByTask: mapped,
       );
       expect(checklist.tasks, isEmpty);
     });
@@ -173,22 +190,21 @@ void main() {
             _taskState('hunt'): _started,
             _count('scavs'): const ProgressInteger(3),
           }),
-          markerTaskIds: {'hunt'},
-          markerObjectiveIds: {'scavs'},
+          objectivesByTask: const {
+            'hunt': {'scavs', 'find', 'visit'},
+          },
         ).tasks.single;
         final scavs = task.objectives.first;
         expect(scavs.description, 'Eliminate Scavs on Customs');
         expect(scavs.target, 5);
         expect(scavs.count, 3);
         expect(scavs.done, isFalse);
-        expect(scavs.onThisMap, isTrue);
         final find = task.objectives[1];
         expect(find.description, 'findItem');
         expect(find.optional, isTrue);
         expect(find.target, isNull);
         expect(find.count, 0);
         expect(find.done, isFalse);
-        expect(find.onThisMap, isFalse);
         expect(task.objectives.map((o) => o.id), ['scavs', 'find', 'visit']);
       },
     );
@@ -202,6 +218,9 @@ void main() {
           _complete('visit'): const ProgressBoolean(true),
           _complete('find'): const ProgressBoolean(false),
         }),
+        objectivesByTask: const {
+          'hunt': {'scavs', 'find', 'visit'},
+        },
       ).tasks.single.objectives;
       expect(objective.map((o) => o.done), [true, false, true]);
     });
@@ -214,6 +233,9 @@ void main() {
           _count('scavs'): const ProgressInteger(1),
           _complete('scavs'): const ProgressBoolean(true),
         }),
+        objectivesByTask: const {
+          'hunt': {'scavs'},
+        },
       ).tasks.single.objectives.first;
       expect(scavs.done, isTrue);
       expect(scavs.count, 1);
@@ -234,6 +256,10 @@ void main() {
       final checklist = buildQuestChecklist(
         catalog: catalog,
         winners: _winners(values),
+        objectivesByTask: const {
+          'first': {'shared'},
+          'second': {'shared'},
+        },
       );
       expect(_ids(checklist), ['second']);
       expect(checklist.tasks.single.objectives.single.done, isTrue);
@@ -251,6 +277,10 @@ void main() {
           _taskState('b'): _started,
           _count('o'): const ProgressInteger(3),
         }),
+        objectivesByTask: const {
+          'a': {'o'},
+          'b': {'o'},
+        },
       );
       final a = checklist.tasks[0].objectives.single;
       final b = checklist.tasks[1].objectives.single;
@@ -259,6 +289,30 @@ void main() {
       expect(a.sharedWith.map((t) => t.name), ['Beta']);
       expect(b.sharedWith.map((t) => t.name), ['Alpha']);
     });
+
+    test(
+      'a reused objective ID does not add the other task with that same ID',
+      () {
+        final checklist = buildQuestChecklist(
+          catalog: _catalog([
+            _quest('a', 'Alpha', 'prapor', [TaskObjective(id: 'shared')]),
+            _quest('b', 'Beta', 'prapor', [TaskObjective(id: 'shared')]),
+          ]),
+          winners: _winners({
+            _taskState('a'): _started,
+            _taskState('b'): _started,
+            _complete('shared'): const ProgressBoolean(true),
+          }),
+          objectivesByTask: const {
+            'a': {'shared'},
+          },
+        );
+        expect(_ids(checklist), ['a']);
+        final objective = checklist.tasks.single.objectives.single;
+        expect(objective.done, isTrue);
+        expect(objective.sharedWith.map((ref) => ref.id), ['b']);
+      },
+    );
 
     test('a shared objective names a task that is not started', () {
       final catalog = _catalog([
@@ -272,6 +326,10 @@ void main() {
           _taskState('a'): _started,
           _taskState('c'): _started,
         }),
+        objectivesByTask: const {
+          'a': {'o'},
+          'c': {'own'},
+        },
       );
       expect(checklist.tasks.first.objectives.single.sharedWith.single.id, 'b');
       expect(checklist.tasks.last.objectives.single.sharedWith, isEmpty);

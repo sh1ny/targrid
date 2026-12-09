@@ -11,6 +11,7 @@ import 'ember/blackgrid_tokens.dart';
 import 'ember/ember_toggle_switch.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
+import 'listenable_selector.dart';
 
 /// What the Markers section reads from the current map's marker inventory.
 ///
@@ -25,8 +26,7 @@ class MarkerFacts {
     required this.counts,
     required this.traders,
     required this.hasQuestMarkers,
-    required this.questTaskIds,
-    required this.questObjectiveIds,
+    required this.objectivesByTask,
   });
 
   /// The facts of the selected map in [maps].
@@ -44,8 +44,7 @@ class MarkerFacts {
     }
     final counts = <String, int>{};
     final traders = <String>{};
-    final questTaskIds = <String>{};
-    final questObjectiveIds = <String>{};
+    final objectivesByTask = <String, Set<String>>{};
     for (final marker in markers) {
       counts[marker.filterKey] = (counts[marker.filterKey] ?? 0) + 1;
       final metadata = MapMarkerMetadata(
@@ -55,12 +54,13 @@ class MarkerFacts {
         details: marker.details,
         source: marker.source,
       );
-      if (metadata.isQuest) {
-        traders.addAll(metadata.traders);
-        if (metadata.questTaskId case final taskId?) questTaskIds.add(taskId);
-        if (metadata.sourceId case final objectiveId?) {
-          questObjectiveIds.add(objectiveId);
-        }
+      if (metadata.isQuest) traders.addAll(metadata.traders);
+      if ((marker.filterKey, metadata.questTaskId, metadata.sourceId) case (
+        'QuestItems' || 'QuestObjectives',
+        final taskId?,
+        final objectiveId?,
+      )) {
+        (objectivesByTask[taskId] ??= {}).add(objectiveId);
       }
     }
     return _cache[maps] = MarkerFacts._(
@@ -72,8 +72,10 @@ class MarkerFacts {
       traders: List.unmodifiable(traders.toList()..sort()),
       hasQuestMarkers:
           (counts['QuestItems'] ?? 0) + (counts['QuestObjectives'] ?? 0) > 0,
-      questTaskIds: Set.unmodifiable(questTaskIds),
-      questObjectiveIds: Set.unmodifiable(questObjectiveIds),
+      objectivesByTask: Map.unmodifiable({
+        for (final entry in objectivesByTask.entries)
+          entry.key: Set<String>.unmodifiable(entry.value),
+      }),
     );
   }
 
@@ -100,11 +102,8 @@ class MarkerFacts {
   /// Whether the map has quest objective or quest item markers.
   final bool hasQuestMarkers;
 
-  /// The task IDs carried by the map's quest markers.
-  final Set<String> questTaskIds;
-
-  /// The objective IDs carried by the map's quest markers.
-  final Set<String> questObjectiveIds;
+  /// The distinct objective IDs of each task found in this map's inventory.
+  final Map<String, Set<String>> objectivesByTask;
 }
 
 /// Builds [builder] with the [MarkerFacts] of the map [maps] shows.
@@ -127,10 +126,18 @@ class MarkerFactsBuilder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      _Selector<(int, List<PreparedMarker>, String?)>(
+      ListenableSelector<
+        (int, List<PreparedMarker>, String?, bool, Object?, PreparedMap?)
+      >(
         listenable: maps,
-        select: () =>
-            (maps.contentGeneration, maps.activeMarkers, maps.selectedMapId),
+        select: () => (
+          maps.contentGeneration,
+          maps.activeMarkers,
+          maps.selectedMapId,
+          maps.inventoryLoading,
+          maps.packLoadFailure,
+          maps.preparedMap,
+        ),
         builder: (context) => builder(MarkerFacts.of(maps)),
       );
 }
@@ -192,60 +199,6 @@ class _BadgePainter extends CustomPainter {
       old.filterKey != filterKey || old.dimmed != dimmed || old.icons != icons;
 }
 
-/// Rebuilds [builder] only when [select] returns a different value.
-///
-/// It ignores the notifications that leave the selected value alone, such as
-/// a pan or a zoom.
-class _Selector<T> extends StatefulWidget {
-  const _Selector({
-    required this.listenable,
-    required this.select,
-    required this.builder,
-  });
-
-  final Listenable listenable;
-  final T Function() select;
-  final Widget Function(BuildContext context) builder;
-
-  @override
-  State<_Selector<T>> createState() => _SelectorState<T>();
-}
-
-class _SelectorState<T> extends State<_Selector<T>> {
-  late T _value;
-
-  @override
-  void initState() {
-    super.initState();
-    _value = widget.select();
-    widget.listenable.addListener(_check);
-  }
-
-  @override
-  void didUpdateWidget(_Selector<T> oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.listenable != widget.listenable) {
-      oldWidget.listenable.removeListener(_check);
-      widget.listenable.addListener(_check);
-    }
-    _value = widget.select();
-  }
-
-  @override
-  void dispose() {
-    widget.listenable.removeListener(_check);
-    super.dispose();
-  }
-
-  void _check() {
-    final next = widget.select();
-    if (next != _value && mounted) setState(() => _value = next);
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.builder(context);
-}
-
 /// The Markers section: filters, bulk switches and the marker rows.
 ///
 /// The filters come first: a marker search, a quest name filter and one chip
@@ -268,7 +221,7 @@ class MarkerPreferences extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final maps = services.maps;
-    return _Selector<(int, List<PreparedMarker>, String)>(
+    return ListenableSelector<(int, List<PreparedMarker>, String)>(
       listenable: maps,
       select: () =>
           (maps.contentGeneration, maps.activeMarkers, maps.questTrader),
@@ -409,7 +362,7 @@ class MarkerRows extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final maps = services.maps;
-    return _Selector<(int, List<PreparedMarker>, String?)>(
+    return ListenableSelector<(int, List<PreparedMarker>, String?)>(
       listenable: maps,
       select: () =>
           (maps.contentGeneration, maps.activeMarkers, maps.selectedMapId),
