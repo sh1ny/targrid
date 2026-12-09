@@ -648,7 +648,14 @@ void main() {
     await tester.tap(find.byKey(const Key('inspector-toggle')));
     await tester.pumpAndSettle();
     expect(find.byType(HistoryPanel, skipOffstage: false), findsNothing);
-    expect(find.byType(AgeTick, skipOffstage: false), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('shell-inspector'), skipOffstage: false),
+        matching: find.byType(AgeTick, skipOffstage: false),
+        skipOffstage: false,
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('docked inspector keeps desktop scanner evidence on screen', (

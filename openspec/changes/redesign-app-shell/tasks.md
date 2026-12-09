@@ -48,7 +48,7 @@
 | workspace-shell: Status actions lead to their controls | Progress unavailable | `test/ui/shell_test.dart` | workspace-shell: Progress unavailable | green |
 | workspace-shell: Status actions lead to their controls | Failed live scan save | `test/ui/shell_test.dart` | workspace-shell: Failed live scan save | green |
 | workspace-shell: Status actions lead to their controls | Status bar presentation and binding | `test/ui/shell_test.dart` | workspace-shell: Status bar presentation and binding | red |
-| workspace-shell: Status actions lead to their controls | Status actions do not disappear at enlarged text | `test/ui/real_fonts_layout_test.dart` | top bar and status actions stay reachable at enlarged text and narrow width | red |
+| workspace-shell: Status actions lead to their controls | Status actions do not disappear at enlarged text | `test/ui/shell_status_bar_test.dart` | status actions stay reachable at 1081, 640 and 320 | red |
 | workspace-shell: Status actions lead to their controls | Item data age is download age | `test/ui/shell_status_bar_test.dart` | workspace-shell: Item data age is download age | red |
 | workspace-shell: The labelled rail switches areas | Active area and keyboard navigation | `test/ui/app_frame_test.dart` | one rail traversal stop, reserved slots and focus after Settings | red |
 | workspace-shell: The labelled rail switches areas | Future area and New do not open | `test/ui/app_frame_test.dart` | one rail traversal stop, reserved slots and focus after Settings | red |
@@ -57,7 +57,7 @@
 | workspace-shell: The labelled rail switches areas | Dialog and menu own the keys | `test/ui/app_frame_test.dart` | nav-stats, nav-import and top-game-mode own shortcuts until closed | red |
 | workspace-shell: Screenshot status names what happened | Watching and reading screenshots | `test/ui/shell_status_bar_test.dart` | workspace-shell: Watching and reading screenshots | red |
 | workspace-shell: Screenshot status names what happened | Disabled, missing or not ready | `test/ui/shell_status_bar_test.dart` | workspace-shell: Disabled, missing or not ready | red |
-| workspace-shell: Screenshot status names what happened | File and folder failures are distinct | `test/ui/shell_status_bar_test.dart` | workspace-shell: File and folder failures are distinct | red |
+| workspace-shell: Screenshot status names what happened | File and folder failures are distinct | `test/data/screenshot_directory_watcher_test.dart` | oversized file, listing failure, read failure and stat failure report separately | red |
 | workspace-shell: Screenshot status names what happened | Watch failure leaves polling without masking status | `test/data/screenshot_directory_watcher_test.dart` | watch failure, missing folder and rebind report separately | red |
 | workspace-shell: Screenshot status names what happened | Oversized newest file stays an error across polls | `test/data/screenshot_directory_watcher_test.dart` | oversized newest file does not flash Watching between polls | red |
 | workspace-shell: Screenshot status names what happened | A new screenshot folder cannot be resolved | `test/application/map_session_controller_test.dart` | failed folder resolution ends the previous binding and its report | red |
@@ -258,8 +258,8 @@
 
 ## 2. Screenshot watcher and status bar
 
-- [ ] 2.1 Add failing watcher and widget tests for readable, missing and inaccessible directories, stream failure, stale rebinding, each file error, the read age and the destination of each status action. Use fixture files, a watched stream controlled by the test and one injected clock per case. Cover a persistent file error across polls and replacement of a previous binding on resolution failure. Prove the failure is about status publication or layout, not test timing.
-- [ ] 2.2 Publish typed screenshot status and polling from the watcher and project it in the new status bar. Keep catalog age independent of Flea freshness, and keep the mode refresh, local progress and scan pipeline on their existing authorities. Record C11 in workspace-shell and confirm C9 and C12 in the current text and theme specs. Run watcher, session, scoped shell, status and Settings tests.
+- [x] 2.1 Add failing watcher and widget tests for readable, missing and inaccessible directories, stream failure, stale rebinding, each file error, the read age and the destination of each status action. Use fixture files, a watched stream controlled by the test and one injected clock per case. Cover a persistent file error across polls and replacement of a previous binding on resolution failure. Prove the failure is about status publication or layout, not test timing.
+- [x] 2.2 Publish typed screenshot status and polling from the watcher and project it in the new status bar. Keep catalog age independent of Flea freshness, and keep the mode refresh, local progress and scan pipeline on their existing authorities. Record C11 in workspace-shell and confirm C9 and C12 in the current text and theme specs. Run watcher, session, scoped shell, status and Settings tests.
 
 ## 3. Scanner answer and Map floats
 

@@ -5,9 +5,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../application/app_services.dart';
+import '../application/catalog_controller.dart';
+import '../application/live_map_data_controller.dart';
+import '../application/progress_authority.dart';
 import '../application/scan_coordinator.dart';
 import '../domain/catalog.dart';
+import '../domain/map_session.dart';
 import '../domain/raid_timers.dart';
+import 'age_tick.dart';
 import 'app_logo.dart';
 import 'answer_strip.dart';
 import 'import_dialog.dart';
@@ -29,6 +34,7 @@ import 'ember/ember_tokens.dart';
 
 part 'raid_timer_strip.dart';
 part 'shell_rail.dart';
+part 'shell_status_bar.dart';
 part 'shell_top_bar.dart';
 
 /// The application frame and its window-local navigation.
@@ -67,7 +73,10 @@ class _BlackgridShellState extends State<BlackgridShell>
   final _questProgress = ValueNotifier(false);
   final _areaScopes = List.generate(
     3,
-    (i) => FocusScopeNode(debugLabel: 'Workspace $i'),
+    (i) => FocusScopeNode(
+      debugLabel: 'Workspace $i',
+      traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+    ),
   );
   MapInspectorTab _mapTab = MapInspectorTab.raid;
   FocusNode? _inspectorOpener;
@@ -483,65 +492,9 @@ class _BlackgridShellState extends State<BlackgridShell>
                       key: const Key('status-live-scan-error'),
                     ),
             ),
-            Container(
-              key: const Key('shell-status-bar'),
-              width: double.infinity,
-              height: 28 * MediaQuery.textScalerOf(context).scale(1),
-              decoration: BoxDecoration(
-                color: context.ember.canvas,
-                border: Border(top: BorderSide(color: context.ember.hairline)),
-              ),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: ListenableBuilder(
-                    listenable: Listenable.merge([
-                      widget.services.catalog,
-                      widget.services.progress,
-                      widget.services.scanner,
-                      widget.services.mapSession,
-                    ]),
-                    builder: (context, _) => Row(
-                      children: [
-                        InkWell(
-                          key: const Key('status-item-data'),
-                          onTap: () =>
-                              _openSettings(section: SettingsSection.itemData),
-                          child: Text(
-                            'Item data ${catalogStatusLabel(widget.services.catalog.status)}',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                        const SizedBox(width: 22),
-                        InkWell(
-                          key: const Key('status-progress'),
-                          onTap: () => _openSettings(
-                            section: SettingsSection.localProgress,
-                          ),
-                          child: Text(
-                            'Progress ${progressStatusLabel(widget.services.progress.status)}',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                        const SizedBox(width: 22),
-                        ListenableBuilder(
-                          listenable: widget.services.scanner,
-                          builder: (context, _) => InkWell(
-                            key: const Key('status-live-scan'),
-                            onTap: () => widget.services.scanner.setLiveScan(
-                              !widget.services.scanner.switchOn,
-                            ),
-                            child: _liveScanFooter(
-                              widget.services.scanner.status.state,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
+            _ShellStatusBar(
+              services: widget.services,
+              openSettings: (section) => _openSettings(section: section),
             ),
           ],
         ),
@@ -552,6 +505,9 @@ class _BlackgridShellState extends State<BlackgridShell>
   Widget _main() => LayoutBuilder(
     builder: (context, constraints) {
       final overlay = _isOverlay;
+      _inspectorScope.traversalEdgeBehavior = overlay
+          ? TraversalEdgeBehavior.closedLoop
+          : TraversalEdgeBehavior.parentScope;
       if (overlay != _wasOverlay) {
         _wasOverlay = overlay;
         if (overlay && _inspectorOpen) _focusOverlay();
@@ -695,45 +651,6 @@ class _BlackgridShellState extends State<BlackgridShell>
     _questsArea => 'Quests',
     _ => 'Map',
   };
-
-  Widget _liveScanFooter(LiveScanState state) {
-    final scanner = widget.services.scanner;
-    final text = switch (state) {
-      LiveScanState.off => 'Live scan off · no capture',
-      LiveScanState.starting => 'Live scan starting',
-      LiveScanState.ready => switch (scanner.hotkeyState) {
-        ScanHotkeyRegistered(:final key) =>
-          'Live scan on · ${key.label} or click',
-        ScanHotkeyUnavailable(:final reason) =>
-          'Live scan on · click ($reason)',
-        _ => 'Live scan on · click',
-      },
-      LiveScanState.stopping => 'Live scan stopping',
-      LiveScanState.unavailable =>
-        'Live scan unavailable · ${scanner.status.reason ?? "reason unknown"}',
-    };
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          key: const Key('live-scan-state-dot'),
-          width: 6,
-          height: 6,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: state == LiveScanState.ready
-                ? context.ember.accentText
-                : context.ember.inkTertiary,
-          ),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          text,
-          style: TextStyle(color: context.ember.inkSecondary, fontSize: 11),
-        ),
-      ],
-    );
-  }
 }
 
 class _CompactSearch extends StatefulWidget {

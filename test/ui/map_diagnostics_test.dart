@@ -263,7 +263,7 @@ void main() {
       tester,
       () =>
           h.services.mapSession.state.logStatus == MapInputStatus.watching &&
-          h.services.mapSession.state.screenshotStatus ==
+          h.services.mapSession.state.screenshot.status ==
               MapInputStatus.missing,
     );
     await _openSettings(tester);
@@ -433,7 +433,7 @@ void main() {
     await _until(
       tester,
       () =>
-          h.services.mapSession.state.screenshotStatus ==
+          h.services.mapSession.state.screenshot.status ==
               MapInputStatus.empty &&
           !h.services.mapSession.state.readingLatest,
     );
@@ -442,7 +442,7 @@ void main() {
       find.text('Previous raid panel: ${raidPanelStateLabel(evidence.state)}'),
       findsOneWidget,
     );
-    expect(find.text('No saved screenshots found.'), findsOneWidget);
+    expect(find.textContaining('No saved screenshots found.'), findsOneWidget);
     expect(h.services.scans.hasAcceptedScan, isFalse);
     expect(tester.takeException(), isNull);
   });

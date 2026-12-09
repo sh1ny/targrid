@@ -610,6 +610,9 @@ class _MapWorkspaceState extends State<MapWorkspace> {
     final session = widget.services.mapSession.state;
     final current = maps.selectedMapId ?? settings.settings.selectedMap;
     final reading = session.readingLatest;
+    final hasScreenshotFolder =
+        settings.settings.screenshotDirectory.isNotEmpty ||
+        session.screenshot.directory.isNotEmpty;
     return MenuAnchor(
       menuChildren: [
         for (final id in supportedMaps)
@@ -639,9 +642,7 @@ class _MapWorkspaceState extends State<MapWorkspace> {
           key: const Key('map-picker-read-latest'),
           style: _menuItemStyle,
           leadingIcon: const Icon(Icons.refresh, size: 18),
-          onPressed: reading || session.screenshotDirectory.isEmpty
-              ? null
-              : _readLatest,
+          onPressed: reading || !hasScreenshotFolder ? null : _readLatest,
           child: Text(reading ? 'Reading latest…' : 'Read latest screenshot'),
         ),
       ],

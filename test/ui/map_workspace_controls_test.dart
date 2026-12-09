@@ -278,6 +278,8 @@ void main() {
         "CREATE TRIGGER preference_failure BEFORE INSERT ON preferences BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END",
       ),
     );
+    await tester.tap(find.byKey(const Key('map-tab-markers')));
+    await tester.pumpAndSettle();
     await tapM1Async(
       tester,
       find.byKey(const ValueKey('marker-row-PmcExtracts')),
@@ -416,7 +418,7 @@ void main() {
 
   testWidgets('map-controls: No screenshot folder', (tester) async {
     final h = await pumpMapFixture(tester);
-    expect(h.services.mapSession.state.screenshotDirectory, isEmpty);
+    expect(h.services.mapSession.state.screenshot.directory, isEmpty);
     await _openPicker(tester);
     expect(_menuItem(tester, _readItem).onPressed, isNull);
     await tester.tap(_readItem, warnIfMissed: false);
