@@ -217,31 +217,42 @@ void main() {
     expect(find.text('Flea sales: 3'), findsOneWidget);
   });
 
-  testWidgets('a failed reread retains already loaded totals', (tester) async {
-    store.totalsByMode[GameMode.pvp] = _totals(sales: 2);
-    await open(tester);
-    store.failRead = true;
-    lifecycle.add(
-      FleaSoldTransition(
-        LogRecordId('log_a', LogFile.application, 1),
-        DateTime(2026, 11, 2, 9),
-        'synthetic-item',
-        1,
-        500,
-        GameMode.pvp,
-      ),
+  for (final sales in [0, 2]) {
+    testWidgets(
+      sales == 0
+          ? 'a failed reread retains known empty totals'
+          : 'a failed reread retains already loaded totals',
+      (tester) async {
+        store.totalsByMode[GameMode.pvp] = _totals(sales: sales);
+        await open(tester);
+        store.failRead = true;
+        lifecycle.add(
+          FleaSoldTransition(
+            LogRecordId('log_a', LogFile.application, 1),
+            DateTime(2026, 11, 2, 9),
+            'synthetic-item',
+            1,
+            500,
+            GameMode.pvp,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final warning = find.text(localStatsReadErrorMessage);
+        final shown = find.text(
+          sales == 0
+              ? 'No raids or flea sales counted yet.'
+              : 'Flea sales: $sales',
+        );
+        expect(warning, findsOneWidget);
+        expect(shown, findsOneWidget);
+        expect(
+          tester.getBottomLeft(warning).dy,
+          lessThan(tester.getTopLeft(shown).dy),
+        );
+        expect(find.text('Flea sales: ${sales + 1}'), findsNothing);
+      },
     );
-    await tester.pumpAndSettle();
-    final warning = find.text(localStatsReadErrorMessage);
-    final sales = find.text('Flea sales: 2');
-    expect(warning, findsOneWidget);
-    expect(sales, findsOneWidget);
-    expect(
-      tester.getBottomLeft(warning).dy,
-      lessThan(tester.getTopLeft(sales).dy),
-    );
-    expect(find.text('Flea sales: 3'), findsNothing);
-  });
+  }
 
   testWidgets('an unknown mode says stats show once the mode is known', (
     tester,

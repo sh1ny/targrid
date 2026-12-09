@@ -225,7 +225,7 @@ class _ShellStatusBarState extends State<_ShellStatusBar> {
             'just now' => 'Item data just updated',
             final age => 'Item data $age old',
           }
-        : 'Item data ${catalogStatusLabel(catalog.status)}';
+        : 'Item data ${catalogStatusLabel(catalog.status, downloadFailed: catalog.failure != null)}';
     final progress = services.progress.status;
     final items = [
       _StatusItem(

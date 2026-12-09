@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:targrid/application/catalog_controller.dart';
 import 'package:targrid/data/database.dart';
 import 'package:targrid/domain/catalog.dart';
+import 'package:targrid/ui/app.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
 import 'package:targrid/ui/ember/theme_access.dart';
 import 'package:targrid/ui/settings/item_map_data_settings.dart';
@@ -152,11 +153,23 @@ void main() {
       await _show(tester, h, Brightness.dark);
       expect(find.text('No item data yet'), findsOneWidget);
       expect(find.text('Saved item data could not be opened.'), findsOneWidget);
+      expect(find.text('Could not be opened'), findsOneWidget);
+      expect(find.text('Download failed'), findsNothing);
       expect(
         find.widgetWithText(OutlinedButton, 'Refresh').hitTestable(),
         findsOneWidget,
       );
       expect(h.requests.where((r) => r.url.path == '/regular/items'), isEmpty);
+
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(BlackgridApp(services: h.services));
+      await pumpUntilComplete(tester, () => h.services.localProgress.settled);
+      await tester.pumpAndSettle();
+      expect(find.text('Item data could not be opened'), findsOneWidget);
+      expect(find.text('Item data download failed'), findsNothing);
     },
   );
 

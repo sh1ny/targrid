@@ -22,7 +22,10 @@ void _expectPlain<T extends Enum>(List<T> values, String Function(T) label) {
 
 void main() {
   test('every value of every shown kind has a plain label', () {
-    _expectPlain(CatalogStatus.values, catalogStatusLabel);
+    _expectPlain(
+      CatalogStatus.values,
+      (status) => catalogStatusLabel(status, downloadFailed: true),
+    );
     _expectPlain(ProgressAuthorityStatus.values, progressStatusLabel);
     _expectPlain(MapInputStatus.values, mapInputStatusLabel);
     _expectPlain(RaidPanelState.values, raidPanelStateLabel);

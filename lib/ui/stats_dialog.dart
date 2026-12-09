@@ -97,16 +97,15 @@ class StatsDialog extends StatelessWidget {
             label: 'Loading stats…',
             rowHeight: EmberSize.row,
           ),
-      ] else if (totals.isEmpty) ...[
-        if (readError == null)
-          const EmberEmptyState(
-            panel: true,
-            icon: Icons.bar_chart_outlined,
-            title: 'No raids or flea sales counted yet.',
-            instruction:
-                'Targrid counts raids and flea sales from the game logs.',
-          ),
-      ] else ...[
+      ] else if (totals.isEmpty)
+        const EmberEmptyState(
+          panel: true,
+          icon: Icons.bar_chart_outlined,
+          title: 'No raids or flea sales counted yet.',
+          instruction:
+              'Targrid counts raids and flea sales from the game logs.',
+        )
+      else ...[
         if (readError != null) const SizedBox(height: EmberSpace.md),
         ..._totals(context, totals),
       ],

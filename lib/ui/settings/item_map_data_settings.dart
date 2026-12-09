@@ -46,7 +46,9 @@ class ItemMapDataSettings extends StatelessWidget {
         _ when !known => 'Choose a game mode in the top bar.',
         CatalogStatus.stale =>
           itemFailure ? 'Out of date' : 'Item data out of date',
-        final status => _capitalized(catalogStatusLabel(status)),
+        final status => _capitalized(
+          catalogStatusLabel(status, downloadFailed: catalog.failure != null),
+        ),
       };
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
