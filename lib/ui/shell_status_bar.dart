@@ -147,10 +147,50 @@ String _liveWords(_LiveScanCopy copy, {bool compact = false}) {
       : '${copy.base}$shortened';
 }
 
-class _ShellStatusBar extends StatelessWidget {
+class _ShellStatusBar extends StatefulWidget {
   const _ShellStatusBar({required this.services, required this.openSettings});
   final AppServices services;
   final ValueChanged<SettingsSection> openSettings;
+
+  @override
+  State<_ShellStatusBar> createState() => _ShellStatusBarState();
+}
+
+class _ShellStatusBarState extends State<_ShellStatusBar> {
+  AppServices get services => widget.services;
+  Timer? _ageRefresh;
+
+  @override
+  void dispose() {
+    _ageRefresh?.cancel();
+    super.dispose();
+  }
+
+  void _scheduleAgeRefresh(
+    DateTime now,
+    DateTime? screenshotAt,
+    DateTime? catalogAt,
+  ) {
+    _ageRefresh?.cancel();
+    final screenshot = screenshotAt == null
+        ? null
+        : relativeAgeRefreshDelay(screenshotAt, now);
+    final catalog = catalogAt == null
+        ? null
+        : relativeAgeRefreshDelay(catalogAt, now);
+    final delay = screenshot == null
+        ? catalog
+        : catalog == null || screenshot < catalog
+        ? screenshot
+        : catalog;
+    if (delay == null) return;
+    // Timer can round to milliseconds; don't schedule before the words change.
+    final ms = Duration.microsecondsPerMillisecond;
+    _ageRefresh = Timer(
+      Duration(milliseconds: (delay.inMicroseconds + ms - 1) ~/ ms),
+      () => setState(() {}),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -161,18 +201,7 @@ class _ShellStatusBar extends StatelessWidget {
       services.progress,
       services.scanner,
     ]),
-    builder: (context, _) {
-      final clock = services.clock;
-      if (services.mapSession.state.screenshot.lastReadAt != null ||
-          services.catalog.status == CatalogStatus.current) {
-        return AgeTick(
-          clock: clock,
-          period: const Duration(seconds: 1),
-          builder: _buildAt,
-        );
-      }
-      return _buildAt(context, clock());
-    },
+    builder: (context, _) => _buildAt(context, services.clock()),
   );
 
   Widget _buildAt(BuildContext context, DateTime now) {
@@ -182,8 +211,18 @@ class _ShellStatusBar extends StatelessWidget {
     final modeData = services.mapData.state;
     final catalog = services.catalog;
     final dataAge = catalog.snapshot?.observedAt;
-    final dataWords = catalog.status == CatalogStatus.current && dataAge != null
-        ? switch (relativeAgeLabel(dataAge, now)) {
+    final currentDataAt = catalog.status == CatalogStatus.current
+        ? dataAge
+        : null;
+    _scheduleAgeRefresh(
+      now,
+      session.screenshot.status == MapInputStatus.watching
+          ? session.screenshot.lastReadAt
+          : null,
+      currentDataAt,
+    );
+    final dataWords = currentDataAt != null
+        ? switch (relativeAgeLabel(currentDataAt, now)) {
             'just now' => 'Item data just updated',
             final age => 'Item data $age old',
           }
@@ -193,14 +232,14 @@ class _ShellStatusBar extends StatelessWidget {
       _StatusItem(
         'screenshots',
         screenshot.words,
-        () => openSettings(SettingsSection.gameFiles),
+        () => widget.openSettings(SettingsSection.gameFiles),
         dot: screenshot.dot,
         hint: screenshot.hint,
       ),
       _StatusItem(
         'logs',
         'Logs ${mapInputStatusLabel(session.logStatus)}',
-        () => openSettings(SettingsSection.gameFiles),
+        () => widget.openSettings(SettingsSection.gameFiles),
         dot: switch (session.logStatus) {
           MapInputStatus.watching || MapInputStatus.reading => _StatusDot.ink,
           MapInputStatus.missing ||
@@ -216,14 +255,14 @@ class _ShellStatusBar extends StatelessWidget {
       _StatusItem(
         'item-data',
         dataWords,
-        () => openSettings(SettingsSection.itemData),
+        () => widget.openSettings(SettingsSection.itemData),
       ),
       _StatusItem(
         'map-data',
         modeData.refreshing
             ? 'Map data refreshing'
             : 'Map data ${liveMapDataSourceLabel(modeData.source)}',
-        () => openSettings(SettingsSection.itemData),
+        () => widget.openSettings(SettingsSection.itemData),
         dot: switch (modeData.source) {
           LiveMapDataSource.unavailable => _StatusDot.warning,
           _ => _StatusDot.ink,
@@ -232,7 +271,7 @@ class _ShellStatusBar extends StatelessWidget {
       _StatusItem(
         'progress',
         'Progress ${progressStatusLabel(progress)}',
-        () => openSettings(SettingsSection.localProgress),
+        () => widget.openSettings(SettingsSection.localProgress),
         dot: switch (progress) {
           ProgressAuthorityStatus.local => _StatusDot.ink,
           ProgressAuthorityStatus.loading => _StatusDot.quiet,

@@ -12,7 +12,6 @@ import '../application/scan_coordinator.dart';
 import '../domain/catalog.dart';
 import '../domain/map_session.dart';
 import '../domain/raid_timers.dart';
-import 'age_tick.dart';
 import 'app_logo.dart';
 import '../maps/marker_presentation.dart';
 import 'import_dialog.dart';

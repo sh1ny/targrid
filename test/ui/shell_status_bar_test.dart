@@ -105,12 +105,34 @@ void main() {
     expect(item.quoteAt, quoteAt);
     now = now.add(const Duration(minutes: 14));
     await tester.runAsync(() => h.services.selection.selectManual(item));
-    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(minutes: 14));
     expect(_status('Item data 14 min old'), findsOneWidget);
     now = now.add(const Duration(days: 2));
     h.services.catalog.updateAge();
     await tester.pumpAndSettle();
     expect(_status('Item data out of date'), findsOneWidget);
+  });
+
+  testWidgets('status remeasures only when a displayed age changes', (
+    tester,
+  ) async {
+    var now = DateTime.utc(2026, 12, 9);
+    await pumpM1(tester, clock: () => now);
+    Future<void> advance(Duration by) async {
+      now = now.add(by);
+      await tester.pump(by);
+    }
+
+    await advance(const Duration(seconds: 90));
+    expect(_status('Item data 1 min old'), findsOneWidget);
+    final control = _key('status-item-data');
+    final before = tester.widget(control);
+    await advance(const Duration(seconds: 2));
+    expect(tester.widget(control), same(before));
+    await advance(const Duration(seconds: 27));
+    expect(tester.widget(control), same(before));
+    await advance(const Duration(seconds: 1));
+    expect(_status('Item data 2 min old'), findsOneWidget);
   });
 
   testWidgets('Logs follows its own folder state', (tester) async {
