@@ -84,8 +84,22 @@ void main() {
             },
         ],
       );
+      final markers = h.services.maps.activeMarkers;
+      for (final (id, filter, words) in [
+        ('ground-hazard', 'Hazards', 'Danger is off'),
+        ('loot', 'lootLoose', 'Loot is off'),
+        ('utility', 'Switches', 'Utility is off'),
+      ]) {
+        h.services.maps.publishMarkers({
+          'shoreline': [markers.singleWhere((marker) => marker.id == id)],
+        }, changed: true);
+        h.services.maps.setCategoryVisibility({filter: false});
+        await tester.pumpAndSettle();
+        expect(find.text(words), findsOneWidget);
+      }
+
       h.services.maps.publishMarkers({
-        'shoreline': h.services.maps.activeMarkers
+        'shoreline': markers
             .where((marker) => marker.id == 'task-item' || marker.id == 'loot')
             .toList(),
       }, changed: true);
@@ -131,6 +145,36 @@ void main() {
       );
     },
   );
+
+  for (final singleFloor in [false, true]) {
+    testWidgets(
+      singleFloor
+          ? 'an empty single-floor map suggests another map'
+          : 'an empty floor suggests another floor when available',
+      (tester) async {
+        final h = await pumpMapFixture(tester, singleFloor: singleFloor);
+        final maps = h.services.maps;
+        maps.publishMarkers({
+          'shoreline': [
+            if (!singleFloor)
+              maps.activeMarkers.singleWhere(
+                (marker) => marker.id == 'upper-exit',
+              ),
+          ],
+        }, changed: true);
+        await tester.pumpAndSettle();
+        expect(find.text('No markers on this floor'), findsOneWidget);
+        expect(
+          find.text(
+            singleFloor
+                ? 'Choose another map to see its markers.'
+                : 'Choose another floor to see its markers.',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+  }
 
   testWidgets('a partially off group names only the affected category', (
     tester,

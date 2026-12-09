@@ -375,13 +375,17 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      final releaseReload = Completer<void>();
       await tester.pumpWidget(
         MaterialApp(
           theme: blackgridTheme(Brightness.dark),
           home: Scaffold(
             body: ImportDialog(
               services: h.services,
-              reload: () async => throw StateError('synthetic reload failure'),
+              reload: () async {
+                await releaseReload.future;
+                throw StateError('synthetic reload failure');
+              },
             ),
           ),
         ),
@@ -395,13 +399,19 @@ void main() {
         find.text('Read files and preview'),
         () => find.textContaining('records found').evaluate().isNotEmpty,
       );
-      await tapM1Async(
+      final action = find.widgetWithText(FilledButton, 'Import now');
+      try {
+        await tester.runAsync(() => tester.tap(action));
+        await _waitForImportText(tester, find.text('Reloading imported data…'));
+        expect(find.text('Reloading imported data…'), findsOneWidget);
+        expect(find.text('Saving import…'), findsNothing);
+        expect(tester.widget<FilledButton>(action).onPressed, isNull);
+      } finally {
+        releaseReload.complete();
+      }
+      await _waitForImportText(
         tester,
-        find.text('Import now'),
-        () => find
-            .textContaining('Restart Targrid to see the imported data')
-            .evaluate()
-            .isNotEmpty,
+        find.text('Restart Targrid to see the imported data.'),
       );
 
       expect(
