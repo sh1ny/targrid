@@ -416,9 +416,12 @@ void main() {
       ),
     );
     final count = find.descendant(of: _inspector, matching: find.text('1,234'));
-    h.services.maps.setCategoryVisibility({'CustomPins': false});
+    await tester.runAsync(
+      () => h.services.settings.setMarker('CustomPins', false),
+    );
     h.services.maps.setSearch('no matches');
     await tester.pump();
+    expect(h.services.maps.categoryVisibility['CustomPins'], isFalse);
     expect(count.hitTestable(), findsOneWidget);
     expectTabularGeist(renderedTextStyle(tester, count));
     await tester.runAsync(() => h.services.settings.setMap('thelab'));
