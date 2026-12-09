@@ -92,7 +92,7 @@ TIER: FULL
 - **C1:** Plan remains selectable and empty until M16. Kind: deliberate gap. Destination: spec: `specs/workspace-shell/spec.md` → Requirement: Inspector preserves the workspace.
 - **C2:** Group chips and detail switches stay in Markers, never on the map. Kind: invariant. Destination: spec: `specs/marker-preferences/spec.md` → Requirement: Markers groups can be switched together.
 - **C3:** Objective membership is independent of floor, search, viewport and marker visibility. Kind: invariant. Destination: spec: `specs/quest-checklist/spec.md` → Requirement: Quests lists the mode's started tasks.
-- **C4:** The covered map stays mounted and out of keyboard order; focus follows a named destination before an eligible opener. Kind: invariant. Destination: ADR 0066.
+- **C4:** The covered map stays mounted and out of keyboard order; focus follows a named destination before an eligible opener. Kind: invariant. Destinations: `specs/workspace-shell/spec.md` → Inspector preserves the workspace; `specs/map-controls/spec.md` → This raid lists the matched extracts (Reveal from the overlay). ADR-0066 C11 gives the frame-wide rule.
 
 ## Diagrams (FULL)
 
