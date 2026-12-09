@@ -1,13 +1,20 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:targrid/application/quest_checklist.dart';
 import 'package:targrid/application/scan_correction.dart';
 import 'package:targrid/application/scan_epoch.dart';
 import 'package:targrid/domain/catalog.dart';
+import 'package:targrid/domain/map_floors.dart';
+import 'package:targrid/domain/map_geometry.dart';
 import 'package:targrid/domain/inspection_context.dart';
 import 'package:targrid/domain/settings.dart';
 import 'package:targrid/domain/title_matching.dart';
 import 'package:targrid/maps/marker_presentation.dart';
+import 'package:targrid/maps/native_map_scene.dart';
+import 'package:targrid/maps/prepared_map.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
 import 'package:targrid/ui/map_floor_rail.dart';
 import 'package:targrid/ui/map_inspector.dart';
@@ -52,6 +59,328 @@ Future<void> _escape(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'off groups name only the switches that hide markers on this floor',
+    (tester) async {
+      final h = await pumpMapFixture(
+        tester,
+        extraMarkers: [
+          for (final (id, category, key) in [
+            ('task-item', 'questItems', 'QuestItems'),
+            ('loot', 'loot', 'lootLoose'),
+            ('boss', 'bosses', 'BossSpawns'),
+            ('spawn', 'spawns', 'PmcSpawns'),
+            ('utility', 'switches', 'Switches'),
+          ])
+            {
+              'id': id,
+              'name': id,
+              'floorId': 'ground',
+              'category': category,
+              'filterKey': key,
+              'position': {'x': 80, 'z': 80},
+              'details': <String, Object?>{},
+              'source': <String, Object?>{},
+            },
+        ],
+      );
+      h.services.maps.publishMarkers({
+        'shoreline': h.services.maps.activeMarkers
+            .where((marker) => marker.id == 'task-item' || marker.id == 'loot')
+            .toList(),
+      }, changed: true);
+      h.services.maps.setCategoryVisibility({
+        'QuestItems': false,
+        'lootLoose': false,
+        'PmcExtracts': false,
+      });
+      await tester.pumpAndSettle();
+      expect(find.text('Quests and Loot are off'), findsOneWidget);
+      expect(find.text('Show filters'), findsNothing);
+      await tester.runAsync(() async {
+        await h.services.settings.savePin(
+          CustomPin(
+            id: 'hidden-pin',
+            mapId: 'shoreline',
+            x: .6,
+            y: .6,
+            frame: 'legacy-normalized',
+            frameRevision: 0,
+            label: 'Hidden pin',
+            updatedAt: DateTime.utc(2026),
+          ),
+        );
+        await h.services.settings.setMarker('CustomPins', false);
+      });
+      h.services.maps.publishMarkers(null, changed: true);
+      h.services.maps.setCategoryVisibility({
+        'PmcExtracts': false,
+        'QuestItems': false,
+        'Hazards': false,
+        'BossSpawns': false,
+        'PmcSpawns': false,
+        'lootLoose': false,
+        'Switches': false,
+      });
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Extracts, Quests, Danger, Bosses, Spawns, Loot, Utility and Saved pins are off',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('bubble suppresses the no-match note until dismissal', (
+    tester,
+  ) async {
+    final h = await pumpMapFixture(tester);
+    final maps = h.services.maps;
+    maps.setSearch('nonmatching fixture term');
+    await tester.pumpAndSettle();
+    final note = find.text('No markers match your search');
+    expect(note, findsOneWidget);
+    final marker = maps.visibleMarkers().firstWhere(
+      (projection) => projection.marker.id == 'ground-exit',
+    );
+    expect(marker.dimmed, isTrue);
+    final point = marker.viewportPoint;
+    await tester.tapAt(tester.getTopLeft(_pane) + Offset(point.x, point.y));
+    await tester.pumpAndSettle();
+    final close = find.byTooltip('Close marker details');
+    expect(close.hitTestable(), findsOneWidget);
+    expect(note, findsNothing);
+    expect(maps.search, 'nonmatching fixture term');
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(note, findsOneWidget);
+  });
+
+  testWidgets(
+    'panning and a matching visible pin do not produce a false note',
+    (tester) async {
+      final h = await pumpMapFixture(tester);
+      final maps = h.services.maps;
+      maps.setSearch('Ground exit');
+      maps.panBy(4000, 0);
+      await settleMapFixture(tester, h);
+      expect(maps.visibleMarkers(), isEmpty);
+      final note = find.text('No markers match your search');
+      expect(note, findsNothing);
+      maps.setSearch('meeting spot');
+      await tester.pumpAndSettle();
+      expect(note, findsOneWidget);
+      await tester.runAsync(
+        () => h.services.settings.savePin(
+          CustomPin(
+            id: 'matching-pin',
+            mapId: 'shoreline',
+            x: .6,
+            y: .6,
+            frame: 'legacy-normalized',
+            frameRevision: 0,
+            label: 'Synthetic meeting spot',
+            updatedAt: DateTime.utc(2026),
+          ),
+        ),
+      );
+      await settleMapFixture(tester, h);
+      expect(note, findsNothing);
+    },
+  );
+
+  for (final width in [960.0, 1081.0, 1920.0]) {
+    testWidgets(
+      'Show filters opens, focuses and returns from Markers at $width',
+      (tester) async {
+        await tester.runAsync(loadRealFonts);
+        final h = await pumpMapFixture(tester, size: Size(width, 720));
+        final maps = h.services.maps;
+        final floors = maps.floorSelection;
+        maps.setSearch('nonmatching fixture term');
+        await tester.pumpAndSettle();
+        final action = find.widgetWithText(OutlinedButton, 'Show filters');
+        expect(action.hitTestable(), findsOneWidget);
+        if (width == 1081) {
+          final button = tester.widget<OutlinedButton>(action);
+          for (var i = 0; i < 80 && !button.focusNode!.hasFocus; i++) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+            await tester.pumpAndSettle();
+          }
+          expect(button.focusNode!.hasFocus, isTrue);
+          await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        } else {
+          await tester.tap(action);
+        }
+        await tester.pumpAndSettle();
+        final field = find.byWidgetPredicate(
+          (widget) =>
+              widget is TextField &&
+              widget.decoration?.labelText == 'Find markers',
+        );
+        expect(field, findsOneWidget);
+        expect(tester.widget<TextField>(field).focusNode?.hasFocus, isTrue);
+        expect(maps.search, 'nonmatching fixture term');
+        expect(maps.floorSelection, same(floors));
+        if (width <= 1080) {
+          await _escape(tester);
+          expect(action.hitTestable(), findsOneWidget);
+          final primary = FocusManager.instance.primaryFocus?.context;
+          expect(
+            primary?.findAncestorWidgetOfExactType<OutlinedButton>(),
+            isNotNull,
+          );
+        }
+      },
+    );
+  }
+
+  testWidgets(
+    'quest name, trader and progress filters open the Markers controls',
+    (tester) async {
+      final h = await pumpMapFixture(
+        tester,
+        extraMarkers: [
+          {
+            'id': 'quest-target',
+            'name': 'Target',
+            'floorId': 'ground',
+            'category': 'questObjectives',
+            'filterKey': 'QuestObjectives',
+            'position': {'x': 80, 'z': 80},
+            'details': {
+              'id': 'fixture-objective',
+              'quest': {
+                'id': 'fixture-task',
+                'name': 'Fixture quest',
+                'trader': {'name': 'Prapor'},
+              },
+            },
+            'source': <String, Object?>{},
+          },
+        ],
+      );
+      final maps = h.services.maps;
+      maps.setCategoryVisibility({'PmcExtracts': false, 'Hazards': false});
+      final note = find.text('Filters hide every marker');
+      maps.setQuestFilters(name: 'wrong');
+      await tester.pumpAndSettle();
+      expect(note, findsOneWidget);
+      maps.setQuestFilters(name: '', trader: 'Therapist');
+      await tester.pumpAndSettle();
+      expect(note, findsOneWidget);
+      maps.setQuestFilters(trader: '');
+      await tester.pumpAndSettle();
+      expect(note, findsNothing);
+      maps.setQuestProgressFilter(
+        QuestMarkerFilter(startedTaskIds: const {}, doneObjectiveIds: const {}),
+      );
+      await tester.pumpAndSettle();
+      expect(note, findsOneWidget);
+      await tester.tap(find.widgetWithText(OutlinedButton, 'Show filters'));
+      await tester.pumpAndSettle();
+      expect(_key('marker-quest-name'), findsOneWidget);
+      expect(find.text('Quest trader'), findsOneWidget);
+      expect(find.text('Show all quests'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'picture failure banner keeps a usable scene and reachable controls',
+    (tester) async {
+      late _ControlledScenes resources;
+      final h = await pumpMapFixture(
+        tester,
+        resourcesFor: (loader) => resources = _ControlledScenes(loader),
+      );
+      final maps = h.services.maps;
+      final scene = maps.scene;
+      maps.setSearch('nonmatching fixture term');
+      final release = Completer<void>();
+      resources.beforeLoad = release.future;
+      maps.panBy(4000, 0);
+      try {
+        await tester.pump();
+        expect(maps.loading, isTrue);
+        expect(maps.scene, same(scene));
+        expect(find.text('No markers match your search'), findsOneWidget);
+      } finally {
+        release.complete();
+      }
+      await tester.pumpAndSettle();
+      expect(maps.scene, same(scene));
+      expect(find.text('Map picture could not be loaded'), findsOneWidget);
+      expect(
+        find.textContaining('The previous picture is still in use.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('private/fixture'), findsNothing);
+      expect(find.text('No markers match your search'), findsNothing);
+      expect(_key('map-floor-control').hitTestable(), findsOneWidget);
+    },
+  );
+
+  for (final (width, height) in [
+    (960.0, 720.0),
+    (1081.0, 720.0),
+    (1920.0, 1080.0),
+  ]) {
+    for (final theme in [ThemeChoice.dark, ThemeChoice.light]) {
+      testWidgets(
+        'Map state stack remains operable at $width × $height in $theme',
+        (tester) async {
+          await tester.runAsync(loadRealFonts);
+          final h = await pumpMapFixture(tester, size: Size(width, height));
+          await tester.runAsync(
+            () => h.services.settings.setThemeChoice(theme),
+          );
+          h.services.maps.setSearch('nonmatching fixture term');
+          final state = _key('map-state-note');
+          final action = find.widgetWithText(OutlinedButton, 'Show filters');
+          void expectGeometry([Finder? last]) {
+            expect(action.hitTestable(), findsOneWidget);
+            final rect = tester.getRect(state);
+            final pane = tester.getRect(_pane);
+            expect(
+              pane.contains(rect.topLeft) && pane.contains(rect.bottomRight),
+              isTrue,
+            );
+            if (last != null) {
+              expect(rect.top - tester.getRect(last).bottom, 8);
+              expect(rect.width, tester.getRect(last).width);
+            }
+            for (final key in [
+              'map-picker',
+              'map-floor-control',
+              'map-actions',
+              'map-attribution',
+            ]) {
+              expect(
+                rect.overlaps(tester.getRect(_key(key))),
+                isFalse,
+                reason: key,
+              );
+            }
+          }
+
+          await tester.pumpAndSettle();
+          expectGeometry();
+          await _select(tester, h);
+          expectGeometry(_answer);
+          h.services.selection.offerCorrection(
+            _offer(7, h.services.catalog.snapshot!.revision),
+          );
+          await tester.pumpAndSettle();
+          expectGeometry(_notice);
+          await tester.tap(_key('map-answer-dismiss'));
+          await tester.pumpAndSettle();
+          expectGeometry(_notice);
+        },
+      );
+    }
+  }
+
   testWidgets('Map opens Scanner without changing the inspection', (
     tester,
   ) async {
@@ -209,9 +538,20 @@ void main() {
           );
         }
         if (width == 320) {
+          h.services.maps.setSearch('nonmatching fixture term');
+          await tester.pumpAndSettle();
+          expect(
+            find.widgetWithText(OutlinedButton, 'Show filters').hitTestable(),
+            findsOneWidget,
+          );
+          expect(
+            tester.getRect(_key('map-state-note')).top -
+                tester.getRect(_notice).bottom,
+            8,
+          );
           expect(
             tester.getRect(_key('map-picker')).top,
-            greaterThan(tester.getRect(_notice).bottom),
+            greaterThan(tester.getRect(_key('map-state-note')).bottom),
           );
           return;
         }
@@ -255,6 +595,9 @@ void main() {
         final point = h.services.maps.projectPin(pin)!;
         await tester.tapAt(bounds.topLeft + Offset(point.x, point.y));
         await settleMapFixture(tester, h);
+        h.services.maps.setSearch('nonmatching fixture term');
+        await tester.pumpAndSettle();
+        expect(_key('map-state-note').hitTestable(), findsOneWidget);
         final pinBar = _key('map-pin-bar');
         expect(
           tester.getRect(pinBar).overlaps(tester.getRect(_answer)),
@@ -264,6 +607,7 @@ void main() {
           'map-pin-edit',
           'map-pin-remove',
           'map-pin-close',
+          'map-state-note',
           'map-answer-open',
           'map-review-open',
         ]) {
@@ -405,6 +749,7 @@ void main() {
                   size: size,
                   child: MapWorkspace(
                     services: h.services,
+                    onShowFilters: (_) {},
                     onMarkerWithoutBubble: (marker) => summary.value = marker,
                   ),
                 ),
@@ -426,11 +771,14 @@ void main() {
       ),
     );
     await settleMapFixture(tester, h);
+    h.services.maps.setSearch('nonmatching fixture term');
     await tester.tapAt(tester.getTopLeft(_pane) + const Offset(84, 2));
     h.services.maps.revealMarker('ground-exit');
     await tester.pumpAndSettle();
     expect(h.services.maps.selectedMarkerProjection?.marker.id, 'ground-exit');
     expect(_key('marker-popup'), findsNothing);
+    final note = find.text('No markers match your search');
+    expect(note, findsOneWidget);
     final readOnly = _key('marker-inspector-summary');
     expect(
       find.descendant(of: readOnly, matching: find.text('Ground exit')),
@@ -445,6 +793,13 @@ void main() {
       ),
       findsNothing,
     );
+    h.services.maps.panBy(4000, 0);
+    await settleMapFixture(tester, h);
+    expect(readOnly, findsNothing);
+    expect(note, findsOneWidget);
+    expect(h.services.maps.selectedMarkerProjection?.marker.id, 'ground-exit');
+    h.services.maps.revealMarker('ground-exit');
+    await tester.pumpAndSettle();
     await _escape(tester);
     expect(readOnly, findsNothing);
     size.value = const Size(64, 224);
@@ -595,4 +950,31 @@ void main() {
       }
     },
   );
+}
+
+class _ControlledScenes extends NativeMapResourceOwner {
+  _ControlledScenes(super.loader);
+
+  Future<void>? beforeLoad;
+
+  @override
+  Future<NativeMapScene?> loadScene(
+    PreparedMap map,
+    MapFloorSelection selection,
+    MapViewTransform transform,
+    Size viewportSize, {
+    required bool Function() isCurrent,
+  }) async {
+    if (beforeLoad case final gate?) {
+      await gate;
+      throw StateError('Could not decode private/fixture.');
+    }
+    return super.loadScene(
+      map,
+      selection,
+      transform,
+      viewportSize,
+      isCurrent: isCurrent,
+    );
+  }
 }

@@ -14,6 +14,7 @@ import 'package:targrid/application/map_controller.dart';
 import 'package:targrid/data/database.dart';
 import 'package:targrid/domain/map_coordinates.dart' show ViewportPoint;
 import 'package:targrid/maps/runtime_artwork_plan.dart';
+import 'package:targrid/maps/runtime_artwork_store.dart';
 import 'package:targrid/ui/app.dart';
 import 'package:targrid/ui/marker_popup.dart';
 import 'package:targrid/ui/settings/settings_page.dart';
@@ -99,6 +100,35 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('a pending artwork check gives way to the ready picture', (
+    tester,
+  ) async {
+    final resolveFactory = Completer<void>();
+    await tester.runAsync(() async {
+      await seedSyntheticFactory(store, fixture);
+      await store.rememberPrompt();
+    });
+    store.beforeFactory = resolveFactory.future;
+    late AppServices services;
+    try {
+      services = await show(tester);
+      await pumpUntilComplete(
+        tester,
+        () => services.settings.setMap('factory'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Checking saved artwork…'), findsOneWidget);
+      expect(find.text('Open Maps in Settings'), findsNothing);
+      expect(services.maps.scene, isNull);
+    } finally {
+      resolveFactory.complete();
+    }
+    await displayFactory(tester, services);
+    expect(find.text('Checking saved artwork…'), findsNothing);
+    expect(services.maps.scene?.map.id, 'factory');
+    expect(artworkGets, isEmpty);
+  });
 
   testWidgets('a saved current map is available offline in Map and Settings', (
     tester,
@@ -262,6 +292,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Map unavailable'), findsOneWidget);
+      expect(find.text('The map picture is not available.'), findsOneWidget);
+      services.maps.setSearch('nonmatching fixture term');
+      await tester.pumpAndSettle();
+      expect(find.text('No markers match your search'), findsNothing);
 
       final viewport = find.byKey(const Key('native-map-viewport'));
       final rect = tester.getRect(viewport);
@@ -403,6 +437,13 @@ class _ObservedStore extends RecheckingArtworkStore {
   _ObservedStore(super.profile);
   final promptRead = Completer<void>();
   final promptWritten = Completer<void>();
+  Future<void>? beforeFactory;
+
+  @override
+  Future<RuntimeArtworkChoice> resolve(RuntimeArtworkMap plan) async {
+    if (plan.id == 'factory') await beforeFactory;
+    return super.resolve(plan);
+  }
 
   @override
   Future<bool> promptSeen() async {

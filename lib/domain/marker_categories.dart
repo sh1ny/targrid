@@ -29,6 +29,18 @@ const markerCategoryLabels = <(String key, String label)>[
   ('CustomPins', 'Saved pins'),
 ];
 
+/// The Markers groups and their category keys, in inspector order.
+const markerCategoryGroups = <(String title, List<String> keys)>[
+  ('Extracts', ['PmcExtracts', 'ScavExtracts', 'SharedExtracts', 'Transits']),
+  ('Quests', ['QuestItems', 'QuestObjectives']),
+  ('Danger', ['Hazards', 'HazardZones']),
+  ('Bosses', ['BossSpawns']),
+  ('Spawns', ['CultistSpawns', 'PmcSpawns', 'ScavSpawns']),
+  ('Loot', ['lootContainers', 'lootLoose']),
+  ('Utility', ['locks', 'Switches', 'BtrStops', 'stationaryWeapons']),
+  ('Yours', ['CustomPins']),
+];
+
 final _labelByKey = {
   for (final (key, label) in markerCategoryLabels) key: label,
 };

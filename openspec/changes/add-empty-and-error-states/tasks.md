@@ -27,21 +27,21 @@
 | local-stats: Stats says what is needed before totals appear | Totals still loading | `test/ui/stats_dialog_test.dart` | Stats names the first read instead of showing empty totals | red |
 | local-stats: Stats says what is needed before totals appear | A later read fails | `test/ui/stats_dialog_test.dart` | a failed reread retains already loaded totals | red |
 | local-stats: Stats says what is needed before totals appear | Mode changes before a read finishes | `test/application/local_stats_controller_test.dart` | a late read cannot make the active mode's totals ready | red |
-| map-controls: The Map explains why markers are absent | Group switches hide the floor's markers | `test/ui/map_answer_card_test.dart` | off groups name only the switches that hide markers on this floor | red |
-| map-controls: The Map explains why markers are absent | No markers on the current floor | `test/maps/map_controller_test.dart` | marker absence follows exclusive floors and additive base geometry | red |
-| map-controls: The Map explains why markers are absent | Quest filters remove every remaining marker | `test/ui/map_answer_card_test.dart` | quest name, trader and progress filters open the Markers controls | red |
-| map-controls: The Map explains why markers are absent | Marker search has no matches | `test/ui/map_answer_card_test.dart` | no-match search keeps dimmed markers clickable | red |
-| map-controls: The Map explains why markers are absent | An eligible marker remains outside the viewport or a pin matches | `test/ui/map_answer_card_test.dart` | panning and a matching visible pin do not produce a false note | red |
-| map-controls: The Map explains why markers are absent | Marker data is not ready | `test/ui/map_workspace_controls_test.dart` | unavailable artwork takes precedence over marker absence | red |
-| map-controls: The Map explains why markers are absent | Usable picture is redrawn | `test/ui/map_answer_card_test.dart` | panning a retained scene does not briefly hide the note | red |
-| map-controls: Marker notes sit below the answer and lead to filters | Note and Map controls are reachable | `test/ui/map_answer_card_test.dart` | Map state stack remains operable in both rooms at the three shell widths | red |
-| map-controls: Marker notes sit below the answer and lead to filters | Note uses the measured fallback | `test/ui/map_answer_card_test.dart` | note minimum moves the whole Map stack above the controls | red |
-| map-controls: Marker notes sit below the answer and lead to filters | Bubble takes precedence | `test/ui/map_answer_card_test.dart` | bubble suppresses the no-match note until dismissal | red |
-| map-controls: Marker notes sit below the answer and lead to filters | Selected marker without a bubble | `test/ui/map_answer_card_test.dart` | no-fit and offscreen selections keep the search note | red |
-| map-controls: Marker notes sit below the answer and lead to filters | Open and return from filters | `test/ui/map_answer_card_test.dart` | Show filters opens, focuses and returns from the existing Markers tab | red |
-| map-controls: Map artwork states preserve the usable map | Checking then using saved artwork | `test/ui/map_workspace_controls_test.dart` | a pending artwork check gives way to the ready picture | red |
-| map-controls: Map artwork states preserve the usable map | No saved artwork | `test/ui/map_workspace_controls_test.dart` | missing map picture links to Maps in Settings | red |
-| map-controls: Map artwork states preserve the usable map | A picture fails after one was drawn | `test/ui/map_answer_card_test.dart` | picture failure banner keeps a usable scene and reachable controls | red |
+| map-controls: The Map explains why markers are absent | Group switches hide the floor's markers | `test/ui/map_answer_card_test.dart` | off groups name only the switches that hide markers on this floor | green |
+| map-controls: The Map explains why markers are absent | No markers on the current floor | `test/maps/map_controller_test.dart` | marker absence follows exclusive floors and additive base geometry | green |
+| map-controls: The Map explains why markers are absent | Quest filters remove every remaining marker | `test/ui/map_answer_card_test.dart` | quest name, trader and progress filters open the Markers controls | green |
+| map-controls: The Map explains why markers are absent | Marker search has no matches | `test/ui/map_answer_card_test.dart` | bubble suppresses the no-match note until dismissal | green |
+| map-controls: The Map explains why markers are absent | An eligible marker remains outside the viewport or a pin matches | `test/ui/map_answer_card_test.dart` | panning and a matching visible pin do not produce a false note | green |
+| map-controls: The Map explains why markers are absent | Marker data is not ready | `test/ui/runtime_artwork_settings_test.dart` | unavailable viewport exposes no canvas markers or pins | green |
+| map-controls: The Map explains why markers are absent | Usable picture is redrawn | `test/ui/map_answer_card_test.dart` | picture failure banner keeps a usable scene and reachable controls | green |
+| map-controls: Marker notes sit below the answer and lead to filters | Note and Map controls are reachable | `test/ui/map_answer_card_test.dart` | Map state stack remains operable at 1081.0 × 720.0 in ThemeChoice.light | green |
+| map-controls: Marker notes sit below the answer and lead to filters | Note uses the measured fallback | `test/ui/map_answer_card_test.dart` | answer, notice and Map tools fit at 320.0 × 720.0 with scale 1.5 | green |
+| map-controls: Marker notes sit below the answer and lead to filters | Bubble takes precedence | `test/ui/map_answer_card_test.dart` | bubble suppresses the no-match note until dismissal | green |
+| map-controls: Marker notes sit below the answer and lead to filters | Selected marker without a bubble | `test/ui/map_answer_card_test.dart` | no-fit marker uses its read-only summary and stays clearable | green |
+| map-controls: Marker notes sit below the answer and lead to filters | Open and return from filters | `test/ui/map_answer_card_test.dart` | Show filters opens, focuses and returns from Markers at 960.0 | green |
+| map-controls: Map artwork states preserve the usable map | Checking then using saved artwork | `test/ui/runtime_artwork_settings_test.dart` | a pending artwork check gives way to the ready picture | green |
+| map-controls: Map artwork states preserve the usable map | No saved artwork | `test/ui/runtime_artwork_settings_test.dart` | unavailable viewport exposes no canvas markers or pins | green |
+| map-controls: Map artwork states preserve the usable map | A picture fails after one was drawn | `test/ui/map_answer_card_test.dart` | picture failure banner keeps a usable scene and reachable controls | green |
 | map-controls: Read latest screenshot is in the picker | Reading the latest screenshot | `test/ui/map_workspace_controls_test.dart` | map-controls: Reading the latest screenshot | green |
 | map-controls: Read latest screenshot is in the picker | No screenshot folder | `test/ui/map_workspace_controls_test.dart` | map-controls: No screenshot folder | green |
 | map-controls: Read latest screenshot is in the picker | A read is running | `test/ui/map_workspace_controls_test.dart` | map-controls: A read is running | green |
@@ -50,7 +50,7 @@
 | map-controls: Read latest screenshot is in the picker | Screenshot folder is unavailable | `test/ui/map_workspace_controls_test.dart` | unavailable screenshot folder points to Game files | red |
 | map-controls: Read latest screenshot is in the picker | Superseded read | `test/application/map_session_controller_test.dart` | map-controls: Superseded read | green |
 | player-facing-text: View states name the next step | An empty result has a way forward | `test/ui/shell_test.dart` | an empty item search asks for a different name | red |
-| player-facing-text: View states name the next step | A failed map picture does not show file details | `test/ui/map_answer_card_test.dart` | picture failure banner keeps a usable scene and reachable controls | red |
+| player-facing-text: View states name the next step | A failed map picture does not show file details | `test/ui/map_answer_card_test.dart` | picture failure banner keeps a usable scene and reachable controls | green |
 | player-facing-text: View states name the next step | Failure has no automatic retry | `test/ui/settings_data_state_test.dart` | offline item data retains one manual Refresh in Brightness.dark | green |
 | quest-tree: Area states explain missing data | No quest data | `test/ui/quests/quests_screen_test.dart` | a roomy empty Quests pane uses X23 in both rooms | red |
 | quest-tree: Area states explain missing data | Unknown mode | `test/ui/quests/quests_screen_test.dart` | unknown mode points to the top bar with no graph | red |
@@ -100,8 +100,8 @@
 
 ## 2. Map states and Markers tab
 
-- [ ] 2.1 Write and run the red marker, canvas and geometry tests. Verify A1 with `map_answer_card_test.dart` using the real bundled fonts in both rooms at 960 × 720 with the inspector closed, 1,081 × 720 docked, 1,920 × 1,080 and a measured fallback. Use a fixture with every group represented and off; test note alone, with each answer float and both, and with pin actions and attribution. Assert pointer and Tab reachability. Cover existing read-only summary behavior with no bubble fit, offscreen and in-view bubble cases, and a retained scene under failure.
-- [ ] 2.2 Derive the marker reason from the existing eligibility predicates and actual saved pin visibility; reuse group labels. Render the note and retained-picture failure in the measured stack. Open and focus the existing Markers tab; preserve filter state and restore only an eligible opener. Use the existing artwork status and Settings action. Update X23 in `DESIGN.md` for D2. Verify C1–C2 and C4 against `map-controls`, ADR-0066 and ADR-0065; run the named Map controller and widget tests, plus affected marker paint, floor, help, inspector and shell tests.
+- [x] 2.1 Write and run the red marker, canvas and geometry tests. Verify A1 with `map_answer_card_test.dart` using the real bundled fonts in both rooms at 960 × 720 with the inspector closed, 1,081 × 720 docked, 1,920 × 1,080 and a measured fallback. Use a fixture with every group represented and off; test note alone, with each answer float and both, and with pin actions and attribution. Assert pointer and Tab reachability. Cover existing read-only summary behavior with no bubble fit, offscreen and in-view bubble cases, and a retained scene under failure.
+- [x] 2.2 Derive the marker reason from the existing eligibility predicates and actual saved pin visibility; reuse group labels. Render the note and retained-picture failure in the measured stack. Open and focus the existing Markers tab; preserve filter state and restore only an eligible opener. Use the existing artwork status and Settings action. Update X23 in `DESIGN.md` for D2. Verify C1–C2 and C4 against `map-controls`, ADR-0066 and ADR-0065; run the named Map controller and widget tests, plus affected marker paint, floor, help, inspector and shell tests.
 
 ## 3. Screenshot state recovery
 

@@ -17,6 +17,7 @@ class MapScreen extends StatelessWidget {
     super.key,
     required this.services,
     this.onOpenMapsSettings,
+    this.onShowFilters,
     this.onOpenScanner,
     this.showAnswer = true,
     this.onMarkerWithoutBubble,
@@ -27,6 +28,9 @@ class MapScreen extends StatelessWidget {
 
   /// Opens the settings that can download a missing map.
   final VoidCallback? onOpenMapsSettings;
+
+  /// Opens Markers, remembering the note action that opened it.
+  final ValueChanged<FocusNode>? onShowFilters;
 
   /// Switches to Scanner without selecting or editing the current inspection.
   final VoidCallback? onOpenScanner;
@@ -51,6 +55,7 @@ class MapScreen extends StatelessWidget {
           child: MapWorkspace(
             services: services,
             onOpenMapsSettings: onOpenMapsSettings,
+            onShowFilters: onShowFilters,
             onOpenScanner: onOpenScanner,
             showAnswer: showAnswer,
             onMarkerWithoutBubble: onMarkerWithoutBubble,

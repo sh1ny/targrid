@@ -14,7 +14,6 @@ import '../domain/catalog.dart' show CatalogItem;
 import '../domain/decision.dart';
 import '../domain/map_coordinates.dart';
 import '../domain/map_floors.dart';
-import '../domain/map_marker_query.dart';
 import '../domain/map_place_labels.dart';
 import '../domain/map_zone_style.dart';
 import '../domain/marker_categories.dart';
@@ -37,6 +36,7 @@ import 'labels.dart';
 import 'ember/blackgrid_tokens.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
+import 'ember/view_states.dart';
 import 'verdict_plate.dart';
 
 part 'map_answer_card.dart';
@@ -111,6 +111,7 @@ class MapWorkspace extends StatefulWidget {
     super.key,
     required this.services,
     this.onOpenMapsSettings,
+    this.onShowFilters,
     this.onOpenScanner,
     this.showAnswer = true,
     this.onMarkerWithoutBubble,
@@ -121,6 +122,9 @@ class MapWorkspace extends StatefulWidget {
 
   /// Opens Maps in Settings without starting a download.
   final VoidCallback? onOpenMapsSettings;
+
+  /// Opens the Markers inspector and remembers the note action's focus.
+  final ValueChanged<FocusNode>? onShowFilters;
 
   /// Opens Scanner without selecting the inspected item again.
   final VoidCallback? onOpenScanner;
@@ -148,6 +152,7 @@ class _MapWorkspaceState extends State<MapWorkspace> {
   final _reviewFocus = FocusNode(debugLabel: 'Map scan review notice');
   final _bubbleFocus = FocusNode(debugLabel: 'Map marker details');
   final _bottomFocus = FocusNode(debugLabel: 'Map pin actions');
+  final _filtersFocus = FocusNode(debugLabel: 'Show filters');
   final _answers = MapAnswerVisibility();
   bool _floatsDisplaced = false;
   bool _bubblePlaced = false;
@@ -188,6 +193,7 @@ class _MapWorkspaceState extends State<MapWorkspace> {
     _reviewFocus.dispose();
     _bubbleFocus.dispose();
     _bottomFocus.dispose();
+    _filtersFocus.dispose();
     _floorToastTimer?.cancel();
     super.dispose();
   }
@@ -626,7 +632,9 @@ class _MapWorkspaceState extends State<MapWorkspace> {
 
   MapFloorState? get _railFloorState {
     final state = maps.floorState;
-    if (state == null || maps.error != null || maps.unavailable) {
+    if (state == null ||
+        (maps.error != null && maps.scene == null) ||
+        maps.unavailable) {
       return null;
     }
     final policy = state.selection.policy;
@@ -907,6 +915,54 @@ class _MapWorkspaceState extends State<MapWorkspace> {
     );
   }
 
+  _MapStateNote? _markerNote(List<CustomPin> mapPins, bool showPins) {
+    final (reason: initial, :offKeys) = maps.markerAvailability;
+    if (initial == MapMarkerAvailability.matches) return null;
+    var reason = initial;
+    if (mapPins.isNotEmpty) {
+      if (showPins) {
+        if (mapPins.any(maps.pinMatchesSearch)) return null;
+        reason = MapMarkerAvailability.search;
+      } else if (reason == MapMarkerAvailability.emptyFloor) {
+        reason = MapMarkerAvailability.categoriesOff;
+      }
+    }
+    return switch (reason) {
+      MapMarkerAvailability.matches => null,
+      MapMarkerAvailability.emptyFloor => _MapStateNote(
+        'No markers on this floor',
+        (maps.floorSelection?.policy.floors.length ?? 0) > 1
+            ? 'Choose another floor to see its markers.'
+            : 'Choose another map to see its markers.',
+      ),
+      MapMarkerAvailability.categoriesOff => _MapStateNote(
+        _offMarkerTitle({
+          ...offKeys,
+          if (!showPins && mapPins.isNotEmpty) 'CustomPins',
+        }),
+        'Turn groups back on in Markers.',
+      ),
+      MapMarkerAvailability.questFilters => _MapStateNote(
+        'Filters hide every marker',
+        'Change Quest name, Quest trader or Show all quests in Markers.',
+        onAction: widget.onShowFilters == null
+            ? null
+            : () => widget.onShowFilters!(_filtersFocus),
+        actionLabel: 'Show filters',
+        actionFocus: _filtersFocus,
+      ),
+      MapMarkerAvailability.search => _MapStateNote(
+        'No markers match your search',
+        'Change or clear Find markers.',
+        onAction: widget.onShowFilters == null
+            ? null
+            : () => widget.onShowFilters!(_filtersFocus),
+        actionLabel: 'Show filters',
+        actionFocus: _filtersFocus,
+      ),
+    };
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
@@ -924,6 +980,25 @@ class _MapWorkspaceState extends State<MapWorkspace> {
       final checkingArtwork =
           selectedId != null &&
           widget.services.artwork?.statusFor(selectedId).checkingSaved == true;
+      final mapPins = pins;
+      final showPins =
+          widget.services.settings.settings.markerFilters['CustomPins'] !=
+          false;
+      final hasScene = canvasAvailable && maps.scene != null;
+      final openArtwork = widget.services.artwork == null
+          ? null
+          : widget.onOpenMapsSettings;
+      final note = !hasScene
+          ? null
+          : maps.error != null
+          ? _MapStateNote(
+              'Map picture could not be loaded',
+              'The previous picture is still in use.${openArtwork == null ? ' Try fitting the map again.' : ''}',
+              onAction: openArtwork,
+              actionLabel: 'Open Maps in Settings',
+              tone: EmberBannerTone.warning,
+            )
+          : _markerNote(mapPins, showPins);
       final visible = canvasAvailable
           ? maps.visibleMarkers()
           : const <ProjectedMapMarker>[];
@@ -934,9 +1009,8 @@ class _MapWorkspaceState extends State<MapWorkspace> {
       CustomPin? selectedPin;
       if (canvasAvailable &&
           _selectedPinMapId == maps.selectedMapId &&
-          widget.services.settings.settings.markerFilters['CustomPins'] !=
-              false) {
-        for (final pin in pins) {
+          showPins) {
+        for (final pin in mapPins) {
           if (pin.id == _selectedPin) selectedPin = pin;
         }
       }
@@ -1000,7 +1074,7 @@ class _MapWorkspaceState extends State<MapWorkspace> {
                 );
           final toast = _floorToast;
           Widget overlays(BuildContext context, DateTime now) {
-            final measure = showItem || showNotice
+            final measure = showItem || showNotice || note != null
                 ? _MapFloatText(context)
                 : null;
             final data = showItem
@@ -1022,6 +1096,7 @@ class _MapWorkspaceState extends State<MapWorkspace> {
                 metrics: (
                   itemMinimum: data?.twoRows ?? 0,
                   reviewMinimum: showNotice && !showItem ? noticeWidth : 0,
+                  noteMinimum: note?.minimumWidth(measure!) ?? 0,
                   bubble: popupMetrics,
                 ),
                 onBubble: (outcome) => _reportLayout(outcome, marker),
@@ -1053,6 +1128,15 @@ class _MapWorkspaceState extends State<MapWorkspace> {
                           onOpen: widget.onOpenScanner,
                           dismiss: () => _dismissFloat(MapAnswerFloat.review),
                         ),
+                      ),
+                    ),
+                  if (note != null)
+                    _MapSlot(
+                      _MapOverlay.note,
+                      child: LayoutBuilder(
+                        builder: (context, limits) => limits.maxWidth == 0
+                            ? const SizedBox.shrink()
+                            : note.build('map-state-note'),
                       ),
                     ),
                   _MapSlot(
@@ -1193,14 +1277,8 @@ class _MapWorkspaceState extends State<MapWorkspace> {
                                     painter: _MapPainter(
                                       maps,
                                       widget.services.markerIcons,
-                                      pins,
-                                      showPins:
-                                          widget
-                                              .services
-                                              .settings
-                                              .settings
-                                              .markerFilters['CustomPins'] !=
-                                          false,
+                                      mapPins,
+                                      showPins: showPins,
                                       selectedMarker: selected?.id,
                                       hoveredMarker: _liveHover,
                                       selectedPin: selectedPin?.id,
@@ -1216,43 +1294,38 @@ class _MapWorkspaceState extends State<MapWorkspace> {
                                       },
                                     ),
                                   ),
-                                if (maps.loading)
-                                  const Align(
-                                    alignment: Alignment.topCenter,
-                                    child: LinearProgressIndicator(),
-                                  ),
-                                if (maps.error != null || maps.unavailable)
+                                if (!hasScene &&
+                                    (maps.loading ||
+                                        checkingArtwork ||
+                                        maps.error != null ||
+                                        maps.unavailable))
                                   Center(
                                     child: SingleChildScrollView(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 24,
-                                      ),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            maps.error ??
-                                                (checkingArtwork
+                                      padding: const EdgeInsets.all(24),
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          maxWidth: 360,
+                                        ),
+                                        child: maps.loading || checkingArtwork
+                                            ? Text(
+                                                checkingArtwork
                                                     ? 'Checking saved artwork…'
-                                                    : 'Map unavailable'),
-                                            textAlign: TextAlign.center,
-                                            style: TextStyle(
-                                              color:
-                                                  EmberColors.dark.inkSecondary,
-                                            ),
-                                          ),
-                                          if (!checkingArtwork &&
-                                              maps.unavailable &&
-                                              widget.services.artwork != null &&
-                                              widget.onOpenMapsSettings != null)
-                                            TextButton(
-                                              onPressed:
-                                                  widget.onOpenMapsSettings,
-                                              child: const Text(
-                                                'Open Maps in Settings',
-                                              ),
-                                            ),
-                                        ],
+                                                    : 'Loading map picture…',
+                                              )
+                                            : _MapStateNote(
+                                                maps.unavailable
+                                                    ? 'Map unavailable'
+                                                    : 'Map picture could not be loaded',
+                                                openArtwork == null
+                                                    ? 'Choose another map in the picker.'
+                                                    : 'The map picture is not available.',
+                                                onAction: openArtwork,
+                                                actionLabel:
+                                                    'Open Maps in Settings',
+                                                tone: maps.error == null
+                                                    ? EmberBannerTone.neutral
+                                                    : EmberBannerTone.error,
+                                              ).build('map-artwork-state'),
                                       ),
                                     ),
                                   ),
@@ -1388,20 +1461,16 @@ class _MapPainter extends CustomPainter {
       canvas.restore();
     }
     if (showPins) {
-      final searchTerms = mapSearchTerms(maps.search);
       for (final pin in pins) {
         final point = maps.projectPin(pin);
         if (point != null) {
-          final matches =
-              searchTerms.isEmpty ||
-              searchTerms.any(pin.label.toLowerCase().contains);
           _badge(
             canvas,
             Offset(point.x, point.y),
             filterKey: 'CustomPins',
             selected: pin.id == selectedPin,
             highlighted: false,
-            dimmed: !matches,
+            dimmed: !maps.pinMatchesSearch(pin),
           );
         }
       }

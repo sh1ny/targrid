@@ -12,20 +12,6 @@ import 'ember/ember_toggle_switch.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 
-/// The fixed groups of the marker list, in order, with their categories.
-///
-/// A group none of whose categories the current map can show is left out.
-const _groups = <(String title, List<String> keys)>[
-  ('Extracts', ['PmcExtracts', 'ScavExtracts', 'SharedExtracts', 'Transits']),
-  ('Quests', ['QuestItems', 'QuestObjectives']),
-  ('Danger', ['Hazards', 'HazardZones']),
-  ('Bosses', ['BossSpawns']),
-  ('Spawns', ['CultistSpawns', 'PmcSpawns', 'ScavSpawns']),
-  ('Loot', ['lootContainers', 'lootLoose']),
-  ('Utility', ['locks', 'Switches', 'BtrStops', 'stationaryWeapons']),
-  ('Yours', ['CustomPins']),
-];
-
 /// What the Markers section reads from the current map's marker inventory.
 ///
 /// It is derived in one pass over the inventory and kept until the content
@@ -267,10 +253,17 @@ class _SelectorState<T> extends State<_Selector<T>> {
 /// map. Saving marker filters lives in Settings, not here.
 class MarkerPreferences extends StatelessWidget {
   /// Creates the section for the map `services.maps` shows.
-  const MarkerPreferences({super.key, required this.services});
+  const MarkerPreferences({
+    super.key,
+    required this.services,
+    this.searchFocus,
+  });
 
   /// The services whose map, settings and marker icons the section uses.
   final AppServices services;
+
+  /// Optional focus target owned by the shell's Show filters action.
+  final FocusNode? searchFocus;
 
   @override
   Widget build(BuildContext context) {
@@ -298,6 +291,7 @@ class MarkerPreferences extends StatelessWidget {
           children: [
             TextFormField(
               key: const ValueKey('marker-section-search'),
+              focusNode: searchFocus,
               initialValue: maps.search,
               decoration: const InputDecoration(
                 labelText: 'Find markers',
@@ -430,7 +424,7 @@ class MarkerRows extends StatelessWidget {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (final (title, keys) in _groups)
+                for (final (title, keys) in markerCategoryGroups)
                   if (keys.any(facts.keys.contains)) ...[
                     _GroupHeading(title),
                     for (final key in keys)

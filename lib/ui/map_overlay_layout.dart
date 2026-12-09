@@ -5,6 +5,7 @@ enum _MapOverlay {
   rail,
   item,
   review,
+  note,
   actions,
   credit,
   pin,
@@ -17,6 +18,7 @@ typedef _BubbleOutcome = ({bool placed, bool displaced});
 typedef _OverlayMetrics = ({
   double itemMinimum,
   double reviewMinimum,
+  double noteMinimum,
   _BubbleLayout? bubble,
 });
 
@@ -147,55 +149,69 @@ class _RenderMapOverlay extends RenderBox
         : slots.containsKey(_MapOverlay.credit)
         ? creditTop
         : size.height - _overlayInset;
-    var columnsTop = _overlayInset;
-    var railY = columnsTop + picker.height + 6;
-    Size measureRail() => measure(
-      _MapOverlay.rail,
-      left.copyWith(maxHeight: math.max(0, bottom - railY - _gap)),
-    );
-    final minimum = math.max(_metrics.itemMinimum, _metrics.reviewMinimum);
-    final bandEnd = actionsX - 12;
-    double bandWidthFor(double left) =>
-        math.min(600, math.max(0, bandEnd - left));
-    // Narrow panes can choose the top row without probing the rail twice.
-    final definitelyTopRow =
-        bandWidthFor(_overlayInset + picker.width + 12) < minimum;
-    var rail = definitelyTopRow ? Size.zero : measureRail();
-    final bandStart = _overlayInset + math.max(picker.width, rail.width) + 12;
-    final bandWidth = bandWidthFor(bandStart);
-    final topRow = bandWidth < minimum;
-    final cardWidth = topRow
-        ? math.min(600.0, math.max(0.0, size.width - 2 * _answerInset))
-        : bandWidth;
-    final cardX = topRow
-        ? (size.width - cardWidth) / 2
-        : (bandStart + bandEnd - cardWidth) / 2;
-    var cardY = _answerInset;
-    var stack = Rect.zero;
-    for (final slot in const [_MapOverlay.item, _MapOverlay.review]) {
-      if (!slots.containsKey(slot)) continue;
-      final card = measure(slot, BoxConstraints.tightFor(width: cardWidth));
-      final rect = place(slot, cardX, cardY);
-      stack = stack.isEmpty ? rect : stack.expandToInclude(rect);
-      cardY += card.height + _answerStackGap;
+    ({Rect left, Rect right, Rect stack}) placeTop({required bool withNote}) {
+      var columnsTop = _overlayInset;
+      var railY = columnsTop + picker.height + 6;
+      Size measureRail() => measure(
+        _MapOverlay.rail,
+        left.copyWith(maxHeight: math.max(0, bottom - railY - _gap)),
+      );
+      final minimum = math.max(
+        math.max(_metrics.itemMinimum, _metrics.reviewMinimum),
+        withNote ? _metrics.noteMinimum : 0,
+      );
+      final bandEnd = actionsX - 12;
+      double bandWidthFor(double left) =>
+          math.min(600, math.max(0, bandEnd - left));
+      // Narrow panes can choose the top row without probing the rail twice.
+      final definitelyTopRow =
+          bandWidthFor(_overlayInset + picker.width + 12) < minimum;
+      var rail = definitelyTopRow ? Size.zero : measureRail();
+      final bandStart = _overlayInset + math.max(picker.width, rail.width) + 12;
+      final bandWidth = bandWidthFor(bandStart);
+      final topRow = bandWidth < minimum;
+      final cardWidth = topRow
+          ? math.min(600.0, math.max(0.0, size.width - 2 * _answerInset))
+          : bandWidth;
+      final cardX = topRow
+          ? (size.width - cardWidth) / 2
+          : (bandStart + bandEnd - cardWidth) / 2;
+      var cardY = _answerInset;
+      var stack = Rect.zero;
+      for (final slot in const [
+        _MapOverlay.item,
+        _MapOverlay.review,
+        _MapOverlay.note,
+      ]) {
+        if (slot == _MapOverlay.note && !withNote) continue;
+        if (!slots.containsKey(slot)) continue;
+        final card = measure(slot, BoxConstraints.tightFor(width: cardWidth));
+        final rect = place(slot, cardX, cardY);
+        stack = stack.isEmpty ? rect : stack.expandToInclude(rect);
+        cardY += card.height + _answerStackGap;
+      }
+      if (topRow && !stack.isEmpty) {
+        columnsTop = cardY;
+        railY = columnsTop + picker.height + 6;
+        rail = measureRail();
+      }
+      measure(
+        _MapOverlay.actions,
+        BoxConstraints.tightFor(width: actionWidth).copyWith(
+          maxHeight: math.max(0, size.height - columnsTop - _overlayInset),
+        ),
+      );
+      final pickerRect = place(_MapOverlay.picker, _overlayInset, columnsTop);
+      final railRect = place(_MapOverlay.rail, _overlayInset, railY);
+      final leftRect = rail.isEmpty
+          ? pickerRect
+          : pickerRect.expandToInclude(railRect);
+      final rightRect = place(_MapOverlay.actions, actionsX, columnsTop);
+      return (left: leftRect, right: rightRect, stack: stack);
     }
-    if (topRow && !stack.isEmpty) {
-      columnsTop = cardY;
-      railY = columnsTop + picker.height + 6;
-      rail = measureRail();
-    }
-    measure(
-      _MapOverlay.actions,
-      BoxConstraints.tightFor(width: actionWidth).copyWith(
-        maxHeight: math.max(0, size.height - columnsTop - _overlayInset),
-      ),
-    );
-    final pickerRect = place(_MapOverlay.picker, _overlayInset, columnsTop);
-    final railRect = place(_MapOverlay.rail, _overlayInset, railY);
-    final leftRect = rail.isEmpty
-        ? pickerRect
-        : pickerRect.expandToInclude(railRect);
-    final rightRect = place(_MapOverlay.actions, actionsX, columnsTop);
+
+    final hasNote = slots.containsKey(_MapOverlay.note);
+    final columns = placeTop(withNote: hasNote && _metrics.bubble == null);
     final bottomStack = pinRect.isEmpty
         ? creditRect
         : creditRect.isEmpty
@@ -214,8 +230,12 @@ class _RenderMapOverlay extends RenderBox
     _bubbleBounds = null;
     if (_metrics.bubble case final bubble?) {
       final bounds = (Offset.zero & size).deflate(_gap);
-      final sides = [leftRect, rightRect, toastRect];
-      var free = _nearestRegion(bounds, bubble, [...sides, stack, bottomStack]);
+      final sides = [columns.left, columns.right, toastRect];
+      var free = _nearestRegion(bounds, bubble, [
+        ...sides,
+        columns.stack,
+        bottomStack,
+      ]);
       if (free == null) {
         free = _nearestRegion(bounds, bubble, sides);
         displaced = free != null;
@@ -223,7 +243,12 @@ class _RenderMapOverlay extends RenderBox
       if (free == null) {
         measure(_MapOverlay.popup, BoxConstraints.tight(Size.zero));
         _data(slots[_MapOverlay.popup]!).hidden = true;
+        if (hasNote) placeTop(withNote: true);
       } else {
+        if (slots[_MapOverlay.note] case final note?) {
+          measure(_MapOverlay.note, BoxConstraints.tight(Size.zero));
+          _data(note).hidden = true;
+        }
         const anchorGap = 10.0;
         final above = bubble.anchor.dy - anchorGap - free.top;
         final below = free.bottom - bubble.anchor.dy - anchorGap;

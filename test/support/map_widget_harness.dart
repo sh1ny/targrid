@@ -54,6 +54,7 @@ class MapWidgetHarness {
     List<Map<String, Object?>> extraLabels = const [],
     bool artwork = true,
     bool packFails = false,
+    NativeMapResourceOwner Function(PreparedMapPackLoader)? resourcesFor,
     http.Client? client,
     Map<String, Object?> attribution = _fixtureAttribution,
     String? shorelineName,
@@ -118,7 +119,7 @@ class MapWidgetHarness {
       clock: () => fixtureNow,
       mapController: MapController(
         loader: loader,
-        resources: NativeMapResourceOwner(loader),
+        resources: resourcesFor?.call(loader) ?? NativeMapResourceOwner(loader),
       ),
       client:
           client ??
@@ -314,6 +315,7 @@ Future<MapWidgetHarness> pumpMapFixture(
   List<Map<String, Object?>> extraMarkers = const [],
   bool artwork = true,
   bool packFails = false,
+  NativeMapResourceOwner Function(PreparedMapPackLoader)? resourcesFor,
   http.Client? client,
   bool autoDispose = true,
   Map<String, Object?> attribution = _fixtureAttribution,
@@ -337,6 +339,7 @@ Future<MapWidgetHarness> pumpMapFixture(
       extraMarkers: extraMarkers,
       artwork: artwork,
       packFails: packFails,
+      resourcesFor: resourcesFor,
       client: client,
       attribution: attribution,
       shorelineName: shorelineName,

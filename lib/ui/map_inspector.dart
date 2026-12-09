@@ -47,6 +47,7 @@ class MapInspector extends StatelessWidget {
     required this.onTab,
     this.clock,
     this.markerWithoutBubble,
+    this.markerSearchFocus,
   });
 
   /// The services whose map, session and settings the sections use.
@@ -63,6 +64,9 @@ class MapInspector extends StatelessWidget {
 
   /// Read-only details of an onscreen marker with no room for its bubble.
   final MarkerPresentation? markerWithoutBubble;
+
+  /// Focus for Find markers when the canvas opens this tab.
+  final FocusNode? markerSearchFocus;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -136,7 +140,10 @@ class MapInspector extends StatelessWidget {
                       ],
                     ),
                   ),
-                MarkerPreferences(services: services),
+                MarkerPreferences(
+                  services: services,
+                  searchFocus: markerSearchFocus,
+                ),
               ],
             ),
             MapInspectorTab.pins => _PinsSection(services: services),

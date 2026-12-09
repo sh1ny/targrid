@@ -31,6 +31,15 @@ abstract interface class QuestMapSource implements Listenable {
   Iterable<QuestObjectiveRef>? questObjectivesFor(String settingsMapId);
 }
 
+/// The first eligibility stage that leaves the active floors with no matches.
+enum MapMarkerAvailability {
+  matches,
+  emptyFloor,
+  categoriesOff,
+  questFilters,
+  search,
+}
+
 /// App-scope map state with explicit local-resource ownership and no DB writes.
 ///
 /// The caller supplies authoritative settings only after its durable save
@@ -61,6 +70,7 @@ class MapController extends ChangeNotifier implements QuestMapSource {
   final Map<String, MapFloorState> _floors = {};
   final Map<String, List<_MarkerScenePosition>> _markerPositions = {};
   final Map<String, List<PreparedMarker>> _activeMarkerInventories = {};
+  ({MapMarkerAvailability reason, Set<String> offKeys})? _markerAvailability;
   List<_MarkerProjection>? _projectedMarkers;
   List<ProjectedMapMarker>? _visibleMarkerCache;
   // Invalidated by map, floor, viewport and transform changes only.
@@ -355,6 +365,7 @@ class MapController extends ChangeNotifier implements QuestMapSource {
 
   /// Applies the current map's latest position before its first scene demand.
   void _bindSelectedMap() {
+    _markerAvailability = null;
     _invalidateMarkers();
     _invalidateLabels();
     final map = _pack?.byId[_selectedMapId];
@@ -385,6 +396,7 @@ class MapController extends ChangeNotifier implements QuestMapSource {
   }
 
   void _bindMarkers(PreparedMap map) {
+    _markerAvailability = null;
     final markers = _activeMarkerInventories.putIfAbsent(
       map.id,
       () => map.markers,
@@ -411,6 +423,7 @@ class MapController extends ChangeNotifier implements QuestMapSource {
   void setCategoryVisibility(Map<String, bool> values) {
     if (_disposed || mapEquals(_categoryVisibility, values)) return;
     _categoryVisibility = Map.unmodifiable(values);
+    _markerAvailability = null;
     _clearSelectionIfIneligible();
     _invalidateMarkers();
     notifyListeners();
@@ -420,6 +433,7 @@ class MapController extends ChangeNotifier implements QuestMapSource {
     if (_disposed || value == _search) return;
     _search = value;
     _searchTerms = mapSearchTerms(value);
+    _markerAvailability = null;
     _invalidateMarkers();
     notifyListeners();
   }
@@ -432,6 +446,7 @@ class MapController extends ChangeNotifier implements QuestMapSource {
     _questName = nextName;
     _questTrader = nextTrader;
     _clearSelectionIfIneligible();
+    _markerAvailability = null;
     _invalidateMarkers();
     notifyListeners();
   }
@@ -442,6 +457,7 @@ class MapController extends ChangeNotifier implements QuestMapSource {
   void setQuestProgressFilter(QuestMarkerFilter? filter) {
     if (_disposed || filter == _questProgress) return;
     _questProgress = filter;
+    _markerAvailability = null;
     _clearSelectionIfIneligible();
     _invalidateMarkers();
     notifyListeners();
@@ -738,6 +754,7 @@ class MapController extends ChangeNotifier implements QuestMapSource {
     _floors[next.selection.policy.mapId] = next;
     if (identical(previous.selection, next.selection)) return;
     ++_generation;
+    _markerAvailability = null;
     _clearSelectionIfIneligible();
     _invalidateMarkers();
     _invalidateLabels();
@@ -935,6 +952,55 @@ class MapController extends ChangeNotifier implements QuestMapSource {
 
   void _invalidateLabels() => _projectedLabels = null;
 
+  /// Describes marker eligibility on the selected floors before viewport
+  /// culling. Saved pins are evaluated separately by the workspace.
+  ({MapMarkerAvailability reason, Set<String> offKeys})
+  get markerAvailability =>
+      _markerAvailability ??= _measureMarkerAvailability();
+
+  ({MapMarkerAvailability reason, Set<String> offKeys})
+  _measureMarkerAvailability() {
+    final floors = floorSelection;
+    final positions = _markerPositions[_selectedMapId];
+    if (floors == null || positions == null) {
+      return (reason: MapMarkerAvailability.emptyFloor, offKeys: const {});
+    }
+    Set<String>? off;
+    var reason = MapMarkerAvailability.emptyFloor;
+    for (final position in positions) {
+      if (!_markerOnFloor(position, floors)) continue;
+      if (!_markerCategoryEnabled(position.marker)) {
+        if (reason == MapMarkerAvailability.emptyFloor ||
+            reason == MapMarkerAvailability.categoriesOff) {
+          reason = MapMarkerAvailability.categoriesOff;
+          (off ??= {}).add(position.marker.filterKey);
+        }
+        continue;
+      }
+      if (!_questFiltersAllow(position.metadata)) {
+        if (reason != MapMarkerAvailability.search) {
+          reason = MapMarkerAvailability.questFilters;
+        }
+        continue;
+      }
+      if (position.metadata.matchesSearch(_searchTerms)) {
+        return (reason: MapMarkerAvailability.matches, offKeys: const {});
+      }
+      reason = MapMarkerAvailability.search;
+    }
+    return (
+      reason: reason,
+      offKeys: reason == MapMarkerAvailability.categoriesOff
+          ? Set.unmodifiable(off!)
+          : const {},
+    );
+  }
+
+  /// Tests a saved pin's label using the active marker search's OR terms.
+  bool pinMatchesSearch(CustomPin pin) =>
+      _searchTerms.isEmpty ||
+      _searchTerms.any(pin.label.toLowerCase().contains);
+
   void _invalidateMarkers() {
     _projectedMarkers = null;
     _visibleMarkerCache = null;
@@ -1018,16 +1084,26 @@ class MapController extends ChangeNotifier implements QuestMapSource {
     _MarkerScenePosition position,
     MapFloorSelection floors,
   ) =>
-      _categoryVisibility[position.marker.filterKey] != false &&
-      _categoryVisibility[position.marker.category] != false &&
-      position.metadata.matchesQuest(name: _questName, trader: _questTrader) &&
-      _questProgressAllows(position.metadata) &&
-      floors.isVisible(
-        floorId: position.floorId,
-        unknownHeight: unknownHeightVisibility,
-      );
+      _markerCategoryEnabled(position.marker) &&
+      _questFiltersAllow(position.metadata) &&
+      _markerOnFloor(position, floors);
 
-  /// Whether the quest progress filter lets [metadata] through.
+  bool _markerCategoryEnabled(PreparedMarker marker) =>
+      _categoryVisibility[marker.filterKey] != false &&
+      _categoryVisibility[marker.category] != false;
+
+  bool _questFiltersAllow(MapMarkerMetadata metadata) =>
+      metadata.matchesQuest(name: _questName, trader: _questTrader) &&
+      _questProgressAllows(metadata);
+
+  bool _markerOnFloor(
+    _MarkerScenePosition position,
+    MapFloorSelection floors,
+  ) => floors.isVisible(
+    floorId: position.floorId,
+    unknownHeight: unknownHeightVisibility,
+  );
+
   ///
   /// A quest marker without a task or objective ID cannot be judged and stays.
   bool _questProgressAllows(MapMarkerMetadata metadata) {

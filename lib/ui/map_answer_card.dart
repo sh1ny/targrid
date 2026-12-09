@@ -48,6 +48,65 @@ final class _MapFloatText {
       3 * _noticeGap;
 }
 
+final class _MapStateNote {
+  const _MapStateNote(
+    this.title,
+    this.message, {
+    this.actionLabel,
+    this.onAction,
+    this.actionFocus,
+    this.tone = EmberBannerTone.neutral,
+  });
+
+  final String title;
+  final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final FocusNode? actionFocus;
+  final EmberBannerTone tone;
+
+  double minimumWidth(_MapFloatText measure) =>
+      2 * EmberSpace.md +
+      math.max(
+        measure.width(title, EmberType.uiHeading),
+        onAction == null
+            ? 0
+            : 32 + measure.width(actionLabel!, EmberType.control),
+      );
+
+  Widget build(String key) => EmberStateBanner(
+    key: Key(key),
+    title: title,
+    message: message,
+    tone: tone,
+    action: onAction == null
+        ? null
+        : OutlinedButton(
+            focusNode: actionFocus,
+            onPressed: onAction,
+            child: Text(actionLabel!),
+          ),
+  );
+}
+
+String _offMarkerTitle(Set<String> keys) {
+  final labels = [
+    for (final (label, groupKeys) in markerCategoryGroups)
+      if (groupKeys.any(keys.contains))
+        if (groupKeys.length == 1 && groupKeys.single == 'CustomPins')
+          'Saved pins'
+        else
+          label,
+  ];
+  return switch (labels) {
+    [] => 'Marker switches are off',
+    [final only] when only == 'Danger' || only == 'Loot' || only == 'Utility' =>
+      '$only is off',
+    [final only] => '$only are off',
+    [...final first, final last] => '${first.join(', ')} and $last are off',
+  };
+}
+
 final class _MapAnswerData {
   _MapAnswerData(
     this.item,
