@@ -132,6 +132,33 @@ void main() {
     },
   );
 
+  testWidgets('a partially off group names only the affected category', (
+    tester,
+  ) async {
+    final h = await pumpMapFixture(
+      tester,
+      extraMarkers: [
+        {
+          'id': 'shared-upper',
+          'name': 'Shared upper exit',
+          'floorId': 'upper',
+          'category': 'extracts',
+          'filterKey': 'SharedExtracts',
+          'position': {'x': 80, 'z': 80},
+          'details': <String, Object?>{},
+          'source': <String, Object?>{},
+        },
+      ],
+    );
+    h.services.maps.setCategoryVisibility({
+      'PmcExtracts': false,
+      'Hazards': false,
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('PMC extracts and Danger are off'), findsOneWidget);
+    expect(find.text('Extracts and Danger are off'), findsNothing);
+  });
+
   testWidgets('bubble suppresses the no-match note until dismissal', (
     tester,
   ) async {

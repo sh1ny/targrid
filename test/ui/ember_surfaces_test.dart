@@ -198,23 +198,23 @@ void main() {
     expect(find.text('TARGRID'), findsOneWidget);
   });
 
-  testWidgets(
-    'map message uses dark-room ink on the map ground in the light room',
-    (tester) async {
-      final harness = await pumpMapFixture(tester, artwork: false);
-      expect(
-        Theme.of(tester.element(find.byType(Scaffold).first)).brightness,
-        Brightness.light,
-        reason: 'the test platform defaults to the light room',
-      );
-      final error = harness.services.maps.error;
-      expect(error, isNotNull, reason: 'artwork must be missing here');
-      final text = tester.widget<Text>(find.text(error!));
-      // The map ground is dark in both rooms (DESIGN.md X6), so text drawn on
-      // it takes the dark room's ink.
-      expect(text.style?.color, EmberColors.dark.inkSecondary);
-    },
-  );
+  testWidgets('map picture error keeps its dark-room ink in the light room', (
+    tester,
+  ) async {
+    await pumpMapFixture(tester, artwork: false);
+    expect(
+      Theme.of(tester.element(find.byType(Scaffold).first)).brightness,
+      Brightness.light,
+      reason: 'the test platform defaults to the light room',
+    );
+    final text = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const Key('map-artwork-state')),
+        matching: find.text('Map picture could not be loaded'),
+      ),
+    );
+    expect(text.style?.color, EmberColors.dark.errInk);
+  });
 
   testWidgets('the selected search result keeps opaque text', (tester) async {
     await pumpM1(tester);

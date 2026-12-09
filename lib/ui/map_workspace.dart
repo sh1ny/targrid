@@ -32,9 +32,11 @@ import 'item_icon.dart';
 import 'map_answer_visibility.dart';
 import 'map_floor_rail.dart';
 import 'marker_popup.dart';
+import 'marker_preferences.dart' show MarkerFacts;
 import 'pin_editor.dart';
 import 'labels.dart';
 import 'ember/blackgrid_tokens.dart';
+import 'ember/ember_theme.dart' show blackgridTheme;
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 import 'ember/view_states.dart';
@@ -83,6 +85,7 @@ String _creditText(PreparedMap map) => switch (map.attribution['author']) {
 /// The map ground stays dark in both rooms (DESIGN.md X6), so controls drawn on
 /// it take the dark room's roles, as the map's own text does.
 const _overlayInk = EmberColors.dark;
+final _mapNoticeTheme = blackgridTheme(Brightness.dark);
 
 /// Compact entries keep all thirteen maps and the screenshot item on screen.
 final _menuItemStyle = MenuItemButton.styleFrom(
@@ -943,11 +946,12 @@ class _MapWorkspaceState extends State<MapWorkspace> {
             : 'Choose another map to see its markers.',
       ),
       MapMarkerAvailability.categoriesOff => _MapStateNote(
-        _offMarkerTitle({
-          ...offKeys,
-          if (!showPins && mapPins.isNotEmpty) 'CustomPins',
-        }),
-        'Turn groups back on in Markers.',
+        _offMarkerTitle(
+          {...offKeys, if (!showPins && mapPins.isNotEmpty) 'CustomPins'},
+          MarkerFacts.of(maps).keys,
+          maps.categoryVisibility,
+        ),
+        'Turn marker switches back on in Markers.',
       ),
       MapMarkerAvailability.questFilters => _MapStateNote(
         'Filters hide every marker',
@@ -1318,6 +1322,10 @@ class _MapWorkspaceState extends State<MapWorkspace> {
                                                 checkingArtwork
                                                     ? 'Checking saved artwork…'
                                                     : 'Loading map picture…',
+                                                style: EmberType.body.copyWith(
+                                                  color:
+                                                      _overlayInk.inkSecondary,
+                                                ),
                                               )
                                             : _MapStateNote(
                                                 maps.unavailable

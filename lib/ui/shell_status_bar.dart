@@ -69,7 +69,7 @@ _StatusCopy _screenshotCopy(ScreenshotInputReport input, DateTime now) {
   return (
     words: showPolling ? '$words · polling' : words,
     dot: showPolling ? _StatusDot.warning : dot,
-    hint: '${hint ?? ''} Targrid checks the folder periodically.'.trimLeft(),
+    hint: '$hint Targrid checks the folder periodically.',
   );
 }
 

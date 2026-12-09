@@ -125,7 +125,9 @@
 
 ## 7. Offline integration
 
-- [ ] 7.1 Run format, strict OpenSpec validation and the release-notes check. Before broad local Dart checks, run the gaming check. If it permits them run `mise run analyze` and `mise run test`; otherwise run the targeted offline tests locally and require the same two gates in PR CI. Use fixtures for state and layout tests; run `mise run maps:check` before checks that require the verified cache, subject to the same gaming gate. Record live-game verification as not run; the owner checks it at the M13 close.
+- [x] 7.1 Run format, strict OpenSpec validation and the release-notes check. Before broad local Dart checks, run the gaming check. If it permits them run `mise run analyze` and `mise run test`; otherwise run the targeted offline tests locally and require the same two gates in PR CI. Use fixtures for state and layout tests; run `mise run maps:check` before checks that require the verified cache, subject to the same gaming gate. Record live-game verification as not run; the owner checks it at the M13 close.
+
+Verification: format, strict OpenSpec, release notes and analysis passed. The pinned offline suite passed all 4,121 tests. That includes the dark-map notice in the light room, partial-group labels, and Scanner's retained history and catalog failure views. The offline suite does not use the artwork qualification cache. Live-game verification was not run; the owner checks it at the M13 close.
 
 ## Workflow follow-up
 

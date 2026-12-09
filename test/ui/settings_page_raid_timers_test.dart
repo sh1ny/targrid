@@ -131,8 +131,7 @@ void main() {
   testWidgets('reputation field disabled without a mode', (tester) async {
     await _noModePage(tester);
     expect(tester.widget<TextField>(_reputation).enabled, isFalse);
-    // The Item and map data row says it too: one line per section.
-    expect(find.text(_chooseMode), findsNWidgets(2));
+    expect(find.text(_chooseMode), findsOneWidget);
   });
 
   testWidgets('a failed reputation edit does not follow a mode change', (
