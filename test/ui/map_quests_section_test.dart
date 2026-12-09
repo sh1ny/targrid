@@ -75,9 +75,9 @@ class _Access extends ChangeNotifier implements LocalProgressAccess {
   Future<void>? nextRead;
   int _nextId = 0;
 
-  void addWipe() {
-    wipes[_mode] = ProgressWipe(
-      mode: _mode,
+  void addWipe([GameMode mode = _mode]) {
+    wipes[mode] = ProgressWipe(
+      mode: mode,
       cycleId: 'cycle',
       startDate: DateTime(2026, 11, 1),
       lastFolder: null,
@@ -90,13 +90,14 @@ class _Access extends ChangeNotifier implements LocalProgressAccess {
     ProgressValue value, {
     ProgressSource source = ProgressSource.manual,
     String? undoOf,
+    GameMode mode = _mode,
   }) {
-    if (wipes.isEmpty) addWipe();
+    if (!wipes.containsKey(mode)) addWipe(mode);
     final event = ProgressEvent(
       eventId: 'event-${_nextId++}',
       deviceId: 'device',
       occurredAtMs: _nextId,
-      scope: wipes[_mode]!.scope,
+      scope: wipes[mode]!.scope,
       source: source,
       target: target,
       value: value,
@@ -271,8 +272,7 @@ Finder get _anyControl => find.byWidgetPredicate(
 Future<void> _pump(
   WidgetTester tester,
   _Rig rig, {
-  Set<String> markerTaskIds = const {},
-  Set<String> markerObjectiveIds = const {},
+  Map<String, Set<String>>? objectivesByTask,
 }) async {
   tester.view.physicalSize = const Size(800, 2000);
   tester.view.devicePixelRatio = 1;
@@ -286,8 +286,17 @@ Future<void> _pump(
         body: SingleChildScrollView(
           child: QuestsSection(
             controller: rig.controller,
-            markerTaskIds: markerTaskIds,
-            markerObjectiveIds: markerObjectiveIds,
+            objectivesByTask:
+                objectivesByTask ??
+                {
+                  for (final task
+                      in rig.catalog.snapshot?.progressCatalog?.tasks ??
+                          const <CatalogTask>[])
+                    task.id: {
+                      for (final objective in task.objectives) objective.id,
+                    },
+                },
+            inventory: QuestMapInventory.ready,
           ),
         ),
       ),
@@ -302,6 +311,109 @@ bool _done(WidgetTester tester, String task, String id) => find
     .isNotEmpty;
 
 void main() {
+  testWidgets('a bound map with no matches does not fall back to other maps', (
+    tester,
+  ) async {
+    final rig = _Rig()..start('alpha');
+    await _pump(tester, rig, objectivesByTask: const {});
+    expect(find.text('No quest objectives on this map'), findsOneWidget);
+    expect(find.text('Alpha'), findsNothing);
+    expect(_anyControl, findsNothing);
+  });
+
+  testWidgets('finishing the listed objectives does not finish the task', (
+    tester,
+  ) async {
+    final rig = _Rig()..start('alpha');
+    await _pump(
+      tester,
+      rig,
+      objectivesByTask: const {
+        'alpha': {'visit'},
+      },
+    );
+    await tester.tap(_tick('alpha', 'visit'));
+    await tester.pumpAndSettle();
+    expect(_done(tester, 'alpha', 'visit'), isTrue);
+    expect(_objective('alpha', 'scavs'), findsNothing);
+    expect(rig.access.writes, [
+      (_complete('visit'), const ProgressBoolean(true)),
+    ]);
+  });
+
+  testWidgets('a shared objective updates under both mapped tasks', (
+    tester,
+  ) async {
+    final rig = _Rig()
+      ..start('alpha')
+      ..start('beta');
+    await _pump(
+      tester,
+      rig,
+      objectivesByTask: const {
+        'alpha': {'both'},
+        'beta': {'both'},
+      },
+    );
+    await tester.tap(_tick('alpha', 'both'));
+    await tester.pumpAndSettle();
+    expect(_done(tester, 'alpha', 'both'), isTrue);
+    expect(_done(tester, 'beta', 'both'), isTrue);
+    expect(_objective('alpha', 'visit'), findsNothing);
+    expect(_objective('beta', 'bare'), findsNothing);
+  });
+
+  testWidgets('changing mode replaces the active checklist and its values', (
+    tester,
+  ) async {
+    final rig = _Rig()..start('alpha');
+    await _pump(
+      tester,
+      rig,
+      objectivesByTask: const {
+        'alpha': {'visit'},
+        'beta': {'both'},
+      },
+    );
+    expect(_objective('alpha', 'visit'), findsOneWidget);
+    expect(_objective('beta', 'both'), findsNothing);
+
+    final release = Completer<void>();
+    rig.access.heads.clear();
+    rig.access.seed(
+      _taskState('beta'),
+      const ProgressTaskState(ProgressTaskStatus.started),
+      mode: GameMode.pve,
+    );
+    rig.access.seed(
+      _complete('both'),
+      const ProgressBoolean(true),
+      mode: GameMode.pve,
+    );
+    final saved = rig.catalog.snapshot!;
+    rig.catalog.mode = GameMode.pve;
+    rig.catalog.snapshot = CatalogSnapshot(
+      mode: GameMode.pve,
+      revision: saved.revision,
+      observedAt: saved.observedAt,
+      items: saved.items,
+      traders: saved.traders,
+      requirements: saved.requirements,
+      progressCatalog: saved.progressCatalog,
+    );
+    rig.access.nextRead = release.future;
+    rig.mode
+      ..value = GameMode.pve
+      ..notifyListeners();
+    await tester.pump();
+    expect(_anyControl, findsNothing);
+    release.complete();
+    await tester.pumpAndSettle();
+    expect(_objective('alpha', 'visit'), findsNothing);
+    expect(_done(tester, 'beta', 'both'), isTrue);
+    expect(_objective('beta', 'bare'), findsNothing);
+  });
+
   testWidgets('no started quest shows how to start one', (tester) async {
     final rig = _Rig();
     await _pump(tester, rig);
@@ -351,7 +463,7 @@ void main() {
     expect(rig.access.writes, isEmpty);
   });
 
-  testWidgets('started tasks show their objectives, marks and counts', (
+  testWidgets('mapped tasks show only their matched objectives and counts', (
     tester,
   ) async {
     final rig = _Rig()
@@ -361,23 +473,24 @@ void main() {
     await _pump(
       tester,
       rig,
-      markerTaskIds: {'alpha'},
-      markerObjectiveIds: {'scavs'},
+      objectivesByTask: const {
+        'alpha': {'scavs', 'bonus', 'both'},
+        'beta': {'both'},
+      },
     );
 
     expect(find.text('Gamma'), findsNothing, reason: 'not started');
     expect(
-      tester.getTopLeft(find.text('Alpha')).dy,
-      lessThan(tester.getTopLeft(find.text('Beta')).dy),
+      tester.getTopLeft(find.text('Beta')).dy,
+      lessThan(tester.getTopLeft(find.text('Alpha')).dy),
     );
     final scavs = _objective('alpha', 'scavs');
     expect(_within(scavs, 'Eliminate Scavs on Customs'), findsOneWidget);
     expect(_within(scavs, '3/5'), findsOneWidget);
-    expect(_within(scavs, 'On this map'), findsOneWidget);
     expect(_done(tester, 'alpha', 'scavs'), isFalse);
-    expect(_within(_objective('alpha', 'visit'), 'On this map'), findsNothing);
+    expect(_objective('alpha', 'visit'), findsNothing);
     expect(_within(_objective('alpha', 'bonus'), 'Optional'), findsOneWidget);
-    expect(_within(_objective('alpha', 'visit'), 'Optional'), findsNothing);
+    expect(find.text('On this map'), findsNothing);
     expect(find.textContaining('Beta'), findsWidgets);
     expect(
       find.descendant(

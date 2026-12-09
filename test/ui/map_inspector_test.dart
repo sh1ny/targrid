@@ -4,10 +4,12 @@ import 'dart:io';
 
 import 'package:targrid/application/map_session_controller.dart';
 import 'package:targrid/application/settings_controller.dart';
+import 'package:targrid/domain/local_progress.dart' show ProgressTaskStatus;
 import 'package:targrid/domain/map_coordinates.dart';
 import 'package:targrid/data/raid_panel_ocr.dart';
 import 'package:targrid/domain/raid_panel_text_parser.dart';
 import 'package:targrid/domain/settings.dart';
+import 'package:targrid/maps/prepared_map.dart';
 import 'package:targrid/ui/map_inspector.dart';
 import 'package:targrid/ui/marker_popup.dart';
 import 'package:targrid/ui/pin_editor.dart';
@@ -17,6 +19,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/map_widget_harness.dart';
 import '../support/pump_async.dart';
+import '../support/real_fonts.dart';
+import '../support/rendered_text_style.dart';
 
 /// A 1 x 1 PNG; the fake OCR never decodes it.
 final _png = base64Decode(
@@ -192,9 +196,282 @@ bool _inView(MapWidgetHarness h, String id) {
   return point.isNotEmpty;
 }
 
+Finder _tab(String name) => find.byKey(ValueKey('map-tab-$name'));
+Finder _objective(String id) =>
+    find.byKey(ValueKey('quest-objective-task-a-$id'));
+
+Map<String, Object?> _questMarker(
+  String id,
+  String objective, {
+  bool item = false,
+}) => {
+  'id': id,
+  'name': id,
+  'floorId': 'upper',
+  'category': item ? 'questItems' : 'questObjectives',
+  'filterKey': item ? 'QuestItems' : 'QuestObjectives',
+  'position': {'x': 128, 'z': 128},
+  'details': {
+    'id': objective,
+    'quest': {'id': 'task-a'},
+  },
+  'source': <String, Object?>{},
+};
+
+Future<void> _startTask(WidgetTester tester, MapWidgetHarness h) async {
+  await tester.runAsync(
+    () => h.services.manualProgress.setTaskState(
+      'task-a',
+      ProgressTaskStatus.started,
+    ),
+  );
+  await drainLocalProgress(tester, h);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   final modified = DateTime.utc(2026, 5, 1, 11, 50);
   final now = DateTime.utc(2026, 5, 1, 12);
+
+  testWidgets("Raid shows this map's objectives without an extract reading", (
+    tester,
+  ) async {
+    final h = await pumpMapFixture(
+      tester,
+      extraMarkers: [_questMarker('find-marker', 'find-a')],
+    );
+    await _startTask(tester, h);
+
+    expect(_empty, findsOneWidget);
+    expect(_objective('find-a'), findsOneWidget);
+    expect(_objective('give-a'), findsNothing);
+    expect(
+      tester.getTopLeft(_empty).dy,
+      lessThan(tester.getTopLeft(_objective('find-a')).dy),
+    );
+  });
+
+  testWidgets('changing the selected map replaces its Raid objectives', (
+    tester,
+  ) async {
+    final h = await pumpMapFixture(tester);
+    await _startTask(tester, h);
+    final maps = h.services.maps;
+    maps.publishMarkers({
+      'shoreline': [
+        PreparedMarker.fromJson(_questMarker('find-marker', 'find-a')),
+      ],
+      'thelab': [
+        PreparedMarker.fromJson(
+          _questMarker('give-marker', 'give-a', item: true),
+        ),
+      ],
+    }, changed: true);
+    await settleMapFixture(tester, h);
+    expect(_objective('find-a'), findsOneWidget);
+    expect(_objective('give-a'), findsNothing);
+
+    await tester.runAsync(() => h.services.settings.setMap('thelab'));
+    await settleMapFixture(tester, h);
+    expect(_objective('find-a'), findsNothing);
+    expect(_objective('give-a'), findsOneWidget);
+  });
+
+  testWidgets('Raid keeps one objective row after its markers are hidden', (
+    tester,
+  ) async {
+    final h = await pumpMapFixture(
+      tester,
+      extraMarkers: [
+        _questMarker('find-zone', 'find-a'),
+        _questMarker('find-item', 'find-a', item: true),
+        _questMarker('not-a-match', 'give-a')..['details'] = {'id': 'give-a'},
+      ],
+    );
+    await _startTask(tester, h);
+    final maps = h.services.maps;
+    expect(maps.floorSelection!.visibleLayerIds, isNot(contains('upper')));
+    maps.toggleFloor('upper');
+    maps.setCategoryVisibility({'QuestItems': false, 'QuestObjectives': false});
+    maps.setQuestFilters(name: 'wrong quest');
+    maps.setSearch('nonmatching term');
+    await settleMapFixture(tester, h);
+    maps.toggleFloor('upper');
+    await settleMapFixture(tester, h);
+    expect(_objective('find-a'), findsOneWidget);
+    expect(_objective('give-a'), findsNothing);
+  });
+
+  testWidgets('Raid follows inventory loading and bind without reopening', (
+    tester,
+  ) async {
+    Future<void>? hold;
+    final release = Completer<void>();
+    addTearDown(() {
+      if (!release.isCompleted) release.complete();
+    });
+    final h = await pumpMapFixture(
+      tester,
+      beforeInventoryLoad: () => hold ?? Future.value(),
+      extraMarkers: [_questMarker('find-marker', 'find-a')],
+    );
+    await _startTask(tester, h);
+    hold = release.future;
+    final rebind = h.services.maps.initialize(selectedMapId: 'shoreline');
+    await tester.pump();
+    await tester.pump();
+    final loading = find.text('Loading map data…');
+    final showsLoading = loading.evaluate().isNotEmpty;
+    final showedRows = _objective('find-a').evaluate().isNotEmpty;
+    release.complete();
+    await pumpUntilComplete(tester, () => rebind);
+    await settleMapFixture(tester, h);
+    expect(showsLoading, isTrue);
+    expect(showedRows, isFalse);
+    expect(loading, findsNothing);
+    expect(_objective('find-a'), findsOneWidget);
+  });
+
+  testWidgets('Raid explains a failed inventory load instead of no match', (
+    tester,
+  ) async {
+    final h = await pumpMapFixture(tester, packFails: true);
+    await _startTask(tester, h);
+    expect(
+      find.descendant(
+        of: _inspector,
+        matching: find.textContaining('Restart Targrid'),
+      ),
+      findsOneWidget,
+    );
+    expect(_objective('find-a'), findsNothing);
+    expect(find.text('No quest objectives on this map'), findsNothing);
+  });
+
+  testWidgets('Raid asks for a supported map when no inventory can bind', (
+    tester,
+  ) async {
+    final h = await pumpMapFixture(tester);
+    await _startTask(tester, h);
+    await tester.runAsync(() => h.services.settings.setMap('unknown'));
+    await settleMapFixture(tester, h);
+    expect(
+      find.descendant(
+        of: _inspector,
+        matching: find.textContaining('Choose a supported map'),
+      ),
+      findsOneWidget,
+    );
+    expect(_objective('find-a'), findsNothing);
+    expect(find.text('No quest objectives on this map'), findsNothing);
+  });
+
+  testWidgets('Raid lists objectives when artwork is missing', (tester) async {
+    final h = await pumpMapFixture(
+      tester,
+      artwork: false,
+      extraMarkers: [_questMarker('find-marker', 'find-a')],
+    );
+    await _startTask(tester, h);
+    expect(h.services.maps.scene, isNull);
+    expect(_objective('find-a'), findsOneWidget);
+  });
+
+  testWidgets('Plan remains selectable without inheriting Raid content', (
+    tester,
+  ) async {
+    final h = await pumpMapFixture(
+      tester,
+      extraMarkers: [_questMarker('find-marker', 'find-a')],
+      database: FixturePinsDatabase([_pin('Rally point')]),
+    );
+    await _startTask(tester, h);
+    h.services.maps.setRaidHighlights({'ground-exit'});
+    await tester.pump();
+    expect(_raidRow('ground-exit'), findsOneWidget);
+    expect(_objective('find-a'), findsOneWidget);
+
+    expect(_tab('plan').hitTestable(), findsOneWidget);
+    await tester.tap(_tab('plan'));
+    await tester.pumpAndSettle();
+    expect(_raidRow('ground-exit'), findsNothing);
+    expect(_objective('find-a'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey(MapInspectorTab.plan)),
+        matching: find.byType(Text),
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('Pins counts saved pins on the selected map, grouped in Geist', (
+    tester,
+  ) async {
+    await tester.runAsync(loadRealFonts);
+    final h = await pumpMapFixture(
+      tester,
+      database: FixturePinsDatabase(
+        List.generate(1234, (index) => _pin('$index')),
+      ),
+    );
+    final count = find.descendant(of: _inspector, matching: find.text('1,234'));
+    await tester.runAsync(
+      () => h.services.settings.setMarker('CustomPins', false),
+    );
+    h.services.maps.setSearch('no matches');
+    await tester.pump();
+    expect(h.services.maps.categoryVisibility['CustomPins'], isFalse);
+    expect(count.hitTestable(), findsOneWidget);
+    expectTabularGeist(renderedTextStyle(tester, count));
+    await tester.runAsync(() => h.services.settings.setMap('thelab'));
+    await settleMapFixture(tester, h);
+    expect(count, findsNothing);
+    expect(_tab('pins').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets(
+    'revealing a Raid extract closes the sheet and focuses the canvas',
+    (tester) async {
+      final h = await pumpMapFixture(tester, size: const Size(960, 720));
+      h.services.maps.setRaidHighlights({'ground-exit'});
+      await openMapInspectorTab(tester, MapInspectorTab.raid);
+      await tester.tap(_raidRow('ground-exit'));
+      await tester.pumpAndSettle();
+
+      expect(_inspector, findsNothing);
+      expect(
+        FocusManager.instance.primaryFocus?.debugLabel,
+        'Native map workspace',
+      );
+      expect(
+        h.services.maps.selectedMarkerProjection?.marker.id,
+        'ground-exit',
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(h.services.maps.selectedMarkerProjection, isNull);
+    },
+  );
+
+  testWidgets('a rejected reveal keeps the overlay and focus', (tester) async {
+    final h = await pumpMapFixture(tester, size: const Size(960, 720));
+    final maps = h.services.maps;
+    maps.setRaidHighlights({'ground-exit'});
+    await openMapInspectorTab(tester, MapInspectorTab.raid);
+    final staleAction = tester.widget<InkWell>(_raidRow('ground-exit')).onTap!;
+    final before = maps.transform;
+    final focus = FocusManager.instance.primaryFocus;
+
+    maps.setRaidHighlights({});
+    staleAction();
+    await tester.pumpAndSettle();
+
+    expect(_inspector, findsOneWidget);
+    expect(maps.selectedMarkerProjection, isNull);
+    expect(maps.transform, same(before));
+    expect(FocusManager.instance.primaryFocus, same(focus));
+  });
 
   testWidgets('map-controls: Matched extracts', (tester) async {
     final h = await _pumpApp(tester, panels: [_matched(_bothNames)]);

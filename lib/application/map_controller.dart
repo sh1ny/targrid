@@ -105,6 +105,9 @@ class MapController extends ChangeNotifier implements QuestMapSource {
   /// The already-loaded prepared pack, or `null` before inventory loading.
   PreparedMapPack? get pack => _pack;
 
+  /// Whether the prepared marker inventory is still loading.
+  bool get inventoryLoading => _inventoryLoading;
+
   /// Signals a marker geometry rebind, not artwork availability or lease state.
   int get artworkGeneration => _artworkGeneration;
 
@@ -537,8 +540,29 @@ class MapController extends ChangeNotifier implements QuestMapSource {
   /// Only when its anchor lies outside the viewport does the view pan, at the
   /// same zoom, to centre it. An id that is not eligible is ignored, so a stale
   /// request does nothing. Selection by [setSelectedMarker] never moves the view.
+  ///
+  /// To act on a captured Raid row, use [revealRaidMatchedMarker] instead.
   void revealMarker(String id) {
     if (_disposed || !_isMarkerEligible(id)) return;
+    _revealEligibleMarker(id);
+  }
+
+  /// Reveals an extract from [generation] if it is still matched and eligible.
+  ///
+  /// Returns whether the request was admitted. Selection and view stay
+  /// unchanged when the row no longer belongs to the current raid results.
+  bool revealRaidMatchedMarker(String id, int generation) {
+    if (_disposed ||
+        generation != _contentGeneration ||
+        !_raidHighlights.contains(id) ||
+        !_isMarkerEligible(id)) {
+      return false;
+    }
+    _revealEligibleMarker(id);
+    return true;
+  }
+
+  void _revealEligibleMarker(String id) {
     setSelectedMarker(id);
     final anchor = selectedMarkerProjection?.viewportPoint;
     if (anchor == null || !_hasViewport) return;

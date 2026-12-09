@@ -10,38 +10,42 @@ import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 import 'ember/view_states.dart';
 
-/// The started quests of the effective mode with their objectives.
+/// Whether the selected map can provide objective membership.
+enum QuestMapInventory {
+  /// Metadata is loading.
+  loading,
+
+  /// The map list could not be opened.
+  failed,
+
+  /// The selected map is not in the loaded pack.
+  unsupported,
+
+  /// The map and its marker inventory are bound.
+  ready,
+}
+
+/// The selected map's objectives from started quests in the effective mode.
 ///
-/// This checklist stays in the Map inspector; the separate Quests area does
-/// not replace or move it.
-///
-/// Each task lists its objectives in catalog order with a tick, +/- controls
-/// for counters and Undo or Redo of the objective's last manual entry. Tasks
-/// and objectives on the current map are marked from [markerTaskIds] and
-/// [markerObjectiveIds]. While progress is not usable, or the mode has no
-/// task catalog, the section shows the reason and offers no controls.
-///
-/// The section attaches [controller] while mounted, so it reads the
-/// projection even where nothing else does. The list is a plain column: it
-/// lives inside the inspector's single scrolling list, and a started-task
-/// list is bounded by the catalog.
+/// The checklist attaches [controller] only while mounted and uses the
+/// inspector's own scroll view.
 class QuestsSection extends StatefulWidget {
   /// Creates the section over [controller].
   const QuestsSection({
     super.key,
     required this.controller,
-    this.markerTaskIds = const {},
-    this.markerObjectiveIds = const {},
+    required this.objectivesByTask,
+    required this.inventory,
   });
 
   /// The shared projection and actions for local manual progress.
   final ManualProgressController controller;
 
-  /// The task IDs carried by the current map's quest markers.
-  final Set<String> markerTaskIds;
+  /// The objective IDs carried by the current map's markers, by task ID.
+  final Map<String, Set<String>> objectivesByTask;
 
-  /// The objective IDs carried by the current map's quest markers.
-  final Set<String> markerObjectiveIds;
+  /// The metadata state independently of the map picture.
+  final QuestMapInventory inventory;
 
   @override
   State<QuestsSection> createState() => _QuestsSectionState();
@@ -116,16 +120,44 @@ class _QuestsSectionState extends State<QuestsSection> {
       );
     }
     final checklist = controller.questChecklist(
-      markerTaskIds: widget.markerTaskIds,
-      markerObjectiveIds: widget.markerObjectiveIds,
+      objectivesByTask: widget.objectivesByTask,
     );
-    if (checklist.tasks.isEmpty) {
+    if (!checklist.hasStartedTasks) {
       return const EmberEmptyState(
         panel: true,
         icon: Icons.account_tree_outlined,
         title: 'No quest is started.',
         instruction: 'Accept a quest in game, or set it in Settings under Your progress.',
       );
+    }
+    switch (widget.inventory) {
+      case QuestMapInventory.loading:
+        return const EmberLoadingState(
+          label: 'Loading map data…',
+          rowHeight: EmberSize.row,
+        );
+      case QuestMapInventory.failed:
+        return const EmberStateBanner(
+          title: 'Map data could not be opened',
+          message: 'Restart Targrid to load the map list again.',
+          tone: EmberBannerTone.error,
+        );
+      case QuestMapInventory.unsupported:
+        return const EmberEmptyState(
+          panel: true,
+          icon: Icons.map_outlined,
+          title: 'Map data is unavailable',
+          instruction: 'Choose a supported map to see its objectives.',
+        );
+      case QuestMapInventory.ready:
+        if (checklist.tasks.isEmpty) {
+          return const EmberEmptyState(
+            panel: true,
+            icon: Icons.account_tree_outlined,
+            title: 'No quest objectives on this map',
+            instruction: 'Choose another map to see its objectives.',
+          );
+        }
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -287,22 +319,6 @@ class _ObjectiveRow extends StatelessWidget {
                       ),
                     ],
                     if (objective.optional) Text('Optional', style: label),
-                    if (objective.onThisMap)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.place_outlined,
-                            size: 12,
-                            color: ember.inkSecondary,
-                          ),
-                          const SizedBox(width: 2),
-                          Text(
-                            'On this map',
-                            style: label.copyWith(color: ember.inkSecondary),
-                          ),
-                        ],
-                      ),
                     if (pending) Text('Saving…', style: label),
                     if (action != null && target != null)
                       TextButton(

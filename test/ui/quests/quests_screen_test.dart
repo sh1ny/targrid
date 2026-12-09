@@ -407,7 +407,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: blackgridTheme(Brightness.dark),
-        home: QuestsSection(controller: h.manual),
+        home: QuestsSection(
+          controller: h.manual,
+          objectivesByTask: const {},
+          inventory: QuestMapInventory.ready,
+        ),
       ),
     );
     expect(find.textContaining('No quest is started.'), findsOneWidget);

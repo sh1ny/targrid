@@ -4,30 +4,33 @@ import 'package:material_ui/material_ui.dart';
 
 import '../application/app_services.dart';
 import '../domain/map_coordinates.dart';
+import '../domain/number_text.dart';
 import '../domain/settings.dart';
 import '../maps/map_marker_icons.dart';
 import '../maps/marker_presentation.dart';
+import 'ember/blackgrid_tokens.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 import 'ember/view_states.dart';
 import 'labels.dart';
+import 'listenable_selector.dart';
 import 'map_quests_section.dart';
 import 'marker_preferences.dart';
 import 'pin_editor.dart';
 
-/// An existing working list in the Map inspector.
+/// A working tab in the Map inspector.
 enum MapInspectorTab {
-  /// Extracts matched by this raid's screenshot.
-  raid('This raid'),
+  /// Matched extracts and started quest objectives on the selected map.
+  raid('Raid'),
+
+  /// Reserved for raid planning.
+  plan('Plan'),
 
   /// Marker search and filters.
   markers('Markers'),
 
   /// Custom pins on the current map.
-  pins('Pins'),
-
-  /// Started quests.
-  quests('Quests');
+  pins('Pins');
 
   const MapInspectorTab(this.label);
 
@@ -36,7 +39,7 @@ enum MapInspectorTab {
 }
 
 /// The current Map working list beneath its tabs.
-class MapInspector extends StatelessWidget {
+class MapInspector extends StatefulWidget {
   /// Creates the inspector for the map `services.maps` shows.
   ///
   /// [clock] supplies the time the screenshot age is measured against; tests
@@ -49,6 +52,8 @@ class MapInspector extends StatelessWidget {
     this.clock,
     this.markerWithoutBubble,
     this.markerSearchFocus,
+    this.tabFocus = const {},
+    this.onExtractRevealed,
   });
 
   /// The services whose map, session and settings the sections use.
@@ -69,91 +74,229 @@ class MapInspector extends StatelessWidget {
   /// Focus for Find markers when the canvas opens this tab.
   final FocusNode? markerSearchFocus;
 
+  /// Caller-owned focus targets for the tab header controls.
+  final Map<MapInspectorTab, FocusNode> tabFocus;
+
+  /// Called after the Map admits an extract reveal from Raid.
+  final VoidCallback? onExtractRevealed;
+
   @override
-  Widget build(BuildContext context) => Column(
-    key: const ValueKey('map-inspector'),
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: context.ember.hairline)),
+  State<MapInspector> createState() => _MapInspectorState();
+}
+
+class _MapInspectorState extends State<MapInspector> {
+  (String, List<CustomPin>)? _pinsKey;
+  List<CustomPin> _selectedPins = const [];
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = widget.services.settings;
+    final maps = widget.services.maps;
+    String mapId() => maps.selectedMapId ?? settings.settings.selectedMap;
+    return ListenableSelector<(String, List<CustomPin>)>(
+      listenable: Listenable.merge([settings, maps]),
+      select: () => (mapId(), settings.pins),
+      builder: (context) {
+        final selected = mapId();
+        final pins = settings.pins;
+        final key = (selected, pins);
+        if (key != _pinsKey) {
+          _pinsKey = key;
+          _selectedPins = [
+            for (final pin in pins)
+              if (pin.mapId == selected) pin,
+          ];
+        }
+        return _buildInspector(selected, _selectedPins);
+      },
+    );
+  }
+
+  Widget _buildInspector(String mapId, List<CustomPin> pins) {
+    final MapInspector(
+      :services,
+      :tab,
+      :onTab,
+      :tabFocus,
+      :clock,
+      :onExtractRevealed,
+      :markerWithoutBubble,
+      :markerSearchFocus,
+    ) = widget;
+    return Column(
+      key: const ValueKey('map-inspector'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _TabHeader(
+          tab: tab,
+          onTab: onTab,
+          focus: tabFocus,
+          pinCount: pins.length,
         ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: LayoutBuilder(
-            builder: (context, constraints) => SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SizedBox(
-                width: constraints.maxWidth.clamp(280.0, double.infinity),
-                child: SegmentedButton<MapInspectorTab>(
-                  expandedInsets: EdgeInsets.zero,
-                  showSelectedIcon: false,
-                  style: SegmentedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: const Size(0, EmberSize.segment),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    visualDensity: VisualDensity.standard,
-                    textStyle: EmberType.control,
-                    selectedBackgroundColor: context.ember.segmentOn,
+        Expanded(
+          child: SingleChildScrollView(
+            key: ValueKey(tab),
+            padding: const EdgeInsets.all(14),
+            child: switch (tab) {
+              MapInspectorTab.raid => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 14,
+                children: [
+                  _RaidSection(
+                    services: services,
+                    clock: clock ?? DateTime.now,
+                    onExtractRevealed: onExtractRevealed,
                   ),
-                  segments: [
+                  _QuestsPanel(services: services),
+                ],
+              ),
+              MapInspectorTab.plan => const SizedBox.shrink(),
+              MapInspectorTab.markers => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (markerWithoutBubble case final marker?)
+                    Padding(
+                      key: const ValueKey('marker-inspector-summary'),
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(marker.title, style: EmberType.uiHeading),
+                          Text(marker.categoryLabel, style: EmberType.label),
+                          for (final fact in marker.facts)
+                            if (fact != marker.title)
+                              Text(fact, style: EmberType.body),
+                        ],
+                      ),
+                    ),
+                  MarkerPreferences(
+                    services: services,
+                    searchFocus: markerSearchFocus,
+                  ),
+                ],
+              ),
+              MapInspectorTab.pins => _PinsSection(
+                services: services,
+                mapId: mapId,
+                pins: pins,
+              ),
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TabHeader extends StatelessWidget {
+  const _TabHeader({
+    required this.tab,
+    required this.onTab,
+    required this.focus,
+    required this.pinCount,
+  });
+
+  final MapInspectorTab tab;
+  final ValueChanged<MapInspectorTab> onTab;
+  final Map<MapInspectorTab, FocusNode> focus;
+  final int pinCount;
+
+  @override
+  Widget build(BuildContext context) {
+    final ember = context.ember;
+    const shape = BorderRadius.all(Radius.circular(EmberRadius.pill));
+    final seated = Theme.of(context).brightness == Brightness.dark
+        ? EmberShadows.seatedDark
+        : EmberShadows.seatedLight;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: ember.hairline)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: ember.raised,
+                border: Border.all(color: ember.hairline),
+                borderRadius: shape,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(2),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 2,
+                  children: [
                     for (final section in MapInspectorTab.values)
-                      ButtonSegment(
-                        value: section,
-                        label: Text(
-                          section.label,
-                          key: ValueKey('map-tab-${section.name}'),
+                      Semantics(
+                        selected: section == tab,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: shape,
+                            boxShadow: section == tab ? seated : null,
+                          ),
+                          child: TextButton(
+                            key: ValueKey('map-tab-${section.name}'),
+                            focusNode: focus[section],
+                            onPressed: () => onTab(section),
+                            style:
+                                TextButton.styleFrom(
+                                  textStyle: EmberType.control,
+                                  foregroundColor: section == tab
+                                      ? ember.ink
+                                      : ember.inkSecondary,
+                                  backgroundColor: section == tab
+                                      ? ember.segmentOn
+                                      : null,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  minimumSize: const Size(0, EmberSize.segment),
+                                  visualDensity: VisualDensity.standard,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  shape: const StadiumBorder(),
+                                ).copyWith(
+                                  side: WidgetStateProperty.resolveWith(
+                                    (states) =>
+                                        states.contains(WidgetState.focused)
+                                        ? BorderSide(
+                                            color: ember.focus,
+                                            width: 2,
+                                          )
+                                        : BorderSide.none,
+                                  ),
+                                ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              spacing: 4,
+                              children: [
+                                Text(section.label),
+                                if (section == MapInspectorTab.pins &&
+                                    pinCount > 0)
+                                  Text(
+                                    formatCount(pinCount),
+                                    style: BlackgridType.label.copyWith(
+                                      color: ember.inkTertiary,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                   ],
-                  selected: {tab},
-                  onSelectionChanged: (value) => onTab(value.single),
                 ),
               ),
             ),
           ),
         ),
       ),
-      Expanded(
-        child: SingleChildScrollView(
-          key: ValueKey(tab),
-          padding: const EdgeInsets.all(14),
-          child: switch (tab) {
-            MapInspectorTab.raid => _RaidSection(
-              services: services,
-              clock: clock ?? DateTime.now,
-            ),
-            MapInspectorTab.markers => Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (markerWithoutBubble case final marker?)
-                  Padding(
-                    key: const ValueKey('marker-inspector-summary'),
-                    padding: const EdgeInsets.only(bottom: 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(marker.title, style: EmberType.uiHeading),
-                        Text(marker.categoryLabel, style: EmberType.label),
-                        for (final fact in marker.facts)
-                          if (fact != marker.title)
-                            Text(fact, style: EmberType.body),
-                      ],
-                    ),
-                  ),
-                MarkerPreferences(
-                  services: services,
-                  searchFocus: markerSearchFocus,
-                ),
-              ],
-            ),
-            MapInspectorTab.pins => _PinsSection(services: services),
-            MapInspectorTab.quests => _QuestsPanel(services: services),
-          },
-        ),
-      ),
-    ],
-  );
+    );
+  }
 }
 
 /// The extracts the latest raid-panel screenshot matched, with its age.
@@ -161,10 +304,15 @@ class MapInspector extends StatelessWidget {
 /// A one-second timer refreshes the age, and runs only while the section is
 /// mounted and a match time exists.
 class _RaidSection extends StatefulWidget {
-  const _RaidSection({required this.services, required this.clock});
+  const _RaidSection({
+    required this.services,
+    required this.clock,
+    required this.onExtractRevealed,
+  });
 
   final AppServices services;
   final DateTime Function() clock;
+  final VoidCallback? onExtractRevealed;
 
   @override
   State<_RaidSection> createState() => _RaidSectionState();
@@ -213,6 +361,7 @@ class _RaidSectionState extends State<_RaidSection> {
     _syncTimer();
     final ember = context.ember;
     final maps = widget.services.maps;
+    final generation = maps.contentGeneration;
     final matched = widget.services.mapSession.raidMatchedAt;
     final rows = maps.raidMatchedMarkers;
     var age = matched == null
@@ -248,7 +397,11 @@ class _RaidSectionState extends State<_RaidSection> {
               filterKey: row.marker.filterKey,
               icons: widget.services.markerIcons,
               label: row.marker.name,
-              onTap: () => maps.revealMarker(row.marker.id),
+              onTap: () {
+                if (maps.revealRaidMatchedMarker(row.marker.id, generation)) {
+                  widget.onExtractRevealed?.call();
+                }
+              },
             ),
       ],
     );
@@ -257,17 +410,21 @@ class _RaidSectionState extends State<_RaidSection> {
 
 /// The pins of the current map, with Add pin and per-row removal.
 class _PinsSection extends StatelessWidget {
-  const _PinsSection({required this.services});
+  const _PinsSection({
+    required this.services,
+    required this.mapId,
+    required this.pins,
+  });
 
   final AppServices services;
+  final String mapId;
+  final List<CustomPin> pins;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([services.settings, services.maps]),
+    listenable: services.settings,
     builder: (context, _) {
       final settings = services.settings;
-      final map = services.maps.selectedMapId ?? settings.settings.selectedMap;
-      final pins = settings.pins.where((p) => p.mapId == map).toList();
       final busy = settings.busy;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -282,9 +439,9 @@ class _PinsSection extends StatelessWidget {
                       context,
                       services,
                       coordinates: MapPinCoordinates(
-                        mapId: map,
+                        mapId: mapId,
                         point: ArtworkPoint(.5, .5),
-                        frame: map == 'thelab'
+                        frame: mapId == 'thelab'
                             ? MapCoordinateFrame.labsNativeNormalized
                             : MapCoordinateFrame.legacyNormalized,
                       ),
@@ -347,8 +504,7 @@ class _PinsSection extends StatelessWidget {
   }
 }
 
-/// The Quests section, fed with the task and objective IDs of the quest
-/// markers of the current map.
+/// The current map's objective checklist, independent of artwork and extracts.
 class _QuestsPanel extends StatelessWidget {
   const _QuestsPanel({required this.services});
 
@@ -361,8 +517,16 @@ class _QuestsPanel extends StatelessWidget {
       maps: maps,
       builder: (facts) => QuestsSection(
         controller: services.manualProgress,
-        markerTaskIds: facts.questTaskIds,
-        markerObjectiveIds: facts.questObjectiveIds,
+        objectivesByTask: facts.objectivesByTask,
+        inventory: maps.inventoryLoading
+            ? QuestMapInventory.loading
+            : maps.packLoadFailure != null
+            ? QuestMapInventory.failed
+            : maps.pack == null
+            ? QuestMapInventory.loading
+            : maps.preparedMap == null
+            ? QuestMapInventory.unsupported
+            : QuestMapInventory.ready,
       ),
     );
   }

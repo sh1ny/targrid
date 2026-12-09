@@ -856,6 +856,16 @@ void main() {
       findsOneWidget,
     );
     expect(
+      tester.getBottomLeft(readOnly).dy,
+      lessThanOrEqualTo(
+        tester
+            .getTopLeft(
+              find.text('One click per group. Detail filters are below.'),
+            )
+            .dy,
+      ),
+    );
+    expect(
       find.descendant(
         of: readOnly,
         matching: find.byWidgetPredicate(

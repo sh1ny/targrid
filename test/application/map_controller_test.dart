@@ -198,6 +198,43 @@ void main() {
       expect(controller.transform.translationY, before.translationY);
     });
 
+    test('outdated extract admission leaves selection and view alone', () {
+      controller.setRaidHighlights({'west'});
+      controller.setSelectedMarker('east');
+      controller.panBy(-150, 0);
+      final before = controller.transform;
+      final generation = controller.contentGeneration;
+      controller.setRaidHighlights({});
+
+      expect(controller.revealRaidMatchedMarker('west', generation), isFalse);
+
+      expect(controller.selectedMarkerProjection?.marker.id, 'east');
+      expect(controller.transform, same(before));
+    });
+
+    test('a Raid row cannot reveal a hidden category or floor', () {
+      controller.setRaidHighlights({'gate', 'upper'});
+      controller.setSelectedMarker('east');
+      controller.setCategoryVisibility({'SharedExtracts': false});
+      final before = controller.transform;
+      final generation = controller.contentGeneration;
+      expect(controller.revealRaidMatchedMarker('gate', generation), isFalse);
+      expect(controller.revealRaidMatchedMarker('upper', generation), isFalse);
+      expect(controller.selectedMarkerProjection?.marker.id, 'east');
+      expect(controller.transform, same(before));
+    });
+
+    test('an extract row cannot reveal the same ID in a newer generation', () {
+      final generation = controller.contentGeneration;
+      controller.publishMarkers(null, changed: true);
+      controller.setRaidHighlights({'west'});
+      controller.setSelectedMarker('east');
+      final before = controller.transform;
+      expect(controller.revealRaidMatchedMarker('west', generation), isFalse);
+      expect(controller.selectedMarkerProjection?.marker.id, 'east');
+      expect(controller.transform, same(before));
+    });
+
     test('selecting elsewhere never moves the view', () {
       controller.panBy(-150, 0);
       final before = controller.transform;

@@ -119,6 +119,7 @@ class MapWorkspace extends StatefulWidget {
     this.onOpenScanner,
     this.showAnswer = true,
     this.onMarkerWithoutBubble,
+    this.canvasFocus,
   });
 
   /// The initialized application services shared with the Map screen.
@@ -139,6 +140,9 @@ class MapWorkspace extends StatefulWidget {
   /// Updates the Markers inspector when an onscreen marker has no room.
   final ValueChanged<MarkerPresentation?>? onMarkerWithoutBubble;
 
+  /// The caller-owned canvas focus node, when supplied.
+  final FocusNode? canvasFocus;
+
   @override
   State<MapWorkspace> createState() => _MapWorkspaceState();
 }
@@ -151,7 +155,10 @@ class _MapWorkspaceState extends State<MapWorkspace> {
   ViewportPoint? _hoverPoint;
   String? _selectedPin;
   String? _selectedPinMapId;
-  final _focus = FocusNode(debugLabel: 'Native map workspace');
+  FocusNode? _ownedCanvasFocus;
+  FocusNode get _focus =>
+      widget.canvasFocus ??
+      (_ownedCanvasFocus ??= FocusNode(debugLabel: 'Native map workspace'));
   final _itemFocus = FocusNode(debugLabel: 'Map item answer');
   final _reviewFocus = FocusNode(debugLabel: 'Map scan review notice');
   final _bubbleFocus = FocusNode(debugLabel: 'Map marker details');
@@ -192,7 +199,7 @@ class _MapWorkspaceState extends State<MapWorkspace> {
     services.manualProgress.removeListener(_syncQuestFilter);
     services.settings.removeListener(_syncQuestFilter);
     services.manualProgress.detach();
-    _focus.dispose();
+    _ownedCanvasFocus?.dispose();
     _itemFocus.dispose();
     _reviewFocus.dispose();
     _bubbleFocus.dispose();
@@ -227,7 +234,7 @@ class _MapWorkspaceState extends State<MapWorkspace> {
       ViewportPoint(maps.viewportSize.width / 2, maps.viewportSize.height / 2);
 
   /// Clears the selected pin once a marker is selected from outside the
-  /// workspace, such as a This raid row, so only one thing is selected.
+  /// workspace, such as a Raid row, so only one thing is selected.
   ///
   /// The workspace's own pin selections clear the marker first, so they never
   /// reach this with a marker selected.

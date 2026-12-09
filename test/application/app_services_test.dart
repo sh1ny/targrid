@@ -227,7 +227,14 @@ void main() {
     final filter = services.manualProgress.questMarkerFilter!;
     expect(filter.startedTaskIds, {'task-a'});
     expect(filter.doneObjectiveIds, {'find-a'});
-    final task = services.manualProgress.questChecklist().tasks.single;
+    final task = services.manualProgress
+        .questChecklist(
+          objectivesByTask: const {
+            'task-a': {'find-a'},
+          },
+        )
+        .tasks
+        .single;
     expect(task.id, 'task-a');
     expect(
       task.objectives.firstWhere((objective) => objective.id == 'find-a').done,

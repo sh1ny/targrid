@@ -2,22 +2,26 @@ import 'package:material_ui/material_ui.dart';
 
 import '../application/app_services.dart';
 import '../application/map_controller.dart';
+import '../application/settings_controller.dart';
 import '../domain/map_marker_query.dart';
 import '../domain/marker_categories.dart';
 import '../domain/number_text.dart';
+import '../domain/settings.dart';
 import '../maps/map_marker_icons.dart';
 import '../maps/prepared_map.dart';
 import 'ember/blackgrid_tokens.dart';
 import 'ember/ember_toggle_switch.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
+import 'listenable_selector.dart';
 
 /// What the Markers section reads from the current map's marker inventory.
 ///
 /// It is derived in one pass over the inventory and kept until the content
 /// changes, so panning and zooming never count the markers again.
 class MarkerFacts {
-  MarkerFacts._({
+  MarkerFacts._(
+    this._groups, {
     required this.generation,
     required this.mapId,
     required this.markers,
@@ -25,8 +29,7 @@ class MarkerFacts {
     required this.counts,
     required this.traders,
     required this.hasQuestMarkers,
-    required this.questTaskIds,
-    required this.questObjectiveIds,
+    required this.objectivesByTask,
   });
 
   /// The facts of the selected map in [maps].
@@ -44,8 +47,7 @@ class MarkerFacts {
     }
     final counts = <String, int>{};
     final traders = <String>{};
-    final questTaskIds = <String>{};
-    final questObjectiveIds = <String>{};
+    final objectivesByTask = <String, Set<String>>{};
     for (final marker in markers) {
       counts[marker.filterKey] = (counts[marker.filterKey] ?? 0) + 1;
       final metadata = MapMarkerMetadata(
@@ -55,25 +57,37 @@ class MarkerFacts {
         details: marker.details,
         source: marker.source,
       );
-      if (metadata.isQuest) {
-        traders.addAll(metadata.traders);
-        if (metadata.questTaskId case final taskId?) questTaskIds.add(taskId);
-        if (metadata.sourceId case final objectiveId?) {
-          questObjectiveIds.add(objectiveId);
-        }
+      if (metadata.isQuest) traders.addAll(metadata.traders);
+      if ((marker.filterKey, metadata.questTaskId, metadata.sourceId) case (
+        'QuestItems' || 'QuestObjectives',
+        final taskId?,
+        final objectiveId?,
+      )) {
+        (objectivesByTask[taskId] ??= {}).add(objectiveId);
       }
     }
+    final keys = markerPreferenceKeys(maps.applicableCategories);
+    final groups = <(String, List<String>)>[];
+    for (final (label, categories) in markerCategoryGroups) {
+      final applicable = categories
+          .where(keys.contains)
+          .toList(growable: false);
+      if (applicable.isNotEmpty) groups.add((label, applicable));
+    }
     return _cache[maps] = MarkerFacts._(
+      groups,
       generation: maps.contentGeneration,
       mapId: maps.selectedMapId,
       markers: markers,
-      keys: List.unmodifiable(markerPreferenceKeys(maps.applicableCategories)),
+      keys: List.unmodifiable(keys),
       counts: Map.unmodifiable(counts),
       traders: List.unmodifiable(traders.toList()..sort()),
       hasQuestMarkers:
           (counts['QuestItems'] ?? 0) + (counts['QuestObjectives'] ?? 0) > 0,
-      questTaskIds: Set.unmodifiable(questTaskIds),
-      questObjectiveIds: Set.unmodifiable(questObjectiveIds),
+      objectivesByTask: Map.unmodifiable({
+        for (final entry in objectivesByTask.entries)
+          entry.key: Set<String>.unmodifiable(entry.value),
+      }),
     );
   }
 
@@ -100,17 +114,19 @@ class MarkerFacts {
   /// Whether the map has quest objective or quest item markers.
   final bool hasQuestMarkers;
 
-  /// The task IDs carried by the map's quest markers.
-  final Set<String> questTaskIds;
+  /// The distinct objective IDs of each task found in this map's inventory.
+  final Map<String, Set<String>> objectivesByTask;
 
-  /// The objective IDs carried by the map's quest markers.
-  final Set<String> questObjectiveIds;
+  final List<(String, List<String>)> _groups;
+
+  int _count(String key, int pinCount) =>
+      key == 'CustomPins' ? pinCount : counts[key] ?? 0;
 }
 
 /// Builds [builder] with the [MarkerFacts] of the map [maps] shows.
 ///
-/// It builds again only when the content generation, the marker inventory or
-/// the selected map changes, never for a pan or a zoom.
+/// It rebuilds when the selected map, its inventory or its metadata readiness
+/// changes, not for a pan or a zoom.
 class MarkerFactsBuilder extends StatelessWidget {
   /// Creates a builder over the map `maps` shows.
   const MarkerFactsBuilder({
@@ -127,10 +143,18 @@ class MarkerFactsBuilder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) =>
-      _Selector<(int, List<PreparedMarker>, String?)>(
+      ListenableSelector<
+        (int, List<PreparedMarker>, String?, bool, Object?, PreparedMap?)
+      >(
         listenable: maps,
-        select: () =>
-            (maps.contentGeneration, maps.activeMarkers, maps.selectedMapId),
+        select: () => (
+          maps.contentGeneration,
+          maps.activeMarkers,
+          maps.selectedMapId,
+          maps.inventoryLoading,
+          maps.packLoadFailure,
+          maps.preparedMap,
+        ),
         builder: (context) => builder(MarkerFacts.of(maps)),
       );
 }
@@ -192,65 +216,10 @@ class _BadgePainter extends CustomPainter {
       old.filterKey != filterKey || old.dimmed != dimmed || old.icons != icons;
 }
 
-/// Rebuilds [builder] only when [select] returns a different value.
+/// Group chips, filters and detail switches for the selected map.
 ///
-/// It ignores the notifications that leave the selected value alone, such as
-/// a pan or a zoom.
-class _Selector<T> extends StatefulWidget {
-  const _Selector({
-    required this.listenable,
-    required this.select,
-    required this.builder,
-  });
-
-  final Listenable listenable;
-  final T Function() select;
-  final Widget Function(BuildContext context) builder;
-
-  @override
-  State<_Selector<T>> createState() => _SelectorState<T>();
-}
-
-class _SelectorState<T> extends State<_Selector<T>> {
-  late T _value;
-
-  @override
-  void initState() {
-    super.initState();
-    _value = widget.select();
-    widget.listenable.addListener(_check);
-  }
-
-  @override
-  void didUpdateWidget(_Selector<T> oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.listenable != widget.listenable) {
-      oldWidget.listenable.removeListener(_check);
-      widget.listenable.addListener(_check);
-    }
-    _value = widget.select();
-  }
-
-  @override
-  void dispose() {
-    widget.listenable.removeListener(_check);
-    super.dispose();
-  }
-
-  void _check() {
-    final next = widget.select();
-    if (next != _value && mounted) setState(() => _value = next);
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.builder(context);
-}
-
-/// The Markers section: filters, bulk switches and the marker rows.
-///
-/// The filters come first: a marker search, a quest name filter and one chip
-/// per trader of the map plus All. Show all and Hide all set every row of the
-/// map. Saving marker filters lives in Settings, not here.
+/// The group chips come first, followed by search, quest filters, bulk actions
+/// and individual categories. All switches use the same marker preferences.
 class MarkerPreferences extends StatelessWidget {
   /// Creates the section for the map `services.maps` shows.
   const MarkerPreferences({
@@ -268,7 +237,7 @@ class MarkerPreferences extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final maps = services.maps;
-    return _Selector<(int, List<PreparedMarker>, String)>(
+    return ListenableSelector<(int, List<PreparedMarker>, String)>(
       listenable: maps,
       select: () =>
           (maps.contentGeneration, maps.activeMarkers, maps.questTrader),
@@ -286,85 +255,233 @@ class MarkerPreferences extends StatelessWidget {
               ))
             active,
         ];
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextFormField(
-              key: const ValueKey('marker-section-search'),
-              focusNode: searchFocus,
-              initialValue: maps.search,
-              decoration: const InputDecoration(
-                labelText: 'Find markers',
-                hintText: 'door, tunnel',
-              ),
-              onChanged: maps.setSearch,
-            ),
-            const SizedBox(height: EmberSpace.sm),
-            TextFormField(
-              key: const ValueKey('marker-quest-name'),
-              initialValue: maps.questName,
-              decoration: const InputDecoration(
-                labelText: 'Quest name contains',
-              ),
-              onChanged: (value) => maps.setQuestFilters(name: value),
-            ),
-            const SizedBox(height: EmberSpace.md),
-            Text(
-              'Quest trader',
-              style: EmberType.label.copyWith(color: context.ember.inkTertiary),
-            ),
-            const SizedBox(height: EmberSpace.xs),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                _TraderChip(
-                  chipKey: const ValueKey('trader-chip-all'),
-                  label: 'All',
-                  selected: allActive,
-                  onSelected: () => maps.setQuestFilters(trader: ''),
+        final settings = services.settings;
+        return ListenableBuilder(
+          listenable: settings,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextFormField(
+                key: const ValueKey('marker-section-search'),
+                focusNode: searchFocus,
+                initialValue: maps.search,
+                decoration: const InputDecoration(
+                  labelText: 'Find markers',
+                  hintText: 'door, tunnel',
                 ),
-                for (final name in traders)
-                  _TraderChip(
-                    chipKey: ValueKey('trader-chip-$name'),
-                    label: name,
-                    selected:
-                        !allActive &&
-                        name.toLowerCase() == active.toLowerCase(),
-                    onSelected: () => maps.setQuestFilters(trader: name),
-                  ),
-              ],
-            ),
-            const SizedBox(height: EmberSpace.sm),
-            ListenableBuilder(
-              listenable: services.settings,
-              builder: (context, _) => Wrap(
-                spacing: EmberSpace.xs,
+                onChanged: maps.setSearch,
+              ),
+              const SizedBox(height: EmberSpace.sm),
+              TextFormField(
+                key: const ValueKey('marker-quest-name'),
+                initialValue: maps.questName,
+                decoration: const InputDecoration(
+                  labelText: 'Quest name contains',
+                ),
+                onChanged: (value) => maps.setQuestFilters(name: value),
+              ),
+              const SizedBox(height: EmberSpace.md),
+              Text(
+                'Quest trader',
+                style: EmberType.label.copyWith(
+                  color: context.ember.inkTertiary,
+                ),
+              ),
+              const SizedBox(height: EmberSpace.xs),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
                 children: [
-                  for (final (label, value) in [
-                    ('Show all', true),
-                    ('Hide all', false),
-                  ])
-                    TextButton(
-                      onPressed: services.settings.busy
-                          ? null
-                          : () => services.settings.save(
-                              (current) => current.copyWith(
-                                markerFilters: {
-                                  ...current.markerFilters,
-                                  for (final key in facts.keys) key: value,
-                                },
-                              ),
-                            ),
-                      child: Text(label),
+                  _TraderChip(
+                    chipKey: const ValueKey('trader-chip-all'),
+                    label: 'All',
+                    selected: allActive,
+                    onSelected: () => maps.setQuestFilters(trader: ''),
+                  ),
+                  for (final name in traders)
+                    _TraderChip(
+                      chipKey: ValueKey('trader-chip-$name'),
+                      label: name,
+                      selected:
+                          !allActive &&
+                          name.toLowerCase() == active.toLowerCase(),
+                      onSelected: () => maps.setQuestFilters(trader: name),
                     ),
                 ],
               ),
-            ),
-            MarkerRows(services: services),
-          ],
+              const SizedBox(height: EmberSpace.sm),
+            ],
+          ),
+          builder: (context, filters) {
+            final mapId = facts.mapId ?? settings.settings.selectedMap;
+            final pinCount = settings.pins
+                .where((pin) => pin.mapId == mapId)
+                .length;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _MarkerGroupChips(
+                  facts: facts,
+                  settings: settings,
+                  pinCount: pinCount,
+                ),
+                const SizedBox(height: EmberSpace.md),
+                filters!,
+                Wrap(
+                  spacing: EmberSpace.xs,
+                  children: [
+                    for (final (label, value) in [
+                      ('Show all', true),
+                      ('Hide all', false),
+                    ])
+                      TextButton(
+                        onPressed: settings.busy
+                            ? null
+                            : () => settings.save(
+                                (current) =>
+                                    _setCategories(current, facts.keys, value),
+                              ),
+                        child: Text(label),
+                      ),
+                  ],
+                ),
+                _MarkerRows(
+                  services: services,
+                  facts: facts,
+                  pinCount: pinCount,
+                ),
+              ],
+            );
+          },
         );
       },
+    );
+  }
+}
+
+bool _categoryOn(AppSettings settings, String key) =>
+    settings.markerFilters[key] ?? true;
+
+AppSettings _setCategories(AppSettings settings, List<String> keys, bool on) =>
+    settings.copyWith(
+      markerFilters: {
+        ...settings.markerFilters,
+        for (final key in keys) key: on,
+      },
+    );
+
+class _MarkerGroupChips extends StatelessWidget {
+  const _MarkerGroupChips({
+    required this.facts,
+    required this.settings,
+    required this.pinCount,
+  });
+
+  final MarkerFacts facts;
+  final SettingsController settings;
+  final int pinCount;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: EmberSpace.xs,
+    children: [
+      Text(
+        'One click per group. Detail filters are below.',
+        style: EmberType.label.copyWith(color: context.ember.inkSecondary),
+      ),
+      Wrap(
+        key: const ValueKey('marker-group-chips'),
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final (label, keys) in facts._groups)
+            _MarkerGroupChip(
+              label: label,
+              count: keys.fold(
+                0,
+                (count, key) => count + facts._count(key, pinCount),
+              ),
+              pressed: keys.every((key) => _categoryOn(settings.settings, key)),
+              onPressed: settings.busy
+                  ? null
+                  : () => settings.save(
+                      (current) => _setCategories(
+                        current,
+                        keys,
+                        !keys.every((key) => _categoryOn(current, key)),
+                      ),
+                    ),
+            ),
+        ],
+      ),
+    ],
+  );
+}
+
+class _MarkerGroupChip extends StatelessWidget {
+  const _MarkerGroupChip({
+    required this.label,
+    required this.count,
+    required this.pressed,
+    required this.onPressed,
+  });
+
+  final String label;
+  final int count;
+  final bool pressed;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ember = context.ember;
+    final formatted = formatCount(count);
+    return MergeSemantics(
+      key: ValueKey('marker-chip-$label'),
+      child: Semantics(
+        label: '$label, $formatted',
+        toggled: pressed,
+        enabled: onPressed != null,
+        child: OutlinedButton(
+          onPressed: onPressed,
+          style:
+              OutlinedButton.styleFrom(
+                textStyle: EmberType.control,
+                foregroundColor: pressed
+                    ? ember.accentText
+                    : ember.inkSecondary,
+                backgroundColor: pressed ? ember.accentSoft : ember.raised,
+                minimumSize: const Size(0, EmberSize.segment),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                visualDensity: VisualDensity.standard,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: const StadiumBorder(),
+              ).copyWith(
+                side: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.focused)
+                      ? BorderSide(color: ember.focus, width: 2)
+                      : BorderSide(
+                          color: pressed
+                              ? ember.accentLine
+                              : ember.hairlineStrong,
+                        ),
+                ),
+              ),
+          child: ExcludeSemantics(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 4,
+              children: [
+                Text(label),
+                Text(
+                  formatted,
+                  style: BlackgridType.label.copyWith(color: ember.inkTertiary),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -399,69 +516,51 @@ class _TraderChip extends StatelessWidget {
 /// count on this map and a switch. Clicking anywhere on a row shows or hides
 /// the category through `services.settings.setMarker`; a hidden row dims its
 /// badge and label. Rows ignore clicks while settings are being saved.
-class MarkerRows extends StatelessWidget {
-  /// Creates the rows for the map `services.maps` shows.
-  const MarkerRows({super.key, required this.services});
+class _MarkerRows extends StatelessWidget {
+  const _MarkerRows({
+    required this.services,
+    required this.facts,
+    required this.pinCount,
+  });
 
-  /// The services whose settings and marker icons the rows use.
   final AppServices services;
+  final MarkerFacts facts;
+  final int pinCount;
 
   @override
   Widget build(BuildContext context) {
-    final maps = services.maps;
-    return _Selector<(int, List<PreparedMarker>, String?)>(
-      listenable: maps,
-      select: () =>
-          (maps.contentGeneration, maps.activeMarkers, maps.selectedMapId),
-      builder: (context) {
-        final facts = MarkerFacts.of(maps);
-        return ListenableBuilder(
-          listenable: services.settings,
-          builder: (context, _) {
-            final settings = services.settings;
-            final mapId = maps.selectedMapId ?? settings.settings.selectedMap;
-            final pins = settings.pins.where((p) => p.mapId == mapId).length;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final (title, keys) in markerCategoryGroups)
-                  if (keys.any(facts.keys.contains)) ...[
-                    _GroupHeading(title),
-                    for (final key in keys)
-                      if (facts.keys.contains(key))
-                        _MarkerRow(
-                          key: ValueKey('marker-row-$key'),
-                          switchKey: ValueKey('marker-switch-$key'),
-                          filterKey: key,
-                          icons: services.markerIcons,
-                          count: key == 'CustomPins'
-                              ? pins
-                              : facts.counts[key] ?? 0,
-                          shown: settings.settings.markerFilters[key] ?? true,
-                          onToggle: settings.busy
-                              ? null
-                              : () {
-                                  final shown =
-                                      settings.settings.markerFilters[key] ??
-                                      true;
-                                  settings.setMarker(key, !shown);
-                                },
-                        ),
-                    if (title == 'Quests' && facts.hasQuestMarkers)
-                      _ShowAllQuestsRow(
-                        on: settings.settings.showAllQuests,
-                        onToggle: settings.busy
-                            ? null
-                            : () => settings.setShowAllQuests(
-                                !settings.settings.showAllQuests,
-                              ),
-                      ),
-                  ],
-              ],
-            );
-          },
-        );
-      },
+    final settings = services.settings;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final (title, keys) in facts._groups) ...[
+          _GroupHeading(title),
+          for (final key in keys)
+            _MarkerRow(
+              key: ValueKey('marker-row-$key'),
+              switchKey: ValueKey('marker-switch-$key'),
+              filterKey: key,
+              icons: services.markerIcons,
+              count: facts._count(key, pinCount),
+              shown: _categoryOn(settings.settings, key),
+              onToggle: settings.busy
+                  ? null
+                  : () => settings.setMarker(
+                      key,
+                      !_categoryOn(settings.settings, key),
+                    ),
+            ),
+          if (title == 'Quests' && facts.hasQuestMarkers)
+            _ShowAllQuestsRow(
+              on: settings.settings.showAllQuests,
+              onToggle: settings.busy
+                  ? null
+                  : () => settings.setShowAllQuests(
+                      !settings.settings.showAllQuests,
+                    ),
+            ),
+        ],
+      ],
     );
   }
 }
