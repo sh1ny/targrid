@@ -593,6 +593,11 @@ void main() {
     expect(h.services.maps.preparedMap, isNull);
     expect(_floorControl, findsNothing);
     expect(_picker, findsOneWidget);
+    expect(find.text('Map data could not be opened'), findsOneWidget);
+    expect(find.text('Restart Targrid to try again.'), findsOneWidget);
+    expect(find.text('Map picture could not be loaded'), findsNothing);
+    expect(find.text('Choose another map in the picker.'), findsNothing);
+    expect(find.textContaining('Fixture pack is unreadable'), findsNothing);
   });
 
   testWidgets('map-controls: Artwork unavailable', (tester) async {

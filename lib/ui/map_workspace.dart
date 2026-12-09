@@ -925,6 +925,33 @@ class _MapWorkspaceState extends State<MapWorkspace> {
     );
   }
 
+  Widget _mapPlaceholder(bool checkingArtwork, VoidCallback? openArtwork) {
+    if (!maps.loading && maps.packLoadFailure != null) {
+      return const _MapStateNote(
+        'Map data could not be opened',
+        'Restart Targrid to try again.',
+        tone: EmberBannerTone.error,
+      ).build('map-metadata-state');
+    }
+    if (maps.loading || checkingArtwork) {
+      return Text(
+        checkingArtwork ? 'Checking saved artwork…' : 'Loading map picture…',
+        style: EmberType.body.copyWith(color: _overlayInk.inkSecondary),
+      );
+    }
+    return _MapStateNote(
+      maps.unavailable ? 'Map unavailable' : 'Map picture could not be loaded',
+      openArtwork == null
+          ? 'Choose another map in the picker.'
+          : 'The map picture is not available.',
+      onAction: openArtwork,
+      actionLabel: 'Open Maps in Settings',
+      tone: maps.error == null
+          ? EmberBannerTone.neutral
+          : EmberBannerTone.error,
+    ).build('map-artwork-state');
+  }
+
   _MapStateNote? _markerNote(List<CustomPin> mapPins, bool showPins) {
     final (reason: initial, :offKeys) = maps.markerAvailability;
     if (initial == MapMarkerAvailability.matches) return null;
@@ -1317,30 +1344,10 @@ class _MapWorkspaceState extends State<MapWorkspace> {
                                         constraints: const BoxConstraints(
                                           maxWidth: 360,
                                         ),
-                                        child: maps.loading || checkingArtwork
-                                            ? Text(
-                                                checkingArtwork
-                                                    ? 'Checking saved artwork…'
-                                                    : 'Loading map picture…',
-                                                style: EmberType.body.copyWith(
-                                                  color:
-                                                      _overlayInk.inkSecondary,
-                                                ),
-                                              )
-                                            : _MapStateNote(
-                                                maps.unavailable
-                                                    ? 'Map unavailable'
-                                                    : 'Map picture could not be loaded',
-                                                openArtwork == null
-                                                    ? 'Choose another map in the picker.'
-                                                    : 'The map picture is not available.',
-                                                onAction: openArtwork,
-                                                actionLabel:
-                                                    'Open Maps in Settings',
-                                                tone: maps.error == null
-                                                    ? EmberBannerTone.neutral
-                                                    : EmberBannerTone.error,
-                                              ).build('map-artwork-state'),
+                                        child: _mapPlaceholder(
+                                          checkingArtwork,
+                                          openArtwork,
+                                        ),
                                       ),
                                     ),
                                   ),

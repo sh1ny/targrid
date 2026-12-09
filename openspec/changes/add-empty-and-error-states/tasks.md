@@ -42,6 +42,7 @@
 | map-controls: Map artwork states preserve the usable map | Checking then using saved artwork | `test/ui/runtime_artwork_settings_test.dart` | a pending artwork check gives way to the ready picture | green |
 | map-controls: Map artwork states preserve the usable map | No saved artwork | `test/ui/runtime_artwork_settings_test.dart` | unavailable viewport exposes no canvas markers or pins | green |
 | map-controls: Map artwork states preserve the usable map | A picture fails after one was drawn | `test/ui/map_answer_card_test.dart` | picture failure banner keeps a usable scene and reachable controls | green |
+| map-controls: Map artwork states preserve the usable map | Map data could not be opened | `test/ui/map_workspace_controls_test.dart` | map-controls: Map with no floors | green |
 | map-controls: Read latest screenshot is in the picker | Reading the latest screenshot | `test/ui/map_workspace_controls_test.dart` | map-controls: Reading the latest screenshot | green |
 | map-controls: Read latest screenshot is in the picker | No screenshot folder | `test/ui/map_workspace_controls_test.dart` | map-controls: No screenshot folder | green |
 | map-controls: Read latest screenshot is in the picker | A read is running | `test/ui/map_workspace_controls_test.dart` | map-controls: A read is running | green |
@@ -127,7 +128,7 @@
 
 - [x] 7.1 Run format, strict OpenSpec validation and the release-notes check. Before broad local Dart checks, run the gaming check. If it permits them run `mise run analyze` and `mise run test`; otherwise run the targeted offline tests locally and require the same two gates in PR CI. Use fixtures for state and layout tests; run `mise run maps:check` before checks that require the verified cache, subject to the same gaming gate. Record live-game verification as not run; the owner checks it at the M13 close.
 
-Verification: format, strict OpenSpec, release notes and analysis passed. The pinned offline suite passed all 4,121 tests. That includes the dark-map notice in the light room, partial-group labels, and Scanner's retained history and catalog failure views. The offline suite does not use the artwork qualification cache. Live-game verification was not run; the owner checks it at the M13 close.
+Verification: format, strict OpenSpec, release notes and analysis passed. The pinned offline suite passed 4,121 app tests and 165 progress package tests, including the Map data failure case added after pre-ship review. The suite does not use the artwork qualification cache. Live-game verification was not run; the owner checks it at the M13 close.
 
 ## Workflow follow-up
 

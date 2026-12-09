@@ -92,9 +92,9 @@ TIER: FULL
 ## Carried constraints
 
 - **C1:** Search keeps nonmatches drawable, clickable and eligible for a bubble. Kind: invariant. Destination: spec: `specs/map-controls/spec.md` → Requirement: The Map explains why markers are absent.
-- **C2:** The note is not an answer, and does not change the scope or lifetime of an inspection. Kind: invariant. Destination: ADR 0066.
+- **C2:** The note is not an answer, and does not change the scope or lifetime of an inspection. Kind: invariant. Destination: spec: `specs/map-controls/spec.md` → Requirement: Marker notes sit below the answer and lead to filters.
 - **C3:** The catalog's own failure text stays intact and rendering the banner never initiates a request. Kind: invariant. Destination: spec: `specs/settings-page/spec.md` → Requirement: Item data failure reports the cause and what stayed available.
-- **C4:** Per-map availability still comes from the artwork owner. Kind: invariant. Destination: ADR 0065.
+- **C4:** Per-map availability still comes from the artwork owner. Kind: invariant. Destination: spec: `specs/map-controls/spec.md` → Requirement: Map artwork states preserve the usable map.
 - **C5:** The existing screenshot status and its next step survive switching to polling. Kind: invariant. Destination: spec: `specs/workspace-shell/spec.md` → Requirement: Screenshot polling keeps the next step.
 
 ## Diagrams (FULL)

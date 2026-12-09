@@ -34,7 +34,7 @@ Map SHALL show one compact note for the selected map and its visible floors when
 - **THEN** the note stays visible while Targrid keeps drawing the usable picture
 
 ### Requirement: Marker notes sit below the answer and lead to filters
-The note SHALL share the top band and width limit of the Map card and review notice. It SHALL be 8 px below the last visible answer float or alone when neither shows. The fallback SHALL place the side controls below the whole stack. The note SHALL NOT coexist with an open marker bubble. Show filters SHALL select the existing Markers tab and open the inspector without changing map, floor, or filters.
+The note SHALL share the top band and width limit of the Map card and review notice. It SHALL be 8 px below the last visible answer float or alone when neither shows. The fallback SHALL place the side controls below the whole stack. The note SHALL NOT coexist with an open marker bubble or change the scope or lifetime of an inspection. Show filters SHALL select the existing Markers tab and open the inspector without changing map, floor, or filters.
 
 #### Scenario: Note and Map controls are reachable
 - **WHEN** the note, or a failed-picture notice over a retained picture, is shown alone, below a card, below a review notice, or below both on the Map at 960 × 720, 1,081 × 720 and 1,920 × 1,080 in either Ember room
@@ -57,7 +57,7 @@ The note SHALL share the top band and width limit of the Map card and review not
 - **THEN** the existing Markers tab opens with the current filters intact, focus moves to its controls, and a closing overlay restores the action's focus if it is still visible or the Map's normal fallback if it is gone
 
 ### Requirement: Map artwork states preserve the usable map
-Map SHALL distinguish checking, unavailable artwork, and a picture that failed to load. While a usable picture is being replaced, it SHALL retain the existing picture. An inline failure notice SHALL describe whether the old picture remains and point to Maps in Settings if the action is available. The notice SHALL NOT expose file paths or throw away markers, floors, or a retained scene.
+Map SHALL use the artwork owner's per-map status to distinguish checking, unavailable artwork, and a failed picture. It SHALL keep usable data and artwork for the current map and floors. An inline artwork failure notice SHALL say whether the picture remains and offer Maps in Settings when available. A failed map list read SHALL instead suggest restarting Targrid. Notices SHALL NOT expose file paths.
 
 #### Scenario: Checking then using saved artwork
 - **WHEN** the selected map checks its saved artwork and finds a usable picture
@@ -70,6 +70,10 @@ Map SHALL distinguish checking, unavailable artwork, and a picture that failed t
 #### Scenario: A picture fails after one was drawn
 - **WHEN** a new picture request fails and a previous picture for the active map and floors is still usable
 - **THEN** the old picture stays visible with inline recovery copy in the top-band slot, without a raw path or decoder error
+
+#### Scenario: Map data could not be opened
+- **WHEN** Targrid cannot open its list of maps
+- **THEN** Map says "Map data could not be opened" and suggests restarting Targrid without asking the player to choose another map or open artwork settings
 
 ## MODIFIED Requirements
 
