@@ -99,11 +99,23 @@ class BlackgridColors extends ThemeExtension<BlackgridColors> {
 
 /// Blackgrid's own type roles, kept out of the shared Ember kit.
 abstract final class BlackgridType {
-  /// The verdict word on a plate: Geist 600, 22px, line height 1.2.
+  static const _figures = [FontFeature.tabularFigures()];
+
+  /// The app's heading role, with tabular digits.
+  static final heading = EmberType.uiHeading.copyWith(fontFeatures: _figures);
+
+  /// The app's controls, with tabular digits.
+  static final control = EmberType.control.copyWith(fontFeatures: _figures);
+
+  /// The app's counts, captions and time labels, with tabular digits.
+  static final label = EmberType.label.copyWith(fontFeatures: _figures);
+
+  /// The verdict word and price on a plate, with tabular digits.
   static const TextStyle verdict = TextStyle(
     fontFamily: EmberType.sans,
     fontSize: 22,
     fontWeight: FontWeight.w600,
     height: 1.2,
+    fontFeatures: _figures,
   );
 }

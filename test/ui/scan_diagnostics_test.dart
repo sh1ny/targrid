@@ -9,12 +9,36 @@ import 'package:targrid/ui/scan_evidence_panel.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../application/support/fake_scan_ports.dart' show FakeScanClock;
+import '../support/rendered_text_style.dart';
 import 'support/scan_ui_support.dart';
 
 /// Ticks per millisecond of the fake clock (10 MHz).
 const _msTicks = 10000;
 
-Future<ScanUiRig> _pump(WidgetTester tester) async {
+final class _PublishedScan extends ChangeNotifier implements ScanCoordinator {
+  _PublishedScan(this.latest, {this.clock});
+
+  @override
+  final ScanReport latest;
+
+  @override
+  final ScanClock? clock;
+
+  @override
+  ScanReport? get lastAccepted => null;
+
+  @override
+  List<ScanReport> get recent => [latest];
+
+  @override
+  Future<void> dispose() async => super.dispose();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Future<ScanUiRig> _pump(WidgetTester tester, {ScanCoordinator? shown}) async {
   tester.view.physicalSize = const Size(340, 2600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -28,7 +52,7 @@ Future<ScanUiRig> _pump(WidgetTester tester) async {
       home: Scaffold(
         body: SingleChildScrollView(
           child: ScanDiagnostics(
-            scanner: rig.coordinator,
+            scanner: shown ?? rig.coordinator,
             catalog: rig.catalog,
           ),
         ),
@@ -121,6 +145,23 @@ Future<void> _reject(
 }
 
 void main() {
+  testWidgets('scan identifiers are not grouped', (tester) async {
+    final scan = _PublishedScan(
+      ScanReport(
+        id: 1234,
+        utc: DateTime.utc(2026),
+        end: const ScanRejected(reason: ScanRejectReason.catalogUnavailable),
+        timeline: const ScanTimeline(trigger: 0),
+        droppedTriggers: 0,
+        supersededTriggers: 0,
+      ),
+    );
+    addTearDown(scan.dispose);
+    await _pump(tester, shown: scan);
+    expect(find.text('Scan #1234'), findsOneWidget);
+    expect(find.textContaining('#1,234'), findsNothing);
+  });
+
   testWidgets(
     'accepted scan shows number, item id, pass, score, crop and text',
     (tester) async {
@@ -207,6 +248,30 @@ void main() {
     expect(_text(tester, 'scan-timing-targeted-vision'), 'Vision 90 ms');
     expect(_text(tester, 'scan-timing-targeted-matching'), 'Matching 180 ms');
     expect(_text(tester, 'scan-timing-total'), 'Total 180 ms');
+  });
+
+  testWidgets('diagnostic durations use tabular Geist without grouping', (
+    tester,
+  ) async {
+    final scan = _PublishedScan(
+      ScanReport(
+        id: 1,
+        utc: DateTime.utc(2026),
+        end: const ScanRejected(reason: ScanRejectReason.catalogUnavailable),
+        timeline: const ScanTimeline(
+          trigger: 0,
+          published: 12345000,
+          targeted: PassTimeline(captureAnswered: 12345000),
+        ),
+        droppedTriggers: 0,
+        supersededTriggers: 0,
+      ),
+      clock: FakeScanClock(),
+    );
+    addTearDown(scan.dispose);
+    await _pump(tester, shown: scan);
+    final capture = find.text('Capture 1234.5 ms');
+    expectTabularGeist(renderedTextStyle(tester, capture));
   });
 
   testWidgets('absent stages are shown as absent, not 0', (tester) async {

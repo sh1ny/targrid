@@ -282,6 +282,15 @@ void main() {
       },
     );
 
+    test('groups fractional needs and yield independently', () {
+      final v = _row(
+        _craft(count: 1250.5, productCount: 1234.25),
+        NeedState.irrelevant,
+      );
+      expect(v.needs, 'Needs 1,250.5');
+      expect(v.title, 'Gunpowder "Kite" ×1,234.25');
+    });
+
     test('a needed-now hideout row shows need, remaining and its FIR rule', () {
       final v = _row(
         _req(

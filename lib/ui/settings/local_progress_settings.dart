@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../application/manual_progress_controller.dart';
 import '../../application/task_log_progress_controller.dart';
 import '../../domain/catalog.dart';
+import '../../domain/number_text.dart';
 import '../../domain/progress_wipe_store.dart';
+import '../ember/blackgrid_tokens.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import '../labels.dart';
@@ -109,7 +111,7 @@ class _LocalProgressSettingsState extends State<LocalProgressSettings> {
     builder: (context, _) {
       final controller = widget.controller;
       final ember = context.ember;
-      final note = EmberType.label.copyWith(color: ember.inkTertiary);
+      final note = BlackgridType.label.copyWith(color: ember.inkTertiary);
       final error = EmberType.label.copyWith(color: ember.errInk);
       final reason =
           controller.disabledReason ??
@@ -249,12 +251,13 @@ String _resultText(TaskLogRunResult result) {
       '${finished.hour.toString().padLeft(2, '0')}:'
       '${finished.minute.toString().padLeft(2, '0')}';
   return '$kind · $modes · $time\n'
-      '${result.foldersRead} folders read · ${result.eventsRecorded} events recorded\n'
-      'Skipped: ${result.skippedNoMode} no mode · '
-      '${result.rejectedRecords} rejected · '
-      '${result.identityOverBudget} record IDs too long · '
-      '${result.conflictingRecords} conflicting records\n'
-      '${result.unreadableFolders} unreadable folders'
+      '${formatCount(result.foldersRead)} folders read · '
+      '${formatCount(result.eventsRecorded)} events recorded\n'
+      'Skipped: ${formatCount(result.skippedNoMode)} no mode · '
+      '${formatCount(result.rejectedRecords)} rejected · '
+      '${formatCount(result.identityOverBudget)} record IDs too long · '
+      '${formatCount(result.conflictingRecords)} conflicting records\n'
+      '${formatCount(result.unreadableFolders)} unreadable folders'
       '${result.stoppedByRaid ? '\nStopped by a raid' : ''}'
       '${result.lastStoredFolder == null ? '' : '\nLast stored folder: ${result.lastStoredFolder}'}'
       '${result.failure == null ? '' : '\nFailed: ${result.failure}'}'

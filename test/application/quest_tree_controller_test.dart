@@ -375,6 +375,26 @@ void main() {
     ]);
   });
 
+  test('groups reward badges and their accessible grant quantities', () async {
+    await h.start(
+      questSnapshot(
+        traders: [_mechanic],
+        items: [_marker],
+        tasks: [
+          _quest(
+            'task',
+            'mechanic',
+            start: [CatalogItemReward(itemId: 'marker', quantity: 1234)],
+          ),
+        ],
+      ),
+    );
+    final q = h.quests..chooseReward('marker');
+    final reward = q.rewardMatches['task']!;
+    expect(reward.badge, '×1,234');
+    expect(reward.accessibleLabel(_marker.name), contains('1,234 on start'));
+  });
+
   test('quest-tree: Quantity unknown', () async {
     await h.start(
       questSnapshot(

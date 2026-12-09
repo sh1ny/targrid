@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../application/scan_coordinator.dart';
+import '../domain/number_text.dart';
 import '../domain/settings.dart';
 import '../data/scan_frame_recorder.dart';
 
@@ -35,7 +36,9 @@ abstract final class LiveScanLines {
   /// ran.
   static String? recordingText(ScanRecordingStatus status) {
     final folder = status.folder;
-    final counts = '${status.written} written, ${status.dropped} dropped';
+    final counts =
+        '${formatCount(status.written)} written, '
+        '${formatCount(status.dropped)} dropped';
     final where = folder == null ? '' : ' — $folder';
     final stopped = switch (status.stopReason) {
       ScanRecordingCapReached() =>

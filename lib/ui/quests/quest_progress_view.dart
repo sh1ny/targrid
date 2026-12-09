@@ -7,6 +7,8 @@ import '../../application/manual_progress_controller.dart';
 import '../../application/quest_tree_controller.dart';
 import '../../domain/catalog.dart';
 import '../../domain/local_progress.dart';
+import '../../domain/number_text.dart';
+import '../ember/blackgrid_tokens.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import '../labels.dart';
@@ -68,7 +70,9 @@ class QuestProgressView extends StatelessWidget {
     final missingTraders =
         catalog.traders == null ||
         catalog.traders!.any((trader) => trader.levels == null);
-    final note = EmberType.label.copyWith(color: context.ember.inkSecondary);
+    final note = BlackgridType.label.copyWith(
+      color: context.ember.inkSecondary,
+    );
 
     return ListView.builder(
       key: const ValueKey('quest-progress-scroll'),
@@ -149,11 +153,11 @@ class _Goal extends StatelessWidget {
         if (goal case (:final flags, :final finishedCount)) ...[
           Text(
             finishedCount == null
-                ? 'Finished quests unknown · ${flags.requiredCount} $questLabel quests'
-                : '$finishedCount of ${flags.requiredCount} $questLabel quests finished',
-            style: EmberType.control,
+                ? 'Finished quests unknown · ${formatCount(flags.requiredCount)} $questLabel quests'
+                : '${formatCount(finishedCount)} of ${formatCount(flags.requiredCount)} $questLabel quests finished',
+            style: BlackgridType.control,
           ),
-          Text('${flags.uncheckedCount} unchecked', style: note),
+          Text('${formatCount(flags.uncheckedCount)} unchecked', style: note),
         ] else
           const Text(
             'Requirements unavailable for this mode',

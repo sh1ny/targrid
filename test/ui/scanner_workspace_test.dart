@@ -303,6 +303,16 @@ void main() {
     expect(find.text("Hideout • Can't confirm"), findsOneWidget);
   });
 
+  testWidgets('scanner-workspace: A large still-needed total', (tester) async {
+    final selection = _FakeSelection()
+      ..show('item-x', _item(), _decision(firNeed: 1234, nonFirNeed: 0));
+    await _mountWhy(tester, selection);
+    expect(
+      find.text('Still needed · Found in raid 1,234 · Not found in raid 0'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('scanner-workspace: No item or unavailable item data', (
     tester,
   ) async {
@@ -424,15 +434,15 @@ void main() {
         find.descendant(of: find.byKey(Key(key)), matching: find.text(text));
     expect(inRow('prices-flea', 'Flea'), findsOneWidget);
     expect(inRow('prices-flea', '24 h average'), findsOneWidget);
-    expect(inRow('prices-flea', '₽21800'), findsOneWidget);
+    expect(inRow('prices-flea', '₽21,800'), findsOneWidget);
     expect(inRow('prices-trader', 'Trader'), findsOneWidget);
     expect(inRow('prices-trader', 'Therapist'), findsOneWidget);
-    expect(inRow('prices-trader', '₽9400'), findsOneWidget);
+    expect(inRow('prices-trader', '₽9,400'), findsOneWidget);
     expect(inRow('prices-per-slot-flea', 'Per slot'), findsOneWidget);
     expect(inRow('prices-per-slot-flea', 'Flea'), findsOneWidget);
-    expect(inRow('prices-per-slot-flea', '₽10900'), findsOneWidget);
+    expect(inRow('prices-per-slot-flea', '₽10,900'), findsOneWidget);
     expect(inRow('prices-per-slot-trader', 'Trader'), findsOneWidget);
-    expect(inRow('prices-per-slot-trader', '₽4700'), findsOneWidget);
+    expect(inRow('prices-per-slot-trader', '₽4,700'), findsOneWidget);
     expect(inRow('prices-updated', 'Updated'), findsOneWidget);
     expect(inRow('prices-updated', 'tarkov.dev'), findsOneWidget);
     expect(
@@ -444,8 +454,8 @@ void main() {
     );
     expect(find.byKey(const Key('freshness-tag')), findsOneWidget);
     // Values are right-aligned in one column.
-    final right = tester.getTopRight(find.text('₽21800')).dx;
-    for (final value in ['₽9400', '₽10900', '₽4700']) {
+    final right = tester.getTopRight(find.text('₽21,800')).dx;
+    for (final value in ['₽9,400', '₽10,900', '₽4,700']) {
       expect(tester.getTopRight(find.text(value)).dx, right);
     }
     final section = tester.widget<ScannerSection>(_section('Prices'));
@@ -479,8 +489,8 @@ void main() {
     expect(find.text('24 h average'), findsNothing);
     expect(find.byKey(const Key('freshness-tag')), findsNothing);
     expect(find.text('Therapist'), findsOneWidget);
-    expect(find.text('₽9400'), findsOneWidget);
-    expect(find.text('₽4700'), findsOneWidget);
+    expect(find.text('₽9,400'), findsOneWidget);
+    expect(find.text('₽4,700'), findsOneWidget);
     // Only the trader has a per-slot value.
     expect(find.byKey(const Key('prices-per-slot-flea')), findsNothing);
     expect(find.text('Price unavailable'), findsNothing);

@@ -4,12 +4,14 @@ import '../application/app_services.dart';
 import '../application/selection_controller.dart';
 import '../domain/catalog.dart';
 import '../domain/decision.dart';
+import '../domain/number_text.dart';
 import '../domain/settings.dart';
 import 'age_tick.dart';
 import 'item_icon.dart';
 import 'labels.dart';
 import 'requirement_rows.dart';
 import 'panels.dart';
+import 'ember/blackgrid_tokens.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 import 'verdict_plate.dart' show DashedBorderPainter;
@@ -242,7 +244,7 @@ class _OptionalHeader extends StatelessWidget {
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                'Optional uses ($count)',
+                'Optional uses (${formatCount(count)})',
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
             ),
@@ -262,7 +264,7 @@ class _RequirementRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ember = context.ember;
-    final small = EmberType.label.copyWith(color: ember.inkSecondary);
+    final small = BlackgridType.label.copyWith(color: ember.inkSecondary);
     final facts = [?row.needs, ?row.remaining].join(' • ');
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -273,7 +275,7 @@ class _RequirementRow extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(row.title, style: EmberType.uiHeading),
+            Text(row.title, style: BlackgridType.heading),
             Text('${row.kindTag} • ${row.stateLabel}', style: small),
             if (row.sourceLine case final line?) Text(line, style: small),
             if (facts.isNotEmpty) Text(facts, style: small),
@@ -329,7 +331,10 @@ class DataSourceDiagnostics extends StatelessWidget {
             ),
             Text(itemsSourceUpdateLabel(snapshot), style: small),
             ...snapshot.datasetCounts.entries.map(
-              (e) => Text('${e.key}: ${e.value} records', style: small),
+              (e) => Text(
+                '${e.key}: ${formatCount(e.value)} records',
+                style: small,
+              ),
             ),
           ],
           Text(

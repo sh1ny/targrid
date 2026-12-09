@@ -151,10 +151,10 @@ void main() {
     await _pumpPriced(tester, _priced());
     for (final text in [
       'Flea',
-      '₽21800',
-      '₽10900 / slot',
+      '₽21,800',
+      '₽10,900 / slot',
       'Trader',
-      '₽9400',
+      '₽9,400',
       'Therapist',
     ]) {
       expect(_inStrip(find.text(text)), findsOneWidget, reason: text);
@@ -165,6 +165,34 @@ void main() {
       _inStrip(find.byKey(const Key('answer-price'))),
     );
     expect(strip.right - price.right, lessThanOrEqualTo(24));
+  });
+
+  testWidgets('the answer, verdict and reason group the same prices', (
+    tester,
+  ) async {
+    final h = await _pumpPriced(
+      tester,
+      _priced(
+        fleaPrice: 38277,
+        offers: const [
+          CashOffer(traderId: 'therapist', currency: 'RUB', price: 7695),
+        ],
+      ),
+    );
+    await tester.runAsync(() => h.recordPlayerLevel(1));
+    h.services.selection.setFir(FirState.yes);
+    await tester.pumpAndSettle();
+
+    Finder inBlock(String key, String text) => find.descendant(
+      of: _inStrip(find.byKey(Key(key))),
+      matching: find.text(text),
+    );
+    expect(inBlock('answer-price', '₽38,277'), findsOneWidget);
+    expect(inBlock('verdict-plate', '₽38,277'), findsOneWidget);
+    expect(
+      _inStrip(find.text('Flea pays more than Therapist (₽7,695)')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('workspace-shell: Price block without a Flea price', (

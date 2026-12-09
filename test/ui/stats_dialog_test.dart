@@ -117,10 +117,10 @@ void main() {
     tester,
   ) async {
     store.totalsByMode[GameMode.pvp] = _totals(
-      maps: {'woods': 1, 'customs': 3},
-      sales: 2,
-      items: 5,
-      roubles: 2000,
+      maps: {'woods': 1, 'customs': 1234},
+      sales: 1234,
+      items: 1250,
+      roubles: 1234567,
     );
     store.totalsByMode[GameMode.pve] = _totals(maps: {'lighthouse': 9});
     store.sinceValue = DateTime(2020, 3, 3, 8, 30);
@@ -134,7 +134,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: customs, matching: find.text('3')),
+      find.descendant(of: customs, matching: find.text('1,234')),
       findsOneWidget,
     );
     expect(
@@ -145,10 +145,10 @@ void main() {
       tester.getTopLeft(customs).dy,
       lessThan(tester.getTopLeft(woods).dy),
     );
-    expect(find.text('Raids counted: 4'), findsOneWidget);
-    expect(find.text('Flea sales: 2'), findsOneWidget);
-    expect(find.text('Items sold: 5'), findsOneWidget);
-    expect(find.text('Roubles earned: ₽2000'), findsOneWidget);
+    expect(find.text('Raids counted: 1,235'), findsOneWidget);
+    expect(find.text('Flea sales: 1,234'), findsOneWidget);
+    expect(find.text('Items sold: 1,250'), findsOneWidget);
+    expect(find.text('Roubles earned: ₽1,234,567'), findsOneWidget);
     expect(find.textContaining('not paid in roubles'), findsNothing);
     expect(find.text('Lighthouse'), findsNothing);
     expect(find.text('Counted since 3 Mar 08:30'), findsOneWidget);

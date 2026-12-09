@@ -85,7 +85,8 @@ void main() {
       expect(text.displaySmall!.fontFamily, 'Literata');
       expect(text.headlineSmall!.fontFamily, 'Literata');
       expect(text.titleLarge!.fontFamily, 'Literata');
-      expect(text.bodyLarge!.fontFamily, 'Literata');
+      expect(text.bodyLarge!.fontFamily, 'Geist');
+      expect(text.bodyLarge!.fontSize, 13);
     }
     expect(BlackgridType.verdict.fontFamily, 'Geist');
     expect(BlackgridType.verdict.fontWeight, FontWeight.w600);

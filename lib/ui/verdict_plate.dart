@@ -3,7 +3,7 @@ import 'dart:ui' show PathMetric;
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/decision.dart';
-import '../domain/roubles.dart';
+import '../domain/number_text.dart';
 import 'ember/blackgrid_tokens.dart';
 import 'ember/theme_access.dart';
 import 'labels.dart' show recommendationLabel;

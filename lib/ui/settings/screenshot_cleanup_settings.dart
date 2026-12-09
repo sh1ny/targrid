@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../application/screenshot_cleanup_controller.dart';
+import '../../domain/number_text.dart';
 import 'preference_control.dart';
 
 /// The opt-in raid screenshot cleanup switch and its latest result.
@@ -44,15 +45,17 @@ String _resultLine(ScreenshotCleanupResult result) {
     lines.add('The last raid had no screenshots to move.');
   } else {
     lines.add(
-      'Moved ${result.moved} ${_screenshots(result.moved)} from the last raid to the Recycle Bin.',
+      'Moved ${formatCount(result.moved)} ${_screenshots(result.moved)} from the last raid to the Recycle Bin.',
     );
     if (result.notMoved > 0) {
       lines.add(
-        '${result.notMoved} could not be moved and are still in the folder.',
+        '${formatCount(result.notMoved)} could not be moved and are still in the folder.',
       );
     }
     if (result.unconfirmed > 0) {
-      lines.add('${result.unconfirmed} could not be confirmed as moved.');
+      lines.add(
+        '${formatCount(result.unconfirmed)} could not be confirmed as moved.',
+      );
     }
   }
   if (result.unavailable) {
@@ -64,7 +67,7 @@ String _resultLine(ScreenshotCleanupResult result) {
     lines.add(
       result.skippedRaids == 1
           ? 'A raid was skipped because too many cleanups were waiting.'
-          : '${result.skippedRaids} raids were skipped because too many cleanups were waiting.',
+          : '${formatCount(result.skippedRaids)} raids were skipped because too many cleanups were waiting.',
     );
   }
   return lines.join(' ');

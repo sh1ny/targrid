@@ -912,27 +912,27 @@
     "typographyMeta": {
       "display": {
         "displayName": "Display",
-        "purpose": "The title of the thing being worked on: the item or map name (Q4)."
+        "purpose": "A standalone title, such as the item or map name in a header (Q4)."
       },
       "headline": {
         "displayName": "Headline",
-        "purpose": "Empty-state headings, title fields in forms."
+        "purpose": "Standalone headings, including empty-state headings. Targrid fields use Geist Body."
       },
       "title": {
         "displayName": "Title",
-        "purpose": "The name of a record in a side panel."
+        "purpose": "Standalone subject titles and dialog or sheet headings."
       },
       "prose": {
         "displayName": "Prose",
-        "purpose": "Long-form user text in a 66ch column."
+        "purpose": "Long-form user text in the shared Ember kit. Targrid reserves Literata for standalone titles."
       },
       "prose-small": {
         "displayName": "Prose Small",
-        "purpose": "Summaries, notes, pin descriptions."
+        "purpose": "Summaries and notes in the shared Ember kit. Targrid uses Geist for these, including pin labels in fields and lists."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "The whole UI default, tabular figures."
+        "purpose": "The Targrid interface default, including field text and list rows. Use tabular Geist for prices, counts, times, durations and percentages, and comma grouping for prices and counts only."
       },
       "ui-heading": {
         "displayName": "UI Heading",
@@ -940,11 +940,11 @@
       },
       "control": {
         "displayName": "Control",
-        "purpose": "Buttons, segments, toasts."
+        "purpose": "Buttons, picker triggers and options, segments and toasts."
       },
       "label": {
         "displayName": "Label",
-        "purpose": "Section labels, counts, chips, status bar, freshness tags. Sentence case."
+        "purpose": "Section labels, counts, chips, status bar and freshness tags. Use tabular digits and sentence case."
       },
       "mono": {
         "displayName": "Mono",

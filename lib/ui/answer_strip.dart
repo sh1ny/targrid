@@ -6,10 +6,11 @@ import '../data/vision/inspection_fir.dart';
 import '../domain/catalog.dart';
 import '../domain/decision.dart';
 import '../domain/inspection_context.dart';
-import '../domain/roubles.dart';
+import '../domain/number_text.dart';
 import '../domain/verdict_reason.dart';
 import 'age_tick.dart';
 import 'correction_offer_block.dart';
+import 'ember/blackgrid_tokens.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 import 'freshness_tag.dart';
@@ -255,7 +256,7 @@ class _PriceBlock extends StatelessWidget {
     final fleaPrice = decision.fleaEligible != false
         ? decision.fleaGross
         : null;
-    final label = EmberType.label.copyWith(color: ember.inkSecondary);
+    final label = BlackgridType.label.copyWith(color: ember.inkSecondary);
     final value = EmberType.body.copyWith(color: ember.ink);
     TableRow row(String name, String main, String? detail) => TableRow(
       children: [

@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/quest_test_rig.dart';
+import '../../support/rendered_text_style.dart';
 import 'quest_widget_harness.dart';
 
 const _reward = CatalogItemReward(itemId: 'marker', quantity: 2);
@@ -60,10 +61,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Mechanic'), findsAtLeastNWidgets(2));
     expect(node('airmail'), findsOneWidget);
-    expect(
-      find.text('3 quests · 2 in chains · 1 standalone · 2 from other traders'),
-      findsOneWidget,
+    final summary = find.text(
+      '3 quests · 2 in chains · 1 standalone · 2 from other traders',
     );
+    expectTabularGeist(renderedTextStyle(tester, summary));
+    final chipCount = find.descendant(
+      of: find.byKey(const ValueKey('quest-trader-mechanic')),
+      matching: find.text('3'),
+    );
+    expectTabularGeist(renderedTextStyle(tester, chipCount));
     expect(find.text('Find quest or reward item'), findsOneWidget);
   });
 

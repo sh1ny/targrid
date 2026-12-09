@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/m1_harness.dart';
+import '../support/rendered_text_style.dart';
 
 /// A movable clock, so the price age can pass without waiting.
 class _Clock {
@@ -166,6 +167,18 @@ void main() {
       expect(look.ink, ember.inkTertiary);
       expect(look.fill, isNull);
     });
+  });
+
+  _tagTest('quote time uses tabular Geist', (tester) async {
+    final clock = _Clock(DateTime(2026, 10, 6, 11, 40));
+    await _pumpSurfaces(tester, clock, quote: _quote);
+    for (final scope in _scopes) {
+      final quote = find.descendant(
+        of: _tagIn(scope),
+        matching: find.text('Prices 11:08'),
+      );
+      expectTabularGeist(renderedTextStyle(tester, quote));
+    }
   });
 
   _tagTest('stale tag uses warning style', (tester) async {

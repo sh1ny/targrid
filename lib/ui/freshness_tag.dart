@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../domain/price_freshness.dart';
+import 'ember/blackgrid_tokens.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 import 'labels.dart';
@@ -70,7 +71,7 @@ class FreshnessTag extends StatelessWidget {
           : null,
       child: Text(
         label,
-        style: EmberType.label.copyWith(
+        style: BlackgridType.label.copyWith(
           color: warn ? ember.warnInk : ember.inkTertiary,
         ),
       ),

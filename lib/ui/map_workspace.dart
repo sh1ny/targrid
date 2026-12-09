@@ -15,6 +15,7 @@ import '../domain/map_marker_query.dart';
 import '../domain/map_place_labels.dart';
 import '../domain/map_zone_style.dart';
 import '../domain/marker_categories.dart';
+import '../domain/number_text.dart';
 import '../domain/settings.dart';
 import '../maps/map_marker_icons.dart';
 import '../maps/map_palette.dart';
@@ -24,6 +25,7 @@ import 'map_floor_rail.dart';
 import 'marker_popup.dart';
 import 'pin_editor.dart';
 import 'labels.dart';
+import 'ember/blackgrid_tokens.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 
@@ -70,6 +72,7 @@ const _overlayInk = EmberColors.dark;
 final _menuItemStyle = MenuItemButton.styleFrom(
   visualDensity: VisualDensity.compact,
   minimumSize: const Size(0, 32),
+  textStyle: BlackgridType.control,
 );
 
 /// The surface of a control group floating over the map.
@@ -584,7 +587,8 @@ class _MapWorkspaceState extends State<MapWorkspace> {
     setState(
       () => _floorToast = (
         selection.policy.mapId,
-        'Floor: ${floor.label}, ${next + 1} of ${floors.length}',
+        'Floor: ${floor.label}, ${formatCount(next + 1)} of '
+            '${formatCount(floors.length)}',
       ),
     );
     _floorToastTimer = Timer(const Duration(milliseconds: 2600), () {
@@ -647,7 +651,6 @@ class _MapWorkspaceState extends State<MapWorkspace> {
           foregroundColor: _overlayInk.ink,
           backgroundColor: _overlayInk.raised,
           side: BorderSide(color: _overlayInk.hairlineStrong),
-          textStyle: EmberType.title.copyWith(fontSize: 15),
         ),
         onPressed: () =>
             controller.isOpen ? controller.close() : controller.open(),

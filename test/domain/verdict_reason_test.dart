@@ -66,6 +66,21 @@ void main() {
     expect(verdictReason(d), 'Needed now for Shortage: 3 found in raid');
   });
 
+  test('Keep groups a large remaining quantity', () {
+    final d = decision(
+      Recommendation.keep,
+      reasons: [
+        need(
+          'Shortage',
+          NeedState.actionable,
+          remaining: 1234,
+          foundInRaid: true,
+        ),
+      ],
+    );
+    expect(verdictReason(d), 'Needed now for Shortage: 1,234 found in raid');
+  });
+
   test('Keep with an unknown count has no number', () {
     final d = decision(
       Recommendation.keep,
@@ -241,7 +256,7 @@ void main() {
       traderName: 'Therapist',
       fleaEligible: true,
     );
-    expect(verdictReason(d), 'Flea pays more than Therapist (₽7695)');
+    expect(verdictReason(d), 'Flea pays more than Therapist (₽7,695)');
   });
 
   test('Trader wording for each engine path', () {
@@ -256,12 +271,12 @@ void main() {
     );
     expect(
       reasonFor(flea: 9000, eligible: false),
-      "Can't be sold on the Flea; Therapist pays ₽7695",
+      "Can't be sold on the Flea; Therapist pays ₽7,695",
     );
-    expect(reasonFor(eligible: true), 'No Flea price; Therapist pays ₽7695');
+    expect(reasonFor(eligible: true), 'No Flea price; Therapist pays ₽7,695');
     expect(
       reasonFor(flea: 7695, eligible: true),
-      'Therapist pays at least the Flea (₽7695)',
+      'Therapist pays at least the Flea (₽7,695)',
     );
   });
 

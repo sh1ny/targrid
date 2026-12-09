@@ -13,6 +13,7 @@ import '../support/fake_audio_port.dart';
 import '../support/m1_harness.dart';
 import '../support/pump_async.dart';
 import '../support/raid_timer_support.dart';
+import '../support/rendered_text_style.dart';
 
 const _voices = [
   AudioVoice(id: 'zira', name: 'Zira', language: 'en-US'),
@@ -393,6 +394,17 @@ void main() {
     expect((speed.min, speed.max, speed.divisions), (-5.0, 5.0, 10));
     final volume = tester.widget<Slider>(_key('alert-volume'));
     expect((volume.min, volume.max, volume.divisions), (0.0, 100.0, 100));
+  });
+
+  testWidgets('volume percent uses tabular Geist', (tester) async {
+    final rig = await _pumpAlerts(tester);
+    expect(
+      await tester.runAsync(() => rig.h.services.settings.setAlertVolume(75)),
+      isTrue,
+    );
+    await tester.pumpAndSettle();
+    await _show(tester, _key('alert-volume'));
+    expectTabularGeist(renderedTextStyle(tester, find.text('75%')));
   });
 
   testWidgets('moving a slider saves its value', (tester) async {

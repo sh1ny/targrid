@@ -18,6 +18,7 @@ Future<M1Harness> pumpM1(
   ScanFrameRecorder? scanFrameRecorder,
   BlackgridDatabase? database,
   DateTime Function()? clock,
+  void Function(Map<String, dynamic> wire)? shapeWire,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -33,6 +34,7 @@ Future<M1Harness> pumpM1(
       scanFrameRecorder: scanFrameRecorder,
       database: database,
       clock: clock,
+      shapeWire: shapeWire,
     );
     await result.initialize(mode: mode);
     return result;
