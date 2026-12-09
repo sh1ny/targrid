@@ -15,13 +15,13 @@
 | map-controls: This raid lists the matched extracts | An outdated extract row does nothing | `test/application/map_controller_test.dart` and `test/ui/map_inspector_test.dart` | outdated extract admission leaves selection and view alone; a Raid row cannot reveal a hidden category or floor; an extract row cannot reveal the same ID in a newer generation; a rejected reveal keeps the overlay and focus | green |
 | map-controls: This raid lists the matched extracts | Age advances | `test/ui/map_inspector_test.dart` | map-controls: Age advances | green |
 | map-controls: This raid lists the matched extracts | Later non-panel screenshot | `test/ui/map_inspector_test.dart` | map-controls: Later non-panel screenshot | green |
-| marker-preferences: Markers groups can be switched together | All-on group turns off together | `test/ui/marker_preferences_test.dart` | a group toggles all and only its current categories in one save | red |
-| marker-preferences: Markers groups can be switched together | Mixed group turns on together | `test/ui/marker_preferences_test.dart` | a mixed group is announced off and switches its categories on | red |
-| marker-preferences: Markers groups can be switched together | Writes leave inapplicable categories alone | `test/ui/marker_preferences_test.dart` | a group toggles all and only its current categories in one save | red |
-| marker-preferences: Markers groups can be switched together | Write is pending or fails | `test/ui/marker_preferences_test.dart` | failed group save keeps committed state and releases disabled controls | red |
-| marker-preferences: Markers groups can be switched together | Group and detail states agree after bulk actions | `test/ui/marker_preferences_test.dart` | bulk actions update chips and detail switches together | red |
-| marker-preferences: Marker group chips show map-wide counts | Counts use the map inventory | `test/ui/marker_preferences_test.dart` | group counts use the selected map rather than current visibility | red |
-| marker-preferences: Marker group chips show map-wide counts | Map with no applicable markers | `test/ui/marker_preferences_test.dart` | a map without shipped markers still offers Yours | red |
+| marker-preferences: Markers groups can be switched together | All-on group turns off together | `test/ui/marker_preferences_test.dart` | a group toggles all and only its current categories in one save | green |
+| marker-preferences: Markers groups can be switched together | Mixed group turns on together | `test/ui/marker_preferences_test.dart` | a mixed group is announced off and switches its categories on | green |
+| marker-preferences: Markers groups can be switched together | Writes leave inapplicable categories alone | `test/ui/marker_preferences_test.dart` | a group toggles all and only its current categories in one save | green |
+| marker-preferences: Markers groups can be switched together | Write is pending or fails | `test/ui/marker_preferences_test.dart` | failed group save keeps committed state and releases disabled controls | green |
+| marker-preferences: Markers groups can be switched together | Group and detail states agree after bulk actions | `test/ui/marker_preferences_test.dart` | bulk actions update chips and detail switches together | green |
+| marker-preferences: Marker group chips show map-wide counts | Counts use the map inventory | `test/ui/marker_preferences_test.dart` | group counts use the selected map rather than current visibility | green |
+| marker-preferences: Marker group chips show map-wide counts | Map with no applicable markers | `test/ui/marker_preferences_test.dart` | a map without shipped markers still offers Yours | green |
 | quest-checklist: Quests lists the mode's started tasks | Current map's quests first | `test/ui/map_inspector_test.dart` and `test/application/quest_checklist_test.dart` | changing the selected map replaces its Raid objectives; the current map scopes objectives before ordering | green |
 | quest-checklist: Quests lists the mode's started tasks | Map membership uses both IDs | `test/application/quest_checklist_test.dart` | a reused objective ID does not add the other task with that same ID | green |
 | quest-checklist: Quests lists the mode's started tasks | Marker filters and floors do not scope the checklist | `test/ui/map_inspector_test.dart` | Raid keeps one objective row after its markers are hidden | green |
@@ -67,8 +67,10 @@ The real-font header measured 292.66 px including insets and a Pins count of 1,2
 
 ## 2. Marker group chips
 
-- [ ] 2.1 Write and run the failing group-chip tests in `test/ui/marker_preferences_test.dart`. Use an explicit write-start and write-result signal for the busy and failure path. Check pointer, keyboard, semantics, count formatting and one committed edit for a whole group.
-- [ ] 2.2 Implement group chips in the existing Markers body with one settings edit per press. Update DESIGN.md X13 with the owner-approved placement and behavior. Keep C2 in the marker-preferences delta. Run `test/ui/marker_preferences_test.dart` and the Show filters and no-fit cases in `test/ui/map_answer_card_test.dart`; mark the group-chip rows green on success.
+- [x] 2.1 Write and run the failing group-chip tests in `test/ui/marker_preferences_test.dart`. Use an explicit write-start and write-result signal for the busy and failure path. Check pointer, keyboard, semantics, count formatting and one committed edit for a whole group.
+- [x] 2.2 Implement group chips in the existing Markers body with one settings edit per press. Update DESIGN.md X13 with the owner-approved placement and behavior. Keep C2 in the marker-preferences delta. Run `test/ui/marker_preferences_test.dart` and the Show filters and no-fit cases in `test/ui/map_answer_card_test.dart`; mark the group-chip rows green on success.
+
+The new tests initially found no group toggle, help line or group counts. Both test files passed after implementation (61 tests), including the held and failed save, keyboard activation, chip semantics, no-fit summary order and Show filters focus.
 
 ## 3. Integrated frame verification
 

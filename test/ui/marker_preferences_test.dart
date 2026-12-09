@@ -3,9 +3,12 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
 import 'package:targrid/application/settings_controller.dart';
 import 'package:targrid/domain/settings.dart';
 import 'package:targrid/maps/map_marker_icons.dart';
+import 'package:targrid/maps/prepared_map.dart';
 import 'package:targrid/ui/ember/theme_access.dart';
 import 'package:targrid/ui/ember/ember_toggle_switch.dart';
 import 'package:targrid/ui/marker_preferences.dart';
@@ -13,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/markers/icon_set.dart';
+import '../application/support/gated_database.dart';
 import '../support/map_widget_harness.dart';
 import '../support/rendered_text_style.dart';
 
@@ -163,6 +167,7 @@ Future<_Fixture> _pump(
   List<CustomPin> pins = const [],
   bool hold = false,
   bool packFails = false,
+  GatedDatabase? database,
 }) async {
   tester.view.physicalSize = const Size(900, 1400);
   tester.view.devicePixelRatio = 1;
@@ -177,6 +182,7 @@ Future<_Fixture> _pump(
       extraMarkers: extra,
       sourceCategory: sourceCategory,
       packFails: packFails,
+      database: database,
     );
     for (final key in hidden) {
       await h.services.settings.setMarker(key, false);
@@ -202,6 +208,30 @@ Future<_Fixture> _pump(
 
 Finder _row(String key) => find.byKey(ValueKey('marker-row-$key'));
 Finder _switch(String key) => find.byKey(ValueKey('marker-switch-$key'));
+Finder _chip(String group) => find.byKey(ValueKey('marker-chip-$group'));
+Finder _chipText(String group, String text) =>
+    find.descendant(of: _chip(group), matching: find.text(text));
+
+void _expectChip(
+  WidgetTester tester,
+  String group,
+  String count, {
+  required bool on,
+  bool enabled = true,
+}) {
+  final node = tester.getSemantics(_chip(group));
+  expect(node.label, '$group, $count');
+  final data = node.getSemanticsData();
+  expect(
+    data.flagsCollection.isToggled,
+    on ? ui.Tristate.isTrue : ui.Tristate.isFalse,
+  );
+  expect(
+    data.flagsCollection.isEnabled,
+    enabled ? ui.Tristate.isTrue : ui.Tristate.isFalse,
+  );
+  expect(data.hasAction(ui.SemanticsAction.tap), enabled);
+}
 
 Finder get _anyRow => find.byWidgetPredicate(
   (widget) => switch (widget.key) {
@@ -347,6 +377,213 @@ PaintPattern _dot(Color colour) => paints
   );
 
 void main() {
+  testWidgets(
+    'a group toggles all and only its current categories in one save',
+    (tester) async {
+      final db = GatedDatabase(NativeDatabase.memory());
+      final f = await _pump(
+        tester,
+        database: db,
+        extra: [_marker('rail-transit', 'Transits', category: 'extracts')],
+        hidden: {'ScavExtracts', 'Hazards'},
+      );
+      final maps = f.h.services.maps;
+      await tester.runAsync(() => f.settings.setShowAllQuests(true));
+      maps.setSearch('ground');
+      maps.setQuestFilters(name: 'Delivery', trader: 'Prapor');
+      db.saved.clear();
+      final before = f.settings.settings.markerFilters;
+      expect(_chip('Loot'), findsNothing);
+
+      await _tap(tester, f, _chip('Extracts'));
+
+      final saved = db.saved.single;
+      expect(saved.markerFilters, {
+        ...before,
+        'PmcExtracts': false,
+        'Transits': false,
+      });
+      expect(saved.showAllQuests, isTrue);
+      expect(maps.search, 'ground');
+      expect(maps.questName, 'Delivery');
+      expect(maps.questTrader, 'Prapor');
+      expect(_switchOn(tester, 'PmcExtracts'), isFalse);
+      expect(_switchOn(tester, 'Transits'), isFalse);
+
+      // Narrow the inventory: the now-inapplicable preference must stay off.
+      maps.publishMarkers({
+        'shoreline': maps.activeMarkers
+            .where((m) => m.filterKey == 'PmcExtracts')
+            .toList(),
+      }, changed: true);
+      await tester.pump();
+      await _tap(tester, f, _chip('Extracts'));
+      expect(db.saved, hasLength(2));
+      expect(db.saved.last.markerFilters, {
+        ...saved.markerFilters,
+        'PmcExtracts': true,
+      });
+    },
+  );
+
+  testWidgets('a mixed group is announced off and switches its categories on', (
+    tester,
+  ) async {
+    final f = await _pump(
+      tester,
+      extra: [_marker('rail-transit', 'Transits', category: 'extracts')],
+    );
+    await _click(tester, f, 'Transits');
+    _expectChip(tester, 'Extracts', '3', on: false);
+    final label = _chipText('Extracts', 'Extracts');
+    final focus = Focus.of(tester.element(label));
+    focus.requestFocus();
+    await tester.pump();
+    expect(focus.hasPrimaryFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.runAsync(() => _idle(f.settings));
+    await tester.pumpAndSettle();
+
+    _expectChip(tester, 'Extracts', '3', on: true);
+    expect(_switchOn(tester, 'Transits'), isTrue);
+    expect(_switchOn(tester, 'PmcExtracts'), isTrue);
+    final ember = tester.element(label).ember;
+    expect(renderedTextStyle(tester, label).color, ember.accentText);
+    expect(
+      renderedTextStyle(tester, _chipText('Extracts', '3')).color,
+      ember.inkTertiary,
+    );
+  });
+
+  testWidgets(
+    'failed group save keeps committed state and releases disabled controls',
+    (tester) async {
+      final db = GatedDatabase(NativeDatabase.memory());
+      final f = await _pump(tester, database: db);
+      db.saved.clear();
+      final release = Completer<void>();
+      db.saveGate = release;
+      try {
+        await tester.tap(_chip('Extracts'));
+        await db.saveEntered.future;
+        await tester.pump();
+        _expectChip(tester, 'Extracts', '2', on: true, enabled: false);
+        _expectChip(tester, 'Danger', '1', on: true, enabled: false);
+        expect(
+          tester.getSemantics(_row('PmcExtracts')).flagsCollection.isEnabled,
+          ui.Tristate.isFalse,
+        );
+        expect(_switchOn(tester, 'PmcExtracts'), isTrue);
+        expect(
+          tester
+              .widget<TextButton>(find.widgetWithText(TextButton, 'Hide all'))
+              .onPressed,
+          isNull,
+        );
+      } finally {
+        if (db.saveEntered.isCompleted) {
+          release.completeError(StateError('settings fixture could not write'));
+        } else {
+          release.complete();
+        }
+        db.saveGate = null;
+        await tester.pump();
+        await tester.runAsync(() => _idle(f.settings));
+      }
+      await tester.pump();
+      expect(db.saved, isEmpty);
+      _expectChip(tester, 'Extracts', '2', on: true);
+      expect(_switchOn(tester, 'PmcExtracts'), isTrue);
+
+      await _tap(tester, f, _chip('Extracts'));
+      expect(db.saved, hasLength(1));
+      _expectChip(tester, 'Extracts', '2', on: false);
+    },
+  );
+
+  testWidgets('bulk actions update chips and detail switches together', (
+    tester,
+  ) async {
+    final f = await _pump(tester);
+    for (final (label, on) in [('Hide all', false), ('Show all', true)]) {
+      await _tap(tester, f, find.text(label));
+      for (final (title, key, count) in [
+        ('Extracts', 'PmcExtracts', '2'),
+        ('Danger', 'Hazards', '1'),
+        ('Yours', 'CustomPins', '0'),
+      ]) {
+        _expectChip(tester, title, count, on: on);
+        expect(_switchOn(tester, key), on);
+      }
+    }
+  });
+
+  testWidgets(
+    'group counts use the selected map rather than current visibility',
+    (tester) async {
+      final f = await _pump(
+        tester,
+        extra: [
+          for (var index = 0; index < 1232; index++)
+            _marker('transit-$index', 'Transits', category: 'extracts')
+              ..['floorId'] = 'upper',
+        ],
+        pins: [_pin('Camp')],
+      );
+      final maps = f.h.services.maps;
+      final count = _chipText('Extracts', '1,234');
+      final help = find.text('One click per group. Detail filters are below.');
+      final search = find.byKey(const ValueKey('marker-section-search'));
+      expect(
+        tester.getTopLeft(help).dy,
+        lessThan(tester.getTopLeft(_chip('Extracts')).dy),
+      );
+      expect(
+        tester.getBottomLeft(_chip('Yours')).dy,
+        lessThan(tester.getTopLeft(search).dy),
+      );
+      expectTabularGeist(renderedTextStyle(tester, count));
+      expect(_chipText('Yours', '1'), findsOneWidget);
+
+      await _click(tester, f, 'PmcExtracts');
+      maps.toggleFloor('upper');
+      await tester.enterText(search, 'no marker matches this');
+      await tester.pump();
+      expect(count, findsOneWidget);
+      expect(_chipText('Yours', '1'), findsOneWidget);
+      maps.publishMarkers({
+        'shoreline': maps.activeMarkers,
+        'thelab': [
+          PreparedMarker.fromJson(
+            _marker('lab-transit', 'Transits', category: 'extracts'),
+          ),
+        ],
+      }, changed: true);
+      await tester.runAsync(() => f.settings.setMap('thelab'));
+      await tester.pump();
+      expect(_chipText('Extracts', '1'), findsOneWidget);
+      expect(count, findsNothing);
+      expect(_chipText('Yours', '0'), findsOneWidget);
+    },
+  );
+
+  testWidgets('a map without shipped markers still offers Yours', (
+    tester,
+  ) async {
+    final f = await _pump(tester);
+    f.h.services.maps.publishMarkers({'shoreline': []}, changed: true);
+    await tester.pump();
+    expect(find.byKey(const ValueKey('marker-group-chips')), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('marker-group-chips')),
+        matching: find.byType(OutlinedButton),
+      ),
+      findsOneWidget,
+    );
+    expect(_chipText('Yours', '0'), findsOneWidget);
+  });
+
   testWidgets('marker-preferences: Rows for the current map', (tester) async {
     await _pump(
       tester,
