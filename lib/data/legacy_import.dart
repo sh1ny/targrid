@@ -117,7 +117,7 @@ ImportPreview parseLegacySources(
     final accounting = <ImportAccounting>[];
     final exclusions = <String>{};
     if (sources['settings'] case final bytes?) {
-      final root = decodeWireObject(utf8.decode(bytes));
+      final root = _legacyFileObject(bytes);
       _version(root, 'SchemaVersion', 3);
       final scanner = root.containsKey('Scanner')
           ? _object(root['Scanner'])
@@ -254,7 +254,7 @@ ImportPreview parseLegacySources(
       }
     }
     if (sources['history'] case final bytes?) {
-      final root = decodeWireObject(utf8.decode(bytes));
+      final root = _legacyFileObject(bytes);
       _version(root, 'SchemaVersion', 1);
       if (root.containsKey('FileRevision')) _integer(root['FileRevision']);
       if (root.containsKey('Revision')) _integer(root['Revision']);
@@ -372,6 +372,17 @@ ImportPreview parseLegacySources(
     throw const FormatException(
       'Malformed supported legacy data; nothing was imported.',
     );
+  }
+}
+
+Map<String, dynamic> _legacyFileObject(List<int> bytes) {
+  try {
+    return decodeWireObject(utf8.decode(bytes));
+  } on FormatException catch (failure) {
+    // Keep the importer's own validation messages, not decoder diagnostics
+    // that can carry the source text or offsets.
+    if (failure.source == null && failure.offset == null) rethrow;
+    throw const FormatException('The chosen file is not valid legacy data.');
   }
 }
 

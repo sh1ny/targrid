@@ -18,15 +18,15 @@
 | interface-theme: Loading rows do not animate | Refresh with usable rows | `test/ui/quests/quests_screen_test.dart` | quest-tree: Refresh in the same mode | green |
 | interface-theme: Error and offline banners stay inline | An offline refresh keeps content | `test/ui/settings_data_state_test.dart` | offline item data retains one manual Refresh in Brightness.dark | green |
 | interface-theme: Error and offline banners stay inline | No usable data after a non-connection failure | `test/ui/settings_data_state_test.dart` | item data error and Refresh fit with enlarged real fonts | green |
-| legacy-import: Import feedback stays with the current preview | Reading a preview | `test/ui/import_dialog_test.dart` | reading a preview names the work before Import now is enabled | red |
-| legacy-import: Import feedback stays with the current preview | An import cannot be saved | `test/ui/import_dialog_test.dart` | a commit storage failure says the import could not be saved | red |
-| legacy-import: Import feedback stays with the current preview | Saving a preview | `test/ui/import_dialog_test.dart` | saving an import names the work and keeps Import now disabled | red |
-| legacy-import: Import feedback stays with the current preview | Saved import could not be reloaded | `test/ui/import_dialog_test.dart` | post-commit reload failure still reports saved import | red |
-| local-stats: Stats says what is needed before totals appear | Stats for a known mode with no activity | `test/ui/stats_dialog_test.dart` | empty mode shows no raids or flea sales message | red |
-| local-stats: Stats says what is needed before totals appear | Read failed before any totals loaded | `test/ui/stats_dialog_test.dart` | a failed first read never reports empty stats | red |
-| local-stats: Stats says what is needed before totals appear | Totals still loading | `test/ui/stats_dialog_test.dart` | Stats names the first read instead of showing empty totals | red |
-| local-stats: Stats says what is needed before totals appear | A later read fails | `test/ui/stats_dialog_test.dart` | a failed reread retains already loaded totals | red |
-| local-stats: Stats says what is needed before totals appear | Mode changes before a read finishes | `test/application/local_stats_controller_test.dart` | a late read cannot make the active mode's totals ready | red |
+| legacy-import: Import feedback stays with the current preview | Reading a preview | `test/ui/import_dialog_test.dart` | reading a preview names the work before Import now is enabled | green |
+| legacy-import: Import feedback stays with the current preview | An import cannot be saved | `test/ui/import_dialog_test.dart` | a commit storage failure says the import could not be saved | green |
+| legacy-import: Import feedback stays with the current preview | Saving a preview | `test/ui/import_dialog_test.dart` | saving an import names the work and keeps Import now disabled | green |
+| legacy-import: Import feedback stays with the current preview | Saved import could not be reloaded | `test/ui/import_dialog_test.dart` | a reload failure after a saved import says the import was saved | green |
+| local-stats: Stats says what is needed before totals appear | Stats for a known mode with no activity | `test/ui/stats_dialog_test.dart` | empty mode shows no raids or flea sales message | green |
+| local-stats: Stats says what is needed before totals appear | Read failed before any totals loaded | `test/ui/stats_dialog_test.dart` | a failed first read never reports empty stats | green |
+| local-stats: Stats says what is needed before totals appear | Totals still loading | `test/ui/stats_dialog_test.dart` | Stats names the first read instead of showing empty totals | green |
+| local-stats: Stats says what is needed before totals appear | A later read fails | `test/ui/stats_dialog_test.dart` | a failed reread retains already loaded totals | green |
+| local-stats: Stats says what is needed before totals appear | Mode changes before a read finishes | `test/application/local_stats_controller_test.dart` | a mode round trip does not publish totals read before it | green |
 | map-controls: The Map explains why markers are absent | Group switches hide the floor's markers | `test/ui/map_answer_card_test.dart` | off groups name only the switches that hide markers on this floor | green |
 | map-controls: The Map explains why markers are absent | No markers on the current floor | `test/maps/map_controller_test.dart` | marker absence follows exclusive floors and additive base geometry | green |
 | map-controls: The Map explains why markers are absent | Quest filters remove every remaining marker | `test/ui/map_answer_card_test.dart` | quest name, trader and progress filters open the Markers controls | green |
@@ -120,8 +120,8 @@
 
 ## 6. Stats and Import
 
-- [ ] 6.1 Write and run the red Stats and Import tests. Gate slow operations with explicit fixture signals. Cover no data, a failed read with and without retained totals, mode change before a read completes, preview versus save and a saved import whose reload fails.
-- [ ] 6.2 Render Stats and Import feedback in their existing dialogs. Keep Stats' separate errors and current reload triggers. Preserve Import preview, Details and commit behavior; a successful commit is never reported as a failed save. Verify `local_stats_controller_test.dart`, `stats_dialog_test.dart`, `import_dialog_test.dart` and the affected shell tests.
+- [x] 6.1 Write and run the red Stats and Import tests. Gate slow operations with explicit fixture signals. Cover no data, a failed read with and without retained totals, mode change before a read completes, preview versus save and a saved import whose reload fails.
+- [x] 6.2 Render Stats and Import feedback in their existing dialogs. Keep Stats' separate errors and current reload triggers. Preserve Import preview, Details and commit behavior; a successful commit is never reported as a failed save. Verify `local_stats_controller_test.dart`, `stats_dialog_test.dart`, `import_dialog_test.dart` and the affected shell tests.
 
 ## 7. Offline integration
 

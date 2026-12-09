@@ -203,6 +203,25 @@ void main() {
       expect(shown, isNot(contains(3)));
     });
 
+    test('a mode round trip does not publish totals read before it', () async {
+      final stale = store.holdRead = Completer<void>();
+      controller = build();
+      expect(store.calls.last, 'read:pvp');
+      final shown = <int>[];
+      controller.addListener(() => shown.add(controller.totals.raidTotal));
+      mode.value = GameMode.pve;
+      mode.value = GameMode.pvp;
+      final current = store.holdRead = Completer<void>();
+      stale.complete();
+      await pumpEventQueue();
+      expect(store.calls, ['read:pvp', 'read:pvp']);
+      expect(shown, isNot(contains(3)));
+      store.totalsByMode[GameMode.pvp] = _totals(7);
+      current.complete();
+      await pumpEventQueue();
+      expect(controller.totals.raidTotal, 7);
+    });
+
     test('mode change to unknown clears the shown totals', () async {
       controller = build();
       await pumpEventQueue();
