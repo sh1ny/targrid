@@ -128,7 +128,7 @@
 
 - [x] 7.1 Run format, strict OpenSpec validation and the release-notes check. Before broad local Dart checks, run the gaming check. If it permits them run `mise run analyze` and `mise run test`; otherwise run the targeted offline tests locally and require the same two gates in PR CI. Use fixtures for state and layout tests; run `mise run maps:check` before checks that require the verified cache, subject to the same gaming gate. Record live-game verification as not run; the owner checks it at the M13 close.
 
-Verification: format, strict OpenSpec, release notes and analysis passed. The pinned offline suite passed 4,121 app tests and 165 progress package tests, including the Map data failure case added after pre-ship review. The suite does not use the artwork qualification cache. Live-game verification was not run; the owner checks it at the M13 close.
+Verification: format, strict OpenSpec, release notes and analysis passed. After the Map data failure fix the pinned offline suite passed 4,121 app tests and 165 progress package tests. After the checklist fix, 24 Map inspector and Quests checklist tests passed, including a held first read and an objective reread that keeps the checklist and focus. The offline suite does not use the artwork qualification cache. Live-game verification was not run; the owner checks it at the M13 close.
 
 ## Workflow follow-up
 

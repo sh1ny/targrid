@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:targrid/application/local_progress_access.dart';
 import 'package:targrid/application/manual_progress_controller.dart';
 import 'package:targrid/application/raid_timers_controller.dart';
@@ -70,6 +72,7 @@ class _Access extends ChangeNotifier implements LocalProgressAccess {
   final writes = <(ProgressTarget, ProgressValue)>[];
   final undone = <String>[];
   ProgressTarget? failTarget;
+  Future<void>? nextRead;
   int _nextId = 0;
 
   void addWipe() {
@@ -113,9 +116,14 @@ class _Access extends ChangeNotifier implements LocalProgressAccess {
   @override
   Future<ProgressResult<LocalProgressSnapshot>> readCurrent(
     GameMode mode,
-  ) async => ProgressSuccess(
-    LocalProgressSnapshot(scope: wipes[mode]?.scope, winners: Map.of(heads)),
-  );
+  ) async {
+    final gate = nextRead;
+    nextRead = null;
+    if (gate != null) await gate;
+    return ProgressSuccess(
+      LocalProgressSnapshot(scope: wipes[mode]?.scope, winners: Map.of(heads)),
+    );
+  }
 
   @override
   Future<ProgressResult<ProgressEvent>> appendManual(
@@ -409,6 +417,60 @@ void main() {
     await tester.pumpAndSettle();
     expect(_within(row, '1,235/2,400'), findsOneWidget);
   });
+
+  testWidgets('the first progress read does not look like an empty checklist', (
+    tester,
+  ) async {
+    final rig = _Rig()..start('alpha');
+    final read = Completer<void>();
+    rig.access.nextRead = read.future;
+    try {
+      await _pump(tester, rig);
+      expect(find.text('Loading local progress…'), findsOneWidget);
+      expect(find.text('No quest is started.'), findsNothing);
+    } finally {
+      read.complete();
+    }
+    await tester.pumpAndSettle();
+    expect(_objective('alpha', 'visit'), findsOneWidget);
+  });
+
+  testWidgets(
+    'the checklist stays mounted and focused during an objective reread',
+    (tester) async {
+      final rig = _Rig()..start('alpha');
+      await _pump(tester, rig);
+      final row = _objective('alpha', 'visit');
+      final element = tester.element(row);
+      final focus = Focus.of(
+        tester.element(
+          find.descendant(
+            of: _tick('alpha', 'scavs'),
+            matching: find.byIcon(Icons.check_box_outline_blank),
+          ),
+        ),
+      );
+      focus.requestFocus();
+      await tester.pump();
+      expect(focus.hasPrimaryFocus, isTrue);
+
+      final read = Completer<void>();
+      rig.access.nextRead = read.future;
+      try {
+        tester.widget<IconButton>(_tick('alpha', 'visit')).onPressed!();
+        await tester.pump();
+        expect(rig.controller.loading, isTrue);
+        expect(row, findsOneWidget);
+        expect(tester.element(row), same(element));
+        expect(focus.hasPrimaryFocus, isTrue);
+        expect(find.text('Loading local progress…'), findsNothing);
+      } finally {
+        read.complete();
+      }
+      await tester.pumpAndSettle();
+      expect(_done(tester, 'alpha', 'visit'), isTrue);
+    },
+  );
 
   testWidgets('tick, plus, minus and Undo reach the controller', (
     tester,

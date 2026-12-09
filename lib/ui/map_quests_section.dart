@@ -101,7 +101,7 @@ class _QuestsSectionState extends State<QuestsSection> {
         tone: EmberBannerTone.warning,
       );
     }
-    if (controller.loading || controller.disabledReason != null) {
+    if (!controller.projectionCurrent) {
       return const EmberLoadingState(
         label: 'Loading local progress…',
         rowHeight: EmberSize.row,
