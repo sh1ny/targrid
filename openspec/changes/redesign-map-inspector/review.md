@@ -1,5 +1,3 @@
-Everything checks out, and I'm writing up the round 3 review now.
-
 # Review
 
 ## Metadata
