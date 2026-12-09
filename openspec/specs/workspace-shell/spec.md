@@ -133,7 +133,7 @@ The top bar SHALL span the frame and show the hex logo over the rail, the wordma
 - **THEN** Woods, its viewport, the selected quest and the graph's scroll position are as they were left
 
 ### Requirement: Inspector preserves the workspace
-The 352 logical pixel inspector SHALL start open above 1,080 logical pixels and closed otherwise, initialized once per session. Resizing SHALL preserve open state: it docks above the threshold and overlays the main column with a dismissible scrim at or below it, with width at most 86% of that column. Its body SHALL scroll independently. The covered area SHALL stay mounted and leave the keyboard order. The sheet SHALL respect reduced motion. Settings hides it without resetting it.
+The 352 logical pixel inspector SHALL start open above 1,080 logical pixels and closed otherwise, initialized once per session. Resizing SHALL preserve open state: it docks above the threshold and overlays the main column with a dismissible scrim at or below it, with width at most 86% of that column. Its body SHALL scroll independently. The covered area SHALL stay mounted and leave the keyboard order. The sheet SHALL respect reduced motion. Settings hides it without resetting it. The Map inspector SHALL have Raid, Plan, Markers and Pins tabs, in that order, with Raid selected initially. The selected tab SHALL persist for the shell session. Plan SHALL be selectable and have no body content or count until raid planning ships. Pins SHALL show the selected map's saved-pin count after its name when the count is nonzero, in tabular Geist with thousands separators and Ink Tertiary. A Map overlay SHALL focus the current tab on entry unless the opener names a destination inside it.
 
 #### Scenario: Docked details
 - **WHEN** the inspector is open on Scanner in a wide window
@@ -153,11 +153,31 @@ The 352 logical pixel inspector SHALL start open above 1,080 logical pixels and 
 
 #### Scenario: Map inspector holds working lists
 - **WHEN** the player opens the Map inspector with an item selected, switches to Markers and visits Scanner and back
-- **THEN** the Geist tabs read This raid, Markers, Pins, Quests in order, Markers is still current, and no requirements, sources or item history are in the Map inspector
+- **THEN** the Geist tabs read Raid, Plan, Markers, Pins in order, Markers is still current, and no requirements, sources or item history are in the Map inspector
+
+#### Scenario: Plan stays empty
+- **WHEN** the player selects Plan with matched extracts, started quests and saved pins present
+- **THEN** the header remains operable, Plan is current and the body has no content or focusable plan action
+
+#### Scenario: Map tab survives changes to the workspace
+- **WHEN** the player closes and reopens the Map inspector, visits Settings and back, or switches the selected map while Pins is current
+- **THEN** Pins is still current and shows only the selected map's pins
+
+#### Scenario: Saved-pin count follows the selected map
+- **WHEN** one map has 1,234 saved pins and the player switches to a map with none
+- **THEN** Pins shows 1,234 on the first map and no number on the second, regardless of the Saved pins marker switch or the marker search
+
+#### Scenario: Overlay focuses the current Map tab
+- **WHEN** the player opens the Map inspector overlay normally or a docked Map inspector becomes an overlay with Pins current and focus outside the inspector
+- **THEN** Pins receives focus and the map is not in the keyboard order; Show filters instead focuses Find markers when it opens Markers
+
+#### Scenario: Focus returns to the current Map tab
+- **WHEN** Pins is current in an open Map overlay and the player switches to Scanner and back, or returns from Settings after the opener was removed
+- **THEN** Pins, not Raid, has focus when no eligible opener takes it
 
 #### Scenario: Quests without quest data
-- **WHEN** the player opens the Map inspector and chooses its Quests tab in a mode without a task catalog
-- **THEN** the Quests tab still shows the existing reason and follows Pins in the header
+- **WHEN** the player opens Raid in a mode without a task catalog
+- **THEN** the objective section explains why it cannot show quests, with no objective controls, and the extracts remain available
 
 #### Scenario: Quests inspector follows the selection
 - **WHEN** the inspector is open on Quests and the player selects a quest and clears the selection
