@@ -32,7 +32,7 @@ class RaidTimersSettings extends StatelessWidget {
     children: [
       PreferenceToggle(
         name: 'Show raid timers',
-        explanation: 'A strip under the header, worked out from the game logs.',
+        explanation: 'Timers in the top bar, worked out from the game logs.',
         saved: timers.enabled,
         onSave: (on) => editTimers((current) => current.copyWith(enabled: on)),
       ),

@@ -11,6 +11,7 @@ void main() {
   late ScreenshotDirectoryWatcher watcher;
   late List<SavedScreenshot> arrivals;
   late List<MapInputStatus> statuses;
+  late List<ScreenshotInputReport> reports;
   setUp(() async {
     directory = await Directory.systemTemp.createTemp('blackgrid-saved-input-');
     watcher = ScreenshotDirectoryWatcher(
@@ -19,8 +20,12 @@ void main() {
     );
     arrivals = [];
     statuses = [];
+    reports = [];
     watcher.screenshots.listen(arrivals.add);
-    watcher.statuses.listen((state) => statuses.add(state.$1));
+    watcher.statuses.listen((state) {
+      reports.add(state);
+      statuses.add(state.status);
+    });
   });
   tearDown(() async {
     await watcher.close();
@@ -68,21 +73,20 @@ void main() {
   );
 
   test('write in progress does not publish unstable bytes; subsequent complete file is read', () async {
-    watcher = await _replace(
-      watcher,
-      ScreenshotDirectoryWatcher(
-        stabilityDelay: const Duration(milliseconds: 50),
-        pollInterval: const Duration(days: 1),
-      ),
-    );
-    watcher.screenshots.listen(arrivals.add);
-    await watcher.bind(directory.path);
     final file = await File('${directory.path}${Platform.pathSeparator}a.png')
         .writeAsBytes([1]);
-    final read = watcher.readLatest();
-    await Future<void>.delayed(const Duration(milliseconds: 10));
-    await file.writeAsBytes([1, 2, 3]);
-    expect(await read, isA<ScreenshotUnavailable>());
+    await watcher.bind(directory.path);
+    final read = await IOOverrides.runZoned(
+      watcher.readLatest,
+      createDirectory: (_) => _FakeDirectory([
+        _FakeFile(file, () async {
+          await file.writeAsBytes([1, 2, 3]);
+          return file.readAsBytes();
+        }),
+      ]),
+    );
+    expect(read, isA<ScreenshotUnavailable>());
+    expect(statuses.last, MapInputStatus.unavailable);
     await watcher.rescan();
     expect(_found(await watcher.readLatest()).bytes, [1, 2, 3]);
   });
@@ -135,12 +139,114 @@ void main() {
         watcher,
         ScreenshotDirectoryWatcher(stabilityDelay: Duration.zero, maxBytes: 2),
       );
-      watcher.statuses.listen((state) => statuses.add(state.$1));
+      watcher.statuses.listen((state) => statuses.add(state.status));
       await watcher.bind(directory.path);
       await File('${directory.path}${Platform.pathSeparator}large.png')
           .writeAsBytes([1, 2, 3]);
       expect(await watcher.readLatest(), isA<ScreenshotUnavailable>());
       expect(statuses.last, MapInputStatus.error);
+    },
+  );
+
+  test('oversized newest file does not flash Watching between polls', () async {
+    watcher = await _replace(
+      watcher,
+      ScreenshotDirectoryWatcher(
+        stabilityDelay: Duration.zero,
+        maxBytes: 2,
+        pollInterval: const Duration(days: 1),
+      ),
+    );
+    watcher.statuses.listen((state) => statuses.add(state.status));
+    final file = File('${directory.path}${Platform.pathSeparator}large.png');
+    await file.writeAsBytes([1, 2, 3]);
+    await watcher.bind(directory.path);
+    expect(await watcher.readLatest(), isA<ScreenshotUnavailable>());
+    expect(statuses.last, MapInputStatus.error);
+    statuses.clear();
+    await watcher.rescan();
+    await watcher.rescan();
+    expect(statuses, isNot(contains(MapInputStatus.watching)));
+    await file.delete();
+    await watcher.rescan();
+    expect(statuses.last, MapInputStatus.empty);
+  });
+
+  test('watch failure, missing folder and rebind report separately', () async {
+    final watch = StreamController<FileSystemEvent>(sync: true);
+    addTearDown(watch.close);
+    final fake = _FakeDirectory(const [], watchEvents: watch.stream);
+    await IOOverrides.runZoned(() async {
+      await watcher.bind(directory.path);
+      expect(statuses.last, MapInputStatus.empty);
+      statuses.clear();
+      watch.addError(const FileSystemException('watch unavailable'));
+      await watcher.rescan();
+      expect(statuses, isNot(contains(MapInputStatus.error)));
+      expect(reports.last.polling, isTrue);
+      expect(reports.last.failure, isNull);
+      fake.accessible = false;
+      await watcher.rescan();
+      expect(statuses.last, MapInputStatus.missing);
+      await watcher.bind('');
+      expect(statuses.last, MapInputStatus.disabled);
+      expect(reports.last.polling, isFalse);
+    }, createDirectory: (_) => fake);
+  });
+
+  test('watch attaches once when a missing folder becomes readable', () async {
+    final watch = StreamController<FileSystemEvent>();
+    addTearDown(watch.close);
+    final fake = _FakeDirectory(const [], watchEvents: watch.stream)
+      ..accessible = false;
+    await IOOverrides.runZoned(() async {
+      await watcher.bind(directory.path);
+      expect(fake.watchCalls, 0);
+      expect(reports.last.status, MapInputStatus.missing);
+      fake.accessible = true;
+      await watcher.rescan();
+      await watcher.rescan();
+      expect(fake.watchCalls, 1);
+      expect(reports.last.status, MapInputStatus.empty);
+      expect(reports.last.polling, isFalse);
+    }, createDirectory: (_) => fake);
+  });
+
+  test(
+    'stable reread updates read time without publishing evidence twice',
+    () async {
+      var now = DateTime.utc(2026, 12, 9);
+      watcher = await _replace(
+        watcher,
+        ScreenshotDirectoryWatcher(
+          stabilityDelay: Duration.zero,
+          pollInterval: const Duration(days: 1),
+          clock: () => now,
+        ),
+      );
+      watcher.statuses.listen(reports.add);
+      watcher.screenshots.listen(arrivals.add);
+      final watch = StreamController<FileSystemEvent>();
+      addTearDown(watch.close);
+      final file = File('${directory.path}${Platform.pathSeparator}a.png');
+      final entries = <File>[];
+      final fake = _FakeDirectory(entries, watchEvents: watch.stream);
+      await IOOverrides.runZoned(() async {
+        await watcher.bind(directory.path);
+        entries.add(await file.writeAsBytes([1]));
+        await watcher.rescan();
+        expect(reports.last.lastReadAt, now);
+        expect(arrivals, hasLength(1));
+        now = now.add(const Duration(seconds: 12));
+        final before = reports.length;
+        expect(await watcher.readLatest(), isA<ScreenshotFound>());
+        expect(reports.skip(before).map((report) => report.status), [
+          MapInputStatus.reading,
+          MapInputStatus.watching,
+        ]);
+        expect(reports.last.lastReadAt, now);
+        expect(arrivals, hasLength(1));
+      }, createDirectory: (_) => fake);
     },
   );
 
@@ -212,6 +318,7 @@ void main() {
         ),
       );
       expect(read, isA<ScreenshotUnavailable>());
+      expect(reports.last.failure, ScreenshotInputFailure.folder);
     });
 
     test('a FileSystemException during the read is unavailable', () async {
@@ -221,6 +328,39 @@ void main() {
         ]),
       );
       expect(read, isA<ScreenshotUnavailable>());
+      expect(reports.last.failure, ScreenshotInputFailure.read);
+    });
+
+    test('a stat failure is not a folder or read failure', () async {
+      final read = await readWith(
+        () => _FakeDirectory([
+          _FakeFile(
+            real,
+            real.readAsBytes,
+            onStat: () async =>
+                throw const FileSystemException('synthetic stat failure'),
+          ),
+        ]),
+      );
+      expect(read, isA<ScreenshotUnavailable>());
+      expect(reports.last.failure, ScreenshotInputFailure.check);
+    });
+
+    test('a file gone at stat is omitted from the listing', () async {
+      final read = await readWith(
+        () => _FakeDirectory([
+          _FakeFile(
+            real,
+            real.readAsBytes,
+            onStat: () async {
+              await real.delete();
+              return real.stat();
+            },
+          ),
+        ]),
+      );
+      expect(read, isA<ScreenshotEmpty>());
+      expect(reports.last.failure, isNull);
     });
 
     test(
@@ -260,12 +400,24 @@ void main() {
 }
 
 class _FakeDirectory implements Directory {
-  _FakeDirectory(this.entries, {this.listFailure});
+  _FakeDirectory(this.entries, {this.listFailure, this.watchEvents});
   final List<FileSystemEntity> entries;
   final FileSystemException? listFailure;
+  final Stream<FileSystemEvent>? watchEvents;
+  bool accessible = true;
+  int watchCalls = 0;
 
   @override
-  Future<bool> exists() async => true;
+  Future<bool> exists() async => accessible;
+
+  @override
+  Stream<FileSystemEvent> watch({
+    int events = FileSystemEvent.all,
+    bool recursive = false,
+  }) {
+    ++watchCalls;
+    return watchEvents ?? const Stream.empty();
+  }
 
   @override
   Stream<FileSystemEntity> list({
@@ -281,15 +433,16 @@ class _FakeDirectory implements Directory {
 
 /// Stats like [real] but reads through [onRead].
 class _FakeFile implements File {
-  _FakeFile(this.real, this.onRead);
+  _FakeFile(this.real, this.onRead, {this.onStat});
   final File real;
   final Future<Uint8List> Function() onRead;
+  final Future<FileStat> Function()? onStat;
 
   @override
   String get path => real.path;
 
   @override
-  Future<FileStat> stat() => real.stat();
+  Future<FileStat> stat() => onStat?.call() ?? real.stat();
 
   @override
   Future<Uint8List> readAsBytes() => onRead();

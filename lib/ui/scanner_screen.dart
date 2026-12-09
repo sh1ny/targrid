@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../application/app_services.dart';
+import 'answer_strip.dart';
 import 'ember/ember_tokens.dart';
 import 'evidence_panels.dart';
 import 'live_scan_text.dart';
@@ -13,18 +14,24 @@ const double desktopWindowWidth = 1100;
 /// Narrowest main column, in logical pixels, that places Why beside Prices.
 const double sideBySideColumnWidth = 720;
 
-/// The Scanner's main column: Why, Prices and Scan evidence in one scroll view.
+/// The Scanner's answer first, with Why, Prices and Scan evidence below.
 ///
-/// The sections are flat and sit on the column surface. Why and Prices sit
-/// side by side when the column is at least [sideBySideColumnWidth] wide and
-/// stack below that, with Scan evidence last. The recording-stopped note comes
-/// first when it shows. The whole column scrolls as one.
+/// The answer has its own scroll limit. The remaining sections scroll as one.
+/// Why and Prices sit side by side when the column is at least
+/// [sideBySideColumnWidth] wide and stack below that.
 class ScannerScreen extends StatefulWidget {
   /// Creates the column over [services].
-  const ScannerScreen({super.key, required this.services});
+  const ScannerScreen({
+    super.key,
+    required this.services,
+    this.showAnswer = true,
+  });
 
   /// The services whose selection and scans the sections show.
   final AppServices services;
+
+  /// Whether the answer can be shown outside the utility dialogs.
+  final bool showAnswer;
 
   @override
   State<ScannerScreen> createState() => _ScannerScreenState();
@@ -66,7 +73,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
         );
         final prices = PricesSection(selection: services.selection);
         final sideBySide = constraints.maxWidth >= sideBySideColumnWidth;
-        return SingleChildScrollView(
+        final body = SingleChildScrollView(
           key: PageStorageKey(
             MediaQuery.sizeOf(context).width < desktopWindowWidth
                 ? 'scanner-compact-scroll'
@@ -98,6 +105,24 @@ class _ScannerScreenState extends State<ScannerScreen> {
               ),
             ],
           ),
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.showAnswer)
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: (MediaQuery.sizeOf(context).height * .55).clamp(
+                    0,
+                    constraints.maxHeight,
+                  ),
+                ),
+                child: SingleChildScrollView(
+                  child: AnswerStrip(services: services),
+                ),
+              ),
+            Expanded(child: body),
+          ],
         );
       },
     );

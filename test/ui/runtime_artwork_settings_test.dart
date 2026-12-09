@@ -89,7 +89,7 @@ void main() {
   }
 
   Future<void> openMapsSettings(WidgetTester tester) async {
-    await tester.tap(find.text('Settings'));
+    await tester.tap(find.byKey(const Key('nav-settings')));
     await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
@@ -341,7 +341,7 @@ void main() {
       );
       expect(dialog, findsNothing);
       expect(artworkGets, isEmpty);
-      await tester.tap(find.text('Settings'));
+      await tester.tap(find.byKey(const Key('nav-settings')));
       await tester.pumpAndSettle();
       final sidebar = find.byKey(const Key('settings-sidebar'));
       await tester.tap(

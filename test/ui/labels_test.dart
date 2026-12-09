@@ -64,6 +64,26 @@ void main() {
         'just now',
       );
     });
+
+    test('the status can wake exactly when each age unit changes', () {
+      for (final (age, delay) in [
+        (const Duration(seconds: -5), const Duration(seconds: 15)),
+        (
+          const Duration(seconds: 9, milliseconds: 999),
+          const Duration(milliseconds: 1),
+        ),
+        (const Duration(seconds: 59), const Duration(seconds: 1)),
+        (const Duration(seconds: 89), const Duration(seconds: 31)),
+        (const Duration(minutes: 59, seconds: 45), const Duration(seconds: 15)),
+        (const Duration(hours: 7, minutes: 50), const Duration(minutes: 10)),
+        (const Duration(hours: 23, minutes: 59), const Duration(minutes: 1)),
+        (const Duration(days: 2, hours: 5), const Duration(hours: 19)),
+      ]) {
+        expect(relativeAgeRefreshDelay(now.subtract(age), now), delay);
+        expect(at(age + delay - const Duration(microseconds: 1)), at(age));
+        expect(at(age + delay), isNot(at(age)));
+      }
+    });
   });
 
   group('localTimeLabel', () {

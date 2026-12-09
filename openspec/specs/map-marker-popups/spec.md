@@ -7,7 +7,7 @@ Gives players readable information at a selected built-in map marker while prese
 ## Requirements
 
 ### Requirement: Marker selection opens one bubble
-The map SHALL show one marker information bubble when an eligible built-in marker is selected by pointer, the marker browser or accessibility action. Selecting another marker SHALL replace its contents without changing the map view.
+The map SHALL show one marker information bubble when an eligible built-in marker is selected by pointer, marker browser or accessibility action and its onscreen anchor has room for a compact bubble. Selecting another marker SHALL replace its contents without changing the map view. The selection SHALL remain when the bubble has no room.
 
 #### Scenario: Select a marker
 - **WHEN** a player selects an eligible marker by clicking its badge, choosing it in the marker browser, or activating its accessibility target
@@ -24,6 +24,10 @@ The map SHALL show one marker information bubble when an eligible built-in marke
 #### Scenario: Stale browser result
 - **WHEN** map content changes while the marker browser is open and the player chooses an old result
 - **THEN** the old marker is not selected and no stale bubble appears
+
+#### Scenario: No room for even the compact bubble
+- **WHEN** an onscreen selected marker's bubble cannot fit in any permitted region, including the fallback
+- **THEN** the marker stays selected, no bubble is drawn, and the same read-only summary the bubble would show appears above the current Markers controls; when space returns the summary goes away and the bubble returns. Escape or a click on empty space clears the selection
 
 ### Requirement: Marker selection is cleared consistently
 Closing the bubble, pressing Escape with focus on the canvas or in the bubble, clicking empty map space or selecting a saved pin SHALL clear marker selection and its selection-linked highlights. Escape in the floor rail SHALL return focus to the canvas without clearing selection. An Escape repeat SHALL NOT clear selection after that handoff; a fresh press SHALL. Saved-pin details and editing SHALL remain available.
@@ -46,7 +50,7 @@ Closing the bubble, pressing Escape with focus on the canvas or in the bubble, c
 - **AND** releasing Escape and pressing it again on the canvas clears them
 
 ### Requirement: Bubble tracks the badge within the viewport
-The bubble SHALL use the selected badge's projected anchor, stay within the map viewport and remain fixed in screen size across map zoom. It SHALL prefer placement above the badge, then below, clamp to available space and visibly tether to the anchor when displaced. Long content SHALL scroll.
+The bubble SHALL stay fixed in screen size across zoom and use the nearest region with room for its compact minimum in both dimensions. It SHALL reserve the left and right controls and, where possible, the top answer and bottom stacks. It SHALL prefer above the anchor, then below, clamp, tether when displaced and scroll long content.
 
 #### Scenario: Pan and zoom
 - **WHEN** a selected marker remains onscreen while the player pans or zooms
@@ -59,6 +63,14 @@ The bubble SHALL use the selected badge's projected anchor, stay within the map 
 #### Scenario: Long content
 - **WHEN** the bubble's contents exceed its available height
 - **THEN** the bubble stays within the viewport and the remaining contents can be scrolled into view
+
+#### Scenario: Free region beside Map floats
+- **WHEN** a marker is selected with a card and floor deck at 960 × 720, 1,081 × 720 and 1,920 × 1,080
+- **THEN** the bubble uses a free region with 8 logical pixels of gap, and visible controls for the bubble, card, floor deck and map actions remain reachable by pointer and keyboard
+
+#### Scenario: Bubble uses the top and bottom stack fallback
+- **WHEN** there is no free region large enough for the compact bubble, but freeing the top and bottom stacks makes space
+- **THEN** the bubble never covers the left or right columns, Close works by pointer or keyboard, and the displaced controls are out of pointer and keyboard order until the bubble closes
 
 ### Requirement: Offscreen and ineligible selections differ
 A selected eligible marker SHALL remain selected while its badge anchor is offscreen, with its bubble hidden until the anchor re-enters the viewport. Selection SHALL clear permanently when floor, category or quest filtering makes the marker ineligible, or map content is replaced.

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../domain/decision.dart';
 import '../domain/number_text.dart';
 import 'ember/blackgrid_tokens.dart';
+import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 import 'labels.dart' show recommendationLabel;
 
@@ -68,10 +69,22 @@ class DashedBorderPainter extends CustomPainter {
 /// No plate uses the accent.
 class VerdictPlate extends StatelessWidget {
   /// Creates the plate for [decision].
-  const VerdictPlate({super.key, required this.decision});
+  const VerdictPlate({super.key, required this.decision, this.compact = false});
 
   /// The decision whose verdict is shown.
   final ItemDecision decision;
+
+  /// Omits the price and uses the Map's compact geometry.
+  final bool compact;
+
+  /// The text style used by the measured Map plate.
+  static const compactStyle = TextStyle(
+    inherit: false,
+    fontFamily: EmberType.sans,
+    fontWeight: FontWeight.w600,
+    fontSize: 12.5,
+    height: 1.2,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -89,17 +102,20 @@ class VerdictPlate extends StatelessWidget {
       ),
       Recommendation.priceUnavailable => (null, null, ember.inkTertiary),
     };
-    final price = switch (recommendation) {
-      Recommendation.flea => decision.fleaGross,
-      Recommendation.trader => decision.traderGross,
-      _ => null,
-    };
+    final price = compact
+        ? null
+        : switch (recommendation) {
+            Recommendation.flea => decision.fleaGross,
+            Recommendation.trader => decision.traderGross,
+            _ => null,
+          };
+    final radius = compact ? 6.0 : 8.0;
     final dashed = recommendation == Recommendation.priceUnavailable;
     final content = Align(
-      // Hug the content's width; the plate's height is fixed at 44.
+      heightFactor: compact ? 1 : null,
       widthFactor: 1,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 14),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -107,7 +123,8 @@ class VerdictPlate extends StatelessWidget {
               child: Text(
                 recommendationLabel(recommendation),
                 key: const Key('recommendation'),
-                style: BlackgridType.verdict.copyWith(color: text),
+                style: (compact ? compactStyle : BlackgridType.verdict)
+                    .copyWith(color: text),
               ),
             ),
             if (price != null) ...[
@@ -124,17 +141,21 @@ class VerdictPlate extends StatelessWidget {
     );
     return Container(
       key: const Key('verdict-plate'),
-      height: 44,
+      height: compact ? null : 44,
+      constraints: compact ? const BoxConstraints(minHeight: 26) : null,
       decoration: dashed
           ? null
           : BoxDecoration(
               color: fill,
               border: border == null ? null : Border.all(color: border),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(radius),
             ),
       child: dashed
           ? CustomPaint(
-              painter: DashedBorderPainter(color: ember.inkTertiary),
+              painter: DashedBorderPainter(
+                color: ember.inkTertiary,
+                radius: radius,
+              ),
               child: content,
             )
           : content,

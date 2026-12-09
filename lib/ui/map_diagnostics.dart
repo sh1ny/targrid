@@ -95,7 +95,7 @@ class _MapDiagnosticsState extends State<MapDiagnostics> {
         MapInputStatus.empty,
         MapInputStatus.error,
         MapInputStatus.unavailable,
-      }.contains(state.screenshotStatus);
+      }.contains(state.screenshot.status);
       final retainedEvidence =
           pending || inputUnavailable || !panelAuthoritative;
       return Column(
@@ -121,7 +121,7 @@ class _MapDiagnosticsState extends State<MapDiagnostics> {
           if (state.raidLogsMessage != null)
             Text('Raid logs: ${state.raidLogsMessage}'),
           Text(
-            'Screenshots: ${mapInputStatusLabel(state.screenshotStatus)}${_folder(state.screenshotDirectory, state.screenshotDirectoryDetected)}',
+            'Screenshots: ${mapInputStatusLabel(state.screenshot.status)}${_folder(state.screenshot.directory, state.screenshotDirectoryDetected)}',
           ),
           if (state.screenshotMessage != null) Text(state.screenshotMessage!),
           if (pending) ...[

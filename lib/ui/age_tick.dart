@@ -14,6 +14,7 @@ class AgeTick extends StatefulWidget {
     required this.clock,
     required this.builder,
     this.period = const Duration(seconds: 5),
+    this.enabled = true,
   });
 
   /// The source of the current time, as the selection controller's clock.
@@ -24,6 +25,9 @@ class AgeTick extends StatefulWidget {
 
   /// How often the content is rebuilt.
   final Duration period;
+
+  /// Stops periodic repaints while the mounted surface is inactive.
+  final bool enabled;
 
   @override
   State<AgeTick> createState() => _AgeTickState();
@@ -41,13 +45,15 @@ class _AgeTickState extends State<AgeTick> {
   @override
   void didUpdateWidget(AgeTick oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.period != widget.period) {
+    if (oldWidget.period != widget.period ||
+        oldWidget.enabled != widget.enabled) {
       _timer?.cancel();
       _start();
     }
   }
 
   void _start() {
+    if (!widget.enabled) return;
     _timer = Timer.periodic(widget.period, (_) {
       if (mounted) setState(() {});
     });

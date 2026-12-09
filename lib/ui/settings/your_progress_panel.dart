@@ -303,19 +303,22 @@ class _YourProgressPanelState extends State<YourProgressPanel> {
       title: title,
       target: target,
       controls: [
-        DropdownButton<String>(
-          key: Key('progress-control-$id'),
-          value: current,
-          hint: const Text('Unknown'),
-          items: [
-            for (final entry in options.entries)
-              DropdownMenuItem(value: entry.key, child: Text(entry.value)),
-          ],
-          onChanged: _enabled(target)
-              ? (value) {
-                  if (value != null) unawaited(onChanged(value));
-                }
-              : null,
+        _fitDropdown(
+          (expanded) => DropdownButton<String>(
+            key: Key('progress-control-$id'),
+            isExpanded: expanded,
+            value: current,
+            hint: const Text('Unknown'),
+            items: [
+              for (final entry in options.entries)
+                DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+            ],
+            onChanged: _enabled(target)
+                ? (value) {
+                    if (value != null) unawaited(onChanged(value));
+                  }
+                : null,
+          ),
         ),
       ],
     );
@@ -339,19 +342,22 @@ class _YourProgressPanelState extends State<YourProgressPanel> {
       title: title,
       target: target,
       controls: [
-        DropdownButton<int>(
-          key: Key('progress-control-$id'),
-          value: current,
-          hint: const Text('Unknown'),
-          items: [
-            for (final entry in options.entries)
-              DropdownMenuItem(value: entry.key, child: Text(entry.value)),
-          ],
-          onChanged: _enabled(target)
-              ? (value) {
-                  if (value != null) unawaited(onChanged(value));
-                }
-              : null,
+        _fitDropdown(
+          (expanded) => DropdownButton<int>(
+            key: Key('progress-control-$id'),
+            isExpanded: expanded,
+            value: current,
+            hint: const Text('Unknown'),
+            items: [
+              for (final entry in options.entries)
+                DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+            ],
+            onChanged: _enabled(target)
+                ? (value) {
+                    if (value != null) unawaited(onChanged(value));
+                  }
+                : null,
+          ),
         ),
       ],
     );
@@ -372,32 +378,39 @@ class _YourProgressPanelState extends State<YourProgressPanel> {
       title: title,
       target: target,
       controls: [
-        DropdownButton<String>(
-          key: Key('progress-control-task-$id'),
-          value: current,
-          hint: const Text('Unknown'),
-          items: const [
-            DropdownMenuItem(value: 'unset', child: Text('Not started')),
-            DropdownMenuItem(value: 'started', child: Text('Started')),
-            DropdownMenuItem(value: 'failed', child: Text('Failed')),
-            DropdownMenuItem(value: 'finished', child: Text('Finished')),
-          ],
-          onChanged: _enabled(target)
-              ? (value) {
-                  if (value == null) return;
-                  final state = switch (value) {
-                    'started' => ProgressTaskStatus.started,
-                    'failed' => ProgressTaskStatus.failed,
-                    'finished' => ProgressTaskStatus.finished,
-                    _ => null,
-                  };
-                  unawaited(controller.setTaskState(id, state));
-                }
-              : null,
+        _fitDropdown(
+          (expanded) => DropdownButton<String>(
+            key: Key('progress-control-task-$id'),
+            isExpanded: expanded,
+            value: current,
+            hint: const Text('Unknown'),
+            items: const [
+              DropdownMenuItem(value: 'unset', child: Text('Not started')),
+              DropdownMenuItem(value: 'started', child: Text('Started')),
+              DropdownMenuItem(value: 'failed', child: Text('Failed')),
+              DropdownMenuItem(value: 'finished', child: Text('Finished')),
+            ],
+            onChanged: _enabled(target)
+                ? (value) {
+                    if (value == null) return;
+                    final state = switch (value) {
+                      'started' => ProgressTaskStatus.started,
+                      'failed' => ProgressTaskStatus.failed,
+                      'finished' => ProgressTaskStatus.finished,
+                      _ => null,
+                    };
+                    unawaited(controller.setTaskState(id, state));
+                  }
+                : null,
+          ),
         ),
       ],
     );
   }
+
+  Widget _fitDropdown(Widget Function(bool) build) => LayoutBuilder(
+    builder: (context, constraints) => build(constraints.maxWidth < 240),
+  );
 
   Widget _row(
     BuildContext context, {

@@ -104,7 +104,7 @@ Clearing SHALL delete every stored raid and sale of every mode and record the cl
 - **THEN** the stored stats and the previous clear time are unchanged and the dialog shows "Stats could not be cleared."
 
 ### Requirement: The Stats dialog shows the current mode's stats
-A Stats button in the header SHALL open a dialog for the app's current mode showing flea sales, items sold, roubles earned and raids per map with their total, maps ordered by raid count. It SHALL show since when stats are counted: the last clear time, or "since stats began" when never cleared. With nothing stored for the mode it SHALL say "No raids or flea sales counted yet."
+Stats on the rail SHALL open a dialog for the app's current mode showing flea sales, items sold, roubles earned and raids per map with their total, maps ordered by raid count. It SHALL show since when stats are counted: the last clear time, or "since stats began" when never cleared. With nothing stored for the mode it SHALL say "No raids or flea sales counted yet."
 
 #### Scenario: Stats for the current mode
 - **WHEN** the current mode is PvP with 3 Customs raids, 1 Woods raid and 2 sales, and the dialog opens

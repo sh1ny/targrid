@@ -88,6 +88,7 @@ class AppServices {
     Duration scanSettleDelay = const Duration(milliseconds: 50),
     Duration scanFallbackDelay = const Duration(milliseconds: 200),
   }) : _client = client,
+       clock = clock ?? DateTime.now,
        itemIcons = itemIcons ?? ItemIconCache.disabled(),
        markerIcons = markerIcons ?? MapMarkerIcons.disabled() {
     final local = artworkStore == null
@@ -244,6 +245,9 @@ class AppServices {
   }
   final BlackgridDatabase database;
   final http.Client _client;
+
+  /// The same clock used by controllers and their relative-time surfaces.
+  final DateTime Function() clock;
 
   /// The profile's map installer and retained local asset reader, when enabled.
   late final RuntimeMapArtworkController? artwork;

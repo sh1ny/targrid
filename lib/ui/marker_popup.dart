@@ -16,7 +16,17 @@ class MarkerPopup extends StatelessWidget {
     required this.presentation,
     required this.anchor,
     required this.onClose,
-  });
+  }) : _placed = false;
+
+  /// Builds only the card when the map owns placement and the tether.
+  const MarkerPopup.placed({
+    super.key,
+    required this.presentation,
+    required this.anchor,
+    required this.onClose,
+  }) : _placed = true;
+
+  final bool _placed;
 
   /// The prepared, player-facing summary to display.
   final MarkerPresentation presentation;
@@ -27,105 +37,138 @@ class MarkerPopup extends StatelessWidget {
   /// Clears the selected marker and returns focus to the map.
   final VoidCallback onClose;
 
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      if (!constraints.hasBoundedWidth ||
-          !constraints.hasBoundedHeight ||
-          constraints.maxWidth <= 0 ||
-          constraints.maxHeight <= 0) {
-        return const SizedBox.shrink();
-      }
-      final inset = math
-          .min(
-            _MarkerPopupLayoutDelegate._edgeInset,
-            math.min(constraints.maxWidth, constraints.maxHeight) / 2,
-          )
-          .toDouble();
-      final availableWidth = constraints.maxWidth - inset * 2;
-      final availableHeight = constraints.maxHeight - inset * 2;
-      final compact = availableHeight < 104 || availableWidth < 180;
-      final padding = compact ? 4.0 : 8.0;
-      final closeExtent = compact ? 36.0 : 48.0;
-      final theme = Theme.of(context);
-      final categoryStyle = DefaultTextStyle.of(context).style
-          .merge(theme.textTheme.labelMedium);
-      final cardWidth = math
-          .min(_MarkerPopupLayoutDelegate._maxWidth, availableWidth)
-          .toDouble();
-      final categoryWidth = math
-          .max(0, cardWidth - padding * 2 - closeExtent)
-          .toDouble();
-      final categoryPainter = TextPainter(
-        text: TextSpan(text: presentation.categoryLabel, style: categoryStyle),
-        maxLines: 1,
-        ellipsis: '…',
+  /// The minimum Map region that fits Close, category and a title line.
+  static Size minimumSize(
+    BuildContext context,
+    MarkerPresentation presentation,
+  ) {
+    final theme = Theme.of(context).textTheme;
+    final defaultStyle = DefaultTextStyle.of(context).style;
+    double lineHeight(String text, TextStyle? style) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: defaultStyle.merge(style)),
         textDirection: Directionality.of(context),
         textScaler: MediaQuery.textScalerOf(context),
-      )..layout(maxWidth: categoryWidth);
-      final minimumCardHeight =
-          math.max(closeExtent, categoryPainter.height) + padding * 2;
-      categoryPainter.dispose();
-      if (availableWidth < closeExtent + padding * 2 ||
-          availableHeight < minimumCardHeight) {
-        return const SizedBox.shrink();
-      }
-      final layout = _MarkerPopupLayoutDelegate(
-        anchor,
-        minimumCardHeight: minimumCardHeight,
-      );
-      return Focus(
-        onKeyEvent: (_, event) => _handleKey(event),
-        child: Shortcuts(
-          shortcuts: const <ShortcutActivator, Intent>{
-            SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-            SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
-          },
-          child: CustomMultiChildLayout(
-            delegate: layout,
-            children: [
-              LayoutId(
-                id: _tetherLayoutId,
-                child: IgnorePointer(
-                  child: CustomPaint(
-                    key: const ValueKey('marker-popup-tether'),
-                    painter: _MarkerPopupTetherPainter(layout),
-                  ),
-                ),
+        maxLines: 1,
+      )..layout();
+      final height = painter.height;
+      painter.dispose();
+      return height;
+    }
+
+    return Size(
+      64,
+      math.max(36, lineHeight(presentation.categoryLabel, theme.labelMedium)) +
+          lineHeight(presentation.title, theme.titleSmall) +
+          8,
+    );
+  }
+
+  Widget _surface() => Listener(
+    onPointerSignal: (event) {
+      GestureBinding.instance.pointerSignalResolver.register(event, (_) {});
+    },
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {},
+      onSecondaryTapUp: (_) {},
+      child: _PopupCard(
+        presentation: presentation,
+        onClose: onClose,
+        compact: _placed ? true : null,
+      ),
+    ),
+  );
+
+  Widget _keyboard(Widget child) => Focus(
+    onKeyEvent: (_, event) => _handleKey(event),
+    child: Shortcuts(
+      shortcuts: const <ShortcutActivator, Intent>{
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+      },
+      child: child,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => _placed
+      ? _keyboard(_surface())
+      : LayoutBuilder(
+          builder: (context, constraints) {
+            if (!constraints.hasBoundedWidth ||
+                !constraints.hasBoundedHeight ||
+                constraints.maxWidth <= 0 ||
+                constraints.maxHeight <= 0) {
+              return const SizedBox.shrink();
+            }
+            final inset = math
+                .min(
+                  _MarkerPopupLayoutDelegate._edgeInset,
+                  math.min(constraints.maxWidth, constraints.maxHeight) / 2,
+                )
+                .toDouble();
+            final availableWidth = constraints.maxWidth - inset * 2;
+            final availableHeight = constraints.maxHeight - inset * 2;
+            final compact = availableHeight < 104 || availableWidth < 180;
+            final padding = compact ? 4.0 : 8.0;
+            final closeExtent = compact ? 36.0 : 48.0;
+            final theme = Theme.of(context);
+            final categoryStyle = DefaultTextStyle.of(context).style
+                .merge(theme.textTheme.labelMedium);
+            final cardWidth = math
+                .min(_MarkerPopupLayoutDelegate._maxWidth, availableWidth)
+                .toDouble();
+            final categoryWidth = math
+                .max(0, cardWidth - padding * 2 - closeExtent)
+                .toDouble();
+            final categoryPainter = TextPainter(
+              text: TextSpan(
+                text: presentation.categoryLabel,
+                style: categoryStyle,
               ),
-              LayoutId(
-                id: _popupLayoutId,
-                child: Listener(
-                  onPointerSignal: (event) {
-                    GestureBinding.instance.pointerSignalResolver.register(
-                      event,
-                      (_) {},
-                    );
-                  },
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {},
-                    onSecondaryTapUp: (_) {},
-                    child: _PopupCard(
-                      presentation: presentation,
-                      onClose: onClose,
+              maxLines: 1,
+              ellipsis: '…',
+              textDirection: Directionality.of(context),
+              textScaler: MediaQuery.textScalerOf(context),
+            )..layout(maxWidth: categoryWidth);
+            final minimumCardHeight =
+                math.max(closeExtent, categoryPainter.height) + padding * 2;
+            categoryPainter.dispose();
+            if (availableWidth < closeExtent + padding * 2 ||
+                availableHeight < minimumCardHeight) {
+              return const SizedBox.shrink();
+            }
+            final layout = _MarkerPopupLayoutDelegate(
+              anchor,
+              minimumCardHeight: minimumCardHeight,
+            );
+            return _keyboard(
+              CustomMultiChildLayout(
+                delegate: layout,
+                children: [
+                  LayoutId(
+                    id: _tetherLayoutId,
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        key: const ValueKey('marker-popup-tether'),
+                        painter: _MarkerPopupTetherPainter(layout),
+                      ),
                     ),
                   ),
-                ),
+                  LayoutId(id: _popupLayoutId, child: _surface()),
+                ],
               ),
-            ],
-          ),
-        ),
-      );
-    },
-  );
+            );
+          },
+        );
 
   KeyEventResult _handleKey(KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
     }
     if (event.logicalKey == LogicalKeyboardKey.escape) {
-      onClose();
+      if (event is KeyDownEvent) onClose();
       return KeyEventResult.handled;
     }
     if (const [
@@ -154,10 +197,15 @@ class MarkerPopup extends StatelessWidget {
 }
 
 class _PopupCard extends StatefulWidget {
-  const _PopupCard({required this.presentation, required this.onClose});
+  const _PopupCard({
+    required this.presentation,
+    required this.onClose,
+    this.compact,
+  });
 
   final MarkerPresentation presentation;
   final VoidCallback onClose;
+  final bool? compact;
 
   @override
   State<_PopupCard> createState() => _PopupCardState();
@@ -185,7 +233,8 @@ class _PopupCardState extends State<_PopupCard> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final compact =
-              constraints.maxHeight < 104 || constraints.maxWidth < 180;
+              widget.compact ??
+              (constraints.maxHeight < 104 || constraints.maxWidth < 180);
           final padding = compact ? 4.0 : 8.0;
           final closeExtent = compact ? 36.0 : 48.0;
           return Padding(
@@ -336,17 +385,7 @@ class _MarkerPopupTetherPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final rect = layout.popupRect;
-    if (rect == null || rect.contains(anchor)) return;
-    final end = Offset(
-      anchor.dx.clamp(rect.left, rect.right).toDouble(),
-      anchor.dy.clamp(rect.top, rect.bottom).toDouble(),
-    );
-    final paint = Paint()
-      ..color = mapPopupLeaderLine
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = 1.5;
-    canvas.drawLine(anchor, end, paint);
+    if (rect != null) paintMarkerTether(canvas, layout.anchor, rect);
   }
 
   Offset get anchor => layout.anchor;
@@ -354,6 +393,24 @@ class _MarkerPopupTetherPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _MarkerPopupTetherPainter oldDelegate) =>
       !identical(layout, oldDelegate.layout);
+}
+
+/// Draws the same badge tether for a viewport-clamped or Map-placed card.
+void paintMarkerTether(Canvas canvas, Offset anchor, Rect rect) {
+  if (rect.contains(anchor)) return;
+  final end = Offset(
+    anchor.dx.clamp(rect.left, rect.right),
+    anchor.dy.clamp(rect.top, rect.bottom),
+  );
+  canvas.drawLine(
+    anchor,
+    end,
+    Paint()
+      ..color = mapPopupLeaderLine
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 1.5,
+  );
 }
 
 /// Builds an isolated preview with a synthetic marker summary.

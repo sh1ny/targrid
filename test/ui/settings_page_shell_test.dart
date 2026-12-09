@@ -1,3 +1,5 @@
+import 'dart:ui' show Tristate;
+
 import 'package:targrid/ui/app.dart';
 import 'package:targrid/ui/scanner_screen.dart';
 import 'package:targrid/ui/quests/quests_screen.dart';
@@ -22,8 +24,7 @@ import '../support/pump_async.dart';
 /// without touching the machine.
 const _folder = 'C:/blackgrid-synthetic-missing/screenshots';
 
-/// The Settings action in the wide top bar.
-Finder get _settingsAction => find.widgetWithText(TextButton, 'Settings');
+Finder get _settingsAction => find.byKey(const Key('nav-settings'));
 
 Finder get _page => find.byType(SettingsPage);
 
@@ -126,7 +127,8 @@ void main() {
     expect(_page, findsNothing);
     expect(_topBar, findsOneWidget);
     expect(_statusBar, findsOneWidget);
-    expect(_answerStrip, findsOneWidget);
+    expect(_answerStrip, findsNothing);
+    expect(find.byKey(const Key('map-answer-card')), findsNothing);
     expect(tester.element(find.byType(MapWorkspace)), same(workspace));
     expect(h.services.maps.selectedMapId, selected);
   });
@@ -145,7 +147,7 @@ void main() {
     expect(find.byKey(const Key('shell-inspector')), findsNothing);
     expect(
       tester
-          .widget<IconButton>(find.byKey(const Key('inspector-toggle')))
+          .widget<OutlinedButton>(find.byKey(const Key('inspector-toggle')))
           .onPressed,
       isNull,
     );
@@ -157,7 +159,7 @@ void main() {
     expect(find.byKey(const Key('shell-inspector')), findsOneWidget);
     expect(
       tester
-          .widget<IconButton>(find.byKey(const Key('inspector-toggle')))
+          .widget<OutlinedButton>(find.byKey(const Key('inspector-toggle')))
           .onPressed,
       isNotNull,
     );
@@ -184,12 +186,18 @@ void main() {
     await tester.pumpAndSettle();
     await _open(tester);
     expect(find.byType(ScannerScreen), findsNothing);
+    final semantics = tester.ensureSemantics();
+    await tester.pump();
+    expect(
+      tester.getSemantics(_settingsAction).flagsCollection.isSelected,
+      Tristate.isTrue,
+    );
     expect(
       tester
-          .widget<SegmentedButton<int>>(find.byType(SegmentedButton<int>))
-          .selected,
-      isEmpty,
-      reason: 'no area is selected while Settings is open',
+          .getSemantics(find.byKey(const Key('nav-scanner')))
+          .flagsCollection
+          .isSelected,
+      Tristate.isFalse,
     );
 
     await tester.tap(find.byKey(const Key('nav-scanner')));
@@ -204,15 +212,14 @@ void main() {
     await _open(tester);
     expect(find.byType(QuestsScreen), findsNothing);
     expect(
-      tester
-          .widget<SegmentedButton<int>>(find.byType(SegmentedButton<int>))
-          .selected,
-      isEmpty,
+      tester.getSemantics(_settingsAction).flagsCollection.isSelected,
+      Tristate.isTrue,
     );
     await tester.tap(find.byKey(const Key('nav-quests')));
     await tester.pumpAndSettle();
     expect(_page, findsNothing);
     expect(find.byType(QuestsScreen), findsOneWidget);
+    semantics.dispose();
   });
 
   testWidgets('settings-page: Back to Quests', (tester) async {
@@ -358,7 +365,10 @@ void main() {
     expect(_page, findsNothing);
     final item = h.services.catalog.snapshot!.items[accepted!.itemId]!;
     expect(
-      find.descendant(of: _answerStrip, matching: find.text(item.name)),
+      find.descendant(
+        of: find.byKey(const Key('map-answer-card')),
+        matching: find.text(item.name),
+      ),
       findsOneWidget,
     );
   });

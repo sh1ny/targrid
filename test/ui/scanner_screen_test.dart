@@ -26,7 +26,7 @@ void main() {
       expect(find.text('Picking an item here does not scan.'), findsNothing);
       expect(find.text('Type an item name.'), findsNothing);
       expect(find.widgetWithText(TextField, 'Search items…'), findsOneWidget);
-      expect(find.byKey(const Key('status-game-mode')), findsOneWidget);
+      expect(find.byKey(const Key('top-game-mode')), findsOneWidget);
       expect(find.byKey(const Key('status-item-data')), findsOneWidget);
       expect(find.byKey(const Key('status-progress')), findsOneWidget);
     },
@@ -70,7 +70,8 @@ void main() {
       expect(find.text('Latest accepted scan'), findsNothing);
       expect(find.byType(MapScreen), findsOneWidget);
       expect(find.text('Active map'), findsNothing);
-      expect(find.byKey(const Key('answer-strip')), findsOneWidget);
+      expect(find.byKey(const Key('map-answer-card')), findsOneWidget);
+      expect(find.byKey(const Key('answer-strip')), findsNothing);
       await tester.tap(find.byKey(const Key('nav-scanner')));
       await tester.pumpAndSettle();
       expect(

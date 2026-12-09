@@ -320,6 +320,25 @@ void main() {
     expect(h.services.scans.hasAcceptedScan, isFalse);
     await h.dispose();
   });
+  test(
+    'closing without history keeps the current inspection and FIR override',
+    () async {
+      final h = M1Harness();
+      addTearDown(h.dispose);
+      await h.initialize();
+      final selection = h.services.selection;
+      await selection.selectManual(
+        h.services.catalog.snapshot!.items['item-a']!,
+      );
+      selection.setFir(FirState.yes);
+      final decision = selection.decision;
+      selection.closeHistory();
+      expect(selection.selectedId, 'item-a');
+      expect(selection.fir, FirState.yes);
+      expect(selection.decision, same(decision));
+    },
+  );
+
   test('same-mode history follows refreshed authority and preserves FIR without creating a scan', () async {
     final h = M1Harness();
     addTearDown(h.dispose);
@@ -734,6 +753,65 @@ void main() {
       decisionAtAcceptance: of.decisionAtAcceptance,
     );
 
+    test(
+      'only admitted inspections advance the presentation identity',
+      () async {
+        final item = s.catalog.snapshot!.items['item-b']!;
+        expect(s.inspectionId, 0);
+        await s.selectManual(item);
+        final manual = s.inspectionId;
+        expect(manual, 1);
+        s.setFir(FirState.yes);
+        await s.catalog.refresh();
+        s.closeHistory();
+        expect(s.inspectionId, manual);
+        await s.selectManual(item);
+        expect(s.inspectionId, manual + 1);
+        final accepted = await accept('item-b', fir: _found);
+        expect(s.inspectionId, manual + 2);
+        final row = h.services.history.rows.single;
+        await s.openHistory(row);
+        expect(s.inspectionId, manual + 3);
+        s.closeHistory();
+        expect(s.inspectionId, manual + 4);
+        expect(
+          s.selectedId,
+          isNull,
+          reason: 'acceptance replaced the manual pick',
+        );
+        expect(s.scan, isNull);
+        s.showScan(accepted);
+        expect(s.inspectionId, manual + 5);
+        expect(s.scan, same(accepted));
+        s.closeHistory();
+        expect(s.inspectionId, manual + 5);
+        expect(s.fir, FirState.yes);
+        expect(s.scan, same(accepted));
+        s.showScan(variant(accepted, mode: GameMode.pve));
+        expect(
+          s.inspectionId,
+          manual + 5,
+          reason: 'fenced receipts are not admissions',
+        );
+        s.offerCorrection(
+          ScanCorrectionOffer(
+            reportId: 7,
+            epoch: epoch,
+            mode: GameMode.pvp,
+            catalogRevision: s.catalog.snapshot!.revision,
+            ocrText: 'Alternative',
+            candidates: const [],
+            query: 'Alternative',
+          ),
+        );
+        s.setCorrectionQuery('component');
+        expect(s.inspectionId, manual + 5);
+        await s.selectCorrection(7, item.id);
+        expect(s.inspectionId, manual + 6);
+        expect(s.correction?.reportId, 7);
+        expect(s.selectedId, item.id);
+      },
+    );
     test('showScan restores the scan without recording', () async {
       final accepted = await accept('item-b');
       await s.selectManual(h.services.catalog.snapshot!.items['item-a']!);

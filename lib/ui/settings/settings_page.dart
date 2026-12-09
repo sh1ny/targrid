@@ -163,45 +163,62 @@ class _SettingsPageState extends State<SettingsPage> {
       controller: widget.flush,
       child: Material(
         color: ember.canvas,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _sidebar(context),
-            Expanded(
-              child: SingleChildScrollView(
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: ConstrainedBox(
-                    key: const Key('settings-column'),
-                    constraints: const BoxConstraints(maxWidth: 720),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: EmberSpace.xl,
-                        vertical: EmberSpace.xxl,
-                      ),
-                      child: ListenableBuilder(
-                        listenable: Listenable.merge([
-                          _services.settings,
-                          _services.catalog,
-                        ]),
-                        builder: (context, _) => _column(context),
-                      ),
-                    ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final body = _settingsBody(context);
+            if (constraints.maxWidth < 640) {
+              return Column(
+                children: [
+                  SizedBox(
+                    height: 104,
+                    width: double.infinity,
+                    child: _sidebar(context, width: double.infinity),
                   ),
-                ),
-              ),
-            ),
-          ],
+                  Expanded(child: body),
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _sidebar(context),
+                Expanded(child: body),
+              ],
+            );
+          },
         ),
       ),
     );
   }
 
-  Widget _sidebar(BuildContext context) {
+  Widget _settingsBody(BuildContext context) => SingleChildScrollView(
+    child: Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        key: const Key('settings-column'),
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: EmberSpace.xl,
+            vertical: EmberSpace.xxl,
+          ),
+          child: ListenableBuilder(
+            listenable: Listenable.merge([
+              _services.settings,
+              _services.catalog,
+            ]),
+            builder: (context, _) => _column(context),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _sidebar(BuildContext context, {double width = EmberSize.sidebar}) {
     final ember = context.ember;
     return Container(
       key: const Key('settings-sidebar'),
-      width: EmberSize.sidebar,
+      width: width,
       padding: const EdgeInsets.all(EmberSpace.md),
       decoration: BoxDecoration(
         color: ember.panel,

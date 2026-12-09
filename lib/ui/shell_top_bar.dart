@@ -1,0 +1,356 @@
+part of 'shell.dart';
+
+const _barGap = 10.0;
+const _searchIconSize = 30.0;
+
+// Measure the same labels, styles, icons and gaps used by the controls below.
+class _BarMetrics {
+  _BarMetrics(BuildContext context)
+    : _direction = Directionality.of(context),
+      _scaler = MediaQuery.textScalerOf(context);
+
+  final TextDirection _direction;
+  final TextScaler _scaler;
+
+  double text(String label, TextStyle style) =>
+      span(TextSpan(text: label, style: style));
+
+  double span(TextSpan text) {
+    final p = TextPainter(
+      text: text,
+      textDirection: _direction,
+      textScaler: _scaler,
+      maxLines: 1,
+    )..layout();
+    final width = p.width.ceilToDouble();
+    p.dispose();
+    return width;
+  }
+
+  double get rowHeight =>
+      EmberSize.topBar + (_scaler.scale(14) - 14).clamp(0, double.infinity);
+  double get searchHeight =>
+      _searchIconSize + (_scaler.scale(14) - 14).clamp(0, double.infinity);
+  double get inspector => 20 + 16 + 6 + text('Inspector', EmberType.control);
+  double mode(String label) => 20 + 6 + 6 + text(label, EmberType.label);
+  double area(String label) => text(label, EmberType.uiHeading);
+  double get questTabs =>
+      2 * (16 + 12 + 5 + text('Progress', EmberType.control));
+  double questMenu(String label) =>
+      16 + 16 + 4 + text(label, EmberType.control);
+}
+
+class _ShellTopBar extends StatelessWidget {
+  const _ShellTopBar({
+    required this.services,
+    required this.area,
+    required this.questProgress,
+    required this.onQuestProgress,
+    required this.searchKey,
+    required this.searchFocus,
+    required this.searchOpener,
+    required this.query,
+    required this.onSearch,
+    required this.onPicked,
+    required this.onSearchModeChanged,
+    required this.onOpenTimers,
+    required this.inspectorFocus,
+    required this.inspectorOpen,
+    required this.onInspector,
+  });
+
+  final AppServices services;
+  final String area;
+  final bool questProgress;
+  final ValueChanged<bool> onQuestProgress;
+  final GlobalKey searchKey;
+  final FocusNode searchFocus;
+  final FocusNode searchOpener;
+  final TextEditingController query;
+  final VoidCallback onSearch;
+  final VoidCallback onPicked;
+  final ValueChanged<bool> onSearchModeChanged;
+  final VoidCallback onOpenTimers;
+  final FocusNode inspectorFocus;
+  final bool inspectorOpen;
+  final VoidCallback? onInspector;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([
+      services.raidTimers,
+      services.catalog,
+      services.mapSession,
+    ]),
+    builder: (context, _) => LayoutBuilder(
+      builder: (context, constraints) => _layout(context, constraints.maxWidth),
+    ),
+  );
+
+  Widget _layout(BuildContext context, double width) {
+    final metrics = _BarMetrics(context);
+    final questName = questProgress ? 'Progress' : 'Tree';
+    final mode = services.catalog.mode;
+    final modeLabelText = modeLabel(mode);
+    final entries = services.raidTimers.view.entries;
+    final allWidth = width - _barGap;
+    var wordmark = true;
+    var compactSearch = false;
+    var compactQuest = false;
+    var twoRows = false;
+    var timerDensity = _ClockDensity.full;
+    var searchWidth = 480.0;
+    double fixed() =>
+        _railWidth +
+        (wordmark ? _barGap + metrics.area('TARGRID') : 0) +
+        _barGap +
+        (area != 'Quests'
+            ? metrics.area(area)
+            : compactQuest
+            ? metrics.questMenu(questName)
+            : metrics.questTabs) +
+        _barGap +
+        (entries.isEmpty
+            ? 0
+            : _barGap + _ClockChip.width(metrics, entries, timerDensity)) +
+        _barGap +
+        metrics.mode(modeLabelText) +
+        _barGap +
+        metrics.inspector;
+
+    if (fixed() + searchWidth > allWidth) {
+      wordmark = false;
+      searchWidth = (allWidth - fixed()).clamp(160, 480);
+    }
+    if (fixed() + searchWidth > allWidth) timerDensity = _ClockDensity.shortRun;
+    if (fixed() + searchWidth > allWidth) {
+      timerDensity = _ClockDensity.shortRaid;
+    }
+    if (fixed() + searchWidth > allWidth) {
+      searchWidth = _searchIconSize;
+      compactSearch = true;
+    }
+    if (fixed() + searchWidth > allWidth) compactQuest = area == 'Quests';
+    if (fixed() + searchWidth > allWidth) timerDensity = _ClockDensity.icon;
+    if (fixed() + searchWidth > allWidth) twoRows = true;
+    onSearchModeChanged(compactSearch);
+
+    Widget cell(Widget child, {double? width}) => SizedBox(
+      width: width,
+      height: metrics.rowHeight,
+      child: Align(alignment: Alignment.center, child: child),
+    );
+    final clock = entries.isEmpty
+        ? null
+        : cell(
+            _ClockChip(
+              entries: entries,
+              density: timerDensity,
+              onPressed: onOpenTimers,
+            ),
+            width: _ClockChip.width(metrics, entries, timerDensity),
+          );
+    final modeChip = cell(
+      _GameModeChip(services: services, mode: mode),
+      width: metrics.mode(modeLabelText),
+    );
+    final inspector = cell(
+      _InspectorButton(
+        focusNode: inspectorFocus,
+        open: inspectorOpen,
+        onPressed: onInspector,
+      ),
+      width: metrics.inspector,
+    );
+    final left = [
+      cell(const AppLogo(), width: _railWidth),
+      if (wordmark)
+        cell(_heading(context, 'TARGRID'), width: metrics.area('TARGRID')),
+      if (area == 'Quests')
+        cell(
+          QuestViewTabs(
+            progress: questProgress,
+            onChanged: onQuestProgress,
+            compact: compactQuest,
+          ),
+          width: compactQuest
+              ? metrics.questMenu(questName)
+              : metrics.questTabs,
+        )
+      else
+        cell(_heading(context, area), width: metrics.area(area)),
+      cell(
+        compactSearch
+            ? IconButton(
+                key: const Key('top-search-opener'),
+                focusNode: searchOpener,
+                tooltip: 'Search (Ctrl K)',
+                onPressed: onSearch,
+                style: IconButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: Size.zero,
+                ),
+                icon: const Icon(Icons.search, size: 14),
+              )
+            : SizedBox(
+                height: metrics.searchHeight,
+                width: searchWidth,
+                child: TopItemSearch(
+                  key: searchKey,
+                  services: services,
+                  controller: query,
+                  focusNode: searchFocus,
+                  onPicked: onPicked,
+                ),
+              ),
+        width: searchWidth,
+      ),
+    ];
+    const gap = SizedBox(width: _barGap);
+    return Container(
+      key: const Key('shell-top-bar'),
+      width: double.infinity,
+      padding: const EdgeInsets.only(right: _barGap),
+      foregroundDecoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: context.ember.hairline)),
+      ),
+      color: context.ember.canvas,
+      child: twoRows
+          ? Column(
+              key: const Key('shell-top-stacked'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(spacing: _barGap, children: [...left, inspector]),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    if (clock != null) ...[clock, gap],
+                    modeChip,
+                  ],
+                ),
+              ],
+            )
+          : Row(
+              children: [
+                for (final (i, child) in left.indexed) ...[
+                  if (i > 0) gap,
+                  child,
+                ],
+                const Spacer(),
+                if (clock != null) ...[gap, clock],
+                gap,
+                modeChip,
+                gap,
+                inspector,
+              ],
+            ),
+    );
+  }
+
+  Widget _heading(BuildContext context, String label) => Text(
+    label,
+    style: EmberType.uiHeading.copyWith(
+      inherit: false,
+      color: context.ember.ink,
+    ),
+  );
+}
+
+class _GameModeChip extends StatelessWidget {
+  const _GameModeChip({required this.services, required this.mode});
+  final AppServices services;
+  final GameMode mode;
+
+  @override
+  Widget build(BuildContext context) {
+    final ember = context.ember;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: ember.hairlineStrong),
+        borderRadius: BorderRadius.circular(EmberRadius.pill),
+      ),
+      child: PopupMenuButton<GameMode>(
+        key: const Key('top-game-mode'),
+        tooltip: services.mapSession.state.detectedMode == GameMode.unknown
+            ? 'Choose game mode'
+            : 'The game log currently determines the active mode',
+        onSelected: services.setMode,
+        itemBuilder: (context) => [
+          for (final choice in GameMode.values)
+            PopupMenuItem(value: choice, child: Text(modeLabel(choice))),
+        ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.circle,
+                size: 6,
+                color: mode == GameMode.unknown ? ember.inkTertiary : ember.ink,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                modeLabel(mode),
+                style: EmberType.label.copyWith(
+                  inherit: false,
+                  color: ember.ink,
+                ),
+                semanticsLabel: 'Game mode ${modeLabel(mode)}',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _InspectorButton extends StatelessWidget {
+  const _InspectorButton({
+    required this.focusNode,
+    required this.open,
+    required this.onPressed,
+  });
+  final FocusNode focusNode;
+  final bool open;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: onPressed == null
+        ? 'Inspector unavailable in Settings'
+        : 'Inspector (I)',
+    child: Semantics(
+      toggled: open && onPressed != null,
+      child: OutlinedButton(
+        key: const Key('inspector-toggle'),
+        focusNode: focusNode,
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          minimumSize: const Size(0, EmberSize.control),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          textStyle: EmberType.control,
+          visualDensity: VisualDensity.standard,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.vertical_split_outlined, size: 16),
+            const SizedBox(width: 6),
+            Text(
+              'Inspector',
+              style: EmberType.control.copyWith(
+                inherit: false,
+                color: onPressed == null
+                    ? context.ember.inkTertiary
+                    : context.ember.ink,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}

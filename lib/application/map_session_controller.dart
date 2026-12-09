@@ -55,7 +55,8 @@ class MapSessionController extends ChangeNotifier {
   }) : _panelOcr = panelOcr,
        _clock = clock ?? DateTime.now,
        _logs = logReader ?? SessionLogReader(),
-       _screenshots = screenshotWatcher ?? ScreenshotDirectoryWatcher(),
+       _screenshots =
+           screenshotWatcher ?? ScreenshotDirectoryWatcher(clock: clock),
        _recognize = recognize ?? panelOcr?.recognize;
   final SettingsController settings;
   final RaidPanelOcr? _panelOcr;
@@ -67,10 +68,9 @@ class MapSessionController extends ChangeNotifier {
   /// Locates unconfigured inputs; null keeps empty settings disabled.
   final GamePathDiscovery? _discovery;
   String _logDirectory = '';
-  String _screenshotDirectory = '';
   SessionLogState _log = const SessionLogState();
-  MapInputStatus _screenshotStatus = MapInputStatus.disabled;
-  String? _screenshotMessage;
+  ScreenshotInputReport _screenshot = disabledScreenshotInput;
+  String? _screenshotEvidenceMessage;
   MapPlayerSample? _sample;
   bool _assumedAssociation = false;
   String? _savedPath;
@@ -92,8 +92,9 @@ class MapSessionController extends ChangeNotifier {
   DateTime? _raidMatchedAt;
   StreamSubscription<SessionLogState>? _logSubscription;
   StreamSubscription<SavedScreenshot>? _screenshotSubscription;
-  StreamSubscription<(MapInputStatus, String?)>? _statusSubscription;
-  Future<void> _binding = Future.value();
+  StreamSubscription<ScreenshotInputReport>? _statusSubscription;
+  Future<void> _logBinding = Future.value();
+  Future<void> _screenshotBinding = Future.value();
   Future<void>? _active;
   Future<void>? _closing;
   Future<void>? _initializing;
@@ -127,15 +128,12 @@ class MapSessionController extends ChangeNotifier {
     logDirectory: _logDirectory,
     logDirectoryDetected:
         _logDirectory.isNotEmpty && settings.settings.gameLogDirectory.isEmpty,
-    screenshotDirectory: _screenshotDirectory,
     screenshotDirectoryDetected:
-        _screenshotDirectory.isNotEmpty &&
+        _screenshot.directory.isNotEmpty &&
         settings.settings.screenshotDirectory.isEmpty,
-    screenshotStatus: _screenshotStatus,
+    screenshot: _screenshot,
     logMessage: _log.message,
-    screenshotMessage: _disagreement
-        ? '${_screenshotMessage == null ? '' : '$_screenshotMessage '}Detected map differs from the selected map; watched screenshots are ignored. Read Latest can apply a saved sample to the selected map as assumed evidence.'
-        : _screenshotMessage,
+    screenshotMessage: _screenshotDiagnostics,
     raidLogsMessage: _log.raidLogsMessage,
     playerSample: _sample,
     raidEvidence: _evidence,
@@ -149,11 +147,21 @@ class MapSessionController extends ChangeNotifier {
     pendingScreenshotPath: _pending?.saved.path,
   );
 
+  String? get _screenshotDiagnostics {
+    final notes = [
+      ?_screenshot.message,
+      ?_screenshot.watchMessage,
+      ?_screenshotEvidenceMessage,
+      if (_disagreement) 'Detected map differs from the selected map; watched screenshots are ignored. Read Latest can apply a saved sample to the selected map as assumed evidence.',
+    ];
+    return notes.isEmpty ? null : notes.join(' ');
+  }
+
   /// Resolves the saved screenshot folder to an absolute path for cleanup.
   ///
   /// Returns an empty string if the folder cannot be resolved or the saved
-  /// folder setting changes during resolution. The watcher may still be bound
-  /// to a previous folder, so its state is not used here.
+  /// folder setting changes during resolution. It does not need to wait for
+  /// the watcher to bind.
   Future<String> resolveScreenshotCleanupFolder() async {
     if (_closed) return '';
     final configured = settings.settings.screenshotDirectory;
@@ -213,13 +221,12 @@ class MapSessionController extends ChangeNotifier {
     });
     _statusSubscription = _screenshots.statuses.listen((status) {
       if (_closed) return;
-      _screenshotStatus = status.$1;
-      _screenshotMessage = status.$2;
+      _screenshot = status;
       notifyListeners();
     });
     settings.addListener(_onPreferences);
     _onPreferences();
-    await _binding;
+    await Future.wait([_logBinding, _screenshotBinding]);
   }
 
   void _invalidate() {
@@ -231,6 +238,7 @@ class MapSessionController extends ChangeNotifier {
     _assumedAssociation = false;
     _savedPath = null;
     _savedModifiedAt = null;
+    _screenshotEvidenceMessage = null;
     _rawEvidence = null;
     _evidence = null;
     _highlights = const {};
@@ -260,12 +268,10 @@ class MapSessionController extends ChangeNotifier {
       _log = const SessionLogState();
       ++_epoch;
     }
-    if (logChanged || screenshotsChanged) {
-      _binding = _binding.then((_) async {
+    if (logChanged) {
+      _logBinding = _logBinding.then((_) async {
         if (_closed) return;
-        // Each input reports its own bind failure; a throw here would also
-        // poison every later bind and shutdown awaiting this chain.
-        if (logChanged && _unchanged(next, (p) => p.gameLogDirectory)) {
+        if (_unchanged(next, (p) => p.gameLogDirectory)) {
           try {
             final root = next.gameLogDirectory.isNotEmpty
                 ? next.gameLogDirectory
@@ -286,27 +292,12 @@ class MapSessionController extends ChangeNotifier {
             }
           }
         }
-        if (screenshotsChanged &&
-            _unchanged(next, (p) => p.screenshotDirectory)) {
-          try {
-            final directory = await _resolveScreenshotDirectory(
-              next.screenshotDirectory,
-            );
-            if (_unchanged(next, (p) => p.screenshotDirectory)) {
-              _screenshotDirectory = directory;
-              notifyListeners();
-              await _screenshots.bind(directory);
-            }
-          } catch (error) {
-            if (!_closed) {
-              _screenshotStatus = MapInputStatus.error;
-              _screenshotMessage =
-                  'Screenshot input could not be bound: $error';
-              notifyListeners();
-            }
-          }
-        }
       });
+    }
+    if (screenshotsChanged) {
+      _screenshotBinding = _screenshots.bindResolved(
+        () => _resolveScreenshotDirectory(next.screenshotDirectory),
+      );
     }
     notifyListeners();
   }
@@ -417,7 +408,10 @@ class MapSessionController extends ChangeNotifier {
     _readingLatest = true;
     notifyListeners();
     try {
-      await _binding;
+      await Future.wait([_logBinding, _screenshotBinding]);
+      if (_closed || order != _order || context != _context) {
+        return const ReadLatestSuperseded();
+      }
       final read = await _screenshots.readLatest();
       // The order check stays: a watched screenshot advances it without
       // changing the context. Whatever the watcher returned is overridden.
@@ -514,23 +508,12 @@ class MapSessionController extends ChangeNotifier {
             assumedAssociation: request.assumed,
             sessionEpoch: _epoch,
           );
-    _screenshotStatus = MapInputStatus.reading;
-    _screenshotMessage = metadata == null
+    _screenshotEvidenceMessage = metadata == null
         ? 'Saved screenshot has no supported position metadata.'
         : request.assumed
         ? 'Saved sample assumed associated with the selected map; not proof of a live raid.'
         : null;
-    notifyListeners();
-    try {
-      await _recognizePanel(request);
-    } finally {
-      // A superseded job must not leave its reading state or sample message.
-      if (_screenshotStatus == MapInputStatus.reading) {
-        _screenshotStatus = MapInputStatus.watching;
-        if (!_current(request)) _screenshotMessage = null;
-        if (!_closed) notifyListeners();
-      }
-    }
+    await _recognizePanel(request);
   }
 
   Future<void> _recognizePanel(_ScreenshotRequest request) async {
@@ -583,7 +566,7 @@ class MapSessionController extends ChangeNotifier {
     await _screenshotSubscription?.cancel();
     await _statusSubscription?.cancel();
     try {
-      await _binding;
+      await _logBinding;
       await _logs.close();
       await _screenshots.close();
       await _active;

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../application/app_services.dart';
+import '../maps/marker_presentation.dart';
 import 'ember/theme_access.dart';
 import 'map_workspace.dart';
 
@@ -12,13 +13,29 @@ import 'map_workspace.dart';
 /// status lives in Settings under Diagnostics.
 class MapScreen extends StatelessWidget {
   /// Creates the screen for [services].
-  const MapScreen({super.key, required this.services, this.onOpenMapsSettings});
+  const MapScreen({
+    super.key,
+    required this.services,
+    this.onOpenMapsSettings,
+    this.onOpenScanner,
+    this.showAnswer = true,
+    this.onMarkerWithoutBubble,
+  });
 
   /// The services whose map and settings the screen shows.
   final AppServices services;
 
   /// Opens the settings that can download a missing map.
   final VoidCallback? onOpenMapsSettings;
+
+  /// Switches to Scanner without selecting or editing the current inspection.
+  final VoidCallback? onOpenScanner;
+
+  /// Whether the answer floats can be shown outside utility dialogs.
+  final bool showAnswer;
+
+  /// Receives the read-only summary when the selected marker has no room.
+  final ValueChanged<MarkerPresentation?>? onMarkerWithoutBubble;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -34,6 +51,9 @@ class MapScreen extends StatelessWidget {
           child: MapWorkspace(
             services: services,
             onOpenMapsSettings: onOpenMapsSettings,
+            onOpenScanner: onOpenScanner,
+            showAnswer: showAnswer,
+            onMarkerWithoutBubble: onMarkerWithoutBubble,
           ),
         ),
       ),

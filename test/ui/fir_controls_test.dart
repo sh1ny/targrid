@@ -47,92 +47,91 @@ void _expectSelected(WidgetTester tester, FirState value) {
 }
 
 void main() {
-  for (final area in ['nav-map', 'nav-scanner']) {
-    testWidgets('different segment establishes manual override on $area', (
-      tester,
-    ) async {
-      final h = await pumpM1(tester);
-      await tester.tap(find.byKey(Key(area)));
-      await _accept(tester, h, InspectionFirReason.iconFound, 1);
-      final scan = h.services.selection.scan!;
-      _expectSource(tester, 'From scan');
-      _expectSelected(tester, FirState.yes);
-      await tester.tap(_inFir(find.text('No')));
-      await tester.pump();
-      _expectSelected(tester, FirState.no);
-      _expectSource(tester, 'Manual override');
-      expect(h.services.selection.firOverride, FirState.no);
-      expect(scan.detectedFir.value, FirState.yes);
-    });
+  testWidgets('different Scanner segment establishes manual override', (
+    tester,
+  ) async {
+    final h = await pumpM1(tester);
+    await tester.tap(find.byKey(const Key('nav-scanner')));
+    await _accept(tester, h, InspectionFirReason.iconFound, 1);
+    final scan = h.services.selection.scan!;
+    _expectSource(tester, 'From scan');
+    _expectSelected(tester, FirState.yes);
+    await tester.tap(_inFir(find.text('No')));
+    await tester.pump();
+    _expectSelected(tester, FirState.no);
+    _expectSource(tester, 'Manual override');
+    expect(h.services.selection.firOverride, FirState.no);
+    expect(scan.detectedFir.value, FirState.yes);
+  });
 
-    testWidgets('explicit Unknown overrides detected Yes on $area', (
-      tester,
-    ) async {
-      final h = await pumpM1(tester);
-      await tester.tap(find.byKey(Key(area)));
-      await _accept(tester, h, InspectionFirReason.iconFound, 1);
-      await tester.tap(_inFir(find.text('Unknown')));
-      await tester.pump();
-      _expectSelected(tester, FirState.unknown);
-      _expectSource(tester, 'Manual override');
-      expect(h.services.selection.firOverride, FirState.unknown);
-      expect(h.services.selection.scan!.detectedFir.value, FirState.yes);
-    });
+  testWidgets('explicit Unknown overrides detected Yes on Scanner', (
+    tester,
+  ) async {
+    final h = await pumpM1(tester);
+    await tester.tap(find.byKey(const Key('nav-scanner')));
+    await _accept(tester, h, InspectionFirReason.iconFound, 1);
+    await tester.tap(_inFir(find.text('Unknown')));
+    await tester.pump();
+    _expectSelected(tester, FirState.unknown);
+    _expectSource(tester, 'Manual override');
+    expect(h.services.selection.firOverride, FirState.unknown);
+    expect(h.services.selection.scan!.detectedFir.value, FirState.yes);
+  });
 
-    for (final (reason, value, label) in [
-      (InspectionFirReason.iconFound, FirState.yes, 'Yes'),
-      (InspectionFirReason.cornerUnreadable, FirState.unknown, 'Unknown'),
-    ]) {
-      testWidgets(
-        'press selected automatic $label establishes persistent manual $label on $area',
-        (tester) async {
-          final h = await pumpM1(tester);
-          await tester.tap(find.byKey(Key(area)));
-          await _accept(tester, h, reason, 1);
-          final reading = h.services.selection.scan!.detectedFir;
-          _expectSelected(tester, value);
-          // Check the actual selected-segment tap, not a controller call.
-          await tester.tap(_inFir(find.text(label)));
-          await tester.pump();
-          expect(h.services.selection.firSource, FirSource.manual);
-          _expectSource(tester, 'Manual override');
-          _expectSelected(tester, value);
-          await tester.runAsync(() => h.services.catalog.refresh());
-          await tester.runAsync(h.progressReady);
-          await tester.pumpAndSettle();
-          expect(h.services.selection.firOverride, value);
-          expect(h.services.selection.scan!.detectedFir, same(reading));
-          _expectSelected(tester, value);
-          _expectSource(tester, 'Manual override');
-        },
-      );
-    }
-
+  for (final (reason, value, label) in [
+    (InspectionFirReason.iconFound, FirState.yes, 'Yes'),
+    (InspectionFirReason.cornerUnreadable, FirState.unknown, 'Unknown'),
+  ]) {
     testWidgets(
-      'cut-off and unreadable reasons appear with shared FIR control on $area',
+      'press selected automatic $label establishes persistent manual $label on Scanner',
       (tester) async {
         final h = await pumpM1(tester);
-        await tester.tap(find.byKey(Key(area)));
-        for (final (id, reason, caption) in [
-          (1, InspectionFirReason.cornerCutOff, 'From scan · corner cut off'),
-          (
-            2,
-            InspectionFirReason.cornerUnreadable,
-            'From scan · corner unreadable',
-          ),
-        ]) {
-          await _accept(tester, h, reason, id);
-          _expectSelected(tester, FirState.unknown);
-          _expectSource(tester, caption);
-        }
+        await tester.tap(find.byKey(const Key('nav-scanner')));
+        await _accept(tester, h, reason, 1);
+        final reading = h.services.selection.scan!.detectedFir;
+        _expectSelected(tester, value);
+        // Check the actual selected-segment tap, not a controller call.
+        await tester.tap(_inFir(find.text(label)));
+        await tester.pump();
+        expect(h.services.selection.firSource, FirSource.manual);
+        _expectSource(tester, 'Manual override');
+        _expectSelected(tester, value);
+        await tester.runAsync(() => h.services.catalog.refresh());
+        await tester.runAsync(h.progressReady);
+        await tester.pumpAndSettle();
+        expect(h.services.selection.firOverride, value);
+        expect(h.services.selection.scan!.detectedFir, same(reading));
+        _expectSelected(tester, value);
+        _expectSource(tester, 'Manual override');
       },
     );
   }
+
+  testWidgets(
+    'cut-off and unreadable reasons appear with the Scanner FIR control',
+    (tester) async {
+      final h = await pumpM1(tester);
+      await tester.tap(find.byKey(const Key('nav-scanner')));
+      for (final (id, reason, caption) in [
+        (1, InspectionFirReason.cornerCutOff, 'From scan · corner cut off'),
+        (
+          2,
+          InspectionFirReason.cornerUnreadable,
+          'From scan · corner unreadable',
+        ),
+      ]) {
+        await _accept(tester, h, reason, id);
+        _expectSelected(tester, FirState.unknown);
+        _expectSource(tester, caption);
+      }
+    },
+  );
 
   testWidgets('keyboard activation establishes override for selected segment', (
     tester,
   ) async {
     final h = await pumpM1(tester);
+    await tester.tap(find.byKey(const Key('nav-scanner')));
     await _accept(tester, h, InspectionFirReason.iconFound, 1);
     final element = tester.element(_inFir(find.text('Yes')));
     Focus.of(element).requestFocus();

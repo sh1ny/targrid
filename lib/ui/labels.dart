@@ -160,17 +160,44 @@ const _months = [
   'Dec',
 ];
 
+enum _AgeUnit {
+  recent('', Duration(seconds: 10)),
+  seconds('s', Duration(seconds: 1)),
+  minutes('min', Duration(minutes: 1)),
+  hours('h', Duration(hours: 1)),
+  days('d', Duration(days: 1));
+
+  const _AgeUnit(this.label, this.step);
+  final String label;
+  final Duration step;
+}
+
+_AgeUnit _ageUnit(Duration age) {
+  if (age < _AgeUnit.recent.step) return _AgeUnit.recent;
+  if (age < _AgeUnit.minutes.step) return _AgeUnit.seconds;
+  if (age < _AgeUnit.hours.step) return _AgeUnit.minutes;
+  if (age < _AgeUnit.days.step) return _AgeUnit.hours;
+  return _AgeUnit.days;
+}
+
 /// How long ago [observedAt] was, as of [now].
 ///
 /// Reads "just now" under 10 seconds (and for a future time), then "N s",
 /// "N min", "N h" or "N d", flooring to the largest whole unit.
 String relativeAgeLabel(DateTime observedAt, DateTime now) {
   final age = now.difference(observedAt);
-  if (age.inSeconds < 10) return 'just now';
-  if (age.inSeconds < 60) return '${age.inSeconds} s';
-  if (age.inMinutes < 60) return '${age.inMinutes} min';
-  if (age.inHours < 24) return '${age.inHours} h';
-  return '${age.inDays} d';
+  final unit = _ageUnit(age);
+  if (unit == _AgeUnit.recent) return 'just now';
+  return '${age.inMicroseconds ~/ unit.step.inMicroseconds} ${unit.label}';
+}
+
+/// Time until [relativeAgeLabel] next changes for this observation.
+Duration relativeAgeRefreshDelay(DateTime observedAt, DateTime now) {
+  final age = now.difference(observedAt);
+  final unit = _ageUnit(age);
+  if (unit == _AgeUnit.recent) return unit.step - age;
+  final step = unit.step.inMicroseconds;
+  return Duration(microseconds: step - age.inMicroseconds % step);
 }
 
 /// Formats [time] in the local time zone relative to [now].

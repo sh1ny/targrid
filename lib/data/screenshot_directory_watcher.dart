@@ -51,207 +51,379 @@ final class ScreenshotDiscarded extends ScreenshotRead {
 /// Watch and explicit reads share the same stable-file reader and ordering.
 /// Initial files form a baseline, not evidence of a current raid.
 class ScreenshotDirectoryWatcher {
+  /// Uses [clock] to timestamp successful reads, not listing or OCR.
   ScreenshotDirectoryWatcher({
     this.stabilityDelay = const Duration(milliseconds: 80),
     this.pollInterval = const Duration(seconds: 1),
     this.maxBytes = 64 * 1024 * 1024,
-  });
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
+
   final Duration stabilityDelay;
   final Duration pollInterval;
   final int maxBytes;
+  final DateTime Function() _clock;
   final _screenshots = StreamController<SavedScreenshot>.broadcast(sync: true);
-  final _statuses = StreamController<(MapInputStatus, String?)>.broadcast(
+  final _statuses = StreamController<ScreenshotInputReport>.broadcast(
     sync: true,
   );
   Stream<SavedScreenshot> get screenshots => _screenshots.stream;
-  Stream<(MapInputStatus, String?)> get statuses => _statuses.stream;
+
+  /// Directory and stable-read outcomes, including whether the watch fell back to polling.
+  Stream<ScreenshotInputReport> get statuses => _statuses.stream;
+
   String _directory = '';
   int _generation = 0;
   bool _closed = false;
-  MapInputStatus _lastStatus = MapInputStatus.disabled;
-  String? _lastMessage;
+  bool _watchOnRecovery = false;
+  ScreenshotInputReport _report = disabledScreenshotInput;
+  DateTime? _lastReadAt;
+  bool _polling = false;
+  String? _watchMessage;
+  _InputResult _input = (
+    status: MapInputStatus.disabled,
+    failure: null,
+    message: null,
+  );
+  _FileIssue? _fileIssue;
   Timer? _timer;
   StreamSubscription<FileSystemEvent>? _watch;
   Future<void>? _active;
   Future<void>? _closing;
+  Future<void> _tail = Future.value();
   bool _pending = false;
   final Map<String, String> _seen = {};
   final Set<String> _knownContentIds = {};
-  final Map<String, (int, DateTime, DateTime)> _fileStamps = {};
+  final Map<String, _Stamp> _fileStamps = {};
   final Set<String> _dirty = {};
   (DateTime, String)? _watermark;
   final Set<Future<ScreenshotRead>> _reads = {};
   final Set<Future<void>> _bindings = {};
 
-  Future<void> bind(String directory) {
+  /// Binds an already resolved folder.
+  Future<void> bind(String directory) => bindResolved(() => directory);
+
+  /// Discards the old binding before calling [resolve]. Resolution failures
+  /// become folder failures for the new binding.
+  Future<void> bindResolved(FutureOr<String> Function() resolve) {
     late Future<void> operation;
-    operation = _bind(directory)
-        .whenComplete(() => _bindings.remove(operation));
+    operation = _bind(resolve).whenComplete(() => _bindings.remove(operation));
     _bindings.add(operation);
     return operation;
   }
 
-  Future<void> _bind(String directory) async {
+  bool _current(int generation) => !_closed && generation == _generation;
+
+  Future<void> _bind(FutureOr<String> Function() resolve) async {
+    if (_closed) return;
     final generation = ++_generation;
+    _directory = '';
     _timer?.cancel();
-    await _watch?.cancel();
-    if (_closed || generation != _generation) return;
+    final oldWatch = _watch;
     _watch = null;
-    _directory = directory;
+    _watchOnRecovery = false;
+    _tail = Future.value();
     _seen.clear();
     _knownContentIds.clear();
     _fileStamps.clear();
     _dirty.clear();
+    _fileIssue = null;
     _watermark = null;
-    if (_closed) return;
-    if (directory.isEmpty) {
-      _status(MapInputStatus.disabled, 'No screenshot directory configured.');
+    _lastReadAt = null;
+    _polling = false;
+    _watchMessage = null;
+    _input = (status: MapInputStatus.disabled, failure: null, message: null);
+    // While resolution is pending, the previous folder's report is invalid.
+    if (_report != disabledScreenshotInput) _publish(_input);
+    await oldWatch?.cancel();
+    if (!_current(generation)) return;
+    final String directory;
+    try {
+      directory = await resolve();
+    } catch (error) {
+      if (_current(generation)) _publish(_folderError(error));
       return;
     }
-    // Replay is intentionally excluded from watched raid evidence. Existing
-    // files are only stamped: reading and hashing a full screenshot folder
-    // would delay watching by minutes.
-    final (files, _) = await _list(generation);
-    for (final file in files) {
-      try {
-        final stat = await file.stat();
-        if (generation != _generation || _closed) return;
-        _fileStamps[file.path] = (stat.size, stat.modified, stat.changed);
-        _watermark = (stat.modified, file.path);
-      } on FileSystemException {
-        // A file removed during the baseline is simply not part of it.
-      }
+    if (!_current(generation)) return;
+    if (directory.isEmpty) {
+      _publish((
+        status: MapInputStatus.disabled,
+        failure: null,
+        message: 'No screenshot directory configured.',
+      ));
+      return;
     }
-    if (generation != _generation || _closed) return;
-    try {
-      _watch = Directory(directory).watch().listen(
-        (event) {
-          _dirty.add(event.path);
-          if (event is FileSystemMoveEvent && event.destination != null) {
-            _dirty.add(event.destination!);
-          }
-          _schedule();
-        },
-        onError: (Object error) {
-          _status(MapInputStatus.error, 'Screenshot watcher failed: $error');
-          _schedule();
-        },
-      );
-    } on FileSystemException {
-      // Polling keeps configured missing directories recoverable.
+    _directory = directory;
+    final (entries, result) = await _list();
+    if (!_current(generation)) return;
+    // Stamp existing files without hashing the entire folder.
+    for (final entry in entries) {
+      _fileStamps[entry.file.path] = entry.stamp;
+      _watermark = (entry.stamp.modified, entry.file.path);
     }
+    if (result.status == MapInputStatus.missing) {
+      _watchOnRecovery = true;
+      _polling = true;
+    } else {
+      _attachWatch(generation);
+    }
+    _publish(result);
     _timer = Timer.periodic(pollInterval, (_) => _schedule());
   }
 
-  void _status(MapInputStatus status, String? message) {
-    // Polls repeat their status; re-emitting it would erase the session's
-    // reading/assumed-association messages every interval.
-    if (status == _lastStatus && message == _lastMessage) return;
-    _lastStatus = status;
-    _lastMessage = message;
-    if (!_closed) _statuses.add((status, message));
+  void _attachWatch(int generation) {
+    _watchOnRecovery = false;
+    try {
+      _watch = Directory(_directory).watch().listen(
+        (event) {
+          if (!_current(generation)) return;
+          _dirty.add(event.path);
+          if (event case FileSystemMoveEvent(destination: final destination?)) {
+            _dirty.add(destination);
+          }
+          _schedule();
+        },
+        onError: (Object error) =>
+            _watchStopped(generation, 'Screenshot watcher failed: $error'),
+        onDone: () => _watchStopped(generation, 'Screenshot watcher closed.'),
+        cancelOnError: true,
+      );
+      _polling = false;
+      _watchMessage = null;
+    } on FileSystemException catch (error) {
+      _polling = true;
+      _watchMessage = 'Screenshot watcher could not start: $error';
+    }
   }
 
-  /// Lists the folder's screenshots, oldest first, and how listing went.
-  Future<(List<File>, _Listing)> _list(int generation) async {
-    if (_directory.isEmpty) return (const <File>[], _Listing.unbound);
+  void _watchStopped(int generation, String message) {
+    if (!_current(generation)) return;
+    _watch = null;
+    _polling = true;
+    _watchMessage = message;
+    _publish(_input);
+    _schedule();
+  }
+
+  void _publish(_InputResult input) {
+    _input = input;
+    final report = (
+      status: input.status,
+      failure: input.failure,
+      message: input.message,
+      polling: _polling,
+      lastReadAt: _lastReadAt,
+      directory: _directory,
+      watchMessage: _watchMessage,
+    );
+    if (_closed || report == _report) return;
+    _report = report;
+    _statuses.add(report);
+  }
+
+  static _InputResult _folderError(Object error) => (
+    status: MapInputStatus.error,
+    failure: ScreenshotInputFailure.folder,
+    message: 'Screenshot input is inaccessible: $error',
+  );
+
+  static final _extension = RegExp(r'\.(png|jpe?g)$', caseSensitive: false);
+  static const _watching = (
+    status: MapInputStatus.watching,
+    failure: null,
+    message: null,
+  );
+  static const _reading = (
+    status: MapInputStatus.reading,
+    failure: null,
+    message: null,
+  );
+  static const _notReady = (
+    status: MapInputStatus.unavailable,
+    failure: null,
+    message: 'Latest screenshot is still being written or unavailable.',
+  );
+
+  Future<(List<_Entry>, _InputResult)> _list() async {
+    final entries = <_Entry>[];
     try {
       final directory = Directory(_directory);
       if (!await directory.exists()) {
-        if (generation == _generation) {
-          _status(MapInputStatus.missing, 'Screenshot directory is missing.');
+        return (
+          const <_Entry>[],
+          (
+            status: MapInputStatus.missing,
+            failure: null,
+            message: 'Screenshot directory is missing.',
+          ),
+        );
+      }
+      await for (final entity in directory.list(followLinks: false)) {
+        if (entity is! File || !_extension.hasMatch(entity.path)) continue;
+        final FileStat stat;
+        try {
+          stat = await entity.stat();
+        } on FileSystemException catch (error) {
+          // stat reports a file that disappeared as notFound. Other failures
+          // describe checking the file, not accessing the directory.
+          return (
+            const <_Entry>[],
+            (
+              status: MapInputStatus.error,
+              failure: ScreenshotInputFailure.check,
+              message: 'Could not check a saved screenshot: $error',
+            ),
+          );
         }
-        return (const <File>[], _Listing.missing);
+        if (stat.type == FileSystemEntityType.file) {
+          entries.add((file: entity, stamp: _stamp(stat)));
+        }
       }
-      final entries = await directory
-          .list(followLinks: false)
-          .where(
-            (e) =>
-                e is File &&
-                RegExp(
-                  r'\.(png|jpe?g)$',
-                  caseSensitive: false,
-                ).hasMatch(e.path),
-          )
-          .cast<File>()
-          .toList();
-      final stamps = <String, DateTime>{};
-      for (final file in entries) {
-        stamps[file.path] = (await file.stat()).modified;
-      }
-      entries.sort((a, b) {
-        final order = stamps[a.path]!.compareTo(stamps[b.path]!);
-        return order == 0 ? a.path.compareTo(b.path) : order;
-      });
-      if (generation == _generation) {
-        _status(
-          entries.isEmpty ? MapInputStatus.empty : MapInputStatus.watching,
-          entries.isEmpty ? 'No saved screenshots found.' : null,
-        );
-      }
-      return (entries, _Listing.listed);
     } on FileSystemException catch (error) {
-      if (generation == _generation) {
-        _status(
-          MapInputStatus.error,
-          'Screenshot input is inaccessible: $error',
-        );
+      return (const <_Entry>[], _folderError(error));
+    }
+    entries.sort(
+      (a, b) => _compare(
+        a.stamp.modified,
+        a.file.path,
+        b.stamp.modified,
+        b.file.path,
+      ),
+    );
+    return (
+      entries,
+      entries.isEmpty
+          ? (
+              status: MapInputStatus.empty,
+              failure: null,
+              message: 'No saved screenshots found.',
+            )
+          : _watching,
+    );
+  }
+
+  static _Stamp _stamp(FileStat stat) =>
+      (size: stat.size, modified: stat.modified, changed: stat.changed);
+
+  static int _compare(
+    DateTime time,
+    String path,
+    DateTime otherTime,
+    String otherPath,
+  ) {
+    final order = time.compareTo(otherTime);
+    return order == 0 ? path.compareTo(otherPath) : order;
+  }
+
+  void _handleListing(
+    int generation,
+    List<_Entry> entries,
+    _InputResult result,
+  ) {
+    if (result.status == MapInputStatus.missing && _watch == null) {
+      _watchOnRecovery = true;
+      _polling = true;
+    }
+    if (result.status case MapInputStatus.empty || MapInputStatus.watching) {
+      if (_watchOnRecovery && _watch == null) _attachWatch(generation);
+      final issue = _fileIssue;
+      if (issue != null &&
+          !entries.any((entry) => _sameEntry(entry, issue.entry))) {
+        _fileIssue = null;
       }
-      return (const <File>[], _Listing.inaccessible);
     }
   }
 
-  Future<ScreenshotRead> _stableRead(File file, int generation) async {
+  static bool _sameEntry(_Entry a, _Entry b) =>
+      a.file.path == b.file.path && a.stamp == b.stamp;
+
+  Future<(ScreenshotRead, _InputResult?)> _stableRead(
+    _Entry entry,
+    int generation,
+  ) async {
+    final file = entry.file;
+    final before = entry.stamp;
     try {
-      final before = await file.stat();
-      if (before.type != FileSystemEntityType.file || before.size == 0) {
-        return const ScreenshotUnavailable();
-      }
+      if (before.size == 0) return (const ScreenshotUnavailable(), _notReady);
       if (before.size > maxBytes) {
-        _status(
-          MapInputStatus.error,
-          'Saved screenshot exceeds the supported input size.',
+        return (
+          const ScreenshotUnavailable(),
+          (
+            status: MapInputStatus.error,
+            failure: ScreenshotInputFailure.tooLarge,
+            message: 'Saved screenshot exceeds the supported input size.',
+          ),
         );
-        return const ScreenshotUnavailable();
       }
-      await Future<void>.delayed(stabilityDelay);
-      if (_closed || generation != _generation) {
-        return const ScreenshotDiscarded();
+      if (stabilityDelay != Duration.zero) {
+        await Future<void>.delayed(stabilityDelay);
       }
+      if (!_current(generation)) return (const ScreenshotDiscarded(), null);
       final middle = await file.stat();
-      if (before.size != middle.size || before.modified != middle.modified) {
-        return const ScreenshotUnavailable();
+      if (!_current(generation)) return (const ScreenshotDiscarded(), null);
+      if (middle.type != FileSystemEntityType.file ||
+          before != _stamp(middle)) {
+        return (const ScreenshotUnavailable(), _notReady);
       }
       final bytes = await file.readAsBytes();
+      if (!_current(generation)) return (const ScreenshotDiscarded(), null);
       final after = await file.stat();
-      // Closed or moved comes first: a mismatch of a discarded read is not
-      // evidence that the file was still changing.
-      if (_closed || generation != _generation) {
-        return const ScreenshotDiscarded();
+      if (!_current(generation)) return (const ScreenshotDiscarded(), null);
+      if (after.type != FileSystemEntityType.file ||
+          bytes.length != after.size ||
+          before != _stamp(after)) {
+        return (const ScreenshotUnavailable(), _notReady);
       }
-      if (bytes.length != after.size ||
-          middle.size != after.size ||
-          middle.modified != after.modified) {
-        return const ScreenshotUnavailable();
-      }
-      _fileStamps[file.path] = (after.size, after.modified, after.changed);
-      return ScreenshotFound(
-        SavedScreenshot(
-          path: file.path,
-          modifiedAt: after.modified,
-          bytes: bytes,
-          contentId: sha256.convert(bytes).toString(),
+      _fileStamps[file.path] = _stamp(after);
+      _lastReadAt = _clock();
+      return (
+        ScreenshotFound(
+          SavedScreenshot(
+            path: file.path,
+            modifiedAt: after.modified,
+            bytes: bytes,
+            contentId: sha256.convert(bytes).toString(),
+          ),
         ),
+        null,
       );
     } on FileSystemException catch (error) {
-      if (generation == _generation) {
-        _status(
-          MapInputStatus.error,
-          'Saved screenshot could not be read: $error',
-        );
-      }
-      return const ScreenshotUnavailable();
+      return (
+        const ScreenshotUnavailable(),
+        (
+          status: MapInputStatus.error,
+          failure: ScreenshotInputFailure.read,
+          message: 'Saved screenshot could not be read: $error',
+        ),
+      );
     }
+  }
+
+  void _succeeded(_Entry entry) {
+    final issue = _fileIssue;
+    if (issue == null) return;
+    if (entry.file.path == issue.entry.file.path ||
+        _compare(
+              entry.stamp.modified,
+              entry.file.path,
+              issue.entry.stamp.modified,
+              issue.entry.file.path,
+            ) >
+            0) {
+      _fileIssue = null;
+    }
+  }
+
+  void _failed(_Entry entry, _InputResult failure) {
+    if (failure.failure != null || _fileIssue?.result.failure == null) {
+      _fileIssue = (entry: entry, result: failure);
+    }
+  }
+
+  Future<T> _queue<T>(Future<T> Function() task) {
+    final next = _tail.then((_) => task());
+    _tail = next.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return next;
   }
 
   void _schedule() {
@@ -260,7 +432,8 @@ class ScreenshotDirectoryWatcher {
       _pending = true;
       return;
     }
-    _active = _scan().whenComplete(() {
+    final generation = _generation;
+    _active = _queue(() => _scan(generation)).whenComplete(() {
       _active = null;
       if (_pending && !_closed) {
         _pending = false;
@@ -277,96 +450,90 @@ class ScreenshotDirectoryWatcher {
     }
   }
 
-  Future<void> _scan() async {
-    final generation = _generation;
-    try {
-      final (files, _) = await _list(generation);
-      // Only the newest stable changed file enters the bounded processing queue.
-      SavedScreenshot? newest;
-      for (final file in files) {
-        final stat = await file.stat();
-        final dirty = _dirty.remove(file.path);
-        if (!dirty &&
-            _fileStamps[file.path] ==
-                (stat.size, stat.modified, stat.changed)) {
-          continue;
-        }
-        final read = await _stableRead(file, generation);
-        if (_closed || generation != _generation) return;
-        final saved = read is ScreenshotFound ? read.screenshot : null;
-        if (saved == null || _seen[file.path] == saved.contentId) continue;
-        final duplicate = !_knownContentIds.add(saved.contentId);
-        _seen[file.path] = saved.contentId;
-        if (!duplicate && _eligibleOrder(saved)) newest = saved;
+  Future<void> _scan(int generation) async {
+    if (!_current(generation)) return;
+    final (entries, result) = await _list();
+    if (!_current(generation)) return;
+    _handleListing(generation, entries, result);
+    if (result.status != MapInputStatus.watching) {
+      _publish(result);
+      if (result.status == MapInputStatus.empty) {
+        _seen.clear();
+        _fileStamps.clear();
       }
-      final paths = files.map((file) => file.path).toSet();
-      _seen.removeWhere((path, _) => !paths.contains(path));
-      _fileStamps.removeWhere((path, _) => !paths.contains(path));
-      if (newest != null && !_closed && generation == _generation) {
-        _watermark = (newest.modifiedAt, newest.path);
-        _screenshots.add(newest);
+      return;
+    }
+    // Keep only the newest stable and eligible changed file for evidence.
+    SavedScreenshot? newest;
+    for (final (index, entry) in entries.indexed) {
+      final path = entry.file.path;
+      if (!_dirty.remove(path) && _fileStamps[path] == entry.stamp) continue;
+      final (read, failure) = await _stableRead(entry, generation);
+      if (!_current(generation)) return;
+      if (read case ScreenshotFound(:final screenshot)) {
+        _succeeded(entry);
+        if (_seen[path] == screenshot.contentId) continue;
+        final duplicate = !_knownContentIds.add(screenshot.contentId);
+        _seen[path] = screenshot.contentId;
+        if (!duplicate && _eligibleOrder(screenshot)) newest = screenshot;
+      } else if (index == entries.length - 1 && failure != null) {
+        _failed(entry, failure);
       }
-    } on FileSystemException catch (error) {
-      if (!_closed && generation == _generation) {
-        _status(
-          MapInputStatus.error,
-          'Screenshot input changed while scanning: $error',
-        );
-      }
+    }
+    final paths = {for (final entry in entries) entry.file.path};
+    _seen.removeWhere((path, _) => !paths.contains(path));
+    _fileStamps.removeWhere((path, _) => !paths.contains(path));
+    _publish(_fileIssue?.result ?? result);
+    if (newest != null && _current(generation)) {
+      _watermark = (newest.modifiedAt, newest.path);
+      _screenshots.add(newest);
     }
   }
 
   bool _eligibleOrder(SavedScreenshot saved) {
     final watermark = _watermark;
-    if (watermark == null) return true;
-    final time = saved.modifiedAt.compareTo(watermark.$1);
-    return time > 0 || (time == 0 && saved.path.compareTo(watermark.$2) >= 0);
+    return watermark == null ||
+        _compare(saved.modifiedAt, saved.path, watermark.$1, watermark.$2) >= 0;
   }
 
   /// Reads the newest saved screenshot and reports why none was read.
   Future<ScreenshotRead> readLatest() {
     if (_closed) return Future.value(const ScreenshotDiscarded());
+    final generation = _generation;
     late Future<ScreenshotRead> operation;
-    operation = _readLatest().whenComplete(() => _reads.remove(operation));
+    operation = _queue(() => _readLatest(generation))
+        .whenComplete(() => _reads.remove(operation));
     _reads.add(operation);
     return operation;
   }
 
-  Future<ScreenshotRead> _readLatest() async {
-    final generation = _generation;
-    final (files, listing) = await _list(generation);
-    // Closed and moved come first: a discarded read says nothing about the folder.
-    if (_closed || generation != _generation) {
-      return const ScreenshotDiscarded();
+  Future<ScreenshotRead> _readLatest(int generation) async {
+    if (!_current(generation)) return const ScreenshotDiscarded();
+    if (_directory.isEmpty) return const ScreenshotUnavailable();
+    final (entries, result) = await _list();
+    if (!_current(generation)) return const ScreenshotDiscarded();
+    _handleListing(generation, entries, result);
+    if (entries.isEmpty) {
+      _publish(result);
+      return result.status == MapInputStatus.empty
+          ? const ScreenshotEmpty()
+          : const ScreenshotUnavailable();
     }
-    switch (listing) {
-      case _Listing.unbound || _Listing.missing || _Listing.inaccessible:
-        return const ScreenshotUnavailable();
-      case _Listing.listed:
-        if (files.isEmpty) return const ScreenshotEmpty();
+    final entry = entries.last;
+    if (_fileIssue?.result.failure == null) _publish(_reading);
+    final (read, failure) = await _stableRead(entry, generation);
+    if (!_current(generation)) return const ScreenshotDiscarded();
+    if (read case ScreenshotFound(:final screenshot)) {
+      _succeeded(entry);
+      _seen[screenshot.path] = screenshot.contentId;
+      _knownContentIds.add(screenshot.contentId);
+      if (_eligibleOrder(screenshot)) {
+        _watermark = (screenshot.modifiedAt, screenshot.path);
+      }
+    } else if (failure != null) {
+      _failed(entry, failure);
     }
-    final read = await _stableRead(files.last, generation);
-    switch (read) {
-      case ScreenshotFound(:final screenshot):
-        if (generation == _generation && !_closed) {
-          _seen[screenshot.path] = screenshot.contentId;
-          _knownContentIds.add(screenshot.contentId);
-          if (_eligibleOrder(screenshot)) {
-            _watermark = (screenshot.modifiedAt, screenshot.path);
-          }
-        }
-      case ScreenshotUnavailable():
-        if (generation == _generation &&
-            !_closed &&
-            _lastStatus != MapInputStatus.error) {
-          _status(
-            MapInputStatus.unavailable,
-            'Latest screenshot is still being written or unavailable.',
-          );
-        }
-      case ScreenshotEmpty() || ScreenshotDiscarded():
-        break;
-    }
+    _publish(_fileIssue?.result ?? result);
     return read;
   }
 
@@ -386,5 +553,11 @@ class ScreenshotDirectoryWatcher {
   }
 }
 
-/// How listing the screenshot folder went.
-enum _Listing { listed, unbound, missing, inaccessible }
+typedef _InputResult = ({
+  MapInputStatus status,
+  ScreenshotInputFailure? failure,
+  String? message,
+});
+typedef _Stamp = ({int size, DateTime modified, DateTime changed});
+typedef _Entry = ({File file, _Stamp stamp});
+typedef _FileIssue = ({_Entry entry, _InputResult result});

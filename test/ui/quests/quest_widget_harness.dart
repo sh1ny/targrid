@@ -64,32 +64,50 @@ Future<void> pumpQuests(
   bool inspector = false,
   VoidCallback? onOpenItemData,
   ValueChanged<String>? onShowDetails,
-}) => tester.pumpWidget(
-  MaterialApp(
-    theme: blackgridTheme(Brightness.dark),
-    home: Scaffold(
-      body: Row(
-        children: [
-          Expanded(
-            child: QuestsScreen(
-              controller: controller,
-              onOpenItemData: onOpenItemData ?? () {},
-              onShowDetails: onShowDetails ?? (_) {},
-            ),
-          ),
-          if (inspector)
-            SizedBox(
-              width: 350,
-              child: QuestInspector(
-                controller: controller,
-                onOpenQuest: controller.openQuest,
+}) async {
+  final progress = ValueNotifier(false);
+  addTearDown(progress.dispose);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: blackgridTheme(Brightness.dark),
+      home: Scaffold(
+        body: Row(
+          children: [
+            Expanded(
+              child: Column(
+                children: [
+                  ValueListenableBuilder(
+                    valueListenable: progress,
+                    builder: (context, value, _) => QuestViewTabs(
+                      progress: value,
+                      onChanged: (choice) => progress.value = choice,
+                    ),
+                  ),
+                  Expanded(
+                    child: QuestsScreen(
+                      controller: controller,
+                      progress: progress,
+                      onOpenItemData: onOpenItemData ?? () {},
+                      onShowDetails: onShowDetails ?? (_) {},
+                    ),
+                  ),
+                ],
               ),
             ),
-        ],
+            if (inspector)
+              SizedBox(
+                width: 350,
+                child: QuestInspector(
+                  controller: controller,
+                  onOpenQuest: controller.openQuest,
+                ),
+              ),
+          ],
+        ),
       ),
     ),
-  ),
-);
+  );
+}
 
 Future<void> rightClick(WidgetTester tester, Finder target) async {
   await tester.tap(target, buttons: kSecondaryMouseButton);

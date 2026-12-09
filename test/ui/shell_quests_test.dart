@@ -68,34 +68,17 @@ void main() {
       'workspace-shell: Three segments at 960 pixels (${size.width})',
       (tester) async {
         await pumpM1(tester, size: size);
-        final bar = _key('shell-top-bar');
-        final switcher = find.descendant(
-          of: bar,
-          matching: find.byType(SegmentedButton<int>),
-        );
-        expect(
-          tester
-              .widget<SegmentedButton<int>>(switcher)
-              .segments
-              .map((part) => (part.label! as Text).data),
-          ['Map', 'Scanner', 'Quests'],
-        );
-        expect(
-          tester
-              .widget<SegmentedButton<int>>(switcher)
-              .segments
-              .every((part) => part.icon is Icon),
-          isTrue,
-        );
-        final bounds = tester.getRect(bar);
+        final rail = _key('shell-rail');
+        final bounds = tester.getRect(rail);
         for (final area in ['map', 'scanner', 'quests']) {
+          expect(_key('nav-$area').hitTestable(), findsOneWidget);
           expect(
             tester.getRect(_key('nav-$area')).right,
             lessThanOrEqualTo(bounds.right),
           );
         }
-        for (final tool in ['Stats', 'Import', 'Settings']) {
-          expect(find.byTooltip(tool).hitTestable(), findsOneWidget);
+        for (final tool in ['stats', 'import', 'settings']) {
+          expect(_key('nav-$tool').hitTestable(), findsOneWidget);
         }
         expect(tester.takeException(), isNull);
       },
@@ -253,7 +236,7 @@ void main() {
       tester.widget<TextField>(_search).focusNode!.hasPrimaryFocus,
       isTrue,
     );
-    await tester.tap(find.byTooltip('Settings'));
+    await tester.tap(_key('nav-settings'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsPage), findsOneWidget);
     await _ctrlF(tester);
@@ -317,7 +300,7 @@ void main() {
       expect(_key('inspector-scrim'), findsNothing);
       expect(
         tester
-            .widget<IconButton>(_key('inspector-toggle'))
+            .widget<OutlinedButton>(_key('inspector-toggle'))
             .focusNode!
             .hasPrimaryFocus,
         isTrue,
@@ -344,7 +327,7 @@ void main() {
       expect(node('gs1'), findsOneWidget);
       expect(
         tester
-            .widget<IconButton>(_key('inspector-toggle'))
+            .widget<OutlinedButton>(_key('inspector-toggle'))
             .focusNode!
             .hasPrimaryFocus,
         isTrue,

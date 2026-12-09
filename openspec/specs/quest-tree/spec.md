@@ -156,7 +156,7 @@ Each node SHALL show its quest's recorded state from local progress as a glyph: 
 - **THEN** it shows Unknown
 
 ### Requirement: Search finds quests and reward items
-The area's search field SHALL list matching quests by name and matching items that some quest rewards, as two labelled groups. Picking a quest SHALL make its trader current, select it and scroll it into view. Picking an item SHALL apply a reward filter. Typing SHALL NOT change the answer strip, the selected item or history. Ctrl F SHALL focus the field while Quests is shown.
+The area's search field SHALL list matching quests by name and matching items that some quest rewards, as two labelled groups. Picking a quest SHALL make its trader current, select it and scroll it into view. Picking an item SHALL apply a reward filter. Typing SHALL NOT change the current item advice, selected item or history. Ctrl F SHALL focus the field while Quests is shown.
 
 #### Scenario: Quest result in another trader
 - **WHEN** the player types "airmail" and picks the quest
@@ -350,7 +350,7 @@ When it cannot draw a graph, the area SHALL say why in the pane, with the trader
 - **THEN** the current graph stays drawn until the new data arrives
 
 ### Requirement: An invalid graph is an error only in Quests
-When the mode's quest graph cannot be built, the area SHALL show an error banner "Quest prerequisites in this data can't be drawn". The banner gives the cause in plain words, says prices, item advice and quest progress are not affected, and offers "Open item data in Settings". Map, Scanner, the answer strip and Settings' progress panel SHALL keep working.
+When the mode's quest graph cannot be built, the area SHALL show an error banner "Quest prerequisites in this data can't be drawn". The banner gives the cause in plain words, says prices, item advice and quest progress are not affected, and offers "Open item data in Settings". Map, Scanner, their answers and Settings' progress panel SHALL keep working.
 
 #### Scenario: Cycle in the data
 - **GIVEN** the catalog's prerequisites form a cycle
@@ -406,7 +406,7 @@ The Menu key or Shift F10 SHALL open the quest menu with focus on its first enab
 
 ### Requirement: Quests has a Progress view
 
-Quests SHALL open on Tree by default and offer Progress next to it. Progress SHALL show goal requirements and counts when available, followed by trader loyalty for the effective mode. Switching views SHALL preserve the tree's trader, selection, reward filter and scroll position. Progress SHALL NOT show Tree's toolbar or offer edits to quest state or trader loyalty. The manual Lightkeeper access control is the only progress edit in this view.
+Quests SHALL open on Tree by default and offer Progress next to it in the top bar, both as Geist view tabs. Progress SHALL show goal requirements and counts when available, followed by trader loyalty for the effective mode. Switching views SHALL preserve the tree's trader, selection, reward filter and scroll position. Progress SHALL NOT show Tree's toolbar or offer edits to quest state or trader loyalty. The manual Lightkeeper access control is the only progress edit in this view.
 
 #### Scenario: Switch views and return
 - **GIVEN** a quest is selected in Tree and its canvas is scrolled

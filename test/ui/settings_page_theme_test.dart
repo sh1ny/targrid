@@ -24,7 +24,7 @@ void main() {
     expect(_theme(tester).extension<EmberColors>(), same(EmberColors.dark));
 
     await tester.runAsync(() async {
-      await tester.tap(find.widgetWithText(TextButton, 'Settings'));
+      await tester.tap(find.byKey(const Key('nav-settings')));
       await tester.pumpAndSettle();
     });
     await pumpUntilComplete(tester, () => h.services.localProgress.settled);
@@ -57,7 +57,7 @@ void main() {
   testWidgets('selecting the current option saves nothing', (tester) async {
     final h = await pumpM1(tester);
     await tester.runAsync(() async {
-      await tester.tap(find.widgetWithText(TextButton, 'Settings'));
+      await tester.tap(find.byKey(const Key('nav-settings')));
       await tester.pumpAndSettle();
     });
     await pumpUntilComplete(tester, () => h.services.localProgress.settled);

@@ -49,6 +49,7 @@ void main() {
         final h = await pumpM1(tester, size: size);
         final item = h.services.catalog.snapshot!.items['item-a']!;
         await tester.runAsync(() => h.services.selection.selectManual(item));
+        await tester.tap(find.byKey(const Key('nav-scanner')));
         await tester.pumpAndSettle();
 
         expect(
@@ -61,7 +62,7 @@ void main() {
           of: find.byType(TopItemSearch),
           matching: find.byType(TextField),
         );
-        expect(tester.getSize(field).height, 39);
+        expect(tester.getSize(field).height, 30);
         await tester.enterText(field, 'Component');
         await tester.pumpAndSettle();
         final editable = find.descendant(
@@ -139,6 +140,7 @@ void main() {
           h.services.catalog.snapshot!.items['item-a']!,
         );
       });
+      await tester.tap(find.byKey(const Key('nav-scanner')));
       await tester.pumpAndSettle();
       final answerPrice = find.descendant(
         of: find.byKey(const Key('answer-price')),
@@ -149,8 +151,6 @@ void main() {
       expect(strip.contains(tester.getTopLeft(answerPrice)), isTrue);
       expect(tester.getRect(answerPrice).right, lessThanOrEqualTo(strip.right));
 
-      await tester.tap(find.byKey(const Key('nav-scanner')));
-      await tester.pumpAndSettle();
       Finder price(String row, String value) =>
           find.descendant(of: find.byKey(Key(row)), matching: find.text(value));
       final flea = price('prices-flea', '₽11,111');
@@ -176,19 +176,15 @@ void main() {
     await pumpM1(tester, size: const Size(1300, 870));
     final bar = find.byKey(const Key('shell-top-bar'));
     final barRect = tester.getRect(bar);
-    final labels = ['Stats', 'Import', 'Settings'];
-    final rects = [
-      for (final label in labels)
-        tester.getRect(
-          find.descendant(
-            of: bar,
-            matching: find.widgetWithText(TextButton, label),
-          ),
-        ),
-    ];
-    expect(rects[0].left, lessThan(rects[1].left));
-    expect(rects[1].left, lessThan(rects[2].left));
-    expect(rects[2].right, lessThanOrEqualTo(barRect.right));
+    final mode = tester.getRect(find.byKey(const Key('top-game-mode')));
+    final inspector = tester.getRect(find.byKey(const Key('inspector-toggle')));
+    final search = tester.getRect(
+      find.widgetWithText(TextField, 'Search items…'),
+    );
+    expect(search.width, lessThanOrEqualTo(480));
+    expect(search.right, lessThanOrEqualTo(mode.left));
+    expect(mode.right, lessThanOrEqualTo(inspector.left));
+    expect(inspector.right, lessThanOrEqualTo(barRect.right));
     expect(barRect.right, lessThanOrEqualTo(1300));
     expect(tester.takeException(), isNull);
   });
@@ -220,6 +216,8 @@ void main() {
     }))!;
     addPumpedTearDown(tester, h.dispose);
     await tester.pumpWidget(BlackgridApp(services: h.services));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav-scanner')));
     await tester.pumpAndSettle();
     final reasonText = verdictReason(h.services.selection.decision!);
     expect(reasonText.length, greaterThanOrEqualTo(120));

@@ -4,6 +4,7 @@ import 'package:targrid/domain/map_coordinates.dart';
 import 'package:targrid/domain/marker_categories.dart';
 import 'package:targrid/domain/settings.dart';
 import 'package:targrid/ui/app.dart';
+import 'package:targrid/ui/map_inspector.dart';
 import 'package:targrid/ui/map_workspace.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -58,6 +59,7 @@ Future<(int, int, int)> _paintPixel(
 
 /// The inspector's row for [filterKey], scrolled into view and hit-testable.
 Future<Finder> _showMarkerFilter(WidgetTester tester, String filterKey) async {
+  await openMapInspectorTab(tester, MapInspectorTab.markers);
   final filter = find.byKey(ValueKey('marker-row-$filterKey'));
   expect(filter, findsOneWidget);
   await tester.ensureVisible(filter);
@@ -658,26 +660,27 @@ void main() {
   });
 
   testWidgets(
-    'overlapping rail and popup exchange priority without changing the map',
+    'rail and popup stay reachable while focus moves without changing the map',
     (tester) async {
       final h = await pumpMapFixture(tester);
       await _openLeftPopup(tester, h);
       final popup = find.byKey(const Key('marker-popup'));
       final bubble = tester.element(popup);
-      final row = [_upperFloor, _groundFloor].firstWhere(
-        (row) => tester.getRect(popup).contains(tester.getCenter(row)),
-      );
+      final closeRect = tester.getRect(popup);
+      for (final row in [_upperFloor, _groundFloor]) {
+        expect(closeRect.overlaps(tester.getRect(row)), isFalse);
+        expect(row.hitTestable(), findsOneWidget);
+      }
       final maps = h.services.maps;
       final view = maps.transform;
       expect(_closePopup.hitTestable(), findsOneWidget);
-      expect(row.hitTestable(), findsNothing);
       await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
       await tester.pumpAndSettle();
-      expect(row.hitTestable(), findsOneWidget);
+      expect(_upperFloor.hitTestable(), findsOneWidget);
       expect(tester.element(popup), same(bubble));
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
-      expect(row.hitTestable(), findsNothing);
+      expect(_upperFloor.hitTestable(), findsOneWidget);
       expect(_closePopup.hitTestable(), findsOneWidget);
       expect(maps.selectedMarkerProjection?.marker.id, 'ground-exit');
       expect(maps.transform, same(view));
@@ -747,6 +750,7 @@ void main() {
     expect(maps.floorSelection, same(selection));
     expect(maps.automaticFloorFollowing, isTrue);
 
+    await openMapInspectorTab(tester, MapInspectorTab.markers);
     final input = find.widgetWithText(TextField, 'Find markers');
     await tester.ensureVisible(input);
     await tester.tap(input);

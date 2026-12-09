@@ -125,6 +125,7 @@ Future<MapWidgetHarness> _pumpApp(
 Future<MapWidgetHarness> _pumpInspector(
   WidgetTester tester, {
   required DateTime Function() clock,
+  MapInspectorTab tab = MapInspectorTab.raid,
   List<RaidPanelEvidence> panels = const [],
 }) async {
   tester.view.physicalSize = const Size(420, 900);
@@ -141,8 +142,11 @@ Future<MapWidgetHarness> _pumpInspector(
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
-        body: SingleChildScrollView(
-          child: MapInspector(services: h.services, clock: clock),
+        body: MapInspector(
+          services: h.services,
+          clock: clock,
+          tab: tab,
+          onTab: (_) {},
         ),
       ),
     ),
@@ -391,7 +395,11 @@ void main() {
   });
 
   testWidgets('map-controls: Pins listed', (tester) async {
-    final h = await _pumpInspector(tester, clock: () => now);
+    final h = await _pumpInspector(
+      tester,
+      clock: () => now,
+      tab: MapInspectorTab.pins,
+    );
     for (final label in ['Camp', 'Bridge']) {
       expect(
         await tester.runAsync(() => h.services.settings.savePin(_pin(label))),
@@ -432,7 +440,7 @@ void main() {
   });
 
   testWidgets('map-controls: No pins', (tester) async {
-    await _pumpInspector(tester, clock: () => now);
+    await _pumpInspector(tester, clock: () => now, tab: MapInspectorTab.pins);
 
     expect(_addPin, findsOneWidget);
     expect(find.text('Add pin'), findsOneWidget);
@@ -440,7 +448,11 @@ void main() {
   });
 
   testWidgets('map-controls: Removal while saving', (tester) async {
-    final h = await _pumpInspector(tester, clock: () => now);
+    final h = await _pumpInspector(
+      tester,
+      clock: () => now,
+      tab: MapInspectorTab.pins,
+    );
     expect(
       await tester.runAsync(() => h.services.settings.savePin(_pin('Camp'))),
       isTrue,
@@ -463,7 +475,11 @@ void main() {
   });
 
   testWidgets('map-controls: Pin removal asks first', (tester) async {
-    final h = await _pumpInspector(tester, clock: () => now);
+    final h = await _pumpInspector(
+      tester,
+      clock: () => now,
+      tab: MapInspectorTab.pins,
+    );
     expect(
       await tester.runAsync(() => h.services.settings.savePin(_pin('Camp'))),
       isTrue,

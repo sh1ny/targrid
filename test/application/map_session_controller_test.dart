@@ -156,12 +156,51 @@ void main() {
     expect(session.state.logDirectoryDetected, isTrue);
     expect(session.state.detectedMapId, 'thelab');
     expect(
-      session.state.screenshotDirectory,
+      session.state.screenshot.directory,
       '${root.path}\\Documents\\Escape from Tarkov\\Screenshots',
     );
     expect(session.state.screenshotDirectoryDetected, isTrue);
-    expect(session.state.screenshotStatus, MapInputStatus.missing);
+    expect(session.state.screenshot.status, MapInputStatus.missing);
   });
+
+  test(
+    'failed folder resolution ends the previous binding and its report',
+    () async {
+      await session.close();
+      final file = File(
+        '${screenshots.path}${Platform.pathSeparator}before.png',
+      );
+      await file.writeAsBytes([1]);
+      session = MapSessionController(
+        settings: settings,
+        logReader: SessionLogReader(pollInterval: const Duration(days: 1)),
+        screenshotWatcher: ScreenshotDirectoryWatcher(
+          stabilityDelay: Duration.zero,
+          pollInterval: const Duration(days: 1),
+        ),
+        discovery: GamePathDiscovery(
+          readRegistry: (_, _) =>
+              throw const FileSystemException('synthetic discovery failure'),
+          environment: const {},
+        ),
+      );
+      await session.initialize();
+      expect(await session.readLatest(), isA<ReadLatestApplied>());
+      await settings.setMapInputs(screenshotDirectory: '');
+      await _until(
+        session,
+        () => session.state.screenshot.status == MapInputStatus.error,
+      );
+      expect(session.state.screenshot.directory, isEmpty);
+      expect(session.state.screenshot.failure, ScreenshotInputFailure.folder);
+      expect(session.state.screenshot.lastReadAt, isNull);
+      expect(await session.readLatest(), isA<ReadLatestUnavailable>());
+      expect(
+        session.state.screenshotMessage,
+        contains('synthetic discovery failure'),
+      );
+    },
+  );
 
   test('cleanup resolves a relative folder to an absolute path', () async {
     final relative = 'test${Platform.pathSeparator}fixtures';
@@ -194,7 +233,7 @@ void main() {
     expect(await settings.setMapInputs(screenshotDirectory: ''), isTrue);
     try {
       await discoveryStarted.future.timeout(const Duration(seconds: 5));
-      expect(session.state.screenshotDirectory, screenshots.path);
+      expect(session.state.screenshot.directory, isEmpty);
 
       final resolution = session.resolveScreenshotCleanupFolder();
       documents.complete(root.path);

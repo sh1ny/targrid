@@ -105,10 +105,7 @@ Future<void> useLogLines(
   M1Harness h,
   List<(String, String)> lines,
 ) async {
-  final root = (await tester.runAsync(
-    () => Directory.systemTemp.createTemp('blackgrid-timer-ui-'),
-  ))!;
-  addTearDown(() => root.delete(recursive: true));
+  final root = h.createTempDirectory('blackgrid-timer-ui-');
   await tester.runAsync(() async {
     final folder = await Directory(
       '${root.path}${Platform.pathSeparator}log_2026.10.31_22-00-00_1.3.0.0.48484',

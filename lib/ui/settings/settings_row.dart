@@ -77,12 +77,29 @@ class SettingsRow extends StatelessWidget {
         ),
       ],
     );
-    final line = Row(
-      children: [
-        Expanded(child: texts),
-        const SizedBox(width: EmberSpace.lg),
-        if (on != null) EmberToggleSwitch(on: on) else ?trailing,
-      ],
+    final control = on == null ? trailing : EmberToggleSwitch(on: on);
+    final line = LayoutBuilder(
+      builder: (context, constraints) =>
+          on == null && constraints.maxWidth < 460 * scale
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                texts,
+                if (control != null) ...[
+                  const SizedBox(height: EmberSpace.sm),
+                  control,
+                ],
+              ],
+            )
+          : Row(
+              children: [
+                Expanded(child: texts),
+                if (control != null) ...[
+                  const SizedBox(width: EmberSpace.lg),
+                  control,
+                ],
+              ],
+            ),
     );
     final body = Padding(
       padding: const EdgeInsets.symmetric(vertical: EmberSpace.sm),

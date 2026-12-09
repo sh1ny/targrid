@@ -11,6 +11,7 @@ import 'package:targrid/maps/map_marker_icons.dart';
 import 'package:targrid/maps/native_map_scene.dart';
 import 'package:targrid/maps/prepared_map_loader.dart';
 import 'package:targrid/ui/app.dart';
+import 'package:targrid/ui/map_inspector.dart';
 import 'package:drift/native.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -348,6 +349,22 @@ Future<MapWidgetHarness> pumpMapFixture(
   await tester.pumpWidget(BlackgridApp(services: harness.services));
   await settleMapFixture(tester, harness);
   return harness;
+}
+
+/// Opens the selected Map inspector list, including in the overlay layout.
+Future<void> openMapInspectorTab(
+  WidgetTester tester,
+  MapInspectorTab tab,
+) async {
+  if (find.byKey(const Key('shell-inspector')).evaluate().isEmpty) {
+    await tester.tap(find.byKey(const Key('inspector-toggle')));
+    await tester.pumpAndSettle();
+  }
+  final button = find.byKey(ValueKey('map-tab-${tab.name}'));
+  await tester.ensureVisible(button);
+  await tester.pump();
+  await tester.tap(button);
+  await tester.pumpAndSettle();
 }
 
 /// Native image codecs run outside FakeAsync; ordinary pumps still drive UI.

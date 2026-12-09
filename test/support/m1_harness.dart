@@ -58,6 +58,15 @@ class M1Harness {
   late final BlackgridDatabase db;
   late final AppServices services;
   Directory? scanLogs;
+  final _ownedDirectories = <Directory>[];
+
+  /// Owns a fixture directory until the services have stopped reading it.
+  Directory createTempDirectory(String prefix) {
+    final directory = Directory.systemTemp.createTempSync(prefix);
+    _ownedDirectories.add(directory);
+    return directory;
+  }
+
   final requests = <http.Request>[];
   bool failNetwork = false;
   Future<void> initialize({
@@ -122,7 +131,8 @@ class M1Harness {
 
   Future<void> dispose() async {
     await services.dispose();
-    final logs = scanLogs;
-    if (logs != null && logs.existsSync()) logs.deleteSync(recursive: true);
+    for (final directory in [?scanLogs, ..._ownedDirectories]) {
+      if (directory.existsSync()) directory.deleteSync(recursive: true);
+    }
   }
 }

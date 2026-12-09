@@ -155,7 +155,7 @@ void main() {
       expect(find.text(old), findsNothing);
     }
     await tester.runAsync(() async {
-      await tester.tap(find.widgetWithText(TextButton, 'Settings'));
+      await tester.tap(find.byKey(const Key('nav-settings')));
       await tester.pumpAndSettle();
     });
     await pumpUntilComplete(tester, () => h.services.localProgress.settled);
@@ -184,20 +184,18 @@ void main() {
     expect(pickerLabel, isNotEmpty);
     expect(pickerLabel, isNot(pickerLabel.toUpperCase()));
     expect(find.text(pickerLabel), findsWidgets);
-    final titles = [
-      for (final panel in tester.widgetList<GridPanel>(find.byType(GridPanel)))
-        panel.title,
-    ];
-    expect(titles, isNotEmpty);
-    for (final title in titles) {
-      expect(title, isNot(title.toUpperCase()), reason: '"$title" is shouting');
-    }
+    final tabs = [
+      'raid',
+      'markers',
+      'pins',
+      'quests',
+    ].map((tab) => tester.widget<Text>(find.byKey(Key('map-tab-$tab'))).data);
+    expect(tabs, ['This raid', 'Markers', 'Pins', 'Quests']);
   });
 
   testWidgets('brand lockup keeps its capitals', (tester) async {
     await pumpM1(tester);
     expect(find.text('TARGRID'), findsOneWidget);
-    expect(find.text('TRACK. PLAN. SURVIVE.'), findsOneWidget);
   });
 
   testWidgets(
@@ -312,11 +310,11 @@ void main() {
           theme: blackgridTheme(brightness),
           themeAnimationDuration: Duration.zero,
           home: Scaffold(
-            body: SingleChildScrollView(
-              child: MapInspector(
-                services: h.services,
-                clock: () => DateTime.utc(2026),
-              ),
+            body: MapInspector(
+              services: h.services,
+              clock: () => DateTime.utc(2026),
+              tab: MapInspectorTab.pins,
+              onTab: (_) {},
             ),
           ),
         ),

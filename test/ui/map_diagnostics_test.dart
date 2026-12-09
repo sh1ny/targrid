@@ -46,7 +46,7 @@ Future<void> _openSettings(WidgetTester tester) async {
       .widget<BlackgridApp>(find.byType(BlackgridApp))
       .services;
   await tester.runAsync(() async {
-    await tester.tap(find.widgetWithText(TextButton, 'Settings'));
+    await tester.tap(find.byKey(const Key('nav-settings')));
     await tester.pumpAndSettle();
   });
   await pumpUntilComplete(tester, () => services.localProgress.settled);
@@ -263,7 +263,7 @@ void main() {
       tester,
       () =>
           h.services.mapSession.state.logStatus == MapInputStatus.watching &&
-          h.services.mapSession.state.screenshotStatus ==
+          h.services.mapSession.state.screenshot.status ==
               MapInputStatus.missing,
     );
     await _openSettings(tester);
@@ -433,7 +433,7 @@ void main() {
     await _until(
       tester,
       () =>
-          h.services.mapSession.state.screenshotStatus ==
+          h.services.mapSession.state.screenshot.status ==
               MapInputStatus.empty &&
           !h.services.mapSession.state.readingLatest,
     );
@@ -442,7 +442,7 @@ void main() {
       find.text('Previous raid panel: ${raidPanelStateLabel(evidence.state)}'),
       findsOneWidget,
     );
-    expect(find.text('No saved screenshots found.'), findsOneWidget);
+    expect(find.textContaining('No saved screenshots found.'), findsOneWidget);
     expect(h.services.scans.hasAcceptedScan, isFalse);
     expect(tester.takeException(), isNull);
   });

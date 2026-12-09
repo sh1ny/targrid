@@ -233,8 +233,8 @@ void main() {
   testWidgets('scanner-workspace: Side by side from 720 pixels of column', (
     tester,
   ) async {
-    // A 748 pixel window leaves the main column exactly 720 wide.
-    await _scannerWithItem(tester, const Size(748, 720));
+    // The 64px rail and 28px workspace insets leave a 720px column.
+    await _scannerWithItem(tester, const Size(812, 720));
     expect(tester.getRect(find.byType(ScannerScreen)).width, 720);
     expect(
       tester.getTopLeft(_section('Prices')).dy,

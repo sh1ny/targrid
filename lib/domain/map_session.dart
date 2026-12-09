@@ -13,6 +13,47 @@ enum MapInputStatus {
   error,
 }
 
+/// Why a screenshot folder or file could not be read.
+enum ScreenshotInputFailure {
+  /// The configured folder could not be resolved or opened.
+  folder,
+
+  /// The newest file could not be read.
+  read,
+
+  /// The newest file exceeded the supported byte limit.
+  tooLarge,
+
+  /// A file could not be checked while listing the folder.
+  check,
+}
+
+/// The watcher's immutable report for one screenshot directory.
+///
+/// `polling` and `watchMessage` describe the watch, not the input status.
+/// `lastReadAt` is set after a stable file read even when no raid evidence
+/// is accepted. `directory` is empty before the active folder is resolved.
+typedef ScreenshotInputReport = ({
+  MapInputStatus status,
+  ScreenshotInputFailure? failure,
+  String? message,
+  bool polling,
+  DateTime? lastReadAt,
+  String directory,
+  String? watchMessage,
+});
+
+/// The report before a screenshot folder has been resolved.
+const ScreenshotInputReport disabledScreenshotInput = (
+  status: MapInputStatus.disabled,
+  failure: null,
+  message: null,
+  polling: false,
+  lastReadAt: null,
+  directory: '',
+  watchMessage: null,
+);
+
 class SessionLogState {
   const SessionLogState({
     this.status = MapInputStatus.disabled,
@@ -68,9 +109,8 @@ class MapSessionState {
     this.logStatus = MapInputStatus.disabled,
     this.logDirectory = '',
     this.logDirectoryDetected = false,
-    this.screenshotDirectory = '',
     this.screenshotDirectoryDetected = false,
-    this.screenshotStatus = MapInputStatus.disabled,
+    this.screenshot = disabledScreenshotInput,
     this.logMessage,
     this.screenshotMessage,
     this.raidLogsMessage,
@@ -97,9 +137,10 @@ class MapSessionState {
   /// Effective input folders: configured, or auto-detected when unset.
   final String logDirectory;
   final bool logDirectoryDetected;
-  final String screenshotDirectory;
   final bool screenshotDirectoryDetected;
-  final MapInputStatus screenshotStatus;
+
+  /// Screenshot input availability, separate from the OCR phase and evidence.
+  final ScreenshotInputReport screenshot;
   final String? logMessage;
   final String? screenshotMessage;
 

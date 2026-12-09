@@ -4,6 +4,7 @@ import 'package:targrid/application/map_controller.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/map_coordinates.dart';
 import 'package:targrid/domain/settings.dart';
+import 'package:targrid/maps/map_palette.dart';
 import 'package:targrid/maps/prepared_map.dart';
 import 'package:targrid/ui/map_workspace.dart';
 import 'package:targrid/ui/pin_editor.dart';
@@ -724,13 +725,19 @@ void main() {
         shouldBeBelow ? popup.top >= anchor.dy : popup.bottom <= anchor.dy,
         isTrue,
       );
-      expect(find.byKey(const ValueKey('marker-popup-tether')), findsOneWidget);
+      final canvas = find.byKey(const ValueKey('map-overlay-layout'));
+      final origin = tester.getTopLeft(canvas);
+      final end = Offset(
+        anchor.dx.clamp(popup.left, popup.right),
+        anchor.dy.clamp(popup.top, popup.bottom),
+      );
       expect(
-        tester
-            .getRect(find.byKey(const ValueKey('marker-popup-tether')))
-            .inflate(24)
-            .contains(anchor),
-        isTrue,
+        tester.renderObject(canvas),
+        paints..line(
+          p1: anchor - origin,
+          p2: end - origin,
+          color: mapPopupLeaderLine,
+        ),
       );
       await tester.tap(find.byTooltip('Close marker details'));
       await settleMapFixture(tester, h);
