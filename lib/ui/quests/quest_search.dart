@@ -193,7 +193,7 @@ class _QuestSearchState extends State<QuestSearch> {
                         children: [
                           if (found.quests.isEmpty && found.items.isEmpty)
                             const _SearchLabel(
-                              'No quest or reward item matches',
+                              'No quest or reward item matches. Try another name.',
                             ),
                           if (found.quests.isNotEmpty) ...[
                             const _SearchLabel('Quests'),

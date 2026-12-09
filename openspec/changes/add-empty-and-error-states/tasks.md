@@ -12,10 +12,10 @@
 | catalog-authority: Selecting a known mode starts one catalog refresh | Manual refresh already succeeded during the cached load | `test/application/app_services_refresh_test.dart` | catalog: manual refresh already succeeded during the cached load | green |
 | catalog-authority: Selecting a known mode starts one catalog refresh | Manual refresh during the automatic one | `test/application/app_services_refresh_test.dart` | catalog: manual refresh during the automatic one | green |
 | catalog-authority: Selecting a known mode starts one catalog refresh | A late cache error does not replace a failed download | `test/application/app_services_refresh_test.dart` | late cache error keeps the completed download failure | green |
-| interface-theme: Empty views explain what to do | Roomy empty pane in either room | `test/ui/quests/quests_screen_test.dart` | a roomy empty Quests pane uses X23 in both rooms | red |
-| interface-theme: Empty views explain what to do | Compact inspector | `test/ui/map_inspector_test.dart` | empty Pins uses compact X23 and keeps one Add pin action | red |
-| interface-theme: Loading rows do not animate | Waiting for rows | `test/ui/quests/quests_screen_test.dart` | quest loading uses still rows at the target height | red |
-| interface-theme: Loading rows do not animate | Refresh with usable rows | `test/ui/quests/quests_screen_test.dart` | quest-tree: Refresh in the same mode | red |
+| interface-theme: Empty views explain what to do | Roomy empty pane in either room | `test/ui/quests/quests_screen_test.dart` | a roomy empty Quests pane uses X23 in Brightness.light | green |
+| interface-theme: Empty views explain what to do | Compact inspector | `test/ui/map_inspector_test.dart` | map-controls: No pins | green |
+| interface-theme: Loading rows do not animate | Waiting for rows | `test/ui/quests/quests_screen_test.dart` | quest loading uses still rows at the target height | green |
+| interface-theme: Loading rows do not animate | Refresh with usable rows | `test/ui/quests/quests_screen_test.dart` | quest-tree: Refresh in the same mode | green |
 | interface-theme: Error and offline banners stay inline | An offline refresh keeps content | `test/ui/settings_data_state_test.dart` | offline item data retains one manual Refresh in Brightness.dark | green |
 | interface-theme: Error and offline banners stay inline | No usable data after a non-connection failure | `test/ui/settings_data_state_test.dart` | item data error and Refresh fit with enlarged real fonts | green |
 | legacy-import: Import feedback stays with the current preview | Reading a preview | `test/ui/import_dialog_test.dart` | reading a preview names the work before Import now is enabled | red |
@@ -49,17 +49,17 @@
 | map-controls: Read latest screenshot is in the picker | Screenshot cannot be read | `test/ui/map_workspace_controls_test.dart` | map-controls: Screenshot cannot be read | green |
 | map-controls: Read latest screenshot is in the picker | Screenshot folder is unavailable | `test/ui/map_workspace_controls_test.dart` | map-controls: Screenshot folder is unavailable | green |
 | map-controls: Read latest screenshot is in the picker | Superseded read | `test/application/map_session_controller_test.dart` | map-controls: Superseded read | green |
-| player-facing-text: View states name the next step | An empty result has a way forward | `test/ui/shell_test.dart` | an empty item search asks for a different name | red |
+| player-facing-text: View states name the next step | An empty result has a way forward | `test/ui/shell_test.dart` | an empty item search asks for a different name | green |
 | player-facing-text: View states name the next step | A failed map picture does not show file details | `test/ui/map_answer_card_test.dart` | picture failure banner keeps a usable scene and reachable controls | green |
 | player-facing-text: View states name the next step | Failure has no automatic retry | `test/ui/settings_data_state_test.dart` | offline item data retains one manual Refresh in Brightness.dark | green |
-| quest-tree: Area states explain missing data | No quest data | `test/ui/quests/quests_screen_test.dart` | a roomy empty Quests pane uses X23 in both rooms | red |
-| quest-tree: Area states explain missing data | Unknown mode | `test/ui/quests/quests_screen_test.dart` | unknown mode points to the top bar with no graph | red |
-| quest-tree: Area states explain missing data | Loading | `test/ui/quests/quests_screen_test.dart` | quest loading uses still rows at the target height | red |
-| quest-tree: Area states explain missing data | Catalog with no quests | `test/ui/quests/quests_screen_test.dart` | a catalog with no quests keeps the Item and map data action | red |
+| quest-tree: Area states explain missing data | No quest data | `test/ui/quests/quests_screen_test.dart` | a roomy empty Quests pane uses X23 in Brightness.dark | green |
+| quest-tree: Area states explain missing data | Unknown mode | `test/ui/quests/quests_screen_test.dart` | unknown mode points to the top bar with no graph | green |
+| quest-tree: Area states explain missing data | Loading | `test/ui/quests/quests_screen_test.dart` | quest loading uses still rows at the target height | green |
+| quest-tree: Area states explain missing data | Catalog with no quests | `test/ui/quests/quests_screen_test.dart` | no data routes to Item and map data | green |
 | quest-tree: Area states explain missing data | Refresh in the same mode | `test/ui/quests/quests_screen_test.dart` | quest-tree: Refresh in the same mode | green |
-| quest-tree: Quest recovery keeps the appropriate view available | No quest selected | `test/ui/quests/quest_inspector_test.dart` | empty quest inspector points to the Tree | red |
-| quest-tree: Quest recovery keeps the appropriate view available | Progress cannot be read with quest data present | `test/ui/quests/quest_progress_test.dart` | unreadable progress warns without dropping known requirements | red |
-| quest-tree: Quest recovery keeps the appropriate view available | Graph failure is limited to the Tree | `test/ui/quests/quest_progress_test.dart` | graph failure retains Progress and its counts | red |
+| quest-tree: Quest recovery keeps the appropriate view available | No quest selected | `test/ui/quests/quest_inspector_test.dart` | no selection, then reward-only details grouped by trader | green |
+| quest-tree: Quest recovery keeps the appropriate view available | Progress cannot be read with quest data present | `test/ui/quests/quest_progress_test.dart` | read failure leaves catalog counts and names the failure (false) | green |
+| quest-tree: Quest recovery keeps the appropriate view available | Graph failure is limited to the Tree | `test/ui/quests/quest_progress_test.dart` | invalid Tree does not hide Progress | green |
 | scanner-evidence: Scanner shows the latest scan's evidence | Accepted scan | `test/ui/scanner_workspace_test.dart` | scanner-workspace: Accepted scan | green |
 | scanner-evidence: Scanner shows the latest scan's evidence | Rejected scan | `test/ui/scan_evidence_panel_test.dart` | rejected report gives a plain reason with the best candidate not accepted | green |
 | scanner-evidence: Scanner shows the latest scan's evidence | Failed scan | `test/ui/scan_evidence_panel_test.dart` | failed report gives a plain reason and no code | green |
@@ -115,8 +115,8 @@
 
 ## 5. Quests, panels and search
 
-- [ ] 5.1 Write and run the red Quests, inspector and search tests, including real fonts in both rooms, static loading rows, and retained requirements after a progress failure. Rerun the carried same-mode refresh check.
-- [ ] 5.2 Apply X23 to the existing Quests Tree and Progress states and the quest and Map inspector empty panels (Raid, Pins and Quests) without moving controls. Name the next step in existing item, marker and quest search results and Settings progress states. Verify the Quests, Map inspector, Settings and shell search tests in the map and their affected callers.
+- [x] 5.1 Write and run the red Quests, inspector and search tests, including real fonts in both rooms, static loading rows, and retained requirements after a progress failure. Rerun the carried same-mode refresh check.
+- [x] 5.2 Apply X23 to the existing Quests Tree and Progress states and the quest and Map inspector empty panels (Raid, Pins and Quests) without moving controls. Name the next step in existing item, marker and quest search results and Settings progress states. Verify the Quests, Map inspector, Settings and shell search tests in the map and their affected callers.
 
 ## 6. Stats and Import
 

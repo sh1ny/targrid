@@ -62,6 +62,7 @@ Future<void> pumpQuests(
   WidgetTester tester,
   QuestTreeController controller, {
   bool inspector = false,
+  Brightness brightness = Brightness.dark,
   VoidCallback? onOpenItemData,
   ValueChanged<String>? onShowDetails,
 }) async {
@@ -69,7 +70,7 @@ Future<void> pumpQuests(
   addTearDown(progress.dispose);
   await tester.pumpWidget(
     MaterialApp(
-      theme: blackgridTheme(Brightness.dark),
+      theme: blackgridTheme(brightness),
       home: Scaffold(
         body: Row(
           children: [

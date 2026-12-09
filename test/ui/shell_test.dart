@@ -458,6 +458,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('an empty item search asks for a different name', (tester) async {
+    final h = await pumpM1(tester, size: const Size(1660, 870));
+    final search = find.descendant(
+      of: find.byKey(const Key('shell-top-bar')),
+      matching: find.byType(TextField),
+    );
+    await tester.tap(search);
+    await tester.enterText(search, 'no fixture item matches this');
+    await tester.pumpAndSettle();
+    expect(find.text('No matching items. Try another name.'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(h.services.selection.selectedId, isNull);
+  });
+
   testWidgets(
     'workspace-shell: Anchored search results and explicit selection',
     (tester) async {

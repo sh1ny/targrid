@@ -668,7 +668,7 @@ void main() {
       h.access.nextReadFailure = const ProgressStorageFailure('read failed');
       h.controller.attach();
       await _until(h.controller, () => h.controller.disabledReason != null);
-      expect(h.controller.disabledReason, contains('read failed'));
+      expect(h.controller.disabledReason, 'Progress could not be read.');
       await h.controller.setLevel('34');
       expect(h.access.writes, isEmpty);
       h.access.seed(_pve, _level, const ProgressInteger(30));

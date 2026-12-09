@@ -435,7 +435,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('quest-menu-footnote')),
-        matching: find.textContaining('Progress file locked.'),
+        matching: find.text('Progress could not be read.'),
       ),
       findsOneWidget,
     );

@@ -113,11 +113,21 @@ class _YourProgressPanelState extends State<YourProgressPanel> {
           ),
           const SizedBox(height: EmberSpace.sm),
           if (mode == GameMode.unknown)
-            Text('Choose a game mode to enter your progress.', style: note)
+            Text(
+              'Choose a game mode in the top bar to enter your progress.',
+              style: note,
+            )
           else ...[
-            if (controller.disabledReason case final reason?)
-              Text(reason, style: EmberType.label.copyWith(color: ember.errInk))
-            else if (controller.loading)
+            if (controller.progressUnavailableReason case final reason?) ...[
+              Text(
+                reason,
+                style: EmberType.label.copyWith(color: ember.errInk),
+              ),
+              Text(
+                'Restart Targrid to try reading local progress again.',
+                style: note,
+              ),
+            ] else if (controller.loading || controller.disabledReason != null)
               Text('Loading local progress…', style: note)
             else if (!controller.hasWipe)
               Text(
@@ -196,7 +206,10 @@ class _YourProgressPanelState extends State<YourProgressPanel> {
                 if (controller.searchTasks(_search.text).isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: EmberSpace.sm),
-                    child: Text('No matching tasks.', style: note),
+                    child: Text(
+                      'No matching tasks. Try another name.',
+                      style: note,
+                    ),
                   )
                 else ...[
                   for (final task in controller.searchTasks(_search.text))
@@ -220,7 +233,10 @@ class _YourProgressPanelState extends State<YourProgressPanel> {
 
   Widget _catalogUnavailable(TextStyle style) => Padding(
     padding: const EdgeInsets.only(top: EmberSpace.sm),
-    child: Text('Task data is not loaded yet.', style: style),
+    child: Text(
+      'Task data is not loaded yet. Refresh item data in Settings.',
+      style: style,
+    ),
   );
 
   Widget _levelRow(BuildContext context) {

@@ -11,7 +11,67 @@ import '../../domain/number_text.dart';
 import '../ember/blackgrid_tokens.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
+import '../ember/view_states.dart';
 import '../labels.dart';
+
+/// The missing-input pane shared by the Tree and Progress views.
+class QuestDataPlaceholder extends StatelessWidget {
+  const QuestDataPlaceholder({
+    super.key,
+    required this.mode,
+    required this.loading,
+    required this.onOpenItemData,
+  });
+
+  final GameMode mode;
+  final bool loading;
+  final VoidCallback onOpenItemData;
+
+  @override
+  Widget build(BuildContext context) => switch ((mode, loading)) {
+    (GameMode.unknown, _) => const EmberEmptyState(
+      icon: Icons.sports_esports_outlined,
+      title: 'Choose a game mode',
+      instruction: 'Use the mode control in the top bar.',
+    ),
+    (_, true) => Center(
+      child: Padding(
+        padding: const EdgeInsets.all(EmberSpace.xl),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: const EmberLoadingState(
+            label: 'Loading quest data',
+            rowHeight: EmberSize.row,
+          ),
+        ),
+      ),
+    ),
+    _ => EmberEmptyState(
+      icon: Icons.account_tree_outlined,
+      title: 'No quest data for ${modeLabel(mode)} yet',
+      instruction:
+          'Refresh item data in Settings to get the quests for this mode.',
+      action: OutlinedButton(
+        onPressed: onOpenItemData,
+        child: const Text('Open item data in Settings'),
+      ),
+    ),
+  };
+}
+
+/// Warns that saved progress for [mode] is unreadable without hiding quest data.
+class QuestProgressReadNotice extends StatelessWidget {
+  const QuestProgressReadNotice({super.key, required this.mode});
+
+  final GameMode mode;
+
+  @override
+  Widget build(BuildContext context) => EmberStateBanner(
+    title: "Progress can't be read for ${modeLabel(mode)}",
+    message: 'Check Local progress in Settings.',
+    tone: EmberBannerTone.warning,
+  );
+}
 
 /// Goal counts, manual Lightkeeper access and loyalty for the effective mode.
 class QuestProgressView extends StatelessWidget {
@@ -36,26 +96,10 @@ class QuestProgressView extends StatelessWidget {
     final progress = controller.progress;
     final catalog = progress.progressCatalog;
     if (catalog == null) {
-      if (progress.mode == GameMode.unknown) {
-        return const Center(child: Text('Choose a game mode'));
-      }
-      if (controller.catalogLoading) {
-        return const Center(child: Text('Loading quest data'));
-      }
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'No quest data for ${modeLabel(progress.mode)} yet',
-              style: EmberType.title,
-            ),
-            OutlinedButton(
-              onPressed: onOpenItemData,
-              child: const Text('Open item data in Settings'),
-            ),
-          ],
-        ),
+      return QuestDataPlaceholder(
+        mode: progress.mode,
+        loading: controller.catalogLoading,
+        onOpenItemData: onOpenItemData,
       );
     }
 
@@ -66,7 +110,6 @@ class QuestProgressView extends StatelessWidget {
     );
     final traders = progress.traders;
     final unavailable = progress.progressUnavailableReason;
-    final message = unavailable ?? (current ? null : 'Loading local progress…');
     final missingTraders =
         catalog.traders == null ||
         catalog.traders!.any((trader) => trader.levels == null);
@@ -83,8 +126,11 @@ class QuestProgressView extends StatelessWidget {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (message != null) ...[
-                Text(message, style: note),
+              if (unavailable != null) ...[
+                QuestProgressReadNotice(mode: progress.mode),
+                const SizedBox(height: EmberSpace.sm),
+              ] else if (!current) ...[
+                Text('Loading local progress…', style: note),
                 const SizedBox(height: EmberSpace.sm),
               ],
               _Goal('Kappa', goals.kappa, note, questLabel: 'listed'),

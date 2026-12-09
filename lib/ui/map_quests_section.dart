@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../application/manual_progress_controller.dart';
 import '../application/quest_checklist.dart';
+import '../domain/catalog.dart' show GameMode;
 import '../domain/number_text.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
+import 'ember/view_states.dart';
 
 /// The started quests of the effective mode with their objectives.
 ///
@@ -84,25 +86,45 @@ class _QuestsSectionState extends State<QuestsSection> {
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
-    final ember = context.ember;
-    final note = EmberType.body.copyWith(color: ember.inkSecondary);
-    if (controller.disabledReason case final reason?) {
-      return Text(reason, style: note);
+    if (controller.mode == GameMode.unknown) {
+      return const EmberEmptyState(
+        panel: true,
+        icon: Icons.account_tree_outlined,
+        title: 'Choose a game mode',
+        instruction: 'Use the mode control in the top bar.',
+      );
+    }
+    if (controller.progressUnavailableReason case final reason?) {
+      return EmberStateBanner(
+        title: reason,
+        message: 'Check Local progress in Settings.',
+        tone: EmberBannerTone.warning,
+      );
+    }
+    if (controller.loading || controller.disabledReason != null) {
+      return const EmberLoadingState(
+        label: 'Loading local progress…',
+        rowHeight: EmberSize.row,
+      );
     }
     if (controller.progressCatalog == null) {
-      return Text('Quest data is not available yet.', style: note);
+      return const EmberEmptyState(
+        panel: true,
+        icon: Icons.account_tree_outlined,
+        title: 'Quest data is not available yet.',
+        instruction: 'Refresh item data in Settings to see quests.',
+      );
     }
     final checklist = controller.questChecklist(
       markerTaskIds: widget.markerTaskIds,
       markerObjectiveIds: widget.markerObjectiveIds,
     );
     if (checklist.tasks.isEmpty) {
-      return Text(
-        controller.loading
-            ? 'Loading local progress…'
-            : 'No quest is started. Accept one in game, or set it in '
-                  'Settings, Your progress.',
-        style: note,
+      return const EmberEmptyState(
+        panel: true,
+        icon: Icons.account_tree_outlined,
+        title: 'No quest is started.',
+        instruction: 'Accept a quest in game, or set it in Settings under Your progress.',
       );
     }
     return Column(
