@@ -24,11 +24,11 @@
 | workspace-shell: Top bar keeps navigation and timers reachable | Wide navigation | `test/ui/shell_test.dart` | workspace-shell: Wide navigation | red |
 | workspace-shell: Top bar keeps navigation and timers reachable | Narrow navigation and disabled timers | `test/ui/shell_test.dart` | workspace-shell: Narrow navigation and disabled timers | red |
 | workspace-shell: Top bar keeps navigation and timers reachable | Anchored search results and explicit selection | `test/ui/shell_test.dart` | workspace-shell: Anchored search results and explicit selection | green |
-| workspace-shell: Top bar keeps navigation and timers reachable | Confirmed item picks lead to a visible answer | `test/ui/shell_quests_test.dart` | confirmed item picks use the right destination from every area | red |
+| workspace-shell: Top bar keeps navigation and timers reachable | Confirmed item picks lead to a visible answer | `test/ui/app_frame_test.dart` | confirmed item pick from each area, with and without Settings | red |
 | workspace-shell: Top bar keeps navigation and timers reachable | Tools reach the right edge on a very wide window | `test/ui/shell_test.dart` | workspace-shell: Tools reach the right edge on a very wide window | red |
-| workspace-shell: Top bar keeps navigation and timers reachable | Wide tools alignment | `test/ui/real_fonts_layout_test.dart` | top bar and status actions stay reachable at enlarged text and narrow width | red |
-| workspace-shell: Top bar keeps navigation and timers reachable | Terminal top bar fallback | `test/ui/real_fonts_layout_test.dart` | terminal top bar keeps all controls in reach | red |
-| workspace-shell: Top bar keeps navigation and timers reachable | Segmented area switch | `test/ui/shell_quests_test.dart` | top-bar Quests tabs preserve Tree state | red |
+| workspace-shell: Top bar keeps navigation and timers reachable | Wide tools alignment | `test/ui/app_frame_test.dart` | header retains usable actions at 640 and 1081 | red |
+| workspace-shell: Top bar keeps navigation and timers reachable | Terminal top bar fallback | `test/ui/app_frame_test.dart` | header retains usable actions at 320.0 and 1.5 | red |
+| workspace-shell: Top bar keeps navigation and timers reachable | Segmented area switch | `test/ui/app_frame_test.dart` | Quests view controls are in the top bar and follow Ctrl F | red |
 | workspace-shell: Top bar keeps navigation and timers reachable | Three segments at 960 pixels | `test/ui/shell_quests_test.dart` | rail shows available areas at 960 pixels | red |
 | workspace-shell: Top bar keeps navigation and timers reachable | Areas stay mounted | `test/ui/shell_quests_test.dart` | workspace-shell: Areas stay mounted | green |
 | workspace-shell: Inspector preserves the workspace | Docked details | `test/ui/shell_test.dart` | workspace-shell: Docked details | green |
@@ -38,7 +38,7 @@
 | workspace-shell: Inspector preserves the workspace | Map inspector holds working lists | `test/ui/shell_test.dart` | workspace-shell: Map inspector holds working lists | red |
 | workspace-shell: Inspector preserves the workspace | Quests without quest data | `test/ui/shell_test.dart` | workspace-shell: Quests without quest data | red |
 | workspace-shell: Inspector preserves the workspace | Quests inspector follows the selection | `test/ui/shell_quests_test.dart` | workspace-shell: Quests inspector follows the selection | green |
-| workspace-shell: Inspector preserves the workspace | Focus goes to the top layer | `test/ui/shell_test.dart` | Escape closes search then the overlay without touching Map | red |
+| workspace-shell: Inspector preserves the workspace | Focus goes to the top layer | `test/ui/app_frame_test.dart` | Escape closes search and then the overlay only | red |
 | workspace-shell: Status actions lead to their controls | Settings targets | `test/ui/shell_status_bar_test.dart` | workspace-shell: Settings targets | red |
 | workspace-shell: Status actions lead to their controls | Log and map data labels follow their authorities | `test/ui/shell_status_bar_test.dart` | Log and map data labels follow their sources without raw errors | red |
 | workspace-shell: Status actions lead to their controls | Settings target while the page is open | `test/ui/shell_test.dart` | workspace-shell: Settings target while the page is open | green |
@@ -50,11 +50,11 @@
 | workspace-shell: Status actions lead to their controls | Status bar presentation and binding | `test/ui/shell_test.dart` | workspace-shell: Status bar presentation and binding | red |
 | workspace-shell: Status actions lead to their controls | Status actions do not disappear at enlarged text | `test/ui/real_fonts_layout_test.dart` | top bar and status actions stay reachable at enlarged text and narrow width | red |
 | workspace-shell: Status actions lead to their controls | Item data age is download age | `test/ui/shell_status_bar_test.dart` | workspace-shell: Item data age is download age | red |
-| workspace-shell: The labelled rail switches areas | Active area and keyboard navigation | `test/ui/shell_quests_test.dart` | workspace-shell: Active area and keyboard navigation | red |
-| workspace-shell: The labelled rail switches areas | Future area and New do not open | `test/ui/shell_quests_test.dart` | workspace-shell: Future area and New do not open | red |
-| workspace-shell: The labelled rail switches areas | Window and text focus guard single keys | `test/ui/shell_quests_test.dart` | workspace-shell: Window and text focus guard single keys | red |
-| workspace-shell: The labelled rail switches areas | Frame keys while Settings is open | `test/ui/settings_page_shell_test.dart` | frame keys in Settings preserve or close it as specified | red |
-| workspace-shell: The labelled rail switches areas | Dialog and menu own the keys | `test/ui/shell_test.dart` | frame keys do not act under Stats, Import or the mode menu | red |
+| workspace-shell: The labelled rail switches areas | Active area and keyboard navigation | `test/ui/app_frame_test.dart` | one rail traversal stop, reserved slots and focus after Settings | red |
+| workspace-shell: The labelled rail switches areas | Future area and New do not open | `test/ui/app_frame_test.dart` | one rail traversal stop, reserved slots and focus after Settings | red |
+| workspace-shell: The labelled rail switches areas | Window and text focus guard single keys | `test/ui/app_frame_test.dart` | frame keys are window-local and leave an editor alone | red |
+| workspace-shell: The labelled rail switches areas | Frame keys while Settings is open | `test/ui/app_frame_test.dart` | frame keys are window-local and leave an editor alone | red |
+| workspace-shell: The labelled rail switches areas | Dialog and menu own the keys | `test/ui/app_frame_test.dart` | nav-stats, nav-import and top-game-mode own shortcuts until closed | red |
 | workspace-shell: Screenshot status names what happened | Watching and reading screenshots | `test/ui/shell_status_bar_test.dart` | workspace-shell: Watching and reading screenshots | red |
 | workspace-shell: Screenshot status names what happened | Disabled, missing or not ready | `test/ui/shell_status_bar_test.dart` | workspace-shell: Disabled, missing or not ready | red |
 | workspace-shell: Screenshot status names what happened | File and folder failures are distinct | `test/ui/shell_status_bar_test.dart` | workspace-shell: File and folder failures are distinct | red |
@@ -253,8 +253,8 @@
 
 ## 1. Frame, navigation and focus
 
-- [ ] 1.1 Add failing shell checks for the labelled rail, short and wide top bars, the Quests view tabs, confirmed pick destinations, the mode and timer chips, Settings entry points and focus, and the inspector. Test the window focus guard with focused and unfocused view events from the widget binding. Verify A1 with the shipped-font measurement at 960 × 720 before relying on a one-line full-timer layout. Run the corresponding workspace-shell, raid-timers, settings-page, quest-tree and local-stats rows.
-- [ ] 1.2 Build the measured frame and one set of window-local actions. Keep area state mounted, move Tree and Progress to the top bar, move Stats and Import to the rail, and put the existing Map lists in interim inspector tabs backed by session state. Verify tab retention across inspector close and area changes. Keep existing search and timer calculations. Confirm C1, C2, C4 and C6 against ADR-0066 and run the group 1 red and carried tests to green.
+- [x] 1.1 Add failing shell checks for the labelled rail, short and wide top bars, the Quests view tabs, confirmed pick destinations, the mode and timer chips, Settings entry points and focus, and the inspector. Test the window focus guard with focused and unfocused view events from the widget binding. Verify A1 with the shipped-font measurement at 960 × 720 before relying on a one-line full-timer layout. Run the corresponding workspace-shell, raid-timers, settings-page, quest-tree and local-stats rows.
+- [x] 1.2 Build the measured frame and one set of window-local actions. Keep area state mounted, move Tree and Progress to the top bar, move Stats and Import to the rail, and put the existing Map lists in interim inspector tabs backed by session state. Verify tab retention across inspector close and area changes. Keep existing search and timer calculations. Confirm C1, C2, C4 and C6 against ADR-0066 and run the group 1 red and carried tests to green.
 
 ## 2. Screenshot watcher and status bar
 

@@ -26,7 +26,7 @@ void main() {
       expect(find.text('Picking an item here does not scan.'), findsNothing);
       expect(find.text('Type an item name.'), findsNothing);
       expect(find.widgetWithText(TextField, 'Search items…'), findsOneWidget);
-      expect(find.byKey(const Key('status-game-mode')), findsOneWidget);
+      expect(find.byKey(const Key('top-game-mode')), findsOneWidget);
       expect(find.byKey(const Key('status-item-data')), findsOneWidget);
       expect(find.byKey(const Key('status-progress')), findsOneWidget);
     },

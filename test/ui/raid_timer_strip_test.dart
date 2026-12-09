@@ -34,8 +34,14 @@ void main() {
       );
       expect(_inStrip(find.text('Run-through done')), findsOneWidget);
       expect(_inStrip(find.text('Scav ready')), findsOneWidget);
-      // Only the scav entry explains itself; hovering shows its inputs.
-      expect(find.byTooltip(_scavTooltip), findsOneWidget);
+      final tooltip = tester.widget<Tooltip>(
+        find.ancestor(of: find.byKey(_strip), matching: find.byType(Tooltip)),
+      );
+      expect(
+        tooltip.message,
+        startsWith('In raid 12:34\nRun-through done\nScav ready'),
+      );
+      expect(tooltip.message, contains(_scavTooltip));
       expect(tester.takeException(), isNull);
     }
   });

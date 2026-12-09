@@ -11,23 +11,50 @@ import 'ember/theme_access.dart';
 import 'labels.dart';
 import 'map_quests_section.dart';
 import 'marker_preferences.dart';
-import 'panels.dart';
 import 'pin_editor.dart';
 
-/// The working lists of the Map area, shown in the inspector.
-///
-/// Four sections stack: the extracts this raid's screenshot matched, the
-/// marker rows with their filters, the pins of the current map and the quests
-/// the player has started. Item details stay on Scanner.
+/// An existing working list in the Map inspector.
+enum MapInspectorTab {
+  /// Extracts matched by this raid's screenshot.
+  raid('This raid'),
+
+  /// Marker search and filters.
+  markers('Markers'),
+
+  /// Custom pins on the current map.
+  pins('Pins'),
+
+  /// Started quests.
+  quests('Quests');
+
+  const MapInspectorTab(this.label);
+
+  /// The tab's player-facing name.
+  final String label;
+}
+
+/// The current Map working list beneath its tabs.
 class MapInspector extends StatelessWidget {
   /// Creates the inspector for the map `services.maps` shows.
   ///
   /// [clock] supplies the time the screenshot age is measured against; tests
   /// inject a controlled one.
-  const MapInspector({super.key, required this.services, this.clock});
+  const MapInspector({
+    super.key,
+    required this.services,
+    required this.tab,
+    required this.onTab,
+    this.clock,
+  });
 
   /// The services whose map, session and settings the sections use.
   final AppServices services;
+
+  /// The working list selected for the session.
+  final MapInspectorTab tab;
+
+  /// Changes the current list in the shell.
+  final ValueChanged<MapInspectorTab> onTab;
 
   /// The current time, or `null` for [DateTime.now].
   final DateTime Function()? clock;
@@ -37,32 +64,60 @@ class MapInspector extends StatelessWidget {
     key: const ValueKey('map-inspector'),
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      GridPanel(
-        title: 'This raid',
-        icon: Icons.flag_outlined,
-        fitContent: true,
-        child: _RaidSection(services: services, clock: clock ?? DateTime.now),
+      DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: context.ember.hairline)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SizedBox(
+                width: constraints.maxWidth.clamp(280.0, double.infinity),
+                child: SegmentedButton<MapInspectorTab>(
+                  expandedInsets: EdgeInsets.zero,
+                  showSelectedIcon: false,
+                  style: SegmentedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, EmberSize.segment),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    visualDensity: VisualDensity.standard,
+                    textStyle: EmberType.control,
+                    selectedBackgroundColor: context.ember.segmentOn,
+                  ),
+                  segments: [
+                    for (final section in MapInspectorTab.values)
+                      ButtonSegment(
+                        value: section,
+                        label: Text(
+                          section.label,
+                          key: ValueKey('map-tab-${section.name}'),
+                        ),
+                      ),
+                  ],
+                  selected: {tab},
+                  onSelectionChanged: (value) => onTab(value.single),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
-      const SizedBox(height: EmberSpace.md),
-      GridPanel(
-        title: 'Markers',
-        icon: Icons.place_outlined,
-        fitContent: true,
-        child: MarkerPreferences(services: services),
-      ),
-      const SizedBox(height: EmberSpace.md),
-      GridPanel(
-        title: 'Pins',
-        icon: Icons.push_pin_outlined,
-        fitContent: true,
-        child: _PinsSection(services: services),
-      ),
-      const SizedBox(height: EmberSpace.md),
-      GridPanel(
-        title: 'Quests',
-        icon: Icons.assignment_outlined,
-        fitContent: true,
-        child: _QuestsPanel(services: services),
+      Expanded(
+        child: SingleChildScrollView(
+          key: ValueKey(tab),
+          padding: const EdgeInsets.all(14),
+          child: switch (tab) {
+            MapInspectorTab.raid => _RaidSection(
+              services: services,
+              clock: clock ?? DateTime.now,
+            ),
+            MapInspectorTab.markers => MarkerPreferences(services: services),
+            MapInspectorTab.pins => _PinsSection(services: services),
+            MapInspectorTab.quests => _QuestsPanel(services: services),
+          },
+        ),
       ),
     ],
   );

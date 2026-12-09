@@ -12,6 +12,8 @@ import 'package:targrid/ui/app_logo.dart';
 import '../support/m1_harness.dart';
 import '../fixtures/m1/catalog/fixture.dart' show fixtureNow;
 
+import '../support/real_fonts.dart';
+
 import 'package:targrid/data/vision/marker_template.dart';
 import 'package:targrid/data/vision/vision_failure.dart';
 import 'package:targrid/ui/scanner_screen.dart';
@@ -394,8 +396,12 @@ void main() {
   testWidgets(
     'workspace-shell: Anchored search results and explicit selection',
     (tester) async {
+      await tester.runAsync(loadRealFonts);
       final h = await pumpM1(tester, size: const Size(960, 720));
-      final search = find.widgetWithText(TextField, 'Search items…');
+      final search = find.descendant(
+        of: find.byKey(const Key('shell-top-bar')),
+        matching: find.byType(TextField),
+      );
       final results = find.byKey(const Key('top-search-results'));
       for (final area in ['nav-map', 'nav-scanner', 'nav-quests']) {
         await tester.tap(find.byKey(Key(area)));
@@ -572,7 +578,7 @@ void main() {
     expect(find.byKey(const Key('shell-inspector')), findsNothing);
     expect(
       tester
-          .widget<IconButton>(find.byKey(const Key('inspector-toggle')))
+          .widget<OutlinedButton>(find.byKey(const Key('inspector-toggle')))
           .focusNode!
           .hasFocus,
       isTrue,
@@ -588,7 +594,13 @@ void main() {
     expect(bar, findsOneWidget);
     expect(tester.getSize(bar).height, 28);
     expect(tester.getRect(bar).left, 0);
-    expect(tester.getRect(find.byKey(const Key('status-game-mode'))).left, 20);
+    expect(
+      find.descendant(
+        of: bar,
+        matching: find.byKey(const Key('top-game-mode')),
+      ),
+      findsNothing,
+    );
     expect(
       find.descendant(of: bar, matching: find.byIcon(Icons.touch_app_outlined)),
       findsNothing,
@@ -897,12 +909,13 @@ void main() {
       await tester.pumpAndSettle();
     }
     final inspector = find.byKey(const Key('shell-inspector'));
-    double top(String title) => tester
-        .getTopLeft(find.descendant(of: inspector, matching: find.text(title)))
-        .dy;
-    expect(top('This raid'), lessThan(top('Markers')));
-    expect(top('Markers'), lessThan(top('Pins')));
-    expect(top('Pins'), lessThan(top('Quests')));
+    double left(String tab) =>
+        tester.getTopLeft(find.byKey(Key('map-tab-$tab'))).dx;
+    expect(left('raid'), lessThan(left('markers')));
+    expect(left('markers'), lessThan(left('pins')));
+    expect(left('pins'), lessThan(left('quests')));
+    await tester.tap(find.byKey(const Key('map-tab-markers')));
+    await tester.pumpAndSettle();
     for (final type in [RequirementPanel, HistoryPanel]) {
       expect(
         find.descendant(of: inspector, matching: find.byType(type)),
@@ -935,7 +948,9 @@ void main() {
     );
     final pins = find.descendant(of: inspector, matching: find.text('Pins'));
     expect(quests, findsOneWidget);
-    expect(tester.getTopLeft(pins).dy, lessThan(tester.getTopLeft(quests).dy));
+    expect(tester.getTopLeft(pins).dx, lessThan(tester.getTopLeft(quests).dx));
+    await tester.tap(quests);
+    await tester.pumpAndSettle();
     expect(
       find.descendant(
         of: inspector,
@@ -959,6 +974,8 @@ void main() {
       await tester.pumpAndSettle();
     }
     // The Map inspector's working state is the marker search it carries.
+    await tester.tap(find.byKey(const Key('map-tab-markers')));
+    await tester.pumpAndSettle();
     final search = find.byKey(const ValueKey('marker-section-search'));
     await tester.ensureVisible(search);
     await tester.pumpAndSettle();
@@ -981,7 +998,7 @@ void main() {
     expect(tester.element(find.byKey(const PageStorageKey('map'))), same(map));
     expect(
       tester
-          .widget<IconButton>(find.byKey(const Key('inspector-toggle')))
+          .widget<OutlinedButton>(find.byKey(const Key('inspector-toggle')))
           .focusNode
           ?.hasFocus,
       isTrue,
@@ -1024,7 +1041,7 @@ void main() {
       expect(open(), findsOneWidget);
       expect(
         tester
-            .widget<IconButton>(find.byKey(const Key('inspector-toggle')))
+            .widget<OutlinedButton>(find.byKey(const Key('inspector-toggle')))
             .focusNode
             ?.hasFocus,
         isTrue,
@@ -1320,7 +1337,7 @@ void main() {
     await tester.tap(find.byKey(const Key('nav-scanner')));
     await tester.pumpAndSettle();
     await tester.runAsync(() async {
-      await tester.tap(find.widgetWithText(TextButton, 'Settings'));
+      await tester.tap(find.byKey(const Key('nav-settings')));
       await tester.pumpAndSettle();
     });
     await pumpUntilComplete(tester, () => h.services.localProgress.settled);
@@ -1357,7 +1374,7 @@ void main() {
     expect(find.byKey(const Key('recording-stop-note')), findsOneWidget);
     expect(find.textContaining('synthetic disk failure'), findsOneWidget);
     await tester.runAsync(() async {
-      await tester.tap(find.widgetWithText(TextButton, 'Settings'));
+      await tester.tap(find.byKey(const Key('nav-settings')));
       await tester.pumpAndSettle();
     });
     await pumpUntilComplete(tester, () => h.services.localProgress.settled);
@@ -1408,7 +1425,7 @@ void main() {
       await tester.tap(find.byKey(const Key('nav-scanner')));
       await tester.pumpAndSettle();
       await tester.runAsync(() async {
-        await tester.tap(find.byTooltip('Settings'));
+        await tester.tap(find.byKey(const Key('nav-settings')));
         await tester.pumpAndSettle();
       });
       await pumpUntilComplete(tester, () => h.services.localProgress.settled);
@@ -1448,7 +1465,7 @@ void main() {
       expect(tester.getBottomRight(note).dy, lessThanOrEqualTo(720));
       expect(find.textContaining('synthetic disk failure'), findsOneWidget);
       await tester.runAsync(() async {
-        await tester.tap(find.byTooltip('Settings'));
+        await tester.tap(find.byKey(const Key('nav-settings')));
         await tester.pumpAndSettle();
       });
       await pumpUntilComplete(tester, () => h.services.localProgress.settled);
@@ -1525,7 +1542,7 @@ void main() {
   ) async {
     final h = await pumpM1(tester);
     await tester.runAsync(() async {
-      await tester.tap(find.widgetWithText(TextButton, 'Settings'));
+      await tester.tap(find.byKey(const Key('nav-settings')));
       await tester.pumpAndSettle();
     });
     await pumpUntilComplete(tester, () => h.services.localProgress.settled);
@@ -1734,16 +1751,26 @@ void main() {
     final h = await pumpM1(tester, size: const Size(1660, 870));
     final bar = find.byKey(const Key('shell-top-bar'));
     expect(tester.getSize(bar).height, 44);
+    for (final tool in ['stats', 'import', 'settings']) {
+      expect(
+        find
+            .descendant(
+              of: find.byKey(const Key('shell-rail')),
+              matching: find.byKey(Key('nav-$tool')),
+            )
+            .hitTestable(),
+        findsOneWidget,
+      );
+    }
     expect(
-      find.descendant(of: bar, matching: find.text('Settings')),
+      find.descendant(
+        of: bar,
+        matching: find.byKey(const Key('top-game-mode')),
+      ),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: bar, matching: find.text('Stats')),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: bar, matching: find.text('Import')),
+      find.descendant(of: bar, matching: find.text('Inspector')),
       findsOneWidget,
     );
     expect(
@@ -1761,14 +1788,11 @@ void main() {
       );
     }
   });
-  testWidgets('workspace-shell: Segmented area switch', (tester) async {
+  testWidgets('workspace-shell: Rail selection follows the visible area', (
+    tester,
+  ) async {
     await pumpM1(tester, size: const Size(1660, 870));
     final handle = tester.ensureSemantics();
-    final bar = find.byKey(const Key('shell-top-bar'));
-    expect(
-      find.descendant(of: bar, matching: find.byType(SegmentedButton<int>)),
-      findsOneWidget,
-    );
     bool selected(String key) =>
         tester.getSemantics(find.byKey(Key(key))).flagsCollection.isSelected ==
         Tristate.isTrue;
@@ -1816,35 +1840,12 @@ void main() {
     );
     expect(timers.left, greaterThanOrEqualTo(search.right));
 
-    Finder action(String label) => find.descendant(
-      of: bar,
-      matching: find.widgetWithText(TextButton, label),
-    );
-    expect(
-      find.descendant(of: bar, matching: find.byType(OutlinedButton)),
-      findsNothing,
-    );
-    final stats = tester.getRect(action('Stats'));
-    final import = tester.getRect(action('Import'));
-    final settings = tester.getRect(action('Settings'));
-    expect(stats.right, lessThanOrEqualTo(import.left));
-    expect(import.right, lessThanOrEqualTo(settings.left));
-    for (final label in ['Stats', 'Import', 'Settings']) {
-      final style = tester.widget<TextButton>(action(label)).style;
-      expect(style?.side?.resolve({}), isNull, reason: '$label has no outline');
-    }
-    expect(barRect.right - settings.right, lessThanOrEqualTo(16));
-    expect(timers.right, lessThanOrEqualTo(settings.left));
+    final mode = tester.getRect(find.byKey(const Key('top-game-mode')));
+    final inspector = tester.getRect(find.byKey(const Key('inspector-toggle')));
+    expect(timers.right, lessThanOrEqualTo(mode.left));
+    expect(mode.right, lessThanOrEqualTo(inspector.left));
+    expect(barRect.right - inspector.right, lessThanOrEqualTo(16));
     expect(h.services.raidTimers.view.entries, hasLength(3));
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('raid-timer-strip')),
-        matching: find.byWidgetPredicate(
-          (w) => w.key.toString().contains('timer-separator'),
-        ),
-      ),
-      findsNWidgets(2),
-    );
     expect(tester.takeException(), isNull);
   });
 
@@ -1853,12 +1854,9 @@ void main() {
     (tester) async {
       final h = await pumpM1(tester, size: const Size(1660, 870));
       final bar = find.byKey(const Key('shell-top-bar'));
-      final settingsAction = find.descendant(
-        of: bar,
-        matching: find.widgetWithText(TextButton, 'Settings'),
-      );
+      final inspectorToggle = find.byKey(const Key('inspector-toggle'));
       double rightGap() =>
-          tester.getRect(bar).right - tester.getRect(settingsAction).right;
+          tester.getRect(bar).right - tester.getRect(inspectorToggle).right;
       final baseline = rightGap();
       expect(baseline, lessThanOrEqualTo(16));
 
@@ -1892,16 +1890,13 @@ void main() {
           final search = tester.getRect(
             find.descendant(of: bar, matching: find.byType(TextField)),
           );
-          final areaSwitch = tester.getRect(
-            find.descendant(
-              of: bar,
-              matching: find.byType(SegmentedButton<int>),
-            ),
+          final areaLabel = tester.getRect(
+            find.descendant(of: bar, matching: find.text('Map')),
           );
           expect(search.width, lessThanOrEqualTo(480), reason: reason);
-          // The search follows the area switch after the 8 px item gap.
+          // The search follows the current area's context.
           expect(
-            search.left - areaSwitch.right,
+            search.left - areaLabel.right,
             inInclusiveRange(0, 16),
             reason: reason,
           );
@@ -1923,13 +1918,14 @@ void main() {
         await pumpM1(tester, size: size, scale: scale);
         expect(tester.takeException(), isNull);
         final bar = find.byKey(const Key('shell-top-bar'));
-        double left(String tip) => tester
-            .getTopLeft(
-              find.descendant(of: bar, matching: find.byTooltip(tip)).first,
-            )
-            .dx;
-        expect(left('Stats'), lessThan(left('Import')));
-        expect(left('Import'), lessThan(left('Settings')));
+        for (final control in ['top-game-mode', 'inspector-toggle']) {
+          expect(
+            find
+                .descendant(of: bar, matching: find.byKey(Key(control)))
+                .hitTestable(),
+            findsOneWidget,
+          );
+        }
         expect(tester.getRect(bar).right, lessThanOrEqualTo(size.width));
       },
     );
@@ -1938,7 +1934,8 @@ void main() {
   testWidgets('workspace-shell: Narrow navigation and disabled timers', (
     tester,
   ) async {
-    final h = await pumpM1(tester, size: const Size(960, 720), scale: 2);
+    await tester.runAsync(loadRealFonts);
+    final h = await pumpM1(tester, size: const Size(960, 720));
     await tester.runAsync(
       () => h.services.settings.setRaidTimers(
         (timers) => timers.copyWith(showRunThrough: false),
@@ -1958,9 +1955,9 @@ void main() {
       findsNothing,
     );
     expect(find.byKey(const Key('shell-top-bar')), findsOneWidget);
-    expect(find.byTooltip('Settings'), findsWidgets);
-    expect(find.byTooltip('Stats'), findsWidgets);
-    expect(find.byTooltip('Import'), findsWidgets);
+    expect(find.byKey(const Key('nav-settings')).hitTestable(), findsOneWidget);
+    expect(find.byKey(const Key('nav-stats')).hitTestable(), findsOneWidget);
+    expect(find.byKey(const Key('nav-import')).hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   for (final size in [
@@ -1993,7 +1990,12 @@ void main() {
       await tester.tap(find.byKey(const Key('nav-scanner')));
       await tester.pumpAndSettle();
       final evidence = sectionRect(tester, 'Scan evidence');
-      expect(evidence.left, 14 + EmberSpace.lg);
+      expect(
+        evidence.left,
+        tester.getRect(find.byKey(const Key('shell-rail'))).right +
+            14 +
+            EmberSpace.lg,
+      );
       expect(
         evidence.top,
         greaterThanOrEqualTo(
@@ -2282,9 +2284,9 @@ void main() {
     expect(h.services.selection.results.map((i) => i.id), contains('item-a'));
   });
 
-  testWidgets('the header Stats button opens the Stats dialog', (tester) async {
+  testWidgets('the rail Stats button opens the Stats dialog', (tester) async {
     await pumpM1(tester);
-    await tester.tap(find.widgetWithText(TextButton, 'Stats'));
+    await tester.tap(find.byKey(const Key('nav-stats')));
     await tester.pumpAndSettle();
 
     expect(find.text('PvP stats'), findsOneWidget);

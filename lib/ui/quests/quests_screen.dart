@@ -17,6 +17,95 @@ import 'quest_search.dart';
 import 'quest_tree_layout.dart';
 import 'quest_visuals.dart';
 
+/// Tree and Progress controls for the active Quests workspace.
+class QuestViewTabs extends StatelessWidget {
+  /// Creates the labelled tabs or the menu used when both tabs do not fit.
+  const QuestViewTabs({
+    super.key,
+    required this.progress,
+    required this.onChanged,
+    this.compact = false,
+  });
+
+  /// Whether Progress is the current view.
+  final bool progress;
+
+  /// Selects the requested view without replacing the mounted tree.
+  final ValueChanged<bool> onChanged;
+
+  /// Shows the current view in a menu when space is short.
+  final bool compact;
+
+  static const _icons = [
+    Icons.account_tree_outlined,
+    Icons.fact_check_outlined,
+  ];
+  static const _names = ['Tree', 'Progress'];
+
+  TextStyle _labelStyle(BuildContext context) =>
+      EmberType.control.copyWith(inherit: false, color: context.ember.ink);
+
+  Widget _label(BuildContext context, int index) => Text(
+    _names[index],
+    key: ValueKey(index == 0 ? 'quest-view-tree' : 'quest-view-progress'),
+    style: _labelStyle(context),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    if (compact) {
+      return PopupMenuButton<bool>(
+        key: const Key('quest-view-menu'),
+        tooltip: 'Choose Quests view',
+        onSelected: onChanged,
+        initialValue: progress,
+        itemBuilder: (context) => [
+          for (var i = 0; i < _names.length; ++i)
+            PopupMenuItem(value: i == 1, child: Text(_names[i])),
+        ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_names[progress ? 1 : 0], style: _labelStyle(context)),
+              const SizedBox(width: 4),
+              const Icon(Icons.arrow_drop_down, size: 16),
+            ],
+          ),
+        ),
+      );
+    }
+    return SegmentedButton<bool>(
+      showSelectedIcon: false,
+      style: SegmentedButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        minimumSize: const Size(0, EmberSize.segment),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.standard,
+        textStyle: EmberType.control,
+        selectedBackgroundColor: context.ember.segmentOn,
+      ),
+      segments: [
+        for (var i = 0; i < _names.length; ++i)
+          ButtonSegment(
+            value: i == 1,
+            label: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(_icons[i], size: 12),
+                const SizedBox(width: 5),
+                _label(context, i),
+              ],
+            ),
+          ),
+      ],
+      selected: {progress},
+      onSelectionChanged: (selected) => onChanged(selected.single),
+    );
+  }
+}
+
 /// The Quests area's interactive tree and read-only Progress view.
 class QuestsScreen extends StatefulWidget {
   /// Creates the area over the view shared with the inspector.
@@ -24,11 +113,15 @@ class QuestsScreen extends StatefulWidget {
     super.key,
     required this.controller,
     required this.onOpenItemData,
+    required this.progress,
     required this.onShowDetails,
   });
 
   /// Supplies quests and progress, and stores the mode's view state.
   final QuestTreeController controller;
+
+  /// Whether this area shows Progress instead of its mounted Tree.
+  final ValueNotifier<bool> progress;
 
   /// Opens Settings at Item and map data.
   final VoidCallback onOpenItemData;
@@ -58,9 +151,9 @@ class QuestsScreenState extends State<QuestsScreen> {
   Size _nodeSize = const Size(188, 44);
   QuestScrollRequest? _handledScroll;
   bool _scrollScheduled = false;
-  bool _showingProgress = false;
 
   QuestTreeController get _q => widget.controller;
+  bool get _showingProgress => widget.progress.value;
 
   /// Opens Tree and focuses its search field when search is available.
   void focusSearch() {
@@ -85,19 +178,20 @@ class QuestsScreenState extends State<QuestsScreen> {
 
   bool _showTree() {
     if (!_showingProgress) return false;
-    setState(() => _showingProgress = false);
+    widget.progress.value = false;
     return true;
   }
 
-  /// Restores the requested node, falling back to the first drawn one.
+  /// Restores the opening quest when it is still drawn.
   ///
   /// Returns false if the shell should focus the inspector toggle instead.
   bool restoreQuestFocus(String id) {
-    if (_showingProgress || _q.view == null || _navigation == null) {
+    if (_showingProgress ||
+        _q.view?.contains(id) != true ||
+        _navigation == null) {
       return false;
     }
-    final target = _q.view!.contains(id) ? id : _navigation!.first;
-    if (target == null) return false;
+    final target = id;
     _q.focusQuest(target);
     _graphFocus.requestFocus();
     _reveal(target);
@@ -342,52 +436,25 @@ class QuestsScreenState extends State<QuestsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Align(
-        alignment: Alignment.centerLeft,
-        child: SegmentedButton<bool>(
-          segments: const [
-            ButtonSegment(
-              value: false,
-              label: Text('Tree', key: ValueKey('quest-view-tree')),
-            ),
-            ButtonSegment(
-              value: true,
-              label: Text('Progress', key: ValueKey('quest-view-progress')),
-            ),
-          ],
-          selected: {_showingProgress},
-          showSelectedIcon: false,
-          onSelectionChanged: (selected) =>
-              setState(() => _showingProgress = selected.single),
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: widget.progress,
+    builder: (context, progress, _) => Stack(
+      fit: StackFit.expand,
+      children: [
+        Offstage(
+          offstage: progress,
+          child: ExcludeFocus(excluding: progress, child: _tree(context)),
         ),
-      ),
-      const SizedBox(height: EmberSpace.sm),
-      Expanded(
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            Offstage(
-              offstage: _showingProgress,
-              child: ExcludeFocus(
-                excluding: _showingProgress,
-                child: _tree(context),
-              ),
+        if (progress)
+          _QuestPane(
+            child: QuestProgressView(
+              key: const ValueKey('quest-progress'),
+              controller: _q,
+              onOpenItemData: widget.onOpenItemData,
             ),
-            if (_showingProgress)
-              _QuestPane(
-                child: QuestProgressView(
-                  key: const ValueKey('quest-progress'),
-                  controller: _q,
-                  onOpenItemData: widget.onOpenItemData,
-                ),
-              ),
-          ],
-        ),
-      ),
-    ],
+          ),
+      ],
+    ),
   );
 
   Widget _tree(BuildContext context) {

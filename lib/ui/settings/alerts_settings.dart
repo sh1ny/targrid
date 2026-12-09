@@ -137,46 +137,49 @@ class _AlertsSettingsState extends State<AlertsSettings> {
             SettingsRow(
               name: 'Voice',
               explanation: 'One voice for every spoken alert.',
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(
-                    width: 200,
-                    child: DropdownButton<String?>(
-                      key: const Key('alert-voice'),
-                      isExpanded: true,
-                      value: voices.any((item) => item.id == voice)
-                          ? voice
-                          : null,
-                      items: [
-                        const DropdownMenuItem<String?>(
-                          value: null,
-                          child: Text('Windows default'),
-                        ),
-                        for (final voice in voices)
-                          DropdownMenuItem<String?>(
-                            value: voice.id,
-                            child: Text(voice.name),
+              trailing: SizedBox(
+                width: 320,
+                child: Wrap(
+                  spacing: EmberSpace.sm,
+                  runSpacing: EmberSpace.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 200,
+                      child: DropdownButton<String?>(
+                        key: const Key('alert-voice'),
+                        isExpanded: true,
+                        value: voices.any((item) => item.id == voice)
+                            ? voice
+                            : null,
+                        items: [
+                          const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('Windows default'),
                           ),
-                      ],
-                      onChanged: edit,
+                          for (final voice in voices)
+                            DropdownMenuItem<String?>(
+                              value: voice.id,
+                              child: Text(voice.name),
+                            ),
+                        ],
+                        onChanged: edit,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: EmberSpace.sm),
-                  OutlinedButton(
-                    key: const Key('alert-voice-preview'),
-                    onPressed: alerts?.previewVoice,
-                    child: const Text('Preview'),
-                  ),
-                  const SizedBox(width: EmberSpace.sm),
-                  TextButton(
-                    key: const Key('alert-more-voices'),
-                    onPressed: alerts == null
-                        ? null
-                        : () => unawaited(alerts.openVoiceSettings()),
-                    child: const Text('Get more voices'),
-                  ),
-                ],
+                    OutlinedButton(
+                      key: const Key('alert-voice-preview'),
+                      onPressed: alerts?.previewVoice,
+                      child: const Text('Preview'),
+                    ),
+                    TextButton(
+                      key: const Key('alert-more-voices'),
+                      onPressed: alerts == null
+                          ? null
+                          : () => unawaited(alerts.openVoiceSettings()),
+                      child: const Text('Get more voices'),
+                    ),
+                  ],
+                ),
               ),
             ),
             if (error != null)

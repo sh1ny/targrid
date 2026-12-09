@@ -25,7 +25,7 @@ Finder _inSettings(String text) =>
 
 Future<void> _openSettings(WidgetTester tester) async {
   await tester.runAsync(() async {
-    await tester.tap(find.widgetWithText(TextButton, 'Settings'));
+    await tester.tap(find.byKey(const Key('nav-settings')));
     await tester.pumpAndSettle();
   });
   final services = tester
