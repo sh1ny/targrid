@@ -210,7 +210,7 @@ void main() {
   testWidgets('overlay fallback returns to the selected Map tab', (
     tester,
   ) async {
-    await pumpMapFixture(tester, size: const Size(960, 720));
+    final h = await pumpMapFixture(tester, size: const Size(960, 720));
     await tester.tap(key('inspector-toggle'));
     await tester.pumpAndSettle();
     await tester.tap(key('map-tab-pins'));
@@ -220,6 +220,42 @@ void main() {
     await press(tester, LogicalKeyboardKey.digit1);
     expect(key('pins-add'), findsOneWidget);
     expect(tabFocused(tester, 'pins'), isTrue);
+
+    final pin = CustomPin(
+      id: 'settings-opener',
+      mapId: 'shoreline',
+      x: .8,
+      y: .8,
+      frame: 'legacy-normalized',
+      frameRevision: 0,
+      label: 'Rally point',
+      updatedAt: DateTime.utc(2026),
+    );
+    await tester.runAsync(() => h.services.settings.savePin(pin));
+    await tester.pumpAndSettle();
+    const rowKey = ValueKey('pin-row-settings-opener');
+    final label = find.descendant(
+      of: find.byKey(rowKey),
+      matching: find.text(pin.label),
+    );
+    final opener = Focus.of(tester.element(label));
+    opener.requestFocus();
+    await tester.pump();
+    expect(opener.hasPrimaryFocus, isTrue);
+    await press(tester, LogicalKeyboardKey.comma);
+    expect(find.byType(SettingsPage), findsOneWidget);
+
+    await tester.runAsync(() => h.services.settings.removePin(pin));
+    await tester.pumpAndSettle();
+    expect(find.byKey(rowKey, skipOffstage: false), findsNothing);
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(find.byType(SettingsPage), findsNothing);
+    expect(key('pins-add'), findsOneWidget);
+    expect(
+      tabFocused(tester, 'pins'),
+      isTrue,
+      reason: 'Primary focus: ${FocusManager.instance.primaryFocus}',
+    );
   });
 
   testWidgets('a docked-to-overlay resize keeps the focused inspector editor', (

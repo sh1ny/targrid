@@ -331,8 +331,9 @@ class _BlackgridShellState extends State<BlackgridShell>
         destination.requestFocus();
         return;
       }
+      // Detached openers can still report their cached ancestors.
       if (opener != null &&
-          opener.context != null &&
+          opener.parent != null &&
           opener.canRequestFocus &&
           opener.ancestors.contains(_rootFocus) &&
           (!covered || !opener.ancestors.contains(_areaScopes[_area]))) {
