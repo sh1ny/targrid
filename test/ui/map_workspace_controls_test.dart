@@ -468,7 +468,10 @@ void main() {
     final h = await pumpMapFixture(tester);
     await _useScreenshotFolder(tester, h, directory.path);
     await _readLatestForNotice(tester);
-    expect(find.textContaining('no screenshot'), findsOneWidget);
+    expect(
+      find.text('There is no screenshot to read. Save one, then try again.'),
+      findsOneWidget,
+    );
     expect(h.services.mapSession.state.savedScreenshotPath, isNull);
     expect(h.services.maps.selectedMapId, 'shoreline');
   });
@@ -483,7 +486,12 @@ void main() {
     final h = await pumpMapFixture(tester);
     await _useScreenshotFolder(tester, h, directory.path);
     await _readLatestForNotice(tester);
-    expect(find.textContaining('could not be read'), findsOneWidget);
+    expect(
+      find.text(
+        'The latest screenshot is not ready. Wait for it to finish saving, then try again.',
+      ),
+      findsOneWidget,
+    );
     expect(find.textContaining('broken.png'), findsNothing);
     expect(find.textContaining(directory.path), findsNothing);
     expect(find.textContaining('no screenshot'), findsNothing);
@@ -495,7 +503,12 @@ void main() {
     final h = await pumpMapFixture(tester);
     await _useScreenshotFolder(tester, h, missing);
     await _readLatestForNotice(tester);
-    expect(find.textContaining('could not be read'), findsOneWidget);
+    expect(
+      find.text(
+        'The screenshot folder could not be opened. Check Game files in Settings.',
+      ),
+      findsOneWidget,
+    );
     expect(find.textContaining('no screenshot'), findsNothing);
     expect(find.textContaining('empty'), findsNothing);
     expect(find.textContaining(missing), findsNothing);

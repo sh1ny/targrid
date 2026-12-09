@@ -15,6 +15,7 @@ import '../domain/decision.dart';
 import '../domain/map_coordinates.dart';
 import '../domain/map_floors.dart';
 import '../domain/map_place_labels.dart';
+import '../domain/map_session.dart' show ScreenshotReadFailure;
 import '../domain/map_zone_style.dart';
 import '../domain/marker_categories.dart';
 import '../domain/number_text.dart';
@@ -614,16 +615,22 @@ class _MapWorkspaceState extends State<MapWorkspace> {
 
   /// Reads the newest saved screenshot and says why nothing was applied.
   ///
-  /// Only the two failures that leave the player guessing get a notice. An
-  /// applied read shows in the map, and a superseded one is silent.
+  /// An applied read shows in the map, and a superseded one is silent.
   Future<void> _readLatest() async {
     final messenger = ScaffoldMessenger.of(context);
     final outcome = await widget.services.mapSession.readLatest();
     if (!mounted) return;
     final message = switch (outcome) {
       ReadLatestApplied() || ReadLatestSuperseded() => null,
-      ReadLatestNoScreenshot() => 'There is no screenshot to read.',
-      ReadLatestUnavailable() => 'The screenshot could not be read.',
+      ReadLatestNoScreenshot() =>
+        'There is no screenshot to read. Save one, then try again.',
+      ReadLatestUnavailable(:final reason) => switch (reason) {
+        ScreenshotReadFailure.noFolder ||
+        ScreenshotReadFailure.folderUnavailable => 'The screenshot folder could not be opened. Check Game files in Settings.',
+        ScreenshotReadFailure.notReady => 'The latest screenshot is not ready. Wait for it to finish saving, then try again.',
+        ScreenshotReadFailure.unreadable => 'The screenshot could not be read. Try again or save a new screenshot.',
+        ScreenshotReadFailure.tooLarge => 'The latest screenshot is too large to read. Save a smaller screenshot.',
+      },
     };
     if (message != null) {
       messenger.showSnackBar(SnackBar(content: Text(message)));

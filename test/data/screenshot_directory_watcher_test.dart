@@ -85,7 +85,14 @@ void main() {
         }),
       ]),
     );
-    expect(read, isA<ScreenshotUnavailable>());
+    expect(
+      read,
+      isA<ScreenshotUnavailable>().having(
+        (r) => r.reason,
+        'reason',
+        ScreenshotReadFailure.notReady,
+      ),
+    );
     expect(statuses.last, MapInputStatus.unavailable);
     await watcher.rescan();
     expect(_found(await watcher.readLatest()).bytes, [1, 2, 3]);
@@ -94,16 +101,37 @@ void main() {
   test('disabled missing empty overlimit and shutdown are honest', () async {
     await watcher.bind('');
     expect(statuses.last, MapInputStatus.disabled);
-    expect(await watcher.readLatest(), isA<ScreenshotUnavailable>());
+    expect(
+      await watcher.readLatest(),
+      isA<ScreenshotUnavailable>().having(
+        (r) => r.reason,
+        'reason',
+        ScreenshotReadFailure.noFolder,
+      ),
+    );
     await watcher.bind('${directory.path}${Platform.pathSeparator}missing');
     expect(statuses.last, MapInputStatus.missing);
-    expect(await watcher.readLatest(), isA<ScreenshotUnavailable>());
+    expect(
+      await watcher.readLatest(),
+      isA<ScreenshotUnavailable>().having(
+        (r) => r.reason,
+        'reason',
+        ScreenshotReadFailure.folderUnavailable,
+      ),
+    );
     await watcher.bind(directory.path);
     expect(statuses.last, MapInputStatus.empty);
     expect(await watcher.readLatest(), isA<ScreenshotEmpty>());
     await File('${directory.path}${Platform.pathSeparator}empty.png')
         .writeAsBytes([]);
-    expect(await watcher.readLatest(), isA<ScreenshotUnavailable>());
+    expect(
+      await watcher.readLatest(),
+      isA<ScreenshotUnavailable>().having(
+        (r) => r.reason,
+        'reason',
+        ScreenshotReadFailure.notReady,
+      ),
+    );
     expect(statuses.last, MapInputStatus.unavailable);
     await watcher.close();
     final count = arrivals.length;
@@ -143,7 +171,14 @@ void main() {
       await watcher.bind(directory.path);
       await File('${directory.path}${Platform.pathSeparator}large.png')
           .writeAsBytes([1, 2, 3]);
-      expect(await watcher.readLatest(), isA<ScreenshotUnavailable>());
+      expect(
+        await watcher.readLatest(),
+        isA<ScreenshotUnavailable>().having(
+          (r) => r.reason,
+          'reason',
+          ScreenshotReadFailure.tooLarge,
+        ),
+      );
       expect(statuses.last, MapInputStatus.error);
     },
   );
@@ -317,7 +352,14 @@ void main() {
           listFailure: const FileSystemException('denied'),
         ),
       );
-      expect(read, isA<ScreenshotUnavailable>());
+      expect(
+        read,
+        isA<ScreenshotUnavailable>().having(
+          (r) => r.reason,
+          'reason',
+          ScreenshotReadFailure.folderUnavailable,
+        ),
+      );
       expect(reports.last.failure, ScreenshotInputFailure.folder);
     });
 
@@ -327,7 +369,14 @@ void main() {
           _FakeFile(real, () async => throw const FileSystemException('gone')),
         ]),
       );
-      expect(read, isA<ScreenshotUnavailable>());
+      expect(
+        read,
+        isA<ScreenshotUnavailable>().having(
+          (r) => r.reason,
+          'reason',
+          ScreenshotReadFailure.unreadable,
+        ),
+      );
       expect(reports.last.failure, ScreenshotInputFailure.read);
     });
 

@@ -62,16 +62,15 @@ _StatusCopy _screenshotCopy(ScreenshotInputReport input, DateTime now) {
       ),
     },
   };
-  if (input.polling &&
+  if (!input.polling) return (words: words, dot: dot, hint: hint);
+  final showPolling =
       input.status != MapInputStatus.missing &&
-      input.status != MapInputStatus.error) {
-    return (
-      words: '$words · polling',
-      dot: _StatusDot.warning,
-      hint: 'Targrid checks the folder periodically. See Diagnostics for details.',
-    );
-  }
-  return (words: words, dot: dot, hint: hint);
+      input.status != MapInputStatus.error;
+  return (
+    words: showPolling ? '$words · polling' : words,
+    dot: showPolling ? _StatusDot.warning : dot,
+    hint: '${hint ?? ''} Targrid checks the folder periodically.'.trimLeft(),
+  );
 }
 
 String _lastScreenshot(DateTime at, DateTime now) {

@@ -40,7 +40,10 @@ final class ScreenshotEmpty extends ScreenshotRead {
 /// No screenshot could be read: no folder is bound, the folder is missing or
 /// inaccessible, or the newest file is unreadable, oversized or still changing.
 final class ScreenshotUnavailable extends ScreenshotRead {
-  const ScreenshotUnavailable();
+  const ScreenshotUnavailable(this.reason);
+
+  /// The cause captured by this read rather than the newest watch report.
+  final ScreenshotReadFailure reason;
 }
 
 /// The watcher closed or moved to another folder before the read finished.
@@ -344,10 +347,15 @@ class ScreenshotDirectoryWatcher {
     final file = entry.file;
     final before = entry.stamp;
     try {
-      if (before.size == 0) return (const ScreenshotUnavailable(), _notReady);
+      if (before.size == 0) {
+        return (
+          const ScreenshotUnavailable(ScreenshotReadFailure.notReady),
+          _notReady,
+        );
+      }
       if (before.size > maxBytes) {
         return (
-          const ScreenshotUnavailable(),
+          const ScreenshotUnavailable(ScreenshotReadFailure.tooLarge),
           (
             status: MapInputStatus.error,
             failure: ScreenshotInputFailure.tooLarge,
@@ -363,7 +371,10 @@ class ScreenshotDirectoryWatcher {
       if (!_current(generation)) return (const ScreenshotDiscarded(), null);
       if (middle.type != FileSystemEntityType.file ||
           before != _stamp(middle)) {
-        return (const ScreenshotUnavailable(), _notReady);
+        return (
+          const ScreenshotUnavailable(ScreenshotReadFailure.notReady),
+          _notReady,
+        );
       }
       final bytes = await file.readAsBytes();
       if (!_current(generation)) return (const ScreenshotDiscarded(), null);
@@ -372,7 +383,10 @@ class ScreenshotDirectoryWatcher {
       if (after.type != FileSystemEntityType.file ||
           bytes.length != after.size ||
           before != _stamp(after)) {
-        return (const ScreenshotUnavailable(), _notReady);
+        return (
+          const ScreenshotUnavailable(ScreenshotReadFailure.notReady),
+          _notReady,
+        );
       }
       _fileStamps[file.path] = _stamp(after);
       _lastReadAt = _clock();
@@ -389,7 +403,7 @@ class ScreenshotDirectoryWatcher {
       );
     } on FileSystemException catch (error) {
       return (
-        const ScreenshotUnavailable(),
+        const ScreenshotUnavailable(ScreenshotReadFailure.unreadable),
         (
           status: MapInputStatus.error,
           failure: ScreenshotInputFailure.read,
@@ -509,7 +523,9 @@ class ScreenshotDirectoryWatcher {
 
   Future<ScreenshotRead> _readLatest(int generation) async {
     if (!_current(generation)) return const ScreenshotDiscarded();
-    if (_directory.isEmpty) return const ScreenshotUnavailable();
+    if (_directory.isEmpty) {
+      return const ScreenshotUnavailable(ScreenshotReadFailure.noFolder);
+    }
     final (entries, result) = await _list();
     if (!_current(generation)) return const ScreenshotDiscarded();
     _handleListing(generation, entries, result);
@@ -517,7 +533,11 @@ class ScreenshotDirectoryWatcher {
       _publish(result);
       return result.status == MapInputStatus.empty
           ? const ScreenshotEmpty()
-          : const ScreenshotUnavailable();
+          : ScreenshotUnavailable(
+              result.failure == ScreenshotInputFailure.check
+                  ? ScreenshotReadFailure.unreadable
+                  : ScreenshotReadFailure.folderUnavailable,
+            );
     }
     final entry = entries.last;
     if (_fileIssue?.result.failure == null) _publish(_reading);

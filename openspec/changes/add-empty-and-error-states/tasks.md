@@ -45,9 +45,9 @@
 | map-controls: Read latest screenshot is in the picker | Reading the latest screenshot | `test/ui/map_workspace_controls_test.dart` | map-controls: Reading the latest screenshot | green |
 | map-controls: Read latest screenshot is in the picker | No screenshot folder | `test/ui/map_workspace_controls_test.dart` | map-controls: No screenshot folder | green |
 | map-controls: Read latest screenshot is in the picker | A read is running | `test/ui/map_workspace_controls_test.dart` | map-controls: A read is running | green |
-| map-controls: Read latest screenshot is in the picker | Empty folder | `test/ui/map_workspace_controls_test.dart` | empty screenshot folder asks the player to save one | red |
-| map-controls: Read latest screenshot is in the picker | Screenshot cannot be read | `test/ui/map_workspace_controls_test.dart` | unreadable latest screenshot gives a file recovery step | red |
-| map-controls: Read latest screenshot is in the picker | Screenshot folder is unavailable | `test/ui/map_workspace_controls_test.dart` | unavailable screenshot folder points to Game files | red |
+| map-controls: Read latest screenshot is in the picker | Empty folder | `test/ui/map_workspace_controls_test.dart` | map-controls: Empty folder | green |
+| map-controls: Read latest screenshot is in the picker | Screenshot cannot be read | `test/ui/map_workspace_controls_test.dart` | map-controls: Screenshot cannot be read | green |
+| map-controls: Read latest screenshot is in the picker | Screenshot folder is unavailable | `test/ui/map_workspace_controls_test.dart` | map-controls: Screenshot folder is unavailable | green |
 | map-controls: Read latest screenshot is in the picker | Superseded read | `test/application/map_session_controller_test.dart` | map-controls: Superseded read | green |
 | player-facing-text: View states name the next step | An empty result has a way forward | `test/ui/shell_test.dart` | an empty item search asks for a different name | red |
 | player-facing-text: View states name the next step | A failed map picture does not show file details | `test/ui/map_answer_card_test.dart` | picture failure banner keeps a usable scene and reachable controls | green |
@@ -90,8 +90,8 @@
 | settings-page: Item data failure reports the cause and what stayed available | Stale status without a download failure | `test/ui/settings_data_state_test.dart` | stale item data without failure does not use a failure banner | green |
 | workspace-shell: Scanner preserves its recovery actions | History is loading or cannot be opened | `test/ui/scanner_workspace_test.dart` | history opening and failure retain the existing exit actions | red |
 | workspace-shell: Scanner preserves its recovery actions | Correction and earlier-mode scan stay recoverable | `test/ui/scanner_workspace_test.dart` | review and retired scan show their own recovery without changing selection | red |
-| workspace-shell: Screenshot polling keeps the next step | Reading screenshots by polling | `test/ui/shell_status_bar_test.dart` | polling keeps the screenshot state's next step | red |
-| workspace-shell: Screenshot polling keeps the next step | Polling does not hide a missing folder or read error | `test/ui/shell_status_bar_test.dart` | polling leaves folder and file errors actionable | red |
+| workspace-shell: Screenshot polling keeps the next step | Reading screenshots by polling | `test/ui/shell_status_bar_test.dart` | polling keeps the screenshot state next step | green |
+| workspace-shell: Screenshot polling keeps the next step | Polling does not hide a missing folder or read error | `test/ui/shell_status_bar_test.dart` | polling leaves folder and file errors actionable | green |
 
 ## 1. Ember states and item data
 
@@ -105,8 +105,8 @@
 
 ## 3. Screenshot state recovery
 
-- [ ] 3.1 Write and run the red Read latest feedback and polling hint tests. For not-ready and unbound reads assert the typed cause at the watcher/session boundary, including the result reaching the caller without rereading the status report. Rerun the carried manual read, disabled, busy and superseded cases.
-- [ ] 3.2 Carry the manual read cause through the existing context and order checks. Name the next step for empty, missing, unreadable and not-ready cases. Keep X11's screenshot labels and settings target; append polling information to the existing hint. Carry C5 in the shell delta. Verify the watcher, session controller, Map control and shell status test files in the map.
+- [x] 3.1 Write and run the red Read latest feedback and polling hint tests. For not-ready and unbound reads assert the typed cause at the watcher/session boundary, including the result reaching the caller without rereading the status report. Rerun the carried manual read, disabled, busy and superseded cases.
+- [x] 3.2 Carry the manual read cause through the existing context and order checks. Name the next step for empty, missing, unreadable and not-ready cases. Keep X11's screenshot labels and settings target; append polling information to the existing hint. Carry C5 in the shell delta. Verify the watcher, session controller, Map control and shell status test files in the map.
 
 ## 4. Scanner recovery and recent items
 
