@@ -184,13 +184,20 @@ void main() {
     expect(pickerLabel, isNotEmpty);
     expect(pickerLabel, isNot(pickerLabel.toUpperCase()));
     expect(find.text(pickerLabel), findsWidgets);
-    final tabs = [
-      'raid',
-      'markers',
-      'pins',
-      'quests',
-    ].map((tab) => tester.widget<Text>(find.byKey(Key('map-tab-$tab'))).data);
-    expect(tabs, ['This raid', 'Markers', 'Pins', 'Quests']);
+    for (final (tab, label) in [
+      ('raid', 'Raid'),
+      ('plan', 'Plan'),
+      ('markers', 'Markers'),
+      ('pins', 'Pins'),
+    ]) {
+      expect(
+        find.descendant(
+          of: find.byKey(Key('map-tab-$tab')),
+          matching: find.text(label),
+        ),
+        findsOneWidget,
+      );
+    }
   });
 
   testWidgets('brand lockup keeps its capitals', (tester) async {

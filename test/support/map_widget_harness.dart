@@ -8,6 +8,7 @@ import 'package:targrid/application/map_controller.dart';
 import 'package:targrid/data/database.dart';
 import 'package:targrid/data/raid_panel_ocr.dart';
 import 'package:targrid/domain/catalog.dart';
+import 'package:targrid/domain/settings.dart';
 import 'package:targrid/maps/map_marker_icons.dart';
 import 'package:targrid/maps/native_map_scene.dart';
 import 'package:targrid/maps/prepared_map.dart';
@@ -24,6 +25,17 @@ import '../fixtures/m1/catalog/fixture.dart';
 import '../ui/support/scan_ui_support.dart';
 import 'prepared_pack_manifest.dart';
 import 'pump_async.dart';
+
+/// An in-memory database reporting the given saved pins at app startup.
+class FixturePinsDatabase extends BlackgridDatabase {
+  FixturePinsDatabase(this.pins) : super(NativeDatabase.memory());
+
+  final List<CustomPin> pins;
+
+  @override
+  Future<({List<CustomPin> pins, int skipped})> readPins() async =>
+      (pins: pins, skipped: 0);
+}
 
 class _FixtureMapLoader extends PreparedMapPackLoader {
   _FixtureMapLoader(

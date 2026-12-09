@@ -20,7 +20,8 @@ import 'listenable_selector.dart';
 /// It is derived in one pass over the inventory and kept until the content
 /// changes, so panning and zooming never count the markers again.
 class MarkerFacts {
-  MarkerFacts._({
+  MarkerFacts._(
+    this._groups, {
     required this.generation,
     required this.mapId,
     required this.markers,
@@ -29,8 +30,7 @@ class MarkerFacts {
     required this.traders,
     required this.hasQuestMarkers,
     required this.objectivesByTask,
-    required List<(String, List<String>)> groups,
-  }) : _groups = groups;
+  });
 
   /// The facts of the selected map in [maps].
   ///
@@ -75,6 +75,7 @@ class MarkerFacts {
       if (applicable.isNotEmpty) groups.add((label, applicable));
     }
     return _cache[maps] = MarkerFacts._(
+      groups,
       generation: maps.contentGeneration,
       mapId: maps.selectedMapId,
       markers: markers,
@@ -87,7 +88,6 @@ class MarkerFacts {
         for (final entry in objectivesByTask.entries)
           entry.key: Set<String>.unmodifiable(entry.value),
       }),
-      groups: groups,
     );
   }
 

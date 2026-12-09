@@ -74,7 +74,9 @@ The new tests initially found no group toggle, help line or group counts. Both t
 
 ## 3. Integrated frame verification
 
-- [ ] 3.1 Run the installed-font inspector layout and style tests from groups 1 and 2 at 960 × 720, 1,081 × 720 and 1,920 × 1,080 in both rooms, plus 150% at 1,081 × 720. Run the mapped counterpart Quests inspector and existing Map control cases. Verify `openspec validate redesign-map-inspector --strict` and the proposal release notes. Before heavy local checks use the gaming check; use matching PR CI checks on the same head when the owner is playing.
+- [x] 3.1 Run the installed-font inspector layout and style tests from groups 1 and 2 at 960 × 720, 1,081 × 720 and 1,920 × 1,080 in both rooms, plus 150% at 1,081 × 720. Run the mapped counterpart Quests inspector and existing Map control cases. Verify `openspec validate redesign-map-inspector --strict` and the proposal release notes. Before heavy local checks use the gaming check; use matching PR CI checks on the same head when the owner is playing.
+
+The 63-test focused run passed. The bundled fonts fit all four tabs with a Pins count of 1,234 at the three requested sizes in both themes. At 150% text, Pins remained reachable by Tab. The same fixtures checked all eight group-chip hit targets, neutral tabular counts and the selected label colour. The run also covered the Quests inspector, extract handoff, floor changes, Show filters, no-fit summary and the old section-label assertion updated for the final tabs. Strict change validation and the release-notes check passed. The live-game and second-monitor checks remain with the owner at M13 close.
 
 ## Workflow follow-up
 

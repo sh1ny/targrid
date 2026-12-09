@@ -4,7 +4,6 @@ import 'dart:io';
 
 import 'package:targrid/application/map_session_controller.dart';
 import 'package:targrid/application/settings_controller.dart';
-import 'package:targrid/data/database.dart';
 import 'package:targrid/domain/local_progress.dart' show ProgressTaskStatus;
 import 'package:targrid/domain/map_coordinates.dart';
 import 'package:targrid/data/raid_panel_ocr.dart';
@@ -14,7 +13,6 @@ import 'package:targrid/maps/prepared_map.dart';
 import 'package:targrid/ui/map_inspector.dart';
 import 'package:targrid/ui/marker_popup.dart';
 import 'package:targrid/ui/pin_editor.dart';
-import 'package:drift/native.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -231,16 +229,6 @@ Future<void> _startTask(WidgetTester tester, MapWidgetHarness h) async {
   await tester.pumpAndSettle();
 }
 
-class _PinsDatabase extends BlackgridDatabase {
-  _PinsDatabase(this.pins) : super(NativeDatabase.memory());
-
-  final List<CustomPin> pins;
-
-  @override
-  Future<({List<CustomPin> pins, int skipped})> readPins() async =>
-      (pins: pins, skipped: 0);
-}
-
 void main() {
   final modified = DateTime.utc(2026, 5, 1, 11, 50);
   final now = DateTime.utc(2026, 5, 1, 12);
@@ -302,9 +290,13 @@ void main() {
     );
     await _startTask(tester, h);
     final maps = h.services.maps;
+    expect(maps.floorSelection!.visibleLayerIds, isNot(contains('upper')));
+    maps.toggleFloor('upper');
     maps.setCategoryVisibility({'QuestItems': false, 'QuestObjectives': false});
     maps.setQuestFilters(name: 'wrong quest');
     maps.setSearch('nonmatching term');
+    await settleMapFixture(tester, h);
+    maps.toggleFloor('upper');
     await settleMapFixture(tester, h);
     expect(_objective('find-a'), findsOneWidget);
     expect(_objective('give-a'), findsNothing);
@@ -391,7 +383,7 @@ void main() {
     final h = await pumpMapFixture(
       tester,
       extraMarkers: [_questMarker('find-marker', 'find-a')],
-      database: _PinsDatabase([_pin('Rally point')]),
+      database: FixturePinsDatabase([_pin('Rally point')]),
     );
     await _startTask(tester, h);
     h.services.maps.setRaidHighlights({'ground-exit'});
@@ -419,7 +411,9 @@ void main() {
     await tester.runAsync(loadRealFonts);
     final h = await pumpMapFixture(
       tester,
-      database: _PinsDatabase(List.generate(1234, (index) => _pin('$index'))),
+      database: FixturePinsDatabase(
+        List.generate(1234, (index) => _pin('$index')),
+      ),
     );
     final count = find.descendant(of: _inspector, matching: find.text('1,234'));
     h.services.maps.setCategoryVisibility({'CustomPins': false});
