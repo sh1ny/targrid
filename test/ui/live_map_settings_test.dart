@@ -102,7 +102,7 @@ void main() {
     // The row names the check in local words, with the year of an old one.
     expect(find.textContaining('2021'), findsOneWidget);
     expect(find.textContaining('Map data refresh failed'), findsOneWidget);
-    final itemLine = find.text('Not downloaded yet');
+    final itemLine = find.text('Choose a game mode in the top bar.');
     expect(itemLine, findsOneWidget);
     final catalogSnapshot = rig.services.catalog.snapshot;
     final itemRequestsBefore = client.itemRequests;

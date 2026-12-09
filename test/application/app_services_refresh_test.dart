@@ -477,10 +477,32 @@ void main() {
       expect(services.catalog.status, CatalogStatus.current);
       expect(log.entries, [
         (CatalogStatus.loading, null),
-        (CatalogStatus.failed, 'Stored catalog unavailable'),
+        (CatalogStatus.failed, 'Saved item data could not be opened.'),
         (CatalogStatus.loading, null),
         (CatalogStatus.current, null),
       ]);
+    });
+
+    test('late cache error keeps the completed download failure', () async {
+      database.holdLoads = true;
+      database.failLoads = true;
+      net.failCatalog('regular');
+      final load = services.catalog.setMode(GameMode.pvp);
+      await database.loadsStarted(1);
+      try {
+        await services.catalog.refresh();
+      } finally {
+        database.releaseLoads();
+        await load;
+      }
+
+      expect(services.catalog.snapshot, isNull);
+      expect(services.catalog.status, CatalogStatus.failed);
+      expect(
+        services.catalog.error,
+        'Item data could not be downloaded: no connection to tarkov.dev. '
+        'No item data is available yet.',
+      );
     });
 
     test('catalog: unknown mode makes no request', () async {

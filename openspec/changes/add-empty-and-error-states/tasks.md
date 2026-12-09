@@ -6,18 +6,18 @@
 |---|---|---|---|---|
 | catalog-authority: Selecting a known mode starts one catalog refresh | Launch with a cached snapshot | `test/application/app_services_refresh_test.dart` | catalog: launch with a cached snapshot | green |
 | catalog-authority: Selecting a known mode starts one catalog refresh | Launch with no cache | `test/application/app_services_refresh_test.dart` | catalog: launch with no cache | green |
-| catalog-authority: Selecting a known mode starts one catalog refresh | Unreadable cache still refreshes | `test/application/app_services_refresh_test.dart` | catalog: unreadable cache still refreshes | red |
+| catalog-authority: Selecting a known mode starts one catalog refresh | Unreadable cache still refreshes | `test/application/app_services_refresh_test.dart` | catalog: unreadable cache still refreshes | green |
 | catalog-authority: Selecting a known mode starts one catalog refresh | Unknown mode makes no request | `test/application/app_services_refresh_test.dart` | catalog: unknown mode makes no request | green |
 | catalog-authority: Selecting a known mode starts one catalog refresh | Selection superseded during the cached load | `test/application/app_services_refresh_test.dart` | catalog: selection superseded during the cached load | green |
 | catalog-authority: Selecting a known mode starts one catalog refresh | Manual refresh already succeeded during the cached load | `test/application/app_services_refresh_test.dart` | catalog: manual refresh already succeeded during the cached load | green |
 | catalog-authority: Selecting a known mode starts one catalog refresh | Manual refresh during the automatic one | `test/application/app_services_refresh_test.dart` | catalog: manual refresh during the automatic one | green |
-| catalog-authority: Selecting a known mode starts one catalog refresh | A late cache error does not replace a failed download | `test/application/app_services_refresh_test.dart` | late cache error keeps the completed download failure | red |
+| catalog-authority: Selecting a known mode starts one catalog refresh | A late cache error does not replace a failed download | `test/application/app_services_refresh_test.dart` | late cache error keeps the completed download failure | green |
 | interface-theme: Empty views explain what to do | Roomy empty pane in either room | `test/ui/quests/quests_screen_test.dart` | a roomy empty Quests pane uses X23 in both rooms | red |
 | interface-theme: Empty views explain what to do | Compact inspector | `test/ui/map_inspector_test.dart` | empty Pins uses compact X23 and keeps one Add pin action | red |
 | interface-theme: Loading rows do not animate | Waiting for rows | `test/ui/quests/quests_screen_test.dart` | quest loading uses still rows at the target height | red |
 | interface-theme: Loading rows do not animate | Refresh with usable rows | `test/ui/quests/quests_screen_test.dart` | quest-tree: Refresh in the same mode | red |
-| interface-theme: Error and offline banners stay inline | An offline refresh keeps content | `test/ui/settings_page_test.dart` | catalog-authority: Failure shown in the panel | red |
-| interface-theme: Error and offline banners stay inline | No usable data after a non-connection failure | `test/ui/settings_page_test.dart` | item data error and Refresh fit with enlarged real fonts | red |
+| interface-theme: Error and offline banners stay inline | An offline refresh keeps content | `test/ui/settings_data_state_test.dart` | offline item data retains one manual Refresh in Brightness.dark | green |
+| interface-theme: Error and offline banners stay inline | No usable data after a non-connection failure | `test/ui/settings_data_state_test.dart` | item data error and Refresh fit with enlarged real fonts | green |
 | legacy-import: Import feedback stays with the current preview | Reading a preview | `test/ui/import_dialog_test.dart` | reading a preview names the work before Import now is enabled | red |
 | legacy-import: Import feedback stays with the current preview | An import cannot be saved | `test/ui/import_dialog_test.dart` | a commit storage failure says the import could not be saved | red |
 | legacy-import: Import feedback stays with the current preview | Saving a preview | `test/ui/import_dialog_test.dart` | saving an import names the work and keeps Import now disabled | red |
@@ -51,7 +51,7 @@
 | map-controls: Read latest screenshot is in the picker | Superseded read | `test/application/map_session_controller_test.dart` | map-controls: Superseded read | green |
 | player-facing-text: View states name the next step | An empty result has a way forward | `test/ui/shell_test.dart` | an empty item search asks for a different name | red |
 | player-facing-text: View states name the next step | A failed map picture does not show file details | `test/ui/map_answer_card_test.dart` | picture failure banner keeps a usable scene and reachable controls | red |
-| player-facing-text: View states name the next step | Failure has no automatic retry | `test/ui/settings_page_test.dart` | catalog-authority: Failure shown in the panel | red |
+| player-facing-text: View states name the next step | Failure has no automatic retry | `test/ui/settings_data_state_test.dart` | offline item data retains one manual Refresh in Brightness.dark | green |
 | quest-tree: Area states explain missing data | No quest data | `test/ui/quests/quests_screen_test.dart` | a roomy empty Quests pane uses X23 in both rooms | red |
 | quest-tree: Area states explain missing data | Unknown mode | `test/ui/quests/quests_screen_test.dart` | unknown mode points to the top bar with no graph | red |
 | quest-tree: Area states explain missing data | Loading | `test/ui/quests/quests_screen_test.dart` | quest loading uses still rows at the target height | red |
@@ -81,13 +81,13 @@
 | scanner-workspace: Scanner shows the item data banner with the live answer | Item data failure on Scanner | `test/ui/scanner_workspace_test.dart` | live catalog failure keeps the Scanner's answer and offers Refresh | red |
 | scanner-workspace: Scanner shows the item data banner with the live answer | History of another mode | `test/ui/scanner_workspace_test.dart` | live catalog failure does not describe another mode's history | red |
 | settings-page: Item and map data section | Refresh map data | `test/ui/settings_page_test.dart` | settings-page: Refresh map data | green |
-| settings-page: Item and map data section | Unknown mode | `test/ui/settings_page_test.dart` | settings-page: Unknown mode | red |
-| settings-page: Item and map data section | No map data available | `test/ui/settings_page_test.dart` | settings-page: No map data available | red |
-| settings-page: Item and map data section | Map data refresh fails | `test/ui/settings_page_test.dart` | map data failure states what the map kept | red |
-| settings-page: Item data failure reports the cause and what stayed available | An offline catalog refresh keeps a snapshot | `test/ui/settings_page_test.dart` | catalog-authority: Failure shown in the panel | red |
-| settings-page: Item data failure reports the cause and what stayed available | No cache and bad item data | `test/ui/settings_page_test.dart` | item data error and Refresh fit with enlarged real fonts | red |
-| settings-page: Item data failure reports the cause and what stayed available | Saved item data cannot be opened | `test/ui/settings_page_test.dart` | cache read failure names the saved file read and offers Refresh | red |
-| settings-page: Item data failure reports the cause and what stayed available | Stale status without a download failure | `test/ui/settings_page_test.dart` | stale item data without failure does not use a failure banner | red |
+| settings-page: Item and map data section | Unknown mode | `test/ui/settings_page_test.dart` | settings-page: Unknown mode | green |
+| settings-page: Item and map data section | No map data available | `test/ui/settings_page_test.dart` | settings-page: No map data available | green |
+| settings-page: Item and map data section | Map data refresh fails | `test/ui/settings_page_test.dart` | settings-page: Map data refresh fails | green |
+| settings-page: Item data failure reports the cause and what stayed available | An offline catalog refresh keeps a snapshot | `test/ui/settings_data_state_test.dart` | offline item data retains one manual Refresh in Brightness.dark | green |
+| settings-page: Item data failure reports the cause and what stayed available | No cache and bad item data | `test/ui/settings_data_state_test.dart` | item data error and Refresh fit with enlarged real fonts | green |
+| settings-page: Item data failure reports the cause and what stayed available | Saved item data cannot be opened | `test/ui/settings_data_state_test.dart` | cache read failure names the saved file read and offers Refresh | green |
+| settings-page: Item data failure reports the cause and what stayed available | Stale status without a download failure | `test/ui/settings_data_state_test.dart` | stale item data without failure does not use a failure banner | green |
 | workspace-shell: Scanner preserves its recovery actions | History is loading or cannot be opened | `test/ui/scanner_workspace_test.dart` | history opening and failure retain the existing exit actions | red |
 | workspace-shell: Scanner preserves its recovery actions | Correction and earlier-mode scan stay recoverable | `test/ui/scanner_workspace_test.dart` | review and retired scan show their own recovery without changing selection | red |
 | workspace-shell: Screenshot polling keeps the next step | Reading screenshots by polling | `test/ui/shell_status_bar_test.dart` | polling keeps the screenshot state's next step | red |
@@ -95,8 +95,8 @@
 
 ## 1. Ember states and item data
 
-- [ ] 1.1 Write and run the red catalog and Settings tests, including the late failed-cache-read ordering, the unchanged error body, one manual retry, stale without error, and the neutral and error banners at real-font widths. Repeat the carried catalog and Settings cases without changing them.
-- [ ] 1.2 Add the shared X23 presentation, catalog failure getter and saved-cache failure copy. Keep a completed download failure's cause, and use the shared item data banner in Settings with the existing refresh. Carry C3 in the Settings delta. Verify the group with `app_services_refresh_test.dart`, `catalog_controller_test.dart` if affected, and `settings_page_test.dart`.
+- [x] 1.1 Write and run the red catalog and Settings tests, including the late failed-cache-read ordering, the unchanged error body, one manual retry, stale without error, and the neutral and error banners at real-font widths. Repeat the carried catalog and Settings cases without changing them.
+- [x] 1.2 Add the shared X23 presentation, catalog failure getter and saved-cache failure copy. Keep a completed download failure's cause, and use the shared item data banner in Settings with the existing refresh. Carry C3 in the Settings delta. Verify the group with `app_services_refresh_test.dart`, `catalog_controller_test.dart` if affected, and `settings_page_test.dart`.
 
 ## 2. Map states and Markers tab
 
