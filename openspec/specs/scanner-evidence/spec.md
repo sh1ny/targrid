@@ -82,7 +82,7 @@ When the latest published scan is rejected or failed and an earlier scan was acc
 - **THEN** the note is gone and the newer scan's name is shown
 
 ### Requirement: Scan evidence panel is visible without scrolling
-On the Scanner, scan evidence SHALL be a section of the main column that follows Why and Prices, as the scanner-workspace capability places it, and SHALL scroll with the column rather than inside a frame of its own. On a desktop window (at least 1100 logical pixels wide) of 870 logical pixels or more in height, with an item selected and ordinary single-line needs, its title SHALL be on screen with the column unscrolled. On every width the section SHALL follow the shared answer strip, with scan configuration in Settings.
+On the Scanner, scan evidence SHALL be a section of the main column that follows Why and Prices, as the scanner-workspace capability places it, and SHALL scroll with the column rather than inside a frame of its own. On a desktop window (at least 1100 logical pixels wide) of 870 logical pixels or more in height, with an item selected and ordinary single-line needs, its title SHALL be on screen with the column unscrolled. On every width the section SHALL follow the shared answer Scanner answer block, with scan configuration in Settings.
 
 #### Scenario: Desktop window
 - **WHEN** Scanner is shown in a 1660 by 870 logical pixel window with an item that has up to three requirement rows
@@ -90,11 +90,11 @@ On the Scanner, scan evidence SHALL be a section of the main column that follows
 
 #### Scenario: Short desktop window
 - **WHEN** Scanner is shown in a 1100 by 720 logical pixel window with a scan phase, a note and an accepted scan, at a text scale large enough that the column's content is taller than the window
-- **THEN** the main column scrolls as one, every Scan evidence line can be scrolled into view, and nothing overflows
+- **THEN** the detail sections share one scroll, every Scan evidence line can be scrolled into view, and nothing overflows
 
 #### Scenario: Narrow window
 - **WHEN** Scanner is shown in a 900 logical pixel wide window
-- **THEN** Scan evidence comes after the answer strip, Why and Prices, with no configuration controls above the answer
+- **THEN** Scan evidence comes after the Scanner answer block, Why and Prices, with no configuration controls above the answer
 
 ### Requirement: Footer shows the live scan state
 The app footer SHALL show the live scan pipeline state: `off`, `starting`, `ready`, `stopping` or `unavailable`. It SHALL NOT claim that nothing is captured while live scan is `starting` or `ready`.
@@ -132,11 +132,11 @@ The counters and folder path SHALL appear in Settings beside the switch. When re
 - **THEN** the Settings switch shows off with the error and folder path; closing Settings leaves the error note visible on Scanner, and reopening Settings still shows the failed session folder path
 
 ### Requirement: Unaccepted scan evidence never produces a recommendation
-Publishing a scan that is not accepted, whether rejected or failed, SHALL NOT change the current selection, the answer strip, the Why and Prices sections, or the history. Only an accepted scan reaches keep/sell advice, through the scan-decisions rules; the evidence panel itself never shows a recommendation.
+Publishing a scan that is not accepted, whether rejected or failed, SHALL NOT change the current selection, the Scanner answer block, the Why and Prices sections, or the history. Only an accepted scan reaches keep/sell advice, through the scan-decisions rules; the evidence panel itself never shows a recommendation.
 
 #### Scenario: Accepted scan drives the decision card
 - **WHEN** the user has manually selected item A and a scan is accepted for item B
-- **THEN** the answer strip shows item B, and history gains one entry for B with source `scan`
+- **THEN** the Scanner answer block shows item B, and history gains one entry for B with source `scan`
 
 #### Scenario: Rejected scan with a best candidate
 - **WHEN** a scan is rejected with best candidate C
@@ -166,8 +166,8 @@ Next to the live scan switch in Settings' Live scan section, the app SHALL show 
 - **THEN** the control is disabled
 
 ### Requirement: Scanner workspace omits configuration rail
-Scanner SHALL present its working evidence without the legacy manual/configuration rail. Top search SHALL provide item selection; game mode, data refresh, local progress and live-scan controls SHALL remain reachable from the status bar or Settings.
+Scanner SHALL present its working evidence without the legacy manual/configuration rail. Top search SHALL provide item selection and the top bar SHALL provide the game mode choice. Data refresh, local progress and live scan SHALL remain reachable from the status bar or Settings.
 
 #### Scenario: Scanner functions remain reachable without the old rail
 - **WHEN** Scanner is shown with the legacy left panel removed
-- **THEN** no duplicated mode/status/manual-search instructions occupy its workspace, and top search plus status or Settings retain item selection, mode authority, refresh, local progress and live-scan functions
+- **THEN** no duplicated mode/status/manual-search instructions occupy its workspace, and top search, mode chip, status bar and Settings retain item selection, mode authority, refresh, local progress and live-scan functions

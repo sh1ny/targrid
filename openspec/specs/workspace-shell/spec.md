@@ -6,126 +6,166 @@ Makes the current item and keep/sell answer immediately visible on Map and Scann
 ## Requirements
 
 ### Requirement: Answer precedes the workspace
-Map, Scanner and Quests SHALL show the current item picture and name, verdict plate, full reason, per-item Found in raid and a price block directly below the top bar, before workspace or configuration content. Found in raid SHALL be one segmented control (Unknown, Yes, No) with a "Found in raid" label, beside the verdict plate, with the reason below both. Under the item name, a provenance line SHALL say where the shown item came from and, where known, its relative age: "Accepted scan · 12 s ago" (or "Accepted scan · just now"), "Corrected from a scan · 3 min ago · chosen by hand", "Chosen by hand" for a manual selection, and "Current advice · saved 3 min ago" for a history inspection, followed by " in PvE" when the saved mode differs from the current one. The line SHALL use the history rows' relative-age wording, move on with the same periodic age update, and never show a scan number. The price block SHALL show the Flea price with its per-slot price, the best trader's price and name, and the freshness tag, as aligned label and value rows. Prices SHALL use thousands separators and tabular figures. The strip SHALL use DESIGN.md X10 in both rooms and in every area and grow to fit wrapped content or text scaling. Missing prices SHALL be labelled honestly. Empty and ordinary single-line selected content SHALL share one normal height of at most 100 logical pixels. Raw item IDs SHALL NOT appear below item names.
+Scanner SHALL show its answer block first: picture, name, verdict, reason, price block and Found in raid for the current item. Map SHALL show a floating card only for a current item with a decision, and a separate notice only for a pending correction. Neither answer SHALL show raw item IDs below the name. No other area or dialog SHALL show either answer. Map floats SHALL take no space while hidden and SHALL NOT take focus when shown.
 
 #### Scenario: Answer first in both areas
-- **WHEN** Map, Scanner and Quests are each shown at 1660 by 870 and 960 by 720 logical pixels
-- **THEN** the strip is visible without scrolling directly below the top bar and above the workspace, with no configuration panel above it
+- **WHEN** Scanner and Map are shown with a current item at 960 × 720, 1,081 × 720 and 1,920 × 1,080 in either Ember room
+- **THEN** Scanner's answer starts above Why, Prices, Scan evidence and any recording note; on Map the card sits inside the viewport, with no answer block above the map
+
+#### Scenario: No answer in other areas
+- **WHEN** an item with a decision is current and the player uses Quests, Settings, Stats or Import
+- **THEN** the area's visible contents or dialog show no item answer
 
 #### Scenario: Missing item and long reason
 - **WHEN** no item is selected, or an item's reason is too long for one line
-- **THEN** the strip shows an explicit empty state without a verdict, or wraps the complete reason without overflow respectively
+- **THEN** Scanner retains its no-item state without a verdict, or wraps the complete reason without overflow respectively; Map shows no item card without a decision
 
 #### Scenario: Price and stable normal height
-- **WHEN** an ordinary single-line item is selected, including a Check / May Need item with available prices
-- **THEN** price and freshness are visible in the strip, and its height equals the empty state's and is at most 100 logical pixels; missing prices are explicit and long reasons or enlarged text can grow without truncation
+- **WHEN** Scanner shows an ordinary single-line item, including a Check decision with available prices, with space for the wide answer layout
+- **THEN** price and freshness are visible and the normal answer height matches the empty state and is at most 100 logical pixels; missing prices are explicit and long reasons or enlarged text can grow without truncation
 
 #### Scenario: Found in raid sits beside the verdict
-- **WHEN** the strip shows a selected item at 1660 by 870 logical pixels
-- **THEN** the Found in raid control starts within 24 logical pixels of the verdict plate's right edge, their vertical centres are within 4 logical pixels, and the reason's top is below both
+- **WHEN** Scanner shows a selected item at 1,920 × 1,080 with normal text size
+- **THEN** its Geist Found in raid segmented control (Unknown, Yes, No) starts within 24 logical pixels of the verdict plate's right edge, their vertical centres are within 4 logical pixels, and the reason starts below both
 
 #### Scenario: Provenance line
 - **GIVEN** the current mode is PvP
-- **WHEN** the strip shows a scan accepted 12 seconds ago, then an item corrected by hand 3 minutes ago, then a history row saved in PvE 3 minutes ago
-- **THEN** the provenance line reads "Accepted scan · 12 s ago", then "Corrected from a scan · 3 min ago · chosen by hand", then "Current advice · saved 3 min ago in PvE"
+- **WHEN** either area shows a scan accepted 12 seconds ago, an item corrected by hand 3 minutes ago, a manual selection and a history row saved in PvE 3 minutes ago in turn
+- **THEN** its provenance line reads "Accepted scan · 12 s ago", "Corrected from a scan · 3 min ago · chosen by hand", "Chosen by hand" and "Current advice · saved 3 min ago in PvE", respectively
 
 #### Scenario: Provenance age moves on
-- **GIVEN** the strip shows a scan accepted just now and nothing else changes
+- **GIVEN** the answer shows a scan accepted just now and nothing else changes
 - **WHEN** the clock passes 3 minutes and the periodic age update runs
 - **THEN** the provenance line reads "Accepted scan · 3 min ago"
 
 #### Scenario: Price block with both prices
 - **GIVEN** an item with a Flea price of 21800, 2 slots, and Therapist at 9400
-- **WHEN** the strip is shown at 1660 by 870 logical pixels
-- **THEN** the price block at the strip's right end reads Flea "₽21,800" with "₽10,900 / slot", Trader "₽9,400" with "Therapist", and the freshness tag
+- **WHEN** Scanner shows the item at 1,920 × 1,080
+- **THEN** its price block reads Flea "₽21,800" with "₽10,900 / slot", Trader "₽9,400" with "Therapist", and the freshness tag
 
 #### Scenario: Long reason with Found in raid at 1300px
-- **GIVEN** a Check / May Need item whose reason is 120 characters long
-- **WHEN** the strip is shown at 1300 by 870 logical pixels
-- **THEN** the plate, the Found in raid control and the price block are fully visible with no overflow, the Found in raid control either follows the plate on its line or wraps directly under it, and the reason wraps without truncation
+- **GIVEN** a Check item whose reason is 120 characters long
+- **WHEN** Scanner is shown at 1300 × 870
+- **THEN** the plate, control and price block are fully visible without overflow, the control follows the plate or wraps directly below it, and the reason wraps without truncation
 
 #### Scenario: Price block without a Flea price
 - **GIVEN** an item that cannot be sold on the Flea and has no trader cash offer
-- **WHEN** the strip is shown
+- **WHEN** Scanner shows the item
 - **THEN** the Flea row reads "Can't be sold on the Flea", the Trader row reads "Price unavailable", and no freshness tag is shown
 
 ### Requirement: Selection semantics survive the new layout
-The strip and the Scanner's main column SHALL reflect the same current inspection. Existing manual selection, scan correction, history inspection, close-history and return-to-latest-scan actions SHALL remain available. Found in raid SHALL retain existing per-item reset, history and authority rules.
+The Scanner answer and Map card SHALL reflect one current inspection. Manual selection, correction, history, closing history and return to the latest scan retain their existing authority; Found in raid keeps its per-item reset, history and authority rules. Only Scanner SHALL expose Found in raid or the existing recovery actions. Opening Scanner from Map SHALL switch areas without selecting again, editing Found in raid, recording history or changing provenance.
 
 #### Scenario: Selection changes across areas
-- **WHEN** an item is selected by search and the user switches between Map, Scanner and Quests
-- **THEN** every area shows the same inspection and Found in raid value in the answer strip
+- **WHEN** an item is selected by item search and the player switches between Map, Scanner and Quests
+- **THEN** Map and Scanner show the same current inspection and verdict, only Scanner shows the Found in raid control, and Quests has no answer
 
 #### Scenario: History and later rejected scan
 - **WHEN** history is inspected or a later scan is rejected after an accepted scan
-- **THEN** existing history isolation and accepted-item retention still apply, with no rejected candidate presented as an accepted answer
+- **THEN** history isolation and accepted-item retention still apply, and no rejected candidate is shown as an accepted answer
+
+#### Scenario: Open in Scanner preserves the inspection
+- **GIVEN** an answer visible on Map with a manually overridden Found in raid value
+- **WHEN** the player activates Open in Scanner
+- **THEN** Scanner opens with the same item, Found in raid override, provenance and history
+
+#### Scenario: Map card dismissal survives a projection change
+- **GIVEN** the Map card was dismissed by its close button or Escape
+- **WHEN** the same inspection is reprojected after a Found in raid edit, catalog refresh, same-mode import with no open history row, or mode change, or time passes
+- **THEN** the dismissal is retained and the same inspection does not reappear
+
+#### Scenario: A new inspection replaces dismissal
+- **GIVEN** a dismissed Map card
+- **WHEN** the player makes a manual pick, returns to a scan, opens a history row, picks a correction or a scan is accepted, even for the same item
+- **THEN** Map shows the new inspection's card when it has a decision
+
+#### Scenario: Closing a history row restores the live item's card
+- **GIVEN** a manually picked live item preceded the open history row and the history item's Map card was dismissed
+- **WHEN** the player closes the open history row in Scanner and returns to Map
+- **THEN** the live item becomes current, its card is visible if it has a decision, and history gains no entry. Closing history when no row is open changes nothing
+
+#### Scenario: Closing history opened after a scan
+- **WHEN** a scan is accepted for item B, a history row for item C is opened and the player closes it in Scanner
+- **THEN** no item is current, Map shows no item card, and Scanner offers Back to latest scan
 
 ### Requirement: Top bar keeps navigation and timers reachable
-The top bar SHALL contain, from left to right, the brand, the Map/Scanner/Quests switch as one segmented control, item search with Ctrl K, enabled raid timers, the inspector toggle, and Stats, Import and Settings as quiet buttons, Settings last. On a wide window the search field SHALL be no wider than 480 logical pixels, and the width it does not use SHALL lie between the search field and the timers, so Settings ends at the top bar's right edge at every wide window width. It SHALL follow DESIGN.md X11: narrow layouts use the hex logo and icon actions with accessible labels and tooltips. Timer visibility and calculations SHALL use existing settings and rules.
+The top bar SHALL span the frame and show the hex logo over the rail, the wordmark when it fits, the area's view tabs or name, item search, the enabled raid timers chip, mode chip and labelled Inspector toggle in that order. Search SHALL be at most 480 logical pixels. It SHALL retain today's Ctrl K and result behavior. Game mode SHALL open the existing mode menu. Enabled timers SHALL retain their settings and calculations. The bar SHALL compact and wrap in the order specified by X11 and X16.
 
 #### Scenario: Wide navigation
 - **WHEN** the wide shell is shown with all timers enabled
-- **THEN** all three timers and labelled Settings, Stats and Import actions are in the top bar
+- **THEN** the chip has all three timers, mode and the labelled Inspector end the top bar, the toggle's tooltip is "Inspector (I)" and its pressed state matches the open inspector, and Stats, Import and Settings are on the rail
 
 #### Scenario: Narrow navigation and disabled timers
-- **WHEN** the window is 960px wide and timer settings hide one timer
-- **THEN** the remaining timers and all actions remain reachable without horizontal page scrolling, hidden timers are absent, and icon actions retain names and tooltips
+- **WHEN** the window is 960 × 720 and one timer is hidden
+- **THEN** the remaining timers and controls are reachable on one line without horizontal page scrolling; no hidden timer appears
 
 #### Scenario: Anchored search results and explicit selection
-- **WHEN** the user types in top search, navigates results by keyboard and dismisses or confirms a result
-- **THEN** a height-bounded lazy list of at most 50 options appears at the field in every area, more matches show a refine-search hint, typing or dismissal creates no selection or history, arrows change the active displayed result, Escape dismisses results and confirmation selects and records only the chosen item
+- **WHEN** the player types in top search, navigates results by keyboard and dismisses or confirms one
+- **THEN** a height-bounded lazy list of up to 50 options appears at the field in every area, excess matches show a refine-search hint, typing or dismissal creates no selection or history, arrows change the active displayed result, Escape dismisses results and confirmation selects and records only the chosen item
 
-#### Scenario: Wide tools alignment
-- **WHEN** the wide top bar is shown with enabled timers
-- **THEN** search is at most 480 logical pixels wide, timers and tools align at the right edge, the actions read Stats, Import, Settings from left to right as quiet buttons with no outline and timer entries have hairline separators; compact and enlarged-text layouts retain reachable actions without horizontal overflow
+#### Scenario: Confirmed item picks lead to a visible answer
+- **WHEN** the player confirms an item in the top bar's search on Map, Scanner or Quests
+- **THEN** Map stays on Map and shows the new item's card, Scanner stays on Scanner and shows its answer, and Quests opens Scanner with the new item. Typing or dismissing the results alone leaves the area and selection unchanged
 
 #### Scenario: Tools reach the right edge on a very wide window
-- **WHEN** the wide top bar is shown at 1920, 2560 and 3440 logical pixels wide, with all timers enabled and with every timer hidden
-- **THEN** in each case the search field is at most 480 logical pixels wide, it starts right after the area switch, and the gap between Settings' right edge and the top bar's right edge is the same as at 1660 logical pixels wide, at most 16 logical pixels
+- **WHEN** the top bar is shown at widths 1,920, 2,560 and 3,440 with all timers enabled and with all hidden
+- **THEN** the search is at most 480 logical pixels and starts after the area context, unused space is between search and the right tools, and the Inspector stays at the same right inset with and without timers
+
+#### Scenario: Wide tools alignment
+- **WHEN** the width is 1,081 at 150% text or 640 at normal text and the full controls do not fit
+- **THEN** the compact controls still open Search, current area's views, mode and Inspector by pointer or keyboard; no control clips or overlaps
+
+#### Scenario: Terminal top bar fallback
+- **WHEN** even compact controls do not fit on a line
+- **THEN** the clock and mode move to a separate right-aligned row; if the first row still does not fit its controls wrap without removing the Inspector label or clipping the controls
 
 #### Scenario: Segmented area switch
-- **WHEN** the user selects Map, then Scanner, then Quests, in the top bar's segmented control
-- **THEN** the selected segment is marked selected for assistive technology, the others are not, and the area shown changes each time
+- **WHEN** the player switches Tree, Progress and Tree while Quests stays selected
+- **THEN** the current view is selected in the top bar's Geist tabs, Progress and Tree keep their existing content, and the Tree state is retained
 
 #### Scenario: Three segments at 960 pixels
-- **WHEN** the window is 960 by 720 logical pixels with the compact top bar
-- **THEN** Map, Scanner and Quests each show their icon and label, and every timer and action is still reachable without horizontal overflow
+- **WHEN** the window is 960 × 720 with the compact top bar
+- **THEN** the former three area segments are labelled rail items and no top bar area switch duplicates them; the top bar and rail controls are reachable
 
 #### Scenario: Areas stay mounted
 - **GIVEN** Woods is shown on Map and Mechanic's Gunsmith Part 13 is selected in Quests
-- **WHEN** the user switches Map, Quests, Scanner, Quests
-- **THEN** Woods, the map viewport, the selected quest and the graph's scroll position are as they were left
+- **WHEN** the player switches Map, Quests, Scanner and Quests
+- **THEN** Woods, its viewport, the selected quest and the graph's scroll position are as they were left
 
 ### Requirement: Inspector preserves the workspace
-On Scanner the inspector SHALL provide Recent items, which scrolls, and a Live scan note pinned below it, and no item details, requirements or data-sources panel; those details live in the Scanner's main column. On Map it SHALL provide This raid, Markers, Pins and Quests, and no item details. On Quests it SHALL provide the selected quest's details or the reward filter's matches, as specified by the quest-tree capability. It SHALL start open above 1080px and closed otherwise, initialized once per shell session; later resizing SHALL preserve the user's open/closed state. At widths at most 1080px it SHALL float with a scrim. Closing or resizing SHALL retain the mounted workspace and return focus to the opener. Panel motion SHALL follow DESIGN.md and reduced-motion settings.
+The 352 logical pixel inspector SHALL start open above 1,080 logical pixels and closed otherwise, initialized once per session. Resizing SHALL preserve open state: it docks above the threshold and overlays the main column with a dismissible scrim at or below it, with width at most 86% of that column. Its body SHALL scroll independently. The covered area SHALL stay mounted and leave the keyboard order. The sheet SHALL respect reduced motion. Settings hides it without resetting it.
 
 #### Scenario: Docked details
-- **WHEN** the inspector is opened in a wide window on Scanner
-- **THEN** it shows Recent items and the Live scan note beside the main column, and no Inspection details, Requirements or Sources panel
+- **WHEN** the inspector is open on Scanner in a wide window
+- **THEN** it shows Recent items and the Live scan note beside the main column and no Inspection details, Requirements or Sources panel
 
 #### Scenario: Resize with open details
-- **WHEN** an open inspector crosses the 1080px threshold and is then closed with Escape
-- **THEN** it becomes an overlay, preserves selection and the optional-uses expansion state, and returns focus to the opener without resetting the map viewport
+- **WHEN** an open inspector crosses the threshold to become an overlay and Escape closes it
+- **THEN** focus enters the sheet on crossing, then returns to the eligible opener or area region on close, and selection, optional uses and the map viewport are unchanged
 
 #### Scenario: Scanner history leads the inspector
 - **WHEN** Scanner's inspector opens with recent items
-- **THEN** Recent items is the first section, its rows size to their content with none cut off by a fixed-height box, and history retains lazy image leases
+- **THEN** Recent items is first, its rows size to their content and retain lazy image leases
 
 #### Scenario: Initial inspector state follows window width
-- **WHEN** a new shell opens above 1080px or at or below 1080px
-- **THEN** its inspector starts open or closed respectively, and a subsequent user toggle followed by resizing preserves the user's current state
+- **WHEN** a new shell opens above 1,080 or at or below 1,080 logical pixels
+- **THEN** its inspector starts open or closed respectively, and resizing after a toggle preserves that chosen state
 
 #### Scenario: Map inspector holds working lists
-- **WHEN** Map's inspector opens with an item selected
-- **THEN** it shows This raid, Markers, Pins and Quests in that order, and no requirements, sources or history panel
+- **WHEN** the player opens the Map inspector with an item selected, switches to Markers and visits Scanner and back
+- **THEN** the Geist tabs read This raid, Markers, Pins, Quests in order, Markers is still current, and no requirements, sources or item history are in the Map inspector
 
 #### Scenario: Quests without quest data
-- **WHEN** Map's inspector opens while the effective mode has no task catalog
-- **THEN** it still shows the Quests section, holding the reason, after Pins
+- **WHEN** the player opens the Map inspector and chooses its Quests tab in a mode without a task catalog
+- **THEN** the Quests tab still shows the existing reason and follows Pins in the header
 
 #### Scenario: Quests inspector follows the selection
-- **WHEN** the inspector is open on Quests and the user selects a quest, then clears the selection
-- **THEN** it shows that quest's details, then "No quest selected", and never Recent items or Map's lists
+- **WHEN** the inspector is open on Quests and the player selects a quest and clears the selection
+- **THEN** it shows the selected quest's details or reward filter matches as specified by quest-tree, then "No quest selected" when neither applies, and never Scanner history or Map lists
+
+#### Scenario: Focus goes to the top layer
+- **WHEN** an open menu or search results cover an overlay inspector and the player presses Escape, then presses it again with focus in the sheet
+- **THEN** the first press closes only the higher layer, the second closes only the inspector, and neither acts on Map or Scanner underneath
 
 ### Requirement: History rows show item pictures
 The inspector SHALL use DESIGN.md X14 history rows with picture, name, recorded-verdict indicator and a relative age, in one line with no source subtitle. A row whose game mode differs from the current mode SHALL also show that mode's name as a Label-type tag, and a row recorded from an imported scan SHALL show an "Imported scan" Label-type tag. Pictures SHALL follow existing icon fallback rules. Dots SHALL use saved verdicts, never current advice. Missing verdicts SHALL show a distinct unknown indicator labelled "Verdict not recorded". Opening a row SHALL preserve existing history-inspection semantics and label its current advice separately from the recorded verdict.
@@ -153,36 +193,98 @@ The inspector SHALL use DESIGN.md X14 history rows with picture, name, recorded-
 - **THEN** that row shows an "Imported scan" tag and no `importedScan` text
 
 ### Requirement: Status actions lead to their controls
-The status bar SHALL let the user switch game mode, open the Settings page at Item and map data or at Local progress, and toggle live scan. Every setting displaced from the work screens SHALL live on the Settings page. Live scan status SHALL state actual pipeline state and use DESIGN.md X4. The Progress item SHALL read "Progress loading" until the first read of the effective mode's local progress ends, "Progress local" once it has been read, and "Progress unavailable" when it cannot be read or the mode is `unknown`. A re-read after an edit SHALL keep "Progress local".
+The status bar SHALL group Screenshots, Logs and Live scan on the left and Item data, Map data and Progress on the right. Live scan SHALL toggle its actual state. Every displaced setting and each status action's destination SHALL remain on the Settings page. Item data SHALL use the catalog's own status and last successful download, not a quote. Each item SHALL expose full words to assistive technology even if space shortens them.
 
 #### Scenario: Settings targets
-- **WHEN** the Item data or Progress status is activated
-- **THEN** the Settings page opens with Item and map data or Local progress visible and keyboard reachable
+- **WHEN** Screenshots, Logs, Item data, Map data or Progress is activated
+- **THEN** Settings opens and focuses Game files for Screenshots and Logs, Item and map data for Item data and Map data, and Local progress for Progress
+
+#### Scenario: Log and map data labels follow their authorities
+- **WHEN** logs are being watched, become missing, and then cannot be read, and map data refreshes, completes or is unavailable
+- **THEN** the labels use the existing log status words ("Logs watching folder", "Logs folder not found" and the applicable read or error words) and the existing map data source words prefixed with "Map data", or "Map data refreshing" while a refresh runs
 
 #### Scenario: Settings target while the page is open
-- **WHEN** the Settings page is open at General and the Progress status is activated
-- **THEN** Local progress scrolls into view and no second Settings opens
+- **WHEN** Settings is open at General and Progress is activated
+- **THEN** Local progress scrolls into view and receives focus; no second page opens
 
 #### Scenario: Progress status words
 - **WHEN** the effective mode is PvP and PvP's local progress can be read
-- **THEN** the status bar says "Progress local" and no status bar text contains "Tracker"
+- **THEN** the status bar says "Progress local" and contains no Tracker text
 
 #### Scenario: Loading after a mode switch
-- **WHEN** the player switches to PvE and PvE's local progress has not been read yet
-- **THEN** the status bar says "Progress loading", and "Progress local" once the read ends
+- **WHEN** the player switches to PvE and its local progress has not been read yet
+- **THEN** the status bar says "Progress loading", then "Progress local" once read
 
 #### Scenario: Edit keeps the label
 - **WHEN** the status bar says "Progress local" and the player ticks an objective
-- **THEN** the status bar never says "Progress loading" while the new values are read
+- **THEN** the status bar never says "Progress loading" during that re-read
 
 #### Scenario: Progress unavailable
-- **WHEN** the effective mode is PvP and PvP's wipe history is unavailable, or the effective mode is `unknown`
+- **WHEN** the wipe history cannot be read or the effective mode is unknown
 - **THEN** the status bar says "Progress unavailable"
 
 #### Scenario: Failed live scan save
 - **WHEN** live scan is toggled through the status bar and saving fails
-- **THEN** existing switch-on rollback and switch-off stopping rules apply and the error is visible; the status never falsely claims listening
+- **THEN** existing switch-on rollback and switch-off stopping rules apply, the error is visible and the status never falsely claims listening
 
 #### Scenario: Status bar presentation and binding
-- **WHEN** the status bar is shown at normal scale and live scan changes binding or state
-- **THEN** its height is 28px, items start at the left, no touch icon precedes game mode, and live scan shows a 6px state dot with truthful words and the active key or click-only guidance; unavailable state includes its reason and the existing status actions remain usable
+- **WHEN** normal-scale live scan changes binding or state
+- **THEN** the bar has a 28 logical pixel minimum, live scan has a 6 logical pixel dot with truthful words and the active key or click-only guidance, and unavailable state includes its reason; Listening uses Ink, not amber
+
+#### Scenario: Status actions do not disappear at enlarged text
+- **WHEN** the status words do not fit at 1,081 logical pixels at 150% text, or at 640 logical pixels
+- **THEN** logs, map data and progress shorten in order, then the live scan reason shortens; the remaining dot-only and scrolling fallbacks preserve full accessible labels, pointer access and keyboard traversal
+
+#### Scenario: Item data age is download age
+- **WHEN** current catalog data was downloaded 14 minutes ago and the selected item has a newer Flea quote, then data becomes stale
+- **THEN** the item reads "Item data 14 min old", then "Item data out of date"; the quote time does not affect it
+
+### Requirement: The labelled rail switches areas
+The 64 logical pixel rail SHALL always show labelled items in the order Map, Scanner, Market, Quests, Hideout, Loadout, Stats, Import, New and Settings. Stats and Import SHALL open their dialogs without becoming current. The rail SHALL keep one Tab stop, arrow and Home/End navigation, and Enter/Space activation. It SHALL scroll its upper group as needed while keeping New and Settings pinned below.
+
+#### Scenario: Active area and keyboard navigation
+- **WHEN** the player tabs into the rail, navigates with arrows or Home/End and activates an available area with Enter or Space
+- **THEN** the rail occupies one Tab stop, focus is visible, available items with a shortcut name it in their tooltip, such as "Map (1)", and the selected area alone has the current semantic state
+
+#### Scenario: Future area and New do not open
+- **WHEN** Market, Hideout, Loadout or New is focused or activated
+- **THEN** its label is visible at 45% opacity, its tooltip says it is coming later, and the current area or dialog state does not change
+
+#### Scenario: Window and text focus guard single keys
+- **WHEN** Targrid has focus and no text field does, and the player presses 1, 2, 4, comma or I
+- **THEN** Map, Scanner, Quests or Settings opens, or the inspector toggles when enabled, respectively; 3, 5 and 6 do nothing, and none of these shortcuts acts while another window or a text field has focus
+
+#### Scenario: Frame keys while Settings is open
+- **WHEN** Settings is open and a non-text control has focus
+- **THEN** I leaves the inspector state alone, comma leaves Settings open without resetting it, and each of 1, 2 and 4 closes it to the corresponding area
+
+#### Scenario: Dialog and menu own the keys
+- **WHEN** Stats, Import or the mode menu is open and the player presses a frame shortcut
+- **THEN** the frame neither changes area nor toggles the inspector, and Escape closes only the open layer
+
+### Requirement: Screenshot status names what happened
+The screenshot status SHALL distinguish disabled, missing, empty, watching, reading, not ready and error. The watcher SHALL report polling separately and reset it on a successful watch or a folder change. A watch failure SHALL NOT replace a folder or file error. The status SHALL expose useful next steps without paths or raw errors, which remain in Diagnostics.
+
+#### Scenario: Watching and reading screenshots
+- **WHEN** a folder is watched before a read, during a read and 12 seconds after a successful read
+- **THEN** its status reads "Watching screenshots", "Reading screenshot" and "Screenshots · last 12 s ago" respectively; an empty folder reads "Watching screenshots · none yet"
+
+#### Scenario: Disabled, missing or not ready
+- **WHEN** watching is disabled, the folder is missing or the latest file is still being written
+- **THEN** the status reads "Not watching screenshots", "Screenshot folder not found" or "Latest screenshot not ready" respectively, with a warning only for a missing folder
+
+#### Scenario: File and folder failures are distinct
+- **WHEN** the folder cannot be opened, the last screenshot cannot be read, it is too large, or checking files fails
+- **THEN** the status reads "Can't open the screenshot folder", "Last screenshot couldn't be read", "Last screenshot too large to read" or "Couldn't check the screenshot folder" respectively; the first is an error and the others warn
+
+#### Scenario: Watch failure leaves polling without masking status
+- **WHEN** a watch cannot start or its stream fails but polling can read the folder, then the folder disappears or becomes inaccessible
+- **THEN** the readable status adds "· polling" with a warning dot, the later status keeps the missing or inaccessible words, and a successful watch or a folder change clears the flag
+
+#### Scenario: Oversized newest file stays an error across polls
+- **WHEN** the newest screenshot exceeds the size limit and two more polls list the same file successfully
+- **THEN** the status still reads "Last screenshot too large to read" without returning to "Watching screenshots" between polls. Replacing or removing the file clears its error
+
+#### Scenario: A new screenshot folder cannot be resolved
+- **WHEN** resolving a newly chosen input fails after the previous folder was watched
+- **THEN** the previous folder stops supplying its age and status, and the status reads "Can't open the screenshot folder" with details in Diagnostics

@@ -44,7 +44,7 @@ Text shown outside the Diagnostics section of Settings SHALL NOT contain these t
 - **THEN** no string literal other than a widget key contains a listed term, and the check fails naming the file and line when one does
 
 ### Requirement: Times are shown in local time
-History row ages and the answer strip's provenance line SHALL be relative ages (workspace-shell). Other times shown outside the Diagnostics section of Settings SHALL be in the user's local time zone, as a time for today and a date and time for an earlier day, never as a UTC ISO 8601 string. A missing time SHALL be shown as unknown. UTC ISO 8601 times SHALL appear only inside Diagnostics.
+History row ages and the Scanner answer block's and Map card's provenance lines SHALL be relative ages (workspace-shell). Other times shown outside the Diagnostics section of Settings SHALL be in the user's local time zone, as a time for today and a date and time for an earlier day, never as a UTC ISO 8601 string. A missing time SHALL be shown as unknown. UTC ISO 8601 times SHALL appear only inside Diagnostics.
 
 #### Scenario: History row time
 - **WHEN** a history row was observed 3 minutes ago
@@ -56,7 +56,7 @@ History row ages and the answer strip's provenance line SHALL be relative ages (
 
 #### Scenario: Missing flea quote time
 - **WHEN** the flea quote has no source time
-- **THEN** the answer strip and the Updated row of the Scanner's Prices section say "price time unknown"
+- **THEN** the Scanner answer block and Prices Updated row say (and the Map card says the same when it shows the Flea quote) "price time unknown"
 
 #### Scenario: No UTC time in the inspector
 - **WHEN** the Scanner's inspector is open with item data, a price time and progress all known

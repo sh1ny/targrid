@@ -6,23 +6,23 @@ Turns an accepted live scan into the current item selection and its keep/sell de
 ## Requirements
 
 ### Requirement: An accepted scan becomes the current selection
-When a scan is published as accepted for item X, the app SHALL make X the current selection: the answer strip SHALL show X and its decision on Scanner and on Map, and the Scanner's Why and Prices sections SHALL show X's needs and prices. The newest selection SHALL win: an accepted scan, a manual selection, a history selection and a picked scan correction each replace whatever was shown, in the order they happened.
+When a scan is published as accepted for item X, the app SHALL make X the current selection: the Scanner answer block and Map answer card SHALL show X and its decision, and the Scanner's Why and Prices sections SHALL show X's needs and prices. The newest selection SHALL win: an accepted scan, a manual selection, a history selection and a picked scan correction each replace whatever was shown, in the order they happened.
 
 #### Scenario: Accepted scan replaces a manual selection
 - **WHEN** the user has manually selected item A and a scan is then accepted for item B
-- **THEN** the answer strip shows item B and its decision
+- **THEN** the Scanner answer block shows item B and its decision
 
 #### Scenario: Manual selection after a scan
 - **WHEN** a scan was accepted for item B and the user then manually selects item A
-- **THEN** the answer strip shows item A, and a later refresh does not bring back item B
+- **THEN** the Scanner answer block shows item A, and a later refresh does not bring back item B
 
 #### Scenario: Accepted scan while a history row is open
 - **WHEN** the user has a history row for item A open and a scan is accepted for item B
-- **THEN** the history view closes and the answer strip shows item B in the live mode
+- **THEN** the history view closes and the Scanner answer block shows item B in the live mode
 
 #### Scenario: Accepted scan after a correction
 - **WHEN** the user picked item C from a scan's correction offer and a scan is then accepted for item B
-- **THEN** the answer strip shows item B as an accepted scan, no longer labelled as corrected
+- **THEN** the Scanner answer block shows item B as an accepted scan, no longer labelled as corrected
 
 ### Requirement: Scan decisions come from the shared engine
 The decision for a scanned item SHALL be the shared decision engine's result for that item, using the current live-mode catalog, session progress and the winning inspection's detected FIR unless the user overrides it. Unknown evidence SHALL remain Unknown. Every precedence rule SHALL give the same outcome as a manual selection with identical inputs. FIR uncertainty SHALL NOT change item-identity acceptance or request another capture.
@@ -57,11 +57,11 @@ A scan that ends rejected or failed SHALL NOT change the current selection, the 
 
 #### Scenario: Rejected scan with a candidate
 - **WHEN** item A is selected and a scan ends rejected with best candidate C
-- **THEN** the answer strip still shows item A, and no history entry for C is added
+- **THEN** the Scanner answer block still shows item A, and no history entry for C is added
 
 #### Scenario: Failed scan after an accepted one
 - **WHEN** a scan was accepted for item B and the next scan fails at capture
-- **THEN** the answer strip still shows item B with the FIR value the user set
+- **THEN** the Scanner answer block still shows item B with the FIR value the user set
 
 ### Requirement: Each accepted scan is consumed once
 Each accepted scan SHALL become the selection at most once and SHALL be recorded in history at most once. Re-publication, a listener notification without a new accepted scan, a catalog or progress refresh, the periodic age update and opening history SHALL NOT be taken as a new accepted scan.
@@ -72,7 +72,7 @@ Each accepted scan SHALL become the selection at most once and SHALL be recorded
 
 #### Scenario: Unrelated notification
 - **WHEN** a scan was accepted for item B, the user then selects item A by hand, and the scanner then notifies for a phase change with no new accepted scan
-- **THEN** the answer strip still shows item A
+- **THEN** the Scanner answer block still shows item A
 
 ### Requirement: Scans from an older mode or session drive no decision
 A scan SHALL drive a decision only when, at publication, the live mode and the game session are the same as when its trigger was taken, and its item exists in the current catalog of that mode. Otherwise the scan's evidence SHALL still be shown, the selection SHALL stay as it was, and nothing SHALL be recorded.
@@ -98,7 +98,7 @@ Each accepted scan that drives a decision SHALL record activity for its item in 
 
 #### Scenario: History write fails
 - **WHEN** a scan is accepted for item B and the history write fails
-- **THEN** the answer strip shows item B with an error that the scan was not recorded
+- **THEN** the Scanner answer block shows item B with an error that the scan was not recorded
 
 ### Requirement: FIR resets on every new accepted scan
 Each accepted scan that drives a decision SHALL discard the previous manual FIR override and initialise FIR from its own detection, even for the same item. A picked correction and a mode/session change SHALL reset FIR to Unknown. A manual override SHALL affect only the current selection. Repeated publication SHALL NOT reapply detection or clear an override.
@@ -120,15 +120,15 @@ Each accepted scan that drives a decision SHALL discard the previous manual FIR 
 - **THEN** effective FIR remains manual No and neither history nor acceptance time changes
 
 ### Requirement: Scan advice shows its age and stops being current on a mode or session change
-The selection SHALL keep each accepted scan's item, mode, catalog revision, acceptance time and decision at acceptance unchanged. The answer strip SHALL show the current decision for it, and its provenance line SHALL say how long ago it was scanned (workspace-shell). After a mode or session change the scanned item SHALL no longer be shown as current advice.
+The selection SHALL keep each accepted scan's item, mode, catalog revision, acceptance time and decision at acceptance unchanged. The answer Scanner answer block SHALL show the current decision for it, and its provenance line SHALL say how long ago it was scanned (workspace-shell). After a mode or session change the scanned item SHALL no longer be shown as current advice.
 
 #### Scenario: Prices go stale after a scan
 - **WHEN** a scan detects FIR Yes for item B with fresh authorities and no needs, initially shows Flea, and B's Flea quote then becomes older than one hour
-- **THEN** the strip shows Check for B while its original acceptance time, immutable Flea decision at acceptance and recorded Flea history verdict remain unchanged
+- **THEN** the Scanner answer block shows Check for B while its original acceptance time, immutable Flea decision at acceptance and recorded Flea history verdict remain unchanged
 
 #### Scenario: Mode changes after a scan
 - **WHEN** a scan is accepted for item B in PvP and the live mode then changes to PvE
-- **THEN** the strip no longer shows B as current advice and no history entry is added for PvE
+- **THEN** the Scanner answer block no longer shows B as current advice and no history entry is added for PvE
 
 ### Requirement: FIR source and override are visible beside the control
 On Map and Scanner the shared FIR control SHALL show whether its effective value comes from the scan or a manual override. Scan-derived Unknown SHALL name cut-off or unreadable evidence. Choosing any segment, including Unknown, SHALL set a manual override. Manual/history selections and picked corrections SHALL start Unknown without claiming scan detection. No FIR choice SHALL persist to history or settings.
@@ -167,4 +167,3 @@ While the same selection remains current, catalog/progress refresh and age updat
 #### Scenario: Item disappears during refresh
 - **WHEN** a catalog refresh removes the current scanned item's ID
 - **THEN** no decision for that missing item is shown, and its FIR is not applied to another selection
-
