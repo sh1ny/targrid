@@ -319,7 +319,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('correction-query')), 'zzzz');
     await tester.pump();
     expect(find.byKey(const Key('correction-no-match')), findsOneWidget);
-    expect(find.text('No items match'), findsOneWidget);
+    expect(find.text('No items match. Try another name.'), findsOneWidget);
   });
 
   group('the offer fits in the answer strip', () {

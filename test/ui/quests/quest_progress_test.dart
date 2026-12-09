@@ -592,9 +592,10 @@ void main() {
         expect(_inProgress('1 unchecked'), findsNWidgets(2));
         expect(_inProgress('Current loyalty: Unknown'), findsOneWidget);
         expect(
-          _inProgress('Progress could not be read: Progress file locked.'),
+          _inProgress('Check Local progress in Settings.'),
           findsOneWidget,
         );
+        expect(find.textContaining('Progress file locked.'), findsNothing);
       },
     );
   }

@@ -50,12 +50,17 @@ class ScannerSection extends StatelessWidget {
   }
 }
 
-/// The text that stands in for [selection]'s missing item, in the words of
-/// [subject] (`needs` or `prices`).
-String _emptyText(SelectionController selection, String subject) =>
+/// Stands in for [selection]'s missing item in the words of [subject].
+Widget _missingItem(SelectionController selection, String subject) =>
     selection.selectedId == null
-    ? 'Pick or scan an item to see its $subject.'
-    : 'Item data unavailable';
+    ? Text('Pick or scan an item to see its $subject.')
+    : const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Item data unavailable'),
+          Text('See the answer above for what to do next.'),
+        ],
+      );
 
 String _needTotal(num? value) => value == null ? 'Unknown' : formatCount(value);
 
@@ -89,7 +94,7 @@ class WhySection extends StatelessWidget {
       listenable: selection,
       builder: (context, _) {
         final decision = selection.decision;
-        if (decision == null) return Text(_emptyText(selection, 'needs'));
+        if (decision == null) return _missingItem(selection, 'needs');
         final ember = context.ember;
         final warnings = [
           for (final warning in decision.warnings)
@@ -157,7 +162,7 @@ class PricesSection extends StatelessWidget {
         final decision = selection.decision;
         final item = selection.item;
         if (decision == null || item == null) {
-          return Text(_emptyText(selection, 'prices'));
+          return _missingItem(selection, 'prices');
         }
         final fleaSold = decision.fleaEligible != false;
         final fleaPrice = fleaSold ? decision.fleaGross : null;

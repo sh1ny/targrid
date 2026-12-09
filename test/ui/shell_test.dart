@@ -458,6 +458,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('an empty item search asks for a different name', (tester) async {
+    final h = await pumpM1(tester, size: const Size(1660, 870));
+    final search = find.descendant(
+      of: find.byKey(const Key('shell-top-bar')),
+      matching: find.byType(TextField),
+    );
+    await tester.tap(search);
+    await tester.enterText(search, 'no fixture item matches this');
+    await tester.pumpAndSettle();
+    expect(find.text('No matching items. Try another name.'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(h.services.selection.selectedId, isNull);
+  });
+
   testWidgets(
     'workspace-shell: Anchored search results and explicit selection',
     (tester) async {
@@ -2520,72 +2534,78 @@ void main() {
       }
     });
 
-    testWidgets('catalog error and recording stop note stay on the Scanner', (
-      tester,
-    ) async {
-      final root = Directory.systemTemp.createTempSync('blackgrid-guard-');
-      addTearDown(() => root.deleteSync(recursive: true));
-      final writers = <FakeRecordWriter>[];
-      final recorder = ScanFrameRecorder(
-        root: root.path,
-        writerFactory:
-            ({required folder, required token, required onAnswer}) async {
-              final writer = FakeRecordWriter(token, onAnswer);
-              writers.add(writer);
-              return writer;
-            },
-      );
-      final h = await pumpM1(
-        tester,
-        size: const Size(1660, 2400),
-        scanPorts: ScanFakePorts(),
-        scanFrameRecorder: recorder,
-      );
-      await tester.runAsync(() async {
-        await h.services.scanner.setLiveScan(true);
-        await h.services.scanner.settled;
-        await h.services.scanner.setRecording(true);
-      });
-      expect(recorder.status.value.state, ScanRecordingState.on);
-      recorder.record(recordedScan('failure'));
-      writers.single.fail('failure', 'synthetic disk failure');
-      h.failNetwork = true;
-      await tester.runAsync(h.services.catalog.refresh);
-      final error = h.services.catalog.error;
-      expect(error, isNotNull);
-      await tester.pumpAndSettle();
-
-      await expandInspector(tester);
-      expect(find.byKey(const Key('recording-stop-note')), findsOneWidget);
-      expect(
-        find.textContaining('Recording stopped: synthetic disk failure'),
-        findsOneWidget,
-      );
-      // The Scanner no longer carries the catalog error text itself.
-      expect(find.text(error!), findsNothing);
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('status-item-data')),
-          matching: find.text('Item data out of date'),
-        ),
-        findsOneWidget,
-      );
-
-      await tester.runAsync(() async {
-        await tester.tap(find.byKey(const Key('status-item-data')));
+    testWidgets(
+      'Scanner keeps catalog and recording problems in their sections',
+      (tester) async {
+        final root = Directory.systemTemp.createTempSync('blackgrid-guard-');
+        addTearDown(() => root.deleteSync(recursive: true));
+        final writers = <FakeRecordWriter>[];
+        final recorder = ScanFrameRecorder(
+          root: root.path,
+          writerFactory:
+              ({required folder, required token, required onAnswer}) async {
+                final writer = FakeRecordWriter(token, onAnswer);
+                writers.add(writer);
+                return writer;
+              },
+        );
+        final h = await pumpM1(
+          tester,
+          size: const Size(1660, 2400),
+          scanPorts: ScanFakePorts(),
+          scanFrameRecorder: recorder,
+        );
+        await tester.runAsync(() async {
+          await h.services.scanner.setLiveScan(true);
+          await h.services.scanner.settled;
+          await h.services.scanner.setRecording(true);
+        });
+        expect(recorder.status.value.state, ScanRecordingState.on);
+        recorder.record(recordedScan('failure'));
+        writers.single.fail('failure', 'synthetic disk failure');
+        h.failNetwork = true;
+        await tester.runAsync(h.services.catalog.refresh);
+        final error = h.services.catalog.error;
+        expect(error, isNotNull);
         await tester.pumpAndSettle();
-      });
-      await pumpUntilComplete(tester, () => h.services.localProgress.settled);
-      await tester.pumpAndSettle();
 
-      expect(find.byType(SettingsPage), findsOneWidget);
-      final section = find.byKey(const Key('settings-item-data'));
-      expect(section, findsOneWidget);
-      expect(
-        find.descendant(of: section, matching: find.text(error)),
-        findsOneWidget,
-      );
-    });
+        await expandInspector(tester);
+        expect(find.byKey(const Key('recording-stop-note')), findsOneWidget);
+        expect(
+          find.textContaining('Recording stopped: synthetic disk failure'),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('answer-strip')),
+            matching: find.text(error!),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('status-item-data')),
+            matching: find.text('Item data out of date'),
+          ),
+          findsOneWidget,
+        );
+
+        await tester.runAsync(() async {
+          await tester.tap(find.byKey(const Key('status-item-data')));
+          await tester.pumpAndSettle();
+        });
+        await pumpUntilComplete(tester, () => h.services.localProgress.settled);
+        await tester.pumpAndSettle();
+
+        expect(find.byType(SettingsPage), findsOneWidget);
+        final section = find.byKey(const Key('settings-item-data'));
+        expect(section, findsOneWidget);
+        expect(
+          find.descendant(of: section, matching: find.text(error)),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets('the Scanner inspector shows no UTC time', (tester) async {
       tester.view.physicalSize = const Size(1660, 2400);

@@ -21,6 +21,37 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
+    'marker absence follows exclusive floors and additive base geometry',
+    () async {
+      final controller = _controller(
+        markers: [
+          {..._marker('stay', 'extracts', 8, 24), 'floorId': 'Base'},
+        ],
+      );
+      addTearDown(controller.dispose);
+      controller.updateViewport(const Size(320, 320));
+      await controller.initialize(selectedMapId: 'interchange');
+      controller.showOnlyFloor('Upper');
+      expect(
+        controller.markerAvailability.reason,
+        MapMarkerAvailability.matches,
+      );
+      await controller.selectPersistedMap('icebreaker');
+      final upper = controller.activeMarkers.singleWhere(
+        (marker) => marker.id == 'upper',
+      );
+      controller.publishMarkers({
+        'icebreaker': [upper],
+      }, changed: true);
+      controller.showOnlyFloor('Base');
+      expect(
+        controller.markerAvailability.reason,
+        MapMarkerAvailability.emptyFloor,
+      );
+    },
+  );
+
+  test(
     'OR search dims hazards and keeps their outline hits; category hides both',
     () async {
       final controller = _controller(

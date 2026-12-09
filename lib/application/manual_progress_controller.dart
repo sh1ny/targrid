@@ -236,9 +236,7 @@ class ManualProgressController extends ChangeNotifier {
     if (_mode == GameMode.unknown) return null;
     if (!_access.loaded) {
       final error = _access.loadError;
-      return error == null
-          ? null
-          : 'Local progress could not be loaded: $error';
+      return error == null ? null : 'Local progress could not be loaded.';
     }
     if (_access.unavailableModes.contains(_mode)) {
       return 'This wipe cannot be read.';
@@ -859,9 +857,8 @@ class ManualProgressController extends ChangeNotifier {
               }
             }
           }
-        case ProgressFailure<LocalProgressSnapshot>(:final failure):
-          _readError =
-              'Progress could not be read: ${_failureMessage(failure)}';
+        case ProgressFailure<LocalProgressSnapshot>():
+          _readError = 'Progress could not be read.';
       }
       _loading = false;
     }

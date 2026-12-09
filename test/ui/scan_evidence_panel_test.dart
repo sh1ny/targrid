@@ -176,7 +176,7 @@ void main() {
 
     expect(_text(tester, 'scan-phase'), 'Trying a wider scan…');
     expect(_anyTextHas(tester, 'fallback'), isFalse);
-    expect(find.text('No scan published yet'), findsOneWidget);
+    expect(find.text('No scans yet'), findsNothing);
   });
 
   testWidgets('superseded scan shows only the newer phase', (tester) async {
@@ -202,7 +202,7 @@ void main() {
     expect(_text(tester, 'scan-phase'), 'Reading the item…');
     expect(find.text('Trying a wider scan…'), findsNothing);
     expect(rig.coordinator.latest, isNull);
-    expect(find.text('No scan published yet'), findsOneWidget);
+    expect(find.text('No scans yet'), findsNothing);
     expect(find.byKey(const Key('scan-end')), findsNothing);
   });
 
@@ -229,7 +229,7 @@ void main() {
   testWidgets('before any scan it says none is published', (tester) async {
     await _pump(tester);
 
-    expect(find.text('No scan published yet'), findsOneWidget);
+    expect(find.text('No scans yet'), findsOneWidget);
     expect(find.byKey(const Key('scan-item')), findsNothing);
     expect(find.byKey(const Key('scan-phase')), findsNothing);
     expect(find.text('None yet'), findsNothing);
@@ -343,6 +343,7 @@ void main() {
       await reportPublished(rig.coordinator, 1);
     });
     await tester.pump();
+    expect(find.text('Try scanning the item again.'), findsOneWidget);
 
     expect(
       _text(tester, 'scan-reason'),

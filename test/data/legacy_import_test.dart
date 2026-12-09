@@ -539,6 +539,27 @@ void main() {
       );
     }
   });
+
+  test('malformed files do not expose decoder input or offsets', () {
+    for (final bytes in [
+      utf8.encode('not valid private/fixture'),
+      [0xff],
+    ]) {
+      expect(
+        () => parseLegacySources({'history': bytes}),
+        throwsA(
+          isA<FormatException>()
+              .having(
+                (error) => error.message,
+                'message',
+                'The chosen file is not valid legacy data.',
+              )
+              .having((error) => error.source, 'source', isNull)
+              .having((error) => error.offset, 'offset', isNull),
+        ),
+      );
+    }
+  });
   test('Labs legacy 0 to native 1 conversion ordinary and off-map with direct revision 1 preservation', () {
     final origin = convertLabsLegacy(0, 0);
     expect(origin.$1, closeTo(6.925 / 175, 1e-10));

@@ -73,7 +73,16 @@ void main() {
             expect(
               find.descendant(
                 of: strip,
-                matching: find.text('Item data unavailable'),
+                matching: find.textContaining('the history row is kept'),
+              ),
+              findsOneWidget,
+            );
+            expect(
+              find.descendant(
+                of: strip,
+                matching: find.text(
+                  'Close history to pick or scan another item.',
+                ),
               ),
               findsOneWidget,
             );

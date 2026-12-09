@@ -33,7 +33,10 @@ final class ReadLatestNoScreenshot extends ReadLatestOutcome {
 
 /// The folder or its newest screenshot could not be read.
 final class ReadLatestUnavailable extends ReadLatestOutcome {
-  const ReadLatestUnavailable();
+  const ReadLatestUnavailable(this.reason);
+
+  /// The cause of this read, even if a watch update has since arrived.
+  final ScreenshotReadFailure reason;
 }
 
 /// The read was overtaken by a newer read, a screenshot, a context change or
@@ -432,8 +435,8 @@ class MapSessionController extends ChangeNotifier {
               : const ReadLatestApplied();
         case ScreenshotEmpty():
           return const ReadLatestNoScreenshot();
-        case ScreenshotUnavailable():
-          return const ReadLatestUnavailable();
+        case ScreenshotUnavailable(:final reason):
+          return ReadLatestUnavailable(reason);
         case ScreenshotDiscarded():
           return const ReadLatestSuperseded();
       }

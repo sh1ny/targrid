@@ -300,6 +300,12 @@ void main() {
     );
     await pumpQuests(tester, h.quests, inspector: true);
     expect(_inside('No quest selected'), findsOneWidget);
+    expect(
+      _inside(
+        'Choose a quest on the Tree to see its prerequisites and rewards.',
+      ),
+      findsOneWidget,
+    );
     h.quests.chooseReward('marker');
     await tester.pumpAndSettle();
     expect(_inside('No quest selected'), findsNothing);

@@ -871,7 +871,7 @@ Two controls stay on the work screens because they belong to what is in front of
   - Without one: "No item data yet" over its message, and "Refresh".
   - The banner never rewrites the cause and never promises an automatic retry: a failed automatic refresh is not retried.
 - **Wording.** The player's words; no "published", "pipeline", ids or error codes outside Diagnostics; every state names the next step.
-- **Map without markers.** A map that shows no markers says why, in the compact form as a map float in the top band (X18): when switched-off groups hide them, which ones ("Quests and Loot are off"); when the current floor has none of the visible groups, "No markers on this floor"; when the groups are on but the marker search or the quest filters hide every marker, "Filters hide every marker" with a "Show filters" action that opens the inspector's Markers tab.
+- **Map without markers.** The compact note sits below any other Map floats in the top band (X18). It names the switched-off groups when those hide all markers ("Quests and Loot are off"), uses "No markers on this floor" when there are none on the visible floors, and uses "Filters hide every marker" when the quest filters remove the remaining markers. A marker search still dims nonmatches without hiding them (X13). When nothing matches and no bubble is open, the note says "No markers match your search". Both filter notes offer "Show filters" and open the inspector's Markers tab.
 
 ## Owner decisions (2026-11-06)
 

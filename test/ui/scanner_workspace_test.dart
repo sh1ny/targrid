@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:drift/native.dart';
+import 'package:targrid/data/database.dart';
 import 'package:targrid/application/selection_controller.dart';
 import 'package:targrid/data/scan_frame_recorder.dart';
 import 'package:targrid/domain/catalog.dart';
@@ -171,7 +174,84 @@ Future<M1Harness> _scannerWithItem(
   return h;
 }
 
+class _HistoryReadDatabase extends BlackgridDatabase {
+  _HistoryReadDatabase() : super(NativeDatabase.memory());
+  Completer<CatalogSnapshot?>? historyRead;
+
+  @override
+  Future<CatalogSnapshot?> loadCatalog(GameMode mode) =>
+      mode == GameMode.pve && historyRead != null
+      ? historyRead!.future
+      : super.loadCatalog(mode);
+}
+
 void main() {
+  testWidgets(
+    'live catalog failure keeps the Scanner answer and offers Refresh',
+    (tester) async {
+      final h = await _scannerWithItem(tester, const Size(1660, 870));
+      final selection = h.services.selection;
+      final currentItem = selection.item;
+      h.offline = true;
+      await tester.runAsync(h.services.catalog.refresh);
+      await tester.pumpAndSettle();
+      final answer = find.byKey(const Key('answer-strip'));
+      for (final content in [
+        find.text('Item data out of date'),
+        find.text(h.services.catalog.error!),
+        find.widgetWithText(OutlinedButton, 'Refresh'),
+        find.text(currentItem!.name),
+      ]) {
+        expect(find.descendant(of: answer, matching: content), findsOneWidget);
+      }
+      expect(selection.item, same(currentItem));
+      expect(selection.decision, isNotNull);
+    },
+  );
+
+  testWidgets('history opening and failure retain the existing exit actions', (
+    tester,
+  ) async {
+    final db = _HistoryReadDatabase();
+    final h = await pumpM1(tester, database: db);
+    await tester.tap(find.byKey(const Key('nav-scanner')));
+    final row = (await tester.runAsync(
+      () => db.recordActivity('earlier-item', GameMode.pve, fixtureNow),
+    ))!;
+    h.offline = true;
+    await tester.runAsync(h.services.catalog.refresh);
+    final gate = db.historyRead = Completer<CatalogSnapshot?>();
+    final open = h.services.selection.openHistory(row);
+    final answer = find.byKey(const Key('answer-strip'));
+    final catalogBanner = find.descendant(
+      of: answer,
+      matching: find.text('Item data out of date'),
+    );
+    final close = find.byTooltip('Close history inspection');
+    try {
+      await tester.pumpAndSettle();
+      expect(find.text('Opening saved item data…'), findsOneWidget);
+      expect(find.descendant(of: answer, matching: close), findsOneWidget);
+      expect(catalogBanner, findsNothing);
+    } finally {
+      gate.completeError(StateError('private/fixture'));
+    }
+    await open;
+    await tester.pumpAndSettle();
+    expect(find.text('Saved item data could not be opened.'), findsOneWidget);
+    expect(
+      find.text('Close history to pick or scan another item.'),
+      findsOneWidget,
+    );
+    expect(catalogBanner, findsNothing);
+    expect(find.textContaining('private/fixture'), findsNothing);
+    expect(h.services.selection.historyRow, same(row));
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(h.services.selection.historyRow, isNull);
+    expect(catalogBanner, findsOneWidget);
+  });
+
   testWidgets('scanner-workspace: Wide window places Why beside Prices', (
     tester,
   ) async {
@@ -325,12 +405,20 @@ void main() {
     final unavailable = _FakeSelection()..selectedId = 'item-x';
     await _mountWhy(tester, unavailable);
     expect(find.text('Item data unavailable'), findsOneWidget);
+    expect(
+      find.text('See the answer above for what to do next.'),
+      findsOneWidget,
+    );
     expect(find.text('Pick or scan an item to see its needs.'), findsNothing);
     expect(find.byKey(const Key('why-summary')), findsNothing);
 
     final noPrices = _FakeSelection()..selectedId = 'item-x';
     await _mountPrices(tester, noPrices);
     expect(find.text('Item data unavailable'), findsOneWidget);
+    expect(
+      find.text('See the answer above for what to do next.'),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('prices-flea')), findsNothing);
   });
 
@@ -547,8 +635,12 @@ void main() {
     expect(
       find.descendant(
         of: _section('Scan evidence'),
-        matching: find.text('No scan published yet'),
+        matching: find.text('No scans yet'),
       ),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Turn on Live scan in the status bar to start scanning.'),
       findsOneWidget,
     );
     expect(

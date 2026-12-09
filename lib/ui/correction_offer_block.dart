@@ -130,7 +130,7 @@ class _CorrectionOfferBlockState extends State<CorrectionOfferBlock> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Text(
-                'No items match',
+                'No items match. Try another name.',
                 key: const Key('correction-no-match'),
                 style: theme.textTheme.bodySmall,
               ),

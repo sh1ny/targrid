@@ -174,7 +174,7 @@ class _TopItemSearchState extends State<TopItemSearch> {
                         if (count == 0)
                           const Padding(
                             padding: EdgeInsets.all(12),
-                            child: Text('No matching items'),
+                            child: Text('No matching items. Try another name.'),
                           )
                         else
                           Flexible(

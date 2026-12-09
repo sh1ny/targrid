@@ -75,11 +75,11 @@ When the app selects a known mode, at launch or by switching, and its cached loa
 
 #### Scenario: Launch with no cache
 - **WHEN** the app launches into a known mode with no cached snapshot, and the source returns a valid catalog
-- **THEN** the status is `missing` once the cached load ends, then `loading` while the fetch is in flight, exactly one fetch is made, and the status then becomes `current`
+- **THEN** the status is `missing` once the cached load ends, then `loading` while the fetch is in flight, exactly one fetch is made for that mode, and the status then becomes `current`
 
 #### Scenario: Unreadable cache still refreshes
-- **WHEN** the cached catalog for the selected known mode fails to load
-- **THEN** the status is first `failed` with "Stored catalog unavailable", then exactly one fetch is made, and its valid result makes the status `current`
+- **WHEN** the cached catalog for the selected known mode fails to load and no download has failed
+- **THEN** the status is first `failed` with "Saved item data could not be opened.", then exactly one fetch is made, and its valid result makes the status `current`
 
 #### Scenario: Unknown mode makes no request
 - **WHEN** the selected mode is `unknown`, at launch or by switching
@@ -96,6 +96,10 @@ When the app selects a known mode, at launch or by switching, and its cached loa
 #### Scenario: Manual refresh during the automatic one
 - **WHEN** the user presses Refresh while the automatic refresh for the same mode is in flight
 - **THEN** no second fetch is made, and both complete with the one fetch's result
+
+#### Scenario: A late cache error does not replace a failed download
+- **WHEN** the current mode's download fails before its initial cache read, and that cache read subsequently fails too
+- **THEN** the catalog keeps the download's cause and no snapshot is shown
 
 ### Requirement: A failed automatic catalog refresh is not retried
 A failed automatic catalog refresh SHALL keep the last-good snapshot and SHALL NOT be retried automatically. The next fetch for that mode SHALL happen only on a manual refresh or a later selection of a mode.

@@ -445,6 +445,10 @@ void main() {
     expect(_addPin, findsOneWidget);
     expect(find.text('Add pin'), findsOneWidget);
     expect(find.text('No saved pins for this map'), findsOneWidget);
+    expect(
+      find.text('Use Add pin to mark a place on this map.'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('map-controls: Removal while saving', (tester) async {

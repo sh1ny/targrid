@@ -28,6 +28,7 @@ final class _FakeStore implements LocalStatsStore {
   final totalsByMode = <GameMode, LocalStatsTotals>{};
   DateTime? sinceValue;
   bool failRead = false;
+  Future<void>? beforeRead;
   bool failRecord = false;
   bool failClear = false;
   final cleared = <DateTime>[];
@@ -51,6 +52,7 @@ final class _FakeStore implements LocalStatsStore {
 
   @override
   Future<LocalStatsTotals> readTotals(GameMode mode) async {
+    if (beforeRead case final gate?) await gate;
     if (failRead) throw StateError('read');
     return totalsByMode[mode] ?? LocalStatsTotals.empty;
   }
@@ -177,8 +179,80 @@ void main() {
     await open(tester);
 
     expect(find.text('No raids or flea sales counted yet.'), findsOneWidget);
+    expect(
+      find.text('Targrid counts raids and flea sales from the game logs.'),
+      findsOneWidget,
+    );
     expect(find.textContaining('Raids counted'), findsNothing);
   });
+
+  testWidgets('a failed first read never reports empty stats', (tester) async {
+    store.failRead = true;
+    await open(tester);
+    expect(find.text(localStatsReadErrorMessage), findsOneWidget);
+    expect(
+      find.text('Restart Targrid to try reading stats again.'),
+      findsOneWidget,
+    );
+    expect(find.text('No raids or flea sales counted yet.'), findsNothing);
+    expect(find.textContaining('Raids counted:'), findsNothing);
+  });
+
+  testWidgets('Stats names the first read instead of showing empty totals', (
+    tester,
+  ) async {
+    final gate = Completer<void>();
+    store.beforeRead = gate.future;
+    store.totalsByMode[GameMode.pvp] = _totals(sales: 3);
+    try {
+      await open(tester);
+      expect(find.text('Loading stats…'), findsOneWidget);
+      expect(find.text('No raids or flea sales counted yet.'), findsNothing);
+      expect(find.textContaining('Flea sales:'), findsNothing);
+    } finally {
+      gate.complete();
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Loading stats…'), findsNothing);
+    expect(find.text('Flea sales: 3'), findsOneWidget);
+  });
+
+  for (final sales in [0, 2]) {
+    testWidgets(
+      sales == 0
+          ? 'a failed reread retains known empty totals'
+          : 'a failed reread retains already loaded totals',
+      (tester) async {
+        store.totalsByMode[GameMode.pvp] = _totals(sales: sales);
+        await open(tester);
+        store.failRead = true;
+        lifecycle.add(
+          FleaSoldTransition(
+            LogRecordId('log_a', LogFile.application, 1),
+            DateTime(2026, 11, 2, 9),
+            'synthetic-item',
+            1,
+            500,
+            GameMode.pvp,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final warning = find.text(localStatsReadErrorMessage);
+        final shown = find.text(
+          sales == 0
+              ? 'No raids or flea sales counted yet.'
+              : 'Flea sales: $sales',
+        );
+        expect(warning, findsOneWidget);
+        expect(shown, findsOneWidget);
+        expect(
+          tester.getBottomLeft(warning).dy,
+          lessThan(tester.getTopLeft(shown).dy),
+        );
+        expect(find.text('Flea sales: ${sales + 1}'), findsNothing);
+      },
+    );
+  }
 
   testWidgets('an unknown mode says stats show once the mode is known', (
     tester,

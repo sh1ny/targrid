@@ -7,6 +7,7 @@ import 'labels.dart';
 import 'ember/blackgrid_tokens.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
+import 'ember/view_states.dart';
 
 /// Opens the Stats dialog for [controller] and, once it closes, drops the
 /// clear failure message so it does not outlive the dialog.
@@ -69,26 +70,46 @@ class StatsDialog extends StatelessWidget {
   List<Widget> _body(BuildContext context) {
     final muted = EmberType.label.copyWith(color: context.ember.inkTertiary);
     final totals = controller.totals;
+    final loaded = controller.hasLoadedTotals;
+    final readError = controller.readError;
     return [
-      Text("Counted from the game's logs.", style: muted),
+      if (loaded && !totals.isEmpty)
+        Text("Counted from the game's logs.", style: muted),
       Text(
         controller.since == null
             ? 'Counted since stats began'
             : 'Counted since ${localTimeLabel(controller.since, now: DateTime.now())}',
         style: muted,
       ),
-      const SizedBox(height: 12),
-      if (!controller.modeKnown)
-        const Text('Stats show once the game mode is known.')
-      else if (totals.isEmpty)
-        const Text('No raids or flea sales counted yet.')
-      else
+      const SizedBox(height: EmberSpace.md),
+      if (readError != null)
+        EmberStateBanner(
+          title: readError,
+          message: 'Restart Targrid to try reading stats again.',
+          tone: loaded ? EmberBannerTone.warning : EmberBannerTone.error,
+        ),
+      if (!controller.modeKnown) ...[
+        const Text('Stats show once the game mode is known.'),
+        const Text('Choose a game mode in the top bar.'),
+      ] else if (!loaded) ...[
+        if (readError == null)
+          const EmberLoadingState(
+            label: 'Loading stats…',
+            rowHeight: EmberSize.row,
+          ),
+      ] else if (totals.isEmpty)
+        const EmberEmptyState(
+          panel: true,
+          icon: Icons.bar_chart_outlined,
+          title: 'No raids or flea sales counted yet.',
+          instruction:
+              'Targrid counts raids and flea sales from the game logs.',
+        )
+      else ...[
+        if (readError != null) const SizedBox(height: EmberSpace.md),
         ..._totals(context, totals),
-      for (final message in [
-        controller.readError,
-        controller.writeError,
-        controller.clearError,
-      ])
+      ],
+      for (final message in [controller.writeError, controller.clearError])
         if (message != null)
           Padding(
             padding: const EdgeInsets.only(top: 8),

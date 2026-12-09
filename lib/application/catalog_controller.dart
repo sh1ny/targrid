@@ -57,6 +57,10 @@ class CatalogController extends ChangeNotifier
   CatalogStatus status = CatalogStatus.missing;
   String? error;
   CatalogFailure? _failure;
+
+  /// The current download failure, or `null` for a cache read failure.
+  CatalogFailure? get failure => _failure;
+
   int authorityVersion = 0;
   int _generation = 0;
   int _refreshPublication = 0;
@@ -145,15 +149,17 @@ class CatalogController extends ChangeNotifier
           : await _questViewFor(cached);
       if (!_cacheCanPublish(generation, refreshPublication)) return;
       _accept(cached, view);
-      status = cached == null ? CatalogStatus.missing : CatalogStatus.stale;
-      // A refresh that failed first described the failure without this cache.
       if (_failure case final failure?) {
+        status = cached == null ? CatalogStatus.failed : CatalogStatus.stale;
         error = catalogFailureMessage(failure, kept: cached != null);
+      } else if (!_refreshes.containsKey(value)) {
+        status = cached == null ? CatalogStatus.missing : CatalogStatus.stale;
       }
     } on Object {
       if (!_cacheCanPublish(generation, refreshPublication)) return;
+      if (_failure != null || _refreshes.containsKey(value)) return;
       status = CatalogStatus.failed;
-      error = 'Stored catalog unavailable';
+      error = 'Saved item data could not be opened.';
     }
     _publish();
   }

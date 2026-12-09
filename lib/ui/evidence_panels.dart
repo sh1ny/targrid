@@ -14,6 +14,7 @@ import 'panels.dart';
 import 'ember/blackgrid_tokens.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
+import 'ember/view_states.dart';
 import 'verdict_plate.dart' show DashedBorderPainter;
 
 /// The evidence line for the newest items source update in [snapshot].
@@ -398,8 +399,11 @@ class HistoryPanel extends StatelessWidget {
     ]),
     builder: (context, _) {
       final ember = context.ember;
-      final rows = services.history.rows;
-      final error = services.history.error;
+      final history = services.history;
+      final rows = history.rows;
+      final readError = history.readError;
+      final readWarning = history.readWarning;
+      final recordError = history.recordError;
       return CustomScrollView(
         key: const PageStorageKey('history-scroll'),
         // Rows past the edge would otherwise request their icons.
@@ -424,22 +428,39 @@ class HistoryPanel extends StatelessWidget {
                     'Items you picked or scanned',
                     style: EmberType.label.copyWith(color: ember.inkSecondary),
                   ),
-                  if (error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: EmberSpace.sm),
-                      child: Text(
-                        error,
-                        style: EmberType.body.copyWith(color: ember.errInk),
-                      ),
+                  const SizedBox(height: EmberSpace.sm),
+                  if (!history.readFinished)
+                    const EmberLoadingState(
+                      label: 'Reading recent items…',
+                      rowHeight: 38,
+                    )
+                  else if (readError != null)
+                    EmberStateBanner(
+                      title: readError,
+                      message: 'Restart Targrid to try reading history again.',
+                      tone: rows.isEmpty
+                          ? EmberBannerTone.error
+                          : EmberBannerTone.warning,
+                    )
+                  else if (readWarning != null)
+                    EmberStateBanner(
+                      title: 'Some recent items could not be read',
+                      message: readWarning,
+                      tone: EmberBannerTone.warning,
+                    )
+                  else if (rows.isEmpty)
+                    const EmberEmptyState(
+                      panel: true,
+                      icon: Icons.history,
+                      title: 'No items yet.',
+                      instruction: 'Pick or scan an item to add it here.',
                     ),
-                  if (rows.isEmpty && error == null)
+                  if (recordError != null)
                     Padding(
                       padding: const EdgeInsets.only(top: EmberSpace.sm),
                       child: Text(
-                        'No items yet.',
-                        style: EmberType.body.copyWith(
-                          color: ember.inkSecondary,
-                        ),
+                        recordError,
+                        style: EmberType.body.copyWith(color: ember.errInk),
                       ),
                     ),
                 ],

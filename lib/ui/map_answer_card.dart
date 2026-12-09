@@ -48,6 +48,80 @@ final class _MapFloatText {
       3 * _noticeGap;
 }
 
+final class _MapStateNote {
+  const _MapStateNote(
+    this.title,
+    this.message, {
+    this.actionLabel,
+    this.onAction,
+    this.actionFocus,
+    this.tone = EmberBannerTone.neutral,
+  });
+
+  final String title;
+  final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final FocusNode? actionFocus;
+  final EmberBannerTone tone;
+
+  double minimumWidth(_MapFloatText measure) =>
+      2 * EmberSpace.md +
+      math.max(
+        measure.width(title, EmberType.uiHeading),
+        onAction == null
+            ? 0
+            : 32 + measure.width(actionLabel!, EmberType.control),
+      );
+
+  Widget build(String key) => Theme(
+    data: _mapNoticeTheme,
+    child: EmberStateBanner(
+      key: Key(key),
+      title: title,
+      message: message,
+      tone: tone,
+      action: onAction == null
+          ? null
+          : OutlinedButton(
+              focusNode: actionFocus,
+              onPressed: onAction,
+              child: Text(actionLabel!),
+            ),
+    ),
+  );
+}
+
+String _offMarkerTitle(
+  Set<String> keys,
+  List<String> applicable,
+  Map<String, bool> visibility,
+) {
+  final labels = <String>[];
+  for (final (label, groupKeys) in markerCategoryGroups) {
+    if (!groupKeys.any(keys.contains)) continue;
+    final otherCategoryOn = groupKeys.any(
+      (key) =>
+          applicable.contains(key) &&
+          !keys.contains(key) &&
+          visibility[key] != false,
+    );
+    if (otherCategoryOn) {
+      labels.addAll(groupKeys.where(keys.contains).map(markerCategoryLabel));
+    } else {
+      labels.add(groupKeys.singleOrNull == 'CustomPins' ? 'Saved pins' : label);
+    }
+  }
+  return switch (labels) {
+    [] => 'Marker switches are off',
+    [final only]
+        when const {'Danger', 'Loot', 'Loose loot', 'Utility'}.contains(only) =>
+      '$only is off',
+    [final only] => '$only are off',
+    [...final first, final last] => '${first.join(', ')} and $last are off',
+  };
+}
+
 final class _MapAnswerData {
   _MapAnswerData(
     this.item,

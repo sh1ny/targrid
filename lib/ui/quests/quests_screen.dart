@@ -8,6 +8,7 @@ import '../../domain/number_text.dart';
 import '../ember/blackgrid_tokens.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
+import '../ember/view_states.dart';
 import '../labels.dart';
 import 'quest_canvas.dart';
 import 'quest_navigation.dart';
@@ -507,44 +508,35 @@ class QuestsScreenState extends State<QuestsScreen> {
           ),
         ],
         const SizedBox(height: 10),
-        if ((area is QuestReady ? q.progress.progressUnavailableReason : null)
-            case final reason?) ...[
-          _QuestBanner(
-            title: "Progress can't be read for ${modeLabel(q.mode)}",
-            message: reason,
-          ),
+        if (area is QuestReady &&
+            q.progress.progressUnavailableReason != null) ...[
+          QuestProgressReadNotice(mode: q.mode),
           const SizedBox(height: 10),
         ],
         Expanded(
           child: _QuestPane(
             child: switch (area) {
               QuestReady() => _ready(q.view!, q.currentTrader!),
-              QuestNoMode() => const Center(child: Text('Choose a game mode')),
-              QuestLoading() => const Center(child: Text('Loading quest data')),
-              QuestNoData() => Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'No quest data for ${modeLabel(q.mode)} yet',
-                      style: EmberType.title,
-                    ),
-                    OutlinedButton(
-                      onPressed: widget.onOpenItemData,
-                      child: const Text('Open item data in Settings'),
-                    ),
-                  ],
-                ),
+              QuestNoMode() ||
+              QuestLoading() ||
+              QuestNoData() => QuestDataPlaceholder(
+                mode: q.mode,
+                loading: area is QuestLoading,
+                onOpenItemData: widget.onOpenItemData,
               ),
               QuestInvalid(:final cause) => Align(
                 alignment: Alignment.topCenter,
                 child: Padding(
                   padding: const EdgeInsets.all(12),
-                  child: _QuestBanner(
+                  child: EmberStateBanner(
                     title: "Quest prerequisites in this data can't be drawn",
                     message:
                         '$cause Prices, item advice and quest progress are not affected. Refreshing item data may fix it.',
-                    action: widget.onOpenItemData,
+                    tone: EmberBannerTone.error,
+                    action: OutlinedButton(
+                      onPressed: widget.onOpenItemData,
+                      child: const Text('Open item data in Settings'),
+                    ),
                   ),
                 ),
               ),
@@ -561,8 +553,10 @@ class QuestsScreenState extends State<QuestsScreen> {
       final colors = context.ember;
       final name = trader.name;
       if (view.localIds.isEmpty) {
-        return Center(
-          child: Text('No quests from $name in ${modeLabel(q.mode)}'),
+        return EmberEmptyState(
+          icon: Icons.account_tree_outlined,
+          title: 'No quests from $name in ${modeLabel(q.mode)}',
+          instruction: 'Choose another trader to see their quests.',
         );
       }
       _layout(view, constraints.maxWidth);
@@ -1012,58 +1006,6 @@ class _Legend extends StatelessWidget {
           'Other trader',
         ),
       ],
-    );
-  }
-}
-
-class _QuestBanner extends StatelessWidget {
-  const _QuestBanner({required this.title, required this.message, this.action});
-  final String title;
-  final String message;
-  final VoidCallback? action;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.ember;
-    final error = action != null;
-    final ink = error ? colors.errInk : colors.warnInk;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: error ? colors.errBg : colors.warnBg,
-        border: Border.all(color: error ? colors.errLine : colors.warnLine),
-        borderRadius: BorderRadius.circular(EmberRadius.l),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(
-              error ? Icons.error_outline : Icons.info_outline,
-              color: ink,
-              size: 16,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: EmberType.control.copyWith(color: ink)),
-                  Text(message, style: EmberType.body.copyWith(color: ink)),
-                  if (action != null) ...[
-                    const SizedBox(height: 6),
-                    OutlinedButton(
-                      onPressed: action,
-                      child: const Text('Open item data in Settings'),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

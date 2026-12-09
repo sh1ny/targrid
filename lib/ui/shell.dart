@@ -93,6 +93,7 @@ class _BlackgridShellState extends State<BlackgridShell>
   final _inspectorScope = FocusScopeNode(
     traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
   );
+  final _markerSearchFocus = FocusNode(debugLabel: 'Find markers');
   final _query = TextEditingController();
   final _searchFocus = FocusNode(debugLabel: 'Item search');
   final _searchOpener = FocusNode(debugLabel: 'Compact search');
@@ -177,6 +178,7 @@ class _BlackgridShellState extends State<BlackgridShell>
     _questProgress.dispose();
     _query.dispose();
     _searchFocus.dispose();
+    _markerSearchFocus.dispose();
     _searchOpener.dispose();
     _mapInspector.dispose();
     _inspectorFocus.dispose();
@@ -194,6 +196,24 @@ class _BlackgridShellState extends State<BlackgridShell>
         final first = FocusTraversalGroup.of(context)
             .findFirstFocus(_inspectorScope);
         (first ?? _inspectorScope).requestFocus();
+      }
+    });
+  }
+
+  void _showMapFilters(FocusNode opener) {
+    _questInspectorOpener = null;
+    _inspectorOpener = opener;
+    _mapInspector.value = (
+      tab: MapInspectorTab.markers,
+      marker: _mapInspector.value.marker,
+    );
+    _setInspectorOpen(true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          _inspectorOpen &&
+          _area == 0 &&
+          _mapInspector.value.tab == MapInspectorTab.markers) {
+        _markerSearchFocus.requestFocus();
       }
     });
   }
@@ -560,6 +580,7 @@ class _BlackgridShellState extends State<BlackgridShell>
                       services: widget.services,
                       onOpenMapsSettings: () =>
                           _openSettings(section: SettingsSection.maps),
+                      onShowFilters: _showMapFilters,
                       onOpenScanner: () => _selectArea(1),
                       showAnswer: !_utilityDialogOpen,
                       onMarkerWithoutBubble: _reportMarkerWithoutBubble,
@@ -657,6 +678,7 @@ class _BlackgridShellState extends State<BlackgridShell>
                                 marker: use.marker,
                               ),
                               markerWithoutBubble: use.marker,
+                              markerSearchFocus: _markerSearchFocus,
                             ),
                           ),
                         }

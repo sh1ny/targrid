@@ -1056,6 +1056,7 @@ void main() {
 
       expect(button(tester, 'Refresh item data').onPressed, isNull);
       expect(button(tester, 'Refresh map data').onPressed, isNull);
+      expect(find.text('Choose a game mode in the top bar.'), findsWidgets);
     });
 
     testWidgets('settings-page: No map data available', (tester) async {
@@ -1066,6 +1067,7 @@ void main() {
 
       expect(button(tester, 'Refresh map data').onPressed, isNull);
       expect(button(tester, 'Refresh item data').onPressed, isNotNull);
+      expect(find.text('Check Maps in Settings.'), findsOneWidget);
     });
 
     testWidgets('catalog-authority: Failure shown in the panel', (
@@ -1080,7 +1082,10 @@ void main() {
       await _show(tester, section);
 
       expect(
-        find.descendant(of: section, matching: find.text('Out of date')),
+        find.descendant(
+          of: section,
+          matching: find.text('Item data out of date'),
+        ),
         findsOneWidget,
       );
       final error = find.descendant(
@@ -1093,7 +1098,7 @@ void main() {
       expect(error, findsOneWidget);
       expect(
         tester.widget<Text>(error).style?.color,
-        tester.element(error).ember.errInk,
+        tester.element(error).ember.warnInk,
       );
     });
 

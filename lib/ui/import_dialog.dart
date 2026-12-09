@@ -8,6 +8,7 @@ import 'labels.dart';
 import 'ember/blackgrid_tokens.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
+import 'ember/view_states.dart';
 import 'settings/settings_row.dart';
 
 Future<void> showLegacyImport(BuildContext context, AppServices services) =>
@@ -27,12 +28,16 @@ class ImportDialog extends StatefulWidget {
   State<ImportDialog> createState() => _ImportDialogState();
 }
 
+enum _ImportOperation { preview, save, reload }
+
 class _ImportDialogState extends State<ImportDialog> {
   final settingsPath = TextEditingController();
   final historyPath = TextEditingController();
   ImportPreview? preview;
-  String? error;
-  bool busy = false, replace = false, imported = false;
+  ({String title, String hint, EmberBannerTone tone})? issue;
+  _ImportOperation? operation;
+  bool get busy => operation != null;
+  bool replace = false, imported = false;
 
   /// Whether the file fingerprint and the per-record lines show. Collapsed
   /// again whenever a preview is read.
@@ -45,9 +50,10 @@ class _ImportDialogState extends State<ImportDialog> {
   }
 
   Future<void> readPreview() async {
+    if (busy) return;
     setState(() {
-      busy = true;
-      error = null;
+      operation = _ImportOperation.preview;
+      issue = null;
       preview = null;
       imported = false;
       detailsExpanded = false;
@@ -60,25 +66,35 @@ class _ImportDialogState extends State<ImportDialog> {
       if (mounted) setState(() => preview = result);
     } on FormatException catch (failure) {
       if (mounted) {
-        setState(() => error = '${failure.message} Nothing was changed.');
+        setState(
+          () => issue = (
+            title: '${failure.message} Nothing was changed.',
+            hint: 'Check the file and read the preview again.',
+            tone: EmberBannerTone.error,
+          ),
+        );
       }
     } catch (_) {
       if (mounted) {
         setState(
-          () => error = 'That file could not be read. Nothing was changed.',
+          () => issue = (
+            title: 'That file could not be read. Nothing was changed.',
+            hint: 'Check that you can open the file, then read the preview again.',
+            tone: EmberBannerTone.error,
+          ),
         );
       }
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) setState(() => operation = null);
     }
   }
 
   Future<void> commit() async {
     final candidate = preview;
-    if (candidate == null || candidate.alreadyImported) return;
+    if (busy || candidate == null || candidate.alreadyImported) return;
     setState(() {
-      busy = true;
-      error = null;
+      operation = _ImportOperation.save;
+      issue = null;
     });
     try {
       final bool preferencesReloaded;
@@ -90,10 +106,18 @@ class _ImportDialogState extends State<ImportDialog> {
       } catch (failure) {
         if (mounted) {
           setState(
-            () => error = switch (failure) {
-              ImportAlreadyCommitted() =>
-                'These files were already imported. Nothing was changed.',
-              _ => 'The import could not be saved. Nothing was changed.',
+            () => issue = switch (failure) {
+              ImportAlreadyCommitted() => (
+                title:
+                    'These files were already imported. Nothing was changed.',
+                hint: 'Read another preview to import different files.',
+                tone: EmberBannerTone.warning,
+              ),
+              _ => (
+                title: 'The import could not be saved. Nothing was changed.',
+                hint: 'Check that Targrid can write its local data, then try Import now again.',
+                tone: EmberBannerTone.error,
+              ),
             },
           );
         }
@@ -103,6 +127,7 @@ class _ImportDialogState extends State<ImportDialog> {
       // that nothing changed.
       var reloaded = false;
       if (preferencesReloaded) {
+        if (mounted) setState(() => operation = _ImportOperation.reload);
         try {
           await (widget.reload ?? widget.services.reloadAfterImport)();
           reloaded = true;
@@ -114,9 +139,11 @@ class _ImportDialogState extends State<ImportDialog> {
         if (mounted) {
           setState(() {
             preview = null;
-            error =
-                'The import was saved, but Targrid could not reload it. '
-                'Restart Targrid to see the imported data.';
+            issue = (
+              title: 'The import was saved, but Targrid could not reload it.',
+              hint: 'Restart Targrid to see the imported data.',
+              tone: EmberBannerTone.warning,
+            );
           });
         }
         return;
@@ -128,7 +155,7 @@ class _ImportDialogState extends State<ImportDialog> {
         });
       }
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted) setState(() => operation = null);
     }
   }
 
@@ -172,9 +199,8 @@ class _ImportDialogState extends State<ImportDialog> {
         ),
       ),
       (_) => const SizedBox(height: EmberSpace.md),
-      if (error != null)
-        (_) =>
-            Text(error!, style: EmberType.body.copyWith(color: ember.errInk)),
+      if (operation == _ImportOperation.preview)
+        (_) => const Text('Reading preview…'),
       if (imported)
         (_) => Text(
           'Import finished; your files were not changed',
@@ -262,9 +288,18 @@ class _ImportDialogState extends State<ImportDialog> {
       content: SizedBox(
         width: 720,
         height: MediaQuery.sizeOf(context).height * .68,
-        child: ListView.builder(
-          itemCount: rows.length,
-          itemBuilder: (context, index) => rows[index](context),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: ListView.builder(
+                itemCount: rows.length,
+                itemBuilder: (context, index) => rows[index](context),
+              ),
+            ),
+            if (issue case (:final title, :final hint, :final tone))
+              EmberStateBanner(title: title, message: hint, tone: tone),
+          ],
         ),
       ),
       actions: _actions(),
@@ -272,6 +307,9 @@ class _ImportDialogState extends State<ImportDialog> {
   }
 
   List<Widget> _actions() => [
+    if (operation == _ImportOperation.save) const Text('Saving import…'),
+    if (operation == _ImportOperation.reload)
+      const Text('Reloading imported data…'),
     TextButton(
       onPressed: busy ? null : () => Navigator.pop(context),
       child: const Text('Close'),
@@ -280,7 +318,7 @@ class _ImportDialogState extends State<ImportDialog> {
       onPressed: busy || preview == null || preview!.alreadyImported
           ? null
           : commit,
-      child: Text(busy ? 'Working…' : 'Import now'),
+      child: const Text('Import now'),
     ),
   ];
 }

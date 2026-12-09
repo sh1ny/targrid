@@ -7,6 +7,7 @@ import '../../domain/number_text.dart';
 import '../ember/blackgrid_tokens.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
+import '../ember/view_states.dart';
 import '../labels.dart';
 import 'quest_edit_feedback.dart';
 import 'quest_visuals.dart';
@@ -42,10 +43,11 @@ class QuestInspector extends StatelessWidget {
             (final CatalogTask task, _) => _details(context, task),
             (_, final String item) => _rewardDetails(item),
             _ => const [
-              Text('No quest selected', style: EmberType.title),
-              SizedBox(height: 6),
-              _Note(
-                'Select a quest to see what unlocks it and what it rewards. Right-click a quest to set its state.',
+              EmberEmptyState(
+                panel: true,
+                icon: Icons.account_tree_outlined,
+                title: 'No quest selected',
+                instruction: 'Choose a quest on the Tree to see its prerequisites and rewards.',
               ),
             ],
           },

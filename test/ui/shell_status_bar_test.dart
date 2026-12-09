@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +18,83 @@ Finder _status(String label) =>
     find.descendant(of: _key('shell-status-bar'), matching: find.text(label));
 
 void main() {
+  testWidgets('polling keeps the screenshot state next step', (tester) async {
+    final directory = Directory.systemTemp.createTempSync(
+      'targrid-status-poll-',
+    );
+    final h = await pumpM1(tester);
+    final wrapped = _PollingDirectory(directory);
+    addTearDown(() => directory.deleteSync(recursive: true));
+    await tester.runAsync(
+      () => IOOverrides.runZoned(
+        () async {
+          await h.services.settings.setMapInputs(
+            screenshotDirectory: directory.path,
+          );
+          await h.services.mapSession.readLatest();
+        },
+        createDirectory: (path) => path == directory.path
+            ? wrapped
+            : Zone.root.run(() => Directory(path)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      _status('Watching screenshots · none yet · polling'),
+      findsOneWidget,
+    );
+    final hint = _screenshotTooltip(tester);
+    expect(hint, contains('Save a screenshot to the watched folder.'));
+    expect(hint, contains('checks the folder periodically'));
+    await tester.tap(_key('status-screenshots'));
+    await tester.pumpAndSettle();
+    expect(_key('settings-title-gameFiles'), findsOneWidget);
+  });
+
+  testWidgets('polling leaves folder and file errors actionable', (
+    tester,
+  ) async {
+    final root = Directory.systemTemp.createTempSync('targrid-status-input-');
+    final path = '${root.path}${Platform.pathSeparator}screenshots';
+    final h = await pumpM1(tester);
+    addTearDown(() => root.deleteSync(recursive: true));
+    await tester.runAsync(() async {
+      await h.services.settings.setMapInputs(screenshotDirectory: path);
+      await h.services.mapSession.readLatest();
+    });
+    await tester.pumpAndSettle();
+    expect(h.services.mapSession.state.screenshot.polling, isTrue);
+    expect(_status('Screenshot folder not found'), findsOneWidget);
+    expect(
+      _screenshotTooltip(tester),
+      contains('Check the screenshot folder in Game files.'),
+    );
+    expect(_screenshotTooltip(tester), isNot(contains(path)));
+
+    final directory = await tester.runAsync(() => Directory(path).create());
+    final fakeFile = File('$path${Platform.pathSeparator}fixture.png');
+    await tester.runAsync(() => fakeFile.writeAsBytes([1]));
+    final wrapped = _PollingDirectory(
+      directory!,
+      file: _UnreadableScreenshot(fakeFile),
+    );
+    await tester.runAsync(
+      () => IOOverrides.runZoned(
+        h.services.mapSession.readLatest,
+        createDirectory: (value) => value == directory.path
+            ? wrapped
+            : Zone.root.run(() => Directory(value)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_status("Last screenshot couldn't be read"), findsOneWidget);
+    expect(
+      _screenshotTooltip(tester),
+      contains('Save a new screenshot or try reading the latest one again.'),
+    );
+    expect(_screenshotTooltip(tester), isNot(contains('private/fixture')));
+  });
+
   testWidgets('workspace-shell: Watching and reading screenshots', (
     tester,
   ) async {
@@ -216,4 +294,54 @@ void main() {
       expect(reached, {for (final id in controls) Key('status-$id')});
     });
   }
+}
+
+String? _screenshotTooltip(WidgetTester tester) => tester
+    .element(_key('status-screenshots'))
+    .findAncestorWidgetOfExactType<Tooltip>()
+    ?.message;
+
+class _PollingDirectory implements Directory {
+  _PollingDirectory(this.directory, {this.file});
+  final Directory directory;
+  final File? file;
+
+  @override
+  String get path => directory.path;
+
+  @override
+  Future<bool> exists() => directory.exists();
+
+  @override
+  Stream<FileSystemEntity> list({
+    bool recursive = false,
+    bool followLinks = true,
+  }) => Stream.fromIterable([?file]);
+
+  @override
+  Stream<FileSystemEvent> watch({
+    int events = FileSystemEvent.all,
+    bool recursive = false,
+  }) => throw const FileSystemException('synthetic watch unavailable');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _UnreadableScreenshot implements File {
+  _UnreadableScreenshot(this.file);
+  final File file;
+
+  @override
+  String get path => file.path;
+
+  @override
+  Future<FileStat> stat() => file.stat();
+
+  @override
+  Future<Uint8List> readAsBytes() async =>
+      throw const FileSystemException('private/fixture');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

@@ -49,18 +49,22 @@ class LocalStatsController extends ChangeNotifier {
   final DateTime Function() _clock;
   late final StreamSubscription<RaidTransition> _subscription;
   late GameMode _lastMode;
+  int _modeGeneration = 0;
   Future<void> _tail = Future<void>.value();
   bool _reloading = false;
   bool _reloadAgain = false;
   bool _disposed = false;
-  LocalStatsTotals _totals = LocalStatsTotals.empty;
+  LocalStatsTotals? _totals;
   DateTime? _since;
   String? _readError;
   String? _writeError;
   String? _clearError;
 
-  /// The active mode's totals; empty while the mode is unknown.
-  LocalStatsTotals get totals => _totals;
+  /// The active mode's totals, or empty before that mode has loaded.
+  LocalStatsTotals get totals => _totals ?? LocalStatsTotals.empty;
+
+  /// Whether this mode has usable totals, even after a later read failure.
+  bool get hasLoadedTotals => _totals != null;
 
   /// When the stats were last cleared, or `null` when they never were.
   DateTime? get since => _since;
@@ -71,7 +75,7 @@ class LocalStatsController extends ChangeNotifier {
   /// Whether the app's mode is known, so [totals] belong to a mode.
   bool get modeKnown => mode != GameMode.unknown;
 
-  /// The message for a failed totals read, until the next successful read.
+  /// The failed read for the active mode, until a successful read or mode change.
   String? get readError => _readError;
 
   /// The message for a failed insert, until the next successful insert.
@@ -170,9 +174,11 @@ class LocalStatsController extends ChangeNotifier {
     final mode = _mode();
     if (mode == _lastMode) return;
     _lastMode = mode;
+    _modeGeneration++;
     // The shown totals belong to the old mode; never show them under the new
     // one, even when its read fails.
-    _totals = LocalStatsTotals.empty;
+    _totals = null;
+    _readError = null;
     _notify();
     _requestReload();
   }
@@ -200,20 +206,21 @@ class LocalStatsController extends ChangeNotifier {
 
   Future<void> _reloadOnce() async {
     final mode = _mode();
+    final generation = _modeGeneration;
     try {
       // The clear time is shared by every mode, so it loads even while the
       // mode is unknown; totals never load for the unknown mode.
       final totals = mode == GameMode.unknown
-          ? LocalStatsTotals.empty
+          ? null
           : await _store.readTotals(mode);
       final since = await _store.readSince();
       // A mode change during the read already queued a reload of the new mode.
-      if (_disposed || _mode() != mode) return;
+      if (_disposed || generation != _modeGeneration) return;
       _totals = totals;
       _since = since;
       _readError = null;
     } catch (_) {
-      if (_mode() != mode) return;
+      if (_disposed || generation != _modeGeneration) return;
       _readError = localStatsReadErrorMessage;
     }
     _notify();

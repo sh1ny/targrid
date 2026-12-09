@@ -9,6 +9,7 @@ import '../maps/map_marker_icons.dart';
 import '../maps/marker_presentation.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
+import 'ember/view_states.dart';
 import 'labels.dart';
 import 'map_quests_section.dart';
 import 'marker_preferences.dart';
@@ -47,6 +48,7 @@ class MapInspector extends StatelessWidget {
     required this.onTab,
     this.clock,
     this.markerWithoutBubble,
+    this.markerSearchFocus,
   });
 
   /// The services whose map, session and settings the sections use.
@@ -63,6 +65,9 @@ class MapInspector extends StatelessWidget {
 
   /// Read-only details of an onscreen marker with no room for its bubble.
   final MarkerPresentation? markerWithoutBubble;
+
+  /// Focus for Find markers when the canvas opens this tab.
+  final FocusNode? markerSearchFocus;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -136,7 +141,10 @@ class MapInspector extends StatelessWidget {
                       ],
                     ),
                   ),
-                MarkerPreferences(services: services),
+                MarkerPreferences(
+                  services: services,
+                  searchFocus: markerSearchFocus,
+                ),
               ],
             ),
             MapInspectorTab.pins => _PinsSection(services: services),
@@ -224,10 +232,14 @@ class _RaidSectionState extends State<_RaidSection> {
             ),
           ),
         if (rows.isEmpty)
-          Text(
+          EmberEmptyState(
             key: const ValueKey('raid-empty'),
-            'No matched extracts yet',
-            style: EmberType.body.copyWith(color: ember.inkSecondary),
+            panel: true,
+            icon: Icons.outlined_flag,
+            title: 'No matched extracts yet',
+            instruction: matched == null
+                ? 'Save a screenshot of the raid extract list to see matches here.'
+                : 'Check marker filters or save a new raid screenshot.',
           )
         else
           for (final row in rows)
@@ -283,9 +295,11 @@ class _PinsSection extends StatelessWidget {
           ),
           const SizedBox(height: EmberSpace.sm),
           if (pins.isEmpty)
-            Text(
-              'No saved pins for this map',
-              style: EmberType.body.copyWith(color: context.ember.inkSecondary),
+            const EmberEmptyState(
+              panel: true,
+              icon: Icons.push_pin_outlined,
+              title: 'No saved pins for this map',
+              instruction: 'Use Add pin to mark a place on this map.',
             )
           else
             for (final pin in pins)

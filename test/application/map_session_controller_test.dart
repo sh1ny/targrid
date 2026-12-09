@@ -194,7 +194,14 @@ void main() {
       expect(session.state.screenshot.directory, isEmpty);
       expect(session.state.screenshot.failure, ScreenshotInputFailure.folder);
       expect(session.state.screenshot.lastReadAt, isNull);
-      expect(await session.readLatest(), isA<ReadLatestUnavailable>());
+      expect(
+        await session.readLatest(),
+        isA<ReadLatestUnavailable>().having(
+          (r) => r.reason,
+          'reason',
+          ScreenshotReadFailure.noFolder,
+        ),
+      );
       expect(
         session.state.screenshotMessage,
         contains('synthetic discovery failure'),
@@ -809,13 +816,18 @@ void main() {
       final script = await scripted();
       for (final (result, expected) in <(ScreenshotRead, Type)>[
         (const ScreenshotEmpty(), ReadLatestNoScreenshot),
-        (const ScreenshotUnavailable(), ReadLatestUnavailable),
+        for (final reason in ScreenshotReadFailure.values)
+          (ScreenshotUnavailable(reason), ReadLatestUnavailable),
         (const ScreenshotDiscarded(), ReadLatestSuperseded),
       ]) {
         final read = session.readLatest();
         await script.called;
         script.answer(result);
-        expect((await read).runtimeType, expected, reason: '$result');
+        final actual = await read;
+        expect(actual.runtimeType, expected, reason: '$result');
+        if (result case ScreenshotUnavailable(:final reason)) {
+          expect((actual as ReadLatestUnavailable).reason, reason);
+        }
         expect(session.state.readingLatest, isFalse);
       }
     },
@@ -833,7 +845,7 @@ void main() {
         ),
       ),
       const ScreenshotEmpty(),
-      const ScreenshotUnavailable(),
+      const ScreenshotUnavailable(ScreenshotReadFailure.unreadable),
       const ScreenshotDiscarded(),
     ];
     var content = 1;
@@ -872,7 +884,7 @@ void main() {
         contentId: 'w',
       ),
     );
-    script.answer(const ScreenshotUnavailable());
+    script.answer(const ScreenshotUnavailable(ScreenshotReadFailure.notReady));
     expect(await raced, isA<ReadLatestSuperseded>(), reason: 'watched');
 
     // Closing supersedes whatever the watcher returned.

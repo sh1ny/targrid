@@ -28,6 +28,24 @@ enum ScreenshotInputFailure {
   check,
 }
 
+/// Why an explicit read could not return a stable saved screenshot.
+enum ScreenshotReadFailure {
+  /// No folder was resolved for this read.
+  noFolder,
+
+  /// The folder is missing or inaccessible.
+  folderUnavailable,
+
+  /// The newest file is empty, changing or no longer present.
+  notReady,
+
+  /// A file could not be checked or read.
+  unreadable,
+
+  /// The newest file exceeds the input size limit.
+  tooLarge,
+}
+
 /// The watcher's immutable report for one screenshot directory.
 ///
 /// `polling` and `watchMessage` describe the watch, not the input status.

@@ -14,13 +14,17 @@ import '../domain/settings.dart';
 // Each label function is an exhaustive `switch` expression with no default,
 // so adding an enum value fails analysis until it has wording.
 
-/// Reads as "Item data: <label>".
-String catalogStatusLabel(CatalogStatus status) => switch (status) {
+/// Reads as "Item data <label>", using the cause when the status failed.
+String catalogStatusLabel(
+  CatalogStatus status, {
+  required bool downloadFailed,
+}) => switch (status) {
   CatalogStatus.missing => 'not downloaded yet',
   CatalogStatus.loading => 'downloading',
   CatalogStatus.current => 'up to date',
   CatalogStatus.stale => 'out of date',
-  CatalogStatus.failed => 'download failed',
+  CatalogStatus.failed =>
+    downloadFailed ? 'download failed' : 'could not be opened',
 };
 
 /// Names the authority that supplied the displayed map data.

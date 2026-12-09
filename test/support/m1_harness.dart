@@ -37,6 +37,7 @@ class M1Harness {
       clock: clock ?? () => fixtureNow,
       client: MockClient((request) async {
         requests.add(request);
+        if (offline) throw http.ClientException('synthetic offline');
         if (failNetwork) return http.Response('synthetic unavailable', 503);
         final key = request.url.pathSegments.last;
         if (wire.containsKey(key)) {
@@ -69,6 +70,7 @@ class M1Harness {
 
   final requests = <http.Request>[];
   bool failNetwork = false;
+  bool offline = false;
   Future<void> initialize({
     GameMode mode = GameMode.pvp,
     bool refresh = true,

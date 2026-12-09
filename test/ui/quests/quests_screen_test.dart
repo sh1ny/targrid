@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/local_progress.dart';
 import 'package:targrid/domain/local_progress_store.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
+import 'package:targrid/ui/ember/view_states.dart';
 import 'package:targrid/ui/map_quests_section.dart';
 import 'package:targrid_progress/targrid_progress.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../support/quest_test_rig.dart';
 import '../../support/rendered_text_style.dart';
+import '../../support/real_fonts.dart';
 import 'quest_widget_harness.dart';
 
 const _reward = CatalogItemReward(itemId: 'marker', quantity: 2);
@@ -51,6 +55,81 @@ Future<void> _start(
 }
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets('a roomy empty Quests pane uses X23 in $brightness', (
+      tester,
+    ) async {
+      await tester.runAsync(loadRealFonts);
+      final h = _rig();
+      await _start(tester, h, questSnapshot());
+      await tester.runAsync(() => h.use(GameMode.pve));
+      var opens = 0;
+      await pumpQuests(
+        tester,
+        h.quests,
+        brightness: brightness,
+        onOpenItemData: () => opens++,
+      );
+      final empty = find.byType(EmberEmptyState);
+      expect(empty, findsOneWidget);
+      expect(find.text('No quest data for PvE yet'), findsOneWidget);
+      expect(
+        find.text(
+          'Refresh item data in Settings to get the quests for this mode.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Open item data in Settings'));
+      expect(opens, 1);
+    });
+  }
+
+  testWidgets('unknown mode points to the top bar with no graph', (
+    tester,
+  ) async {
+    final h = _rig();
+    await _start(tester, h, questSnapshot());
+    await tester.runAsync(() => h.use(GameMode.unknown));
+    await pumpQuests(tester, h.quests);
+    expect(find.text('Choose a game mode'), findsOneWidget);
+    expect(find.text('Use the mode control in the top bar.'), findsOneWidget);
+    expect(find.byKey(const Key('quest-viewport')), findsNothing);
+    expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
+  });
+
+  testWidgets('quest loading uses still rows at the target height', (
+    tester,
+  ) async {
+    final h = _rig();
+    await _start(tester, h, _graph());
+    late Completer<CatalogSnapshot?> release;
+    late Future<void> swap;
+    await tester.runAsync(() async {
+      release = Completer<CatalogSnapshot?>();
+      h.catalogInputs.heldLoad = release.future;
+      swap = h.use(GameMode.pve);
+    });
+    try {
+      await pumpQuests(tester, h.quests);
+      expect(node('quality'), findsNothing);
+      expect(find.text('Loading quest data'), findsOneWidget);
+      final placeholder = find.byType(EmberLoadingState);
+      expect(placeholder, findsOneWidget);
+      final before = tester.getSize(placeholder);
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.getSize(placeholder), before);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+    } finally {
+      await tester.runAsync(() async {
+        release.complete(null);
+        await swap;
+        await h.log.settled;
+      });
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('No quest data for PvE yet'), findsOneWidget);
+  });
+
   testWidgets('quest-tree: Switching trader keeps the area', (tester) async {
     final h = _rig();
     await _start(tester, h, _graph());
@@ -367,6 +446,12 @@ void main() {
     var opened = false;
     await pumpQuests(tester, h.quests, onOpenItemData: () => opened = true);
     expect(find.text('No quest data for PvP yet'), findsOneWidget);
+    expect(
+      find.text(
+        'Refresh item data in Settings to get the quests for this mode.',
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Open item data in Settings'));
     expect(opened, isTrue);
     expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);

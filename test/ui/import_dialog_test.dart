@@ -1,9 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:drift/native.dart';
+import 'package:targrid/data/database.dart';
+import 'package:targrid/domain/import_preview.dart';
 import 'package:targrid/ui/import_dialog.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
 
@@ -123,8 +128,9 @@ void main() {
   Future<M1Harness> previewHistory(
     WidgetTester tester, {
     int records = 1,
+    BlackgridDatabase? database,
   }) async {
-    final h = await pumpM1(tester);
+    final h = await pumpM1(tester, database: database);
     final directory = (await tester.runAsync(
       () => Directory.systemTemp.createTemp('blackgrid-widget-commit-'),
     ))!;
@@ -154,6 +160,62 @@ void main() {
     );
     return h;
   }
+
+  testWidgets('reading a preview names the work before Import now is enabled', (
+    tester,
+  ) async {
+    await pumpM1(tester);
+    await tester.tap(find.text('Import'));
+    await tester.pumpAndSettle();
+    const path = 'synthetic-pending-history.json';
+    await tester.enterText(
+      find.widgetWithText(TextField, 'History file path (optional)'),
+      path,
+    );
+    final file = _HeldImportFile(
+      Uint8List.fromList(utf8.encode(jsonEncode(syntheticHistory()))),
+    );
+    final action = find.widgetWithText(FilledButton, 'Import now');
+    await IOOverrides.runZoned(
+      () => tester.tap(find.text('Read files and preview')),
+      createFile: (value) =>
+          value == path ? file : Zone.root.run(() => File(value)),
+    );
+    try {
+      await tester.pump();
+      expect(find.text('Reading preview…'), findsOneWidget);
+      expect(tester.widget<FilledButton>(action).onPressed, isNull);
+    } finally {
+      file.release.complete();
+    }
+    await _waitForImportText(tester, find.textContaining('records found'));
+    expect(find.text('Reading preview…'), findsNothing);
+    expect(tester.widget<FilledButton>(action).onPressed, isNotNull);
+  });
+
+  testWidgets('saving an import names the work and keeps Import now disabled', (
+    tester,
+  ) async {
+    final db = _HeldImportDatabase();
+    final h = await previewHistory(tester, database: db);
+    final action = find.widgetWithText(FilledButton, 'Import now');
+    await tester.tap(action);
+    await tester.pump();
+    try {
+      expect(db.entered.isCompleted, isTrue);
+      expect(find.text('Saving import…'), findsOneWidget);
+      expect(tester.widget<FilledButton>(action).onPressed, isNull);
+      expect(find.textContaining('records found'), findsOneWidget);
+      expect(h.services.history.rows, isEmpty);
+    } finally {
+      db.release.complete();
+    }
+    await _waitForImportText(
+      tester,
+      find.text('Import finished; your files were not changed'),
+    );
+    expect(h.services.history.rows, hasLength(1));
+  });
 
   testWidgets('legacy-import: Preview read', (tester) async {
     await previewHistory(tester, records: 3);
@@ -284,6 +346,13 @@ void main() {
       find.text('The import could not be saved. Nothing was changed.'),
       findsOneWidget,
     );
+    expect(
+      find.text(
+        'Check that Targrid can write its local data, then try Import now again.',
+      ),
+      findsOneWidget,
+    );
+    expect(h.services.history.rows, isEmpty);
   }, timeout: const Timeout(Duration(seconds: 30)));
   testWidgets(
     'a reload failure after a saved import says the import was saved',
@@ -306,13 +375,17 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      final releaseReload = Completer<void>();
       await tester.pumpWidget(
         MaterialApp(
           theme: blackgridTheme(Brightness.dark),
           home: Scaffold(
             body: ImportDialog(
               services: h.services,
-              reload: () async => throw StateError('synthetic reload failure'),
+              reload: () async {
+                await releaseReload.future;
+                throw StateError('synthetic reload failure');
+              },
             ),
           ),
         ),
@@ -326,20 +399,27 @@ void main() {
         find.text('Read files and preview'),
         () => find.textContaining('records found').evaluate().isNotEmpty,
       );
-      await tapM1Async(
+      final action = find.widgetWithText(FilledButton, 'Import now');
+      try {
+        await tester.runAsync(() => tester.tap(action));
+        await _waitForImportText(tester, find.text('Reloading imported data…'));
+        expect(find.text('Reloading imported data…'), findsOneWidget);
+        expect(find.text('Saving import…'), findsNothing);
+        expect(tester.widget<FilledButton>(action).onPressed, isNull);
+      } finally {
+        releaseReload.complete();
+      }
+      await _waitForImportText(
         tester,
-        find.text('Import now'),
-        () => find
-            .textContaining('Restart Targrid to see the imported data')
-            .evaluate()
-            .isNotEmpty,
+        find.text('Restart Targrid to see the imported data.'),
       );
 
       expect(
-        find.text(
-          'The import was saved, but Targrid could not reload it. '
-          'Restart Targrid to see the imported data.',
-        ),
+        find.text('The import was saved, but Targrid could not reload it.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Restart Targrid to see the imported data.'),
         findsOneWidget,
       );
       expect(find.textContaining('Nothing was changed'), findsNothing);
@@ -352,4 +432,46 @@ void main() {
     },
     timeout: const Timeout(Duration(seconds: 30)),
   );
+}
+
+Future<void> _waitForImportText(WidgetTester tester, Finder content) async {
+  final elapsed = Stopwatch()..start();
+  while (content.evaluate().isEmpty) {
+    if (elapsed.elapsed > const Duration(seconds: 10)) {
+      throw StateError('Expected import feedback did not appear.');
+    }
+    await tester.runAsync(() => Future<void>(() {}));
+    await tester.pump();
+  }
+}
+
+class _HeldImportFile implements File {
+  _HeldImportFile(this.bytes);
+  final Uint8List bytes;
+  final release = Completer<void>();
+
+  @override
+  Future<Uint8List> readAsBytes() async {
+    await release.future;
+    return bytes;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _HeldImportDatabase extends BlackgridDatabase {
+  _HeldImportDatabase() : super(NativeDatabase.memory());
+  final entered = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<void> commitImport(
+    ImportPreview preview, {
+    required bool replaceExisting,
+  }) async {
+    entered.complete();
+    await release.future;
+    await super.commitImport(preview, replaceExisting: replaceExisting);
+  }
 }
