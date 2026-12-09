@@ -140,6 +140,13 @@ class SelectionController extends ChangeNotifier {
   String? error;
   bool loadingHistory = false;
   int _generation = 0;
+  int _inspectionId = 0;
+
+  /// Changes only for an admitted inspection or a real history close.
+  ///
+  /// This is not the generation used to cancel pending work. Reprojecting
+  /// advice, editing FIR or closing history with no row open leaves it alone.
+  int get inspectionId => _inspectionId;
   late GameMode _authorityMode;
   bool _disposed = false;
 
@@ -157,6 +164,7 @@ class SelectionController extends ChangeNotifier {
 
   Future<void> selectManual(CatalogItem value) async {
     final generation = ++_generation;
+    ++_inspectionId;
     _manualId = value.id;
     _clearScan();
     _correction = null;
@@ -198,6 +206,7 @@ class SelectionController extends ChangeNotifier {
   }) async {
     if (catalog.snapshot?.items[itemId] == null) return;
     final generation = ++_generation;
+    ++_inspectionId;
     final acceptedAt = clock().toUtc();
     _scanItemId = itemId;
     _scan = null;
@@ -262,6 +271,7 @@ class SelectionController extends ChangeNotifier {
       return;
     }
     ++_generation;
+    ++_inspectionId;
     _scanItemId = scan.itemId;
     _scan = scan;
     _manualId = null;
@@ -354,6 +364,7 @@ class SelectionController extends ChangeNotifier {
       return;
     }
     final generation = ++_generation;
+    ++_inspectionId;
     final correctedAt = clock().toUtc();
     _correction = ScanCorrection(
       reportId: reportId,
@@ -400,6 +411,7 @@ class SelectionController extends ChangeNotifier {
 
   Future<void> openHistory(ItemActivity row) async {
     final generation = ++_generation;
+    ++_inspectionId;
     _clearScan();
     _correction = null;
     _offer = null;
@@ -428,6 +440,8 @@ class SelectionController extends ChangeNotifier {
   }
 
   void closeHistory() {
+    if (_historyRow == null) return;
+    ++_inspectionId;
     ++_generation;
     _clearScan();
     _correction = null;

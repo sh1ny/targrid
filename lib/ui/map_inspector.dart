@@ -6,6 +6,7 @@ import '../application/app_services.dart';
 import '../domain/map_coordinates.dart';
 import '../domain/settings.dart';
 import '../maps/map_marker_icons.dart';
+import '../maps/marker_presentation.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 import 'labels.dart';
@@ -45,6 +46,7 @@ class MapInspector extends StatelessWidget {
     required this.tab,
     required this.onTab,
     this.clock,
+    this.markerWithoutBubble,
   });
 
   /// The services whose map, session and settings the sections use.
@@ -58,6 +60,9 @@ class MapInspector extends StatelessWidget {
 
   /// The current time, or `null` for [DateTime.now].
   final DateTime Function()? clock;
+
+  /// Read-only details of an onscreen marker with no room for its bubble.
+  final MarkerPresentation? markerWithoutBubble;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -113,7 +118,27 @@ class MapInspector extends StatelessWidget {
               services: services,
               clock: clock ?? DateTime.now,
             ),
-            MapInspectorTab.markers => MarkerPreferences(services: services),
+            MapInspectorTab.markers => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (markerWithoutBubble case final marker?)
+                  Padding(
+                    key: const ValueKey('marker-inspector-summary'),
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(marker.title, style: EmberType.uiHeading),
+                        Text(marker.categoryLabel, style: EmberType.label),
+                        for (final fact in marker.facts)
+                          if (fact != marker.title)
+                            Text(fact, style: EmberType.body),
+                      ],
+                    ),
+                  ),
+                MarkerPreferences(services: services),
+              ],
+            ),
             MapInspectorTab.pins => _PinsSection(services: services),
             MapInspectorTab.quests => _QuestsPanel(services: services),
           },

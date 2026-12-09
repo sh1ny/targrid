@@ -3,9 +3,13 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:targrid/domain/catalog.dart';
+import 'package:targrid/domain/map_session.dart';
 import 'package:targrid/ui/settings/settings_section.dart';
 
 import '../support/m1_widget_harness.dart';
+import '../support/map_widget_harness.dart';
+import '../support/raid_timer_support.dart';
 import '../support/real_fonts.dart';
 
 Finder _key(String value) => find.byKey(Key(value));
@@ -107,6 +111,55 @@ void main() {
     h.services.catalog.updateAge();
     await tester.pumpAndSettle();
     expect(_status('Item data out of date'), findsOneWidget);
+  });
+
+  testWidgets('Logs follows its own folder state', (tester) async {
+    final h = await pumpM1(
+      tester,
+      size: const Size(1920, 900),
+      clock: () => timerNow,
+    );
+    final missing = Directory.systemTemp.createTempSync(
+      'targrid-missing-logs-',
+    );
+    addTearDown(() => missing.deleteSync(recursive: true));
+    await tester.runAsync(
+      () => h.services.settings.setMapInputs(
+        gameLogDirectory: '${missing.path}${Platform.pathSeparator}absent',
+      ),
+    );
+    await pumpUntil(
+      tester,
+      () => h.services.mapSession.state.logStatus == MapInputStatus.missing,
+    );
+    expect(_status('Logs folder not found'), findsOneWidget);
+    await useLogLines(tester, h, runningRaidLines);
+    await pumpUntil(
+      tester,
+      () => h.services.mapSession.state.logStatus == MapInputStatus.watching,
+    );
+    expect(_status('Logs watching folder'), findsOneWidget);
+    expect(_status('Not watching screenshots'), findsOneWidget);
+  });
+
+  testWidgets('Map data names its source without raw failures', (tester) async {
+    final h = await pumpMapFixture(tester, size: const Size(1920, 900));
+    final data = h.services.mapData;
+    await tester.runAsync(
+      () => data.selectMode(mode: GameMode.unknown, pack: h.services.maps.pack),
+    );
+    await tester.pumpAndSettle();
+    expect(_status('Map data bundled'), findsOneWidget);
+    await tester.runAsync(
+      () => data.selectMode(
+        mode: GameMode.pvp,
+        pack: null,
+        packFailure: StateError('internal pack details'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_status('Map data unavailable'), findsOneWidget);
+    expect(find.textContaining('internal pack details'), findsNothing);
   });
 
   for (final (width, scale) in [(1081.0, 1.5), (640.0, 1.0), (320.0, 1.5)]) {

@@ -97,6 +97,7 @@ void main() {
   );
 
   final strip = find.byKey(const Key('answer-strip'));
+  final mapAnswer = find.byKey(const Key('map-answer-card'));
 
   /// Shows the shell on [area] at [size] and waits for the strip's icon.
   Future<void> showStrip(
@@ -113,7 +114,7 @@ void main() {
       await tester.tap(find.byKey(const Key('inspector-toggle')));
       await tester.pumpAndSettle();
     }
-    await readyIcon(tester, within: strip);
+    await readyIcon(tester, within: area == 'nav-map' ? mapAnswer : strip);
   }
 
   testWidgets('closed inspector does not acquire history images', (
@@ -192,12 +193,15 @@ void main() {
 
     await showStrip(tester, h, const Size(1672, 941), 'nav-map');
 
-    final icon = find.descendant(of: strip, matching: find.byType(ItemIcon));
+    final icon = find.descendant(
+      of: mapAnswer,
+      matching: find.byType(ItemIcon),
+    );
     expect(icon, findsOneWidget);
     expect(find.byKey(readyItemIconKey), findsOneWidget);
     expect(find.text(_noArtwork), findsNothing);
     final name = find.descendant(
-      of: strip,
+      of: mapAnswer,
       matching: find.text('Synthetic component'),
     );
     expect(name, findsOneWidget);
@@ -207,6 +211,11 @@ void main() {
       lessThan(48),
     );
     expect(cache.acquires, [('item-a', _link)]);
+    final lease = cache.leases.single;
+    await tester.tap(find.byKey(const Key('map-answer-dismiss')));
+    await tester.pumpAndSettle();
+    expect(lease.released, isTrue);
+    expect(mapAnswer, findsNothing);
   });
 
   testWidgets("a history row shows its item's cached icon", (tester) async {

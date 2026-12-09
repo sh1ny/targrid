@@ -70,7 +70,8 @@ void main() {
       expect(find.text('Latest accepted scan'), findsNothing);
       expect(find.byType(MapScreen), findsOneWidget);
       expect(find.text('Active map'), findsNothing);
-      expect(find.byKey(const Key('answer-strip')), findsOneWidget);
+      expect(find.byKey(const Key('map-answer-card')), findsOneWidget);
+      expect(find.byKey(const Key('answer-strip')), findsNothing);
       await tester.tap(find.byKey(const Key('nav-scanner')));
       await tester.pumpAndSettle();
       expect(

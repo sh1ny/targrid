@@ -14,7 +14,7 @@ import '../domain/map_session.dart';
 import '../domain/raid_timers.dart';
 import 'age_tick.dart';
 import 'app_logo.dart';
-import 'answer_strip.dart';
+import '../maps/marker_presentation.dart';
 import 'import_dialog.dart';
 import 'labels.dart';
 import 'map_inspector.dart';
@@ -78,7 +78,12 @@ class _BlackgridShellState extends State<BlackgridShell>
       traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
     ),
   );
-  MapInspectorTab _mapTab = MapInspectorTab.raid;
+  final _mapInspector =
+      ValueNotifier<({MapInspectorTab tab, MarkerPresentation? marker})>((
+        tab: MapInspectorTab.raid,
+        marker: null,
+      ));
+  bool _utilityDialogOpen = false;
   FocusNode? _inspectorOpener;
   String? _questInspectorOpener;
   int _area = 0;
@@ -174,6 +179,7 @@ class _BlackgridShellState extends State<BlackgridShell>
     _query.dispose();
     _searchFocus.dispose();
     _searchOpener.dispose();
+    _mapInspector.dispose();
     _inspectorFocus.dispose();
     _rootFocus.dispose();
     _inspectorScope.dispose();
@@ -390,13 +396,46 @@ class _BlackgridShellState extends State<BlackgridShell>
       case _RailItem.quests:
         _selectArea(_questsArea, opener: opener);
       case _RailItem.stats:
-        showStats(context, widget.services.localStats);
+        unawaited(
+          _openUtility(
+            () => showStats(context, widget.services.localStats),
+            opener,
+          ),
+        );
       case _RailItem.import:
-        showLegacyImport(context, widget.services);
+        unawaited(
+          _openUtility(
+            () => showLegacyImport(context, widget.services),
+            opener,
+          ),
+        );
       case _RailItem.settings:
         _openSettings(opener: opener);
       default:
         break;
+    }
+  }
+
+  Future<void> _openUtility(
+    Future<void> Function() show,
+    FocusNode opener,
+  ) async {
+    setState(() => _utilityDialogOpen = true);
+    try {
+      await show();
+    } finally {
+      if (mounted) {
+        setState(() => _utilityDialogOpen = false);
+        _restoreFocus(opener);
+      }
+    }
+  }
+
+  void _reportMarkerWithoutBubble(MarkerPresentation? marker) {
+    if (!mounted) return;
+    final current = _mapInspector.value;
+    if (marker?.text != current.marker?.text) {
+      _mapInspector.value = (tab: current.tab, marker: marker);
     }
   }
 
@@ -443,22 +482,7 @@ class _BlackgridShellState extends State<BlackgridShell>
                             visible: _settings == null,
                             maintainState: true,
                             maintainAnimation: true,
-                            child: Column(
-                              children: [
-                                ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    maxHeight:
-                                        MediaQuery.sizeOf(context).height * .55,
-                                  ),
-                                  child: SingleChildScrollView(
-                                    child: AnswerStrip(
-                                      services: widget.services,
-                                    ),
-                                  ),
-                                ),
-                                Expanded(child: _main()),
-                              ],
-                            ),
+                            child: _main(),
                           ),
                         ),
                         if (_settings case final settings?)
@@ -537,6 +561,9 @@ class _BlackgridShellState extends State<BlackgridShell>
                       services: widget.services,
                       onOpenMapsSettings: () =>
                           _openSettings(section: SettingsSection.maps),
+                      onOpenScanner: () => _selectArea(1),
+                      showAnswer: !_utilityDialogOpen,
+                      onMarkerWithoutBubble: _reportMarkerWithoutBubble,
                     ),
                   ),
                   _mountedArea(
@@ -545,6 +572,7 @@ class _BlackgridShellState extends State<BlackgridShell>
                     ScannerScreen(
                       key: const PageStorageKey('scanner'),
                       services: widget.services,
+                      showAnswer: !_utilityDialogOpen,
                     ),
                   ),
                   _mountedArea(
@@ -620,10 +648,17 @@ class _BlackgridShellState extends State<BlackgridShell>
                               },
                             ),
                           ),
-                          _ => MapInspector(
-                            services: widget.services,
-                            tab: _mapTab,
-                            onTab: (tab) => setState(() => _mapTab = tab),
+                          _ => ValueListenableBuilder(
+                            valueListenable: _mapInspector,
+                            builder: (context, use, _) => MapInspector(
+                              services: widget.services,
+                              tab: use.tab,
+                              onTab: (tab) => _mapInspector.value = (
+                                tab: tab,
+                                marker: use.marker,
+                              ),
+                              markerWithoutBubble: use.marker,
+                            ),
                           ),
                         }
                       : const SizedBox.shrink(),

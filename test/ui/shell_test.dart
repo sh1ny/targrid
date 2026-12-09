@@ -110,6 +110,7 @@ Future<M1Harness> _pumpPriced(
     sourceTimestamps: {for (final key in catalogDatasets) key: fixtureNow},
   );
   await tester.runAsync(() => h.services.selection.selectManual(item));
+  await openScanner(tester);
   await tester.pumpAndSettle();
   return h;
 }
@@ -123,16 +124,23 @@ const _stripEpoch = ScanEpoch(2, 2);
 
 final _provenance = find.byKey(const Key('answer-provenance'));
 
+Future<void> openScanner(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('nav-scanner')));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('workspace-shell: Found in raid sits beside the verdict', (
     tester,
   ) async {
+    await tester.runAsync(loadRealFonts);
     final h = await pumpM1(tester, size: const Size(1660, 870));
     await tester.runAsync(
       () => h.services.selection.selectManual(
         h.services.catalog.snapshot!.items['item-a']!,
       ),
     );
+    await openScanner(tester);
     await tester.pumpAndSettle();
     final plate = tester.getRect(
       _inStrip(find.byKey(const Key('verdict-plate'))),
@@ -209,6 +217,59 @@ void main() {
     expect(_inStrip(find.byKey(const Key('freshness-tag'))), findsNothing);
   });
 
+  for (final (item, expected, source, tag) in [
+    (_priced(), '₽21,800', 'Flea', true),
+    (_priced(noFlea: true), '₽9,400', 'Therapist', false),
+    (_priced(fleaPrice: null, offers: const []), 'No price', null, false),
+  ]) {
+    testWidgets('Map price projects $expected without a second verdict price', (
+      tester,
+    ) async {
+      final h = await _pumpPriced(tester, item);
+      await tester.tap(find.byKey(const Key('nav-map')));
+      await tester.pumpAndSettle();
+      final card = find.byKey(const Key('map-answer-card'));
+      final price = find.byKey(const Key('map-answer-price'));
+      expect(
+        find.descendant(of: price, matching: find.text(expected)),
+        findsOneWidget,
+      );
+      if (source != null) {
+        expect(
+          find.descendant(of: price, matching: find.text(source)),
+          findsOneWidget,
+        );
+      }
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.byKey(const Key('freshness-tag')),
+        ),
+        tag ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.byKey(const Key('verdict-price')),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: card,
+          matching: find.text(
+            recommendationLabel(h.services.selection.decision!.recommendation),
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: price, matching: find.text('Not on the Flea')),
+        item.noFlea == true ? findsOneWidget : findsNothing,
+      );
+    });
+  }
+
   testWidgets('workspace-shell: Provenance line', (tester) async {
     var now = fixtureNow;
     final h = await pumpM1(
@@ -216,6 +277,7 @@ void main() {
       size: const Size(1660, 870),
       clock: () => now,
     );
+    await openScanner(tester);
     final selection = h.services.selection;
     final revision = h.services.catalog.snapshot!.revision;
     String line() => tester.widget<Text>(_inStrip(_provenance)).data!;
@@ -334,7 +396,9 @@ void main() {
   testWidgets('workspace-shell: Price and stable normal height', (
     tester,
   ) async {
+    await tester.runAsync(loadRealFonts);
     final h = await pumpM1(tester);
+    await openScanner(tester);
     final strip = find.byKey(const Key('answer-strip'));
     final emptyHeight = tester.getSize(strip).height;
     await tester.runAsync(
@@ -370,6 +434,7 @@ void main() {
         h.services.catalog.snapshot!.items['item-a']!,
       ),
     );
+    await openScanner(tester);
     await tester.pumpAndSettle();
     final strip = find.byKey(const Key('answer-strip'));
     final icon = find.descendant(of: strip, matching: find.byType(ItemIcon));
@@ -716,9 +781,7 @@ void main() {
       },
     );
   }
-  testWidgets('one shared FIR selector stays visible in both workspaces', (
-    tester,
-  ) async {
+  testWidgets('only Scanner shows the current FIR selector', (tester) async {
     final h = await pumpM1(tester);
     await tester.runAsync(
       () => h.services.selection.selectManual(
@@ -726,11 +789,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    for (final area in ['nav-map', 'nav-scanner']) {
-      await tester.tap(find.byKey(Key(area)));
-      await tester.pumpAndSettle();
-      expect(find.byType(FirControls), findsOneWidget);
-    }
+    expect(find.byType(FirControls), findsNothing);
+    await openScanner(tester);
+    expect(find.byType(FirControls), findsOneWidget);
   });
 
   for (final room in [Brightness.dark, Brightness.light]) {
@@ -813,20 +874,14 @@ void main() {
             0,
           );
         } else {
-          // One scroll view carries the whole column.
-          expect(
-            find.descendant(
-              of: find.byType(ScannerScreen),
-              matching: find.byType(Scrollable),
-            ),
-            findsOneWidget,
-          );
+          final answer = tester.getRect(find.byKey(const Key('answer-strip')));
           await tester.ensureVisible(
             find.byWidgetPredicate(
               (w) => w is ScannerSection && w.title == 'Scan evidence',
             ),
           );
           await tester.pumpAndSettle();
+          expect(tester.getRect(find.byKey(const Key('answer-strip'))), answer);
           expect(
             sectionRect(tester, 'Scan evidence').bottom,
             lessThanOrEqualTo(size.height),
@@ -1146,6 +1201,7 @@ void main() {
     addPumpedTearDown(tester, h.dispose);
     await tester.pumpWidget(BlackgridApp(services: h.services));
     await tester.pumpAndSettle();
+    await openScanner(tester);
     final strip = find.byKey(const Key('answer-strip'));
     final reason = find.descendant(
       of: strip,
@@ -1187,6 +1243,7 @@ void main() {
     (tester) async {
       final db = _HeldCatalogDatabase();
       final h = await pumpM1(tester, database: db);
+      await openScanner(tester);
       final gate = db.gate = Completer<void>();
       final row = ItemActivity(
         itemId: 'item-a',
@@ -1583,7 +1640,7 @@ void main() {
     const Size(900, 720),
   ]) {
     for (final room in [Brightness.dark, Brightness.light]) {
-      testWidgets('workspace-shell: Answer first in both areas $size $room', (
+      testWidgets('workspace-shell: Area-local inspection $size $room', (
         tester,
       ) async {
         tester.platformDispatcher.platformBrightnessTestValue = room;
@@ -1596,44 +1653,41 @@ void main() {
         for (final area in ['nav-map', 'nav-scanner', 'nav-quests']) {
           await tester.tap(find.byKey(Key(area)));
           await tester.pumpAndSettle();
-          final strip = find.byKey(const Key('answer-strip'));
-          expect(strip, findsOneWidget);
-          expect(
-            tester.getTopLeft(strip).dy,
-            tester.getBottomLeft(find.byKey(const Key('shell-top-bar'))).dy,
+          final scanner = area == 'nav-scanner';
+          final surface = find.byKey(
+            Key(scanner ? 'answer-strip' : 'map-answer-card'),
           );
-          expect(tester.getBottomLeft(strip).dy, lessThan(size.height));
+          if (area == 'nav-quests') {
+            expect(find.byKey(const Key('answer-strip')), findsNothing);
+            expect(find.byKey(const Key('map-answer-card')), findsNothing);
+            continue;
+          }
+          expect(surface, findsOneWidget);
+          expect(tester.getBottomLeft(surface).dy, lessThan(size.height));
           expect(
-            find.descendant(of: strip, matching: find.text(item.name)),
+            find.descendant(of: surface, matching: find.text(item.name)),
             findsOneWidget,
           );
           expect(
             find.descendant(
-              of: strip,
+              of: surface,
               matching: find.text(recommendationLabel(expected.recommendation)),
             ),
             findsOneWidget,
           );
           expect(
             find.descendant(
-              of: strip,
+              of: surface,
               matching: find.text(verdictReason(expected)),
             ),
-            findsOneWidget,
+            scanner ? findsOneWidget : findsNothing,
           );
           expect(
-            find.descendant(
-              of: strip,
-              matching: find.byKey(const Key('verdict-plate')),
-            ),
-            findsOneWidget,
+            find.descendant(of: surface, matching: find.text('Found in raid')),
+            scanner ? findsOneWidget : findsNothing,
           );
           expect(
-            find.descendant(of: strip, matching: find.text('Found in raid')),
-            findsOneWidget,
-          );
-          expect(
-            find.descendant(of: strip, matching: find.text('item-a')),
+            find.descendant(of: surface, matching: find.text('item-a')),
             findsNothing,
           );
           expect(tester.takeException(), isNull);
@@ -1643,6 +1697,7 @@ void main() {
   }
   testWidgets('workspace-shell: Missing item and long reason', (tester) async {
     final h = await pumpM1(tester, size: const Size(960, 720), scale: 2);
+    await openScanner(tester);
     final strip = find.byKey(const Key('answer-strip'));
     expect(
       find.descendant(of: strip, matching: find.text('Find an item')),
@@ -1672,26 +1727,27 @@ void main() {
         h.services.catalog.snapshot!.items['item-a']!,
       ),
     );
+    await openScanner(tester);
     await tester.pumpAndSettle();
     final strip = find.byKey(const Key('answer-strip'));
     final yes = find.descendant(of: strip, matching: find.text('Yes'));
     await tester.tap(yes);
     await tester.pumpAndSettle();
     expect(h.services.selection.fir, FirState.yes);
-    for (final area in ['nav-scanner', 'nav-quests', 'nav-map']) {
+    for (final area in ['nav-quests', 'nav-map', 'nav-scanner']) {
       await tester.tap(find.byKey(Key(area)));
       await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<SegmentedButton<FirState>>(
-              find.descendant(
-                of: strip,
-                matching: find.byType(SegmentedButton<FirState>),
-              ),
-            )
-            .selected,
-        {FirState.yes},
+      final toggle = find.descendant(
+        of: strip,
+        matching: find.byType(SegmentedButton<FirState>),
       );
+      if (area == 'nav-scanner') {
+        expect(tester.widget<SegmentedButton<FirState>>(toggle).selected, {
+          FirState.yes,
+        });
+      } else {
+        expect(toggle, findsNothing);
+      }
       expect(h.services.selection.selectedId, 'item-a');
       expect(h.services.selection.fir, FirState.yes);
     }
@@ -1740,6 +1796,7 @@ void main() {
     expect(h.services.selection.isHistory, isTrue);
     expect(h.services.selection.selectedId, 'item-a');
     expect(h.services.scans.latest, accepted);
+    await openScanner(tester);
     final strip = find.byKey(const Key('answer-strip'));
     await tester.tap(
       find.descendant(
@@ -2070,11 +2127,6 @@ void main() {
     });
   }
 
-  Future<void> openScanner(WidgetTester tester) async {
-    await tester.tap(find.byKey(const Key('nav-scanner')));
-    await tester.pumpAndSettle();
-  }
-
   ScrollPosition desktopPage(WidgetTester tester) => tester
       .state<ScrollableState>(
         find
@@ -2156,13 +2208,13 @@ void main() {
       });
       await tester.pumpAndSettle();
       expect(h.services.scanner.phase, ScanPhase.targeted);
-      // The column is taller than the window and scrolls as one view.
-      final scrollables = find.descendant(
-        of: find.byType(ScannerScreen),
-        matching: find.byType(Scrollable),
+      final evidence = find.byWidgetPredicate(
+        (w) => w is ScannerSection && w.title == 'Scan evidence',
       );
-      expect(scrollables, findsOneWidget);
-      final position = tester.state<ScrollableState>(scrollables).position;
+      final scrollable = find
+          .ancestor(of: evidence, matching: find.byType(Scrollable))
+          .first;
+      final position = tester.state<ScrollableState>(scrollable).position;
       expect(position.maxScrollExtent, greaterThan(0));
       // Every Scan evidence line can be scrolled into view.
       for (final (name, line) in [
@@ -2447,11 +2499,22 @@ void main() {
       for (final area in ['nav-map', 'nav-scanner']) {
         await tester.tap(find.byKey(Key(area)));
         await tester.pumpAndSettle();
-        expect(find.byKey(const Key('correction-offer')), findsOneWidget);
-        expect(find.text('Read: ANA M1'), findsOneWidget);
+        final scanner = area == 'nav-scanner';
+        expect(
+          find.byKey(const Key('map-review-notice')),
+          scanner ? findsNothing : findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('correction-offer')),
+          scanner ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.text('Read: ANA M1'),
+          scanner ? findsOneWidget : findsNothing,
+        );
         expect(
           find.byKey(const Key('correction-candidate-ana-a')),
-          findsOneWidget,
+          scanner ? findsOneWidget : findsNothing,
         );
         expectNoText(tester, forbidden);
       }

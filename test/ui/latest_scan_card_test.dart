@@ -65,7 +65,7 @@ Future<void> _selectAByHand(WidgetTester tester, M1Harness h) =>
     );
 
 void main() {
-  testWidgets('Back to latest scan closes history on Map and Scanner', (
+  testWidgets('Back to latest scan closes history only on Scanner', (
     tester,
   ) async {
     final ports = ScanFakePorts();
@@ -77,24 +77,23 @@ void main() {
     expect(h.services.scans.latest?.itemId, 'item-b');
     final acceptedAt = h.services.scans.latest!.acceptedAt;
 
-    for (final screen in ['nav-map', 'nav-scanner']) {
-      // A history row for another item is open on the card.
-      await _openHistoryA(tester, h);
-      expect(selection.isHistory, isTrue);
-      await tester.tap(find.byKey(Key(screen)));
-      await tester.pumpAndSettle();
-      expect(_backInStrip, findsOneWidget);
-
-      await tester.tap(_backInStrip);
-      await tester.pumpAndSettle();
-
-      expect(selection.isHistory, isFalse);
-      expect(selection.selectedId, 'item-b');
-      expect(selection.scan?.acceptedAt, acceptedAt);
-      expect(_backInStrip, findsNothing);
-      expect(h.services.scans.latest?.itemId, 'item-b');
-    }
-    // Neither return recorded history: item-a manual and item-b scan only.
+    await _openHistoryA(tester, h);
+    expect(selection.isHistory, isTrue);
+    await tester.tap(find.byKey(const Key('nav-map')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('map-answer-card')), findsOneWidget);
+    expect(find.text(_back), findsNothing);
+    await tester.tap(find.byKey(const Key('map-answer-open')));
+    await tester.pumpAndSettle();
+    expect(_backInStrip, findsOneWidget);
+    await tester.tap(_backInStrip);
+    await tester.pumpAndSettle();
+    expect(selection.isHistory, isFalse);
+    expect(selection.selectedId, 'item-b');
+    expect(selection.scan?.acceptedAt, acceptedAt);
+    expect(_backInStrip, findsNothing);
+    expect(h.services.scans.latest?.itemId, 'item-b');
+    // Neither opening Scanner nor showing the scan records another row.
     expect(h.services.history.rows, hasLength(2));
   });
 
@@ -119,6 +118,7 @@ void main() {
     final ports = ScanFakePorts();
     final h = await pumpM1(tester, scanPorts: ports);
     await _selectAByHand(tester, h);
+    await tester.tap(find.byKey(const Key('nav-scanner')));
     await tester.pumpAndSettle();
     expect(h.services.scans.latest, isNull);
     expect(_backInStrip, findsNothing);
@@ -143,10 +143,11 @@ void main() {
     expect(find.text('Latest accepted scan'), findsNothing);
     expect(_card('Latest accepted scan'), findsNothing);
     expect(_card('Accepted scan'), findsNothing);
-    // The rail's panels are gone; the picker and the shared strip remain.
+    // The Map keeps its picker, without a card before any inspection.
     expect(_card('Active map'), findsNothing);
     expect(find.byKey(const Key('map-picker')), findsOneWidget);
-    expect(find.byKey(const Key('answer-strip')), findsOneWidget);
+    expect(find.byKey(const Key('map-answer-card')), findsNothing);
+    expect(find.byKey(const Key('answer-strip')), findsNothing);
   });
 
   testWidgets('latest-accepted-scan: Scan accepted with Map open', (
@@ -158,9 +159,9 @@ void main() {
 
     await _acceptB(tester, h.services, ports);
 
-    // Still on Map: the strip carries the scan, and no panel sits beside it.
+    // Still on Map, where the compact answer carries the accepted scan.
     expect(find.byKey(const Key('map-picker')), findsOneWidget);
-    final strip = find.byKey(const Key('answer-strip'));
+    final strip = find.byKey(const Key('map-answer-card'));
     expect(
       find.descendant(
         of: strip,

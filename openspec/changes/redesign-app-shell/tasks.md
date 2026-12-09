@@ -4,8 +4,8 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| workspace-shell: Answer precedes the workspace | Answer first in both areas | `test/ui/real_fonts_layout_test.dart` | frame and answers at approved sizes in both Ember rooms | red |
-| workspace-shell: Answer precedes the workspace | No answer in other areas | `test/ui/shell_test.dart` | other areas and dialogs show no answer | red |
+| workspace-shell: Answer precedes the workspace | Answer first in both areas | `test/ui/shell_test.dart`, `test/ui/map_answer_card_test.dart` | Area-local inspection; Map opens Scanner without changing the inspection | red |
+| workspace-shell: Answer precedes the workspace | No answer in other areas | `test/ui/map_answer_card_test.dart`, `test/ui/shell_test.dart` | Map and Scanner answers stay out of utility dialogs and Settings; Area-local inspection (Quests) | red |
 | workspace-shell: Answer precedes the workspace | Missing item and long reason | `test/ui/shell_test.dart` | workspace-shell: Missing item and long reason | red |
 | workspace-shell: Answer precedes the workspace | Price and stable normal height | `test/ui/shell_test.dart` | workspace-shell: Price and stable normal height | red |
 | workspace-shell: Answer precedes the workspace | Found in raid sits beside the verdict | `test/ui/shell_test.dart` | workspace-shell: Found in raid sits beside the verdict | red |
@@ -16,11 +16,11 @@
 | workspace-shell: Answer precedes the workspace | Price block without a Flea price | `test/ui/shell_test.dart` | workspace-shell: Price block without a Flea price | red |
 | workspace-shell: Selection semantics survive the new layout | Selection changes across areas | `test/ui/shell_test.dart` | workspace-shell: Selection changes across areas | red |
 | workspace-shell: Selection semantics survive the new layout | History and later rejected scan | `test/ui/shell_test.dart` | workspace-shell: History and later rejected scan | red |
-| workspace-shell: Selection semantics survive the new layout | Open in Scanner preserves the inspection | `test/ui/map_answer_card_test.dart` | Open in Scanner preserves the inspection | red |
-| workspace-shell: Selection semantics survive the new layout | Map card dismissal survives a projection change | `test/ui/map_answer_card_test.dart` | dismissal survives FIR, refresh, time and a same-mode import | red |
-| workspace-shell: Selection semantics survive the new layout | A new inspection replaces dismissal | `test/ui/map_answer_card_test.dart` | new inspections reopen the card even for the same item | red |
-| workspace-shell: Selection semantics survive the new layout | Closing a history row restores the live item's card | `test/ui/map_answer_card_test.dart` | closing an open history row restores live advice without adding history | red |
-| workspace-shell: Selection semantics survive the new layout | Closing history opened after a scan | `test/ui/latest_scan_card_test.dart` | closing history after a scan leaves the accepted scan available but not current | red |
+| workspace-shell: Selection semantics survive the new layout | Open in Scanner preserves the inspection | `test/ui/map_answer_card_test.dart` | Map opens Scanner without changing the inspection | red |
+| workspace-shell: Selection semantics survive the new layout | Map card dismissal survives a projection change | `test/ui/map_answer_card_test.dart` | dismissal survives FIR, refresh, time and a no-op history close (through import reload) | red |
+| workspace-shell: Selection semantics survive the new layout | A new inspection replaces dismissal | `test/application/selection_controller_test.dart`, `test/ui/map_answer_card_test.dart` | only admitted inspections advance the presentation identity; dismissal survives FIR, refresh, time and a no-op history close (then a same-item reinspection) | red |
+| workspace-shell: Selection semantics survive the new layout | Closing a history row restores the live item's card | `test/ui/map_answer_card_test.dart` | closing history is a new presentation of the retained manual pick | red |
+| workspace-shell: Selection semantics survive the new layout | Closing history opened after a scan | `test/application/selection_controller_test.dart` | only admitted inspections advance the presentation identity | red |
 | workspace-shell: Top bar keeps navigation and timers reachable | Wide navigation | `test/ui/shell_test.dart` | workspace-shell: Wide navigation | red |
 | workspace-shell: Top bar keeps navigation and timers reachable | Narrow navigation and disabled timers | `test/ui/shell_test.dart` | workspace-shell: Narrow navigation and disabled timers | red |
 | workspace-shell: Top bar keeps navigation and timers reachable | Anchored search results and explicit selection | `test/ui/shell_test.dart` | workspace-shell: Anchored search results and explicit selection | green |
@@ -40,7 +40,7 @@
 | workspace-shell: Inspector preserves the workspace | Quests inspector follows the selection | `test/ui/shell_quests_test.dart` | workspace-shell: Quests inspector follows the selection | green |
 | workspace-shell: Inspector preserves the workspace | Focus goes to the top layer | `test/ui/app_frame_test.dart` | Escape closes search and then the overlay only | red |
 | workspace-shell: Status actions lead to their controls | Settings targets | `test/ui/shell_status_bar_test.dart` | workspace-shell: Settings targets | red |
-| workspace-shell: Status actions lead to their controls | Log and map data labels follow their authorities | `test/ui/shell_status_bar_test.dart` | Log and map data labels follow their sources without raw errors | red |
+| workspace-shell: Status actions lead to their controls | Log and map data labels follow their authorities | `test/ui/shell_status_bar_test.dart` | Logs follows its own folder state; Map data names its source without raw failures | red |
 | workspace-shell: Status actions lead to their controls | Settings target while the page is open | `test/ui/shell_test.dart` | workspace-shell: Settings target while the page is open | green |
 | workspace-shell: Status actions lead to their controls | Progress status words | `test/ui/shell_test.dart` | workspace-shell: Progress status words | green |
 | workspace-shell: Status actions lead to their controls | Loading after a mode switch | `test/application/progress_authority_test.dart` | workspace-shell: Loading after a mode switch | green |
@@ -63,8 +63,8 @@
 | workspace-shell: Screenshot status names what happened | A new screenshot folder cannot be resolved | `test/application/map_session_controller_test.dart` | failed folder resolution ends the previous binding and its report | red |
 | map-controls: The map takes the main column | Wide and narrow windows | `test/ui/map_workspace_controls_test.dart` | map-controls: Wide and narrow windows | red |
 | map-controls: The map takes the main column | Inspector closes over a loaded map | `test/ui/map_workspace_controls_test.dart` | map-controls: Inspector closes over a loaded map | green |
-| map-controls: The map takes the main column | Card, notice and map controls share the top band | `test/ui/map_answer_card_test.dart` | map answer uses its measured band and falls back above Map tools | red |
-| map-controls: The map takes the main column | Card beside selected pin actions | `test/ui/map_answer_card_test.dart` | pin actions and answer remain hit-testable together | red |
+| map-controls: The map takes the main column | Card, notice and map controls share the top band | `test/ui/map_answer_card_test.dart` | answer, notice and Map tools fit at 960, 1081, 1920 and 320 | red |
+| map-controls: The map takes the main column | Card beside selected pin actions | `test/ui/map_answer_card_test.dart` | answer, notice and Map tools fit (pin Edit, Remove and Close at 960, 1081 and 1920) | red |
 | map-controls: The floor rail exposes floors and stays clear of marker bubbles | More floors than fit | `test/ui/map_floor_rail_test.dart` | a scrolled rail counts both clipped edges | green |
 | map-controls: The floor rail exposes floors and stays clear of marker bubbles | All floors fit | `test/ui/map_floor_rail_test.dart` | growing the viewport clears both overflow cues | green |
 | map-controls: The floor rail exposes floors and stays clear of marker bubbles | Collapse and expand | `test/ui/map_floor_rail_test.dart` | the compact line retains current floor and Auto | green |
@@ -78,7 +78,7 @@
 | map-marker-popups: Bubble tracks the badge within the viewport | Pan and zoom | `test/maps/marker_popup_test.dart` | pan and zoom track the projected anchor at fixed text size | green |
 | map-marker-popups: Bubble tracks the badge within the viewport | Edge or small viewport | `test/maps/marker_popup_test.dart` | edge placements clamp prefer below and tether to anchor | green |
 | map-marker-popups: Bubble tracks the badge within the viewport | Long content | `test/maps/marker_popup_quest_test.dart` | long summary content scrolls within viewport | green |
-| map-marker-popups: Bubble tracks the badge within the viewport | Free region beside Map floats | `test/ui/map_answer_card_test.dart` | freely placed bubble, answer and floor controls are all reachable | red |
+| map-marker-popups: Bubble tracks the badge within the viewport | Free region beside Map floats | `test/ui/map_answer_card_test.dart` | answer, notice and Map tools fit; a marker bubble never overlaps the rail and Escape leaves the rail first | red |
 | map-marker-popups: Bubble tracks the badge within the viewport | Bubble uses the top and bottom stack fallback | `test/ui/map_answer_card_test.dart` | fallback bubble suspends displaced controls until Close or Escape | red |
 | scan-correction: An unaccepted scan with a title offers a correction | Ambiguous scan with item A shown | `test/ui/scan_correction_card_test.dart` | rejected scan leaves the earlier Scanner answer and history unchanged | red |
 | scan-correction: An unaccepted scan with a title offers a correction | Below-similarity scan with nothing shown | `test/ui/scan_correction_card_test.dart` | the offer shows in place of the hint when nothing is selected | green |
@@ -109,19 +109,19 @@
 | scan-correction: A stale pick changes nothing | Offer replaced before the pick | `test/application/scan_correction_test.dart` | a pick from a replaced offer changes nothing | green |
 | scan-correction: A stale pick changes nothing | Item removed by a catalog refresh | `test/application/scan_correction_test.dart` | a pick of an item no longer in the catalog changes nothing | green |
 | scan-correction: A stale pick changes nothing | Mode changed before the pick | `test/application/scan_correction_test.dart` | a pick after a mode change changes nothing | green |
-| scan-correction: Scanner shows the correction offer and Map shows a review notice | Offer on Map with no current item | `test/ui/map_answer_card_test.dart` | scan-correction: Offer on Map with no current item | red |
-| scan-correction: Scanner shows the correction offer and Map shows a review notice | Offer on Map | `test/ui/map_answer_card_test.dart` | scan-correction: Offer on Map | red |
-| scan-correction: Scanner shows the correction offer and Map shows a review notice | Navigation keeps the offer | `test/ui/map_answer_card_test.dart` | scan-correction: Navigation keeps the offer | red |
-| scan-correction: Scanner shows the correction offer and Map shows a review notice | Notice dismissal belongs to one scan | `test/ui/map_answer_visibility_test.dart` | dismissal applies only to the same current report | red |
-| scan-correction: Scanner shows the correction offer and Map shows a review notice | Escape dismisses one Map float at a time | `test/ui/map_answer_card_test.dart` | scan-correction: Escape dismisses one Map float at a time | red |
-| scan-correction: Scanner shows the correction offer and Map shows a review notice | Dismissing a focused float returns focus to the Map | `test/ui/map_answer_card_test.dart` | focus returns to canvas after dismissing a Map float | red |
-| scan-correction: Scanner shows the correction offer and Map shows a review notice | An offer resolves to a new inspection | `test/ui/map_answer_card_test.dart` | scan-correction: An offer resolves to a new inspection | red |
+| scan-correction: Scanner shows the correction offer and Map shows a review notice | Offer on Map with no current item | `test/ui/map_answer_card_test.dart` | notice alone resolves to a new inspection | red |
+| scan-correction: Scanner shows the correction offer and Map shows a review notice | Offer on Map | `test/ui/map_answer_card_test.dart` | pending review is independent and Escape dismisses the newest visible float | red |
+| scan-correction: Scanner shows the correction offer and Map shows a review notice | Navigation keeps the offer | `test/ui/map_answer_card_test.dart` | pending review is independent and Escape dismisses the newest visible float (then Open in Scanner) | red |
+| scan-correction: Scanner shows the correction offer and Map shows a review notice | Notice dismissal belongs to one scan | `test/ui/map_answer_visibility_test.dart` | dismissal is per inspection and per offer, never per item | red |
+| scan-correction: Scanner shows the correction offer and Map shows a review notice | Escape dismisses one Map float at a time | `test/ui/map_answer_card_test.dart` | pending review is independent and Escape dismisses the newest visible float | red |
+| scan-correction: Scanner shows the correction offer and Map shows a review notice | Dismissing a focused float returns focus to the Map | `test/ui/map_answer_card_test.dart` | Tab enters the card after floors and Escape prefers the focused card | red |
+| scan-correction: Scanner shows the correction offer and Map shows a review notice | An offer resolves to a new inspection | `test/ui/map_answer_card_test.dart` | notice alone resolves to a new inspection | red |
 | scan-correction: The offer uses the Scanner answer block scroll bar | Full offer on a 1080p window | `test/ui/scan_correction_card_test.dart` | scan-correction: Full offer on a 1080p window | red |
 | scan-correction: The offer uses the Scanner answer block scroll bar | Results wrap as buttons | `test/ui/scan_correction_card_test.dart` | scan-correction: Results wrap as buttons | green |
 | scan-correction: The offer uses the Scanner answer block scroll bar | No results still says so | `test/ui/scan_correction_card_test.dart` | scan-correction: No results still says so | green |
 | scan-correction: The offer uses the Scanner answer block scroll bar | Short window keeps the strip limit | `test/ui/scan_correction_card_test.dart` | scan-correction: Short window keeps the strip limit | red |
 | latest-accepted-scan: The Scanner answer block can return to the latest scan | Return after a manual selection | `test/ui/latest_scan_card_test.dart` | latest-accepted-scan: Return after a manual selection | red |
-| latest-accepted-scan: The Scanner answer block can return to the latest scan | Return closes history | `test/ui/latest_scan_card_test.dart` | Back to latest scan closes history on Scanner | red |
+| latest-accepted-scan: The Scanner answer block can return to the latest scan | Return closes history | `test/ui/latest_scan_card_test.dart` | Back to latest scan closes history only on Scanner | red |
 | latest-accepted-scan: The Scanner answer block can return to the latest scan | Return resets FIR | `test/application/selection_controller_test.dart` | showScan restores detected FIR and drops previous overrides | green |
 | latest-accepted-scan: The Scanner answer block can return to the latest scan | Return restores unknown evidence | `test/application/selection_controller_test.dart` | showScan restores immutable unreadable evidence | green |
 | latest-accepted-scan: The Scanner answer block can return to the latest scan | No action while the latest scan is shown | `test/ui/latest_scan_card_test.dart` | no Back action while the latest scan is shown | red |
@@ -165,7 +165,7 @@
 | verdict-presentation: One plate per verdict | No plate is drawn in the accent | `test/ui/verdict_plate_test.dart` | no plate uses accent or accent-text | red |
 | verdict-presentation: Price on the Flea and Trader plates | Flea plate with its price | `test/ui/verdict_plate_test.dart` | Flea plate shows its gross price in ink | red |
 | verdict-presentation: Price on the Flea and Trader plates | A plate whose verdict has no price | `test/ui/verdict_plate_test.dart` | plates without a price show only the word | green |
-| verdict-presentation: Price on the Flea and Trader plates | Map price fallback does not change the verdict | `test/ui/map_answer_card_test.dart` | Map shows the eligible trader fallback and no price without changing the plate | red |
+| verdict-presentation: Price on the Flea and Trader plates | Map price fallback does not change the verdict | `test/ui/shell_test.dart` | Map price projects ₽21,800, ₽9,400 or No price without a second verdict price | red |
 | verdict-presentation: One-line verdict reason | Keep names the need that decided it | `test/domain/verdict_reason_test.dart` | Keep names the first actionable need with its count | green |
 | verdict-presentation: One-line verdict reason | Keep shows a large count | `test/domain/verdict_reason_test.dart` | Keep groups a large remaining quantity | green |
 | verdict-presentation: One-line verdict reason | Keep with an unknown count | `test/domain/verdict_reason_test.dart` | Keep with an unknown count has no number | green |
@@ -263,9 +263,9 @@
 
 ## 3. Scanner answer and Map floats
 
-- [ ] 3.1 Add failing selection, Scanner answer and Map card tests. Cover every inspection admission, no new inspection for FIR, refresh or no-op history close after import, an actual history close from a manual item or an accepted scan, same-item reinspection, Scanner-only correction and return actions, both Map floats and their Escape order, price projection, icon leases, the read-only no-fit marker summary and the Map geometry cases. Test float visibility and dismissal permutations in `map_answer_visibility_test.dart`, and test control focus and geometry at widget level. Use fixture-fed Map states without live game activity. Run the named red tests before changing those behaviors.
-- [ ] 3.2 Put the answer block first on Scanner and remove the global strip. Expose the inspection counter with C7 documented. Give Map the answer card and independent pending-review notice, C3 and C5 in ADR-0066 and C8 in scan-correction. Share existing verdict, provenance, freshness and icon logic without moving the decision or history writers. Run selection, correction, accepted-scan, Scanner, verdict, freshness and icon tests.
-- [ ] 3.3 Place Map floats and marker bubbles from the same measured geometry. Assert both dimensions of the fit check, control and keyboard reachability, Tab from the floor deck to the item card then the notice, floor-first Escape, focused or latest-float Escape, selected-pin actions, fallback and no-fit cases. Publish the no-fit summary outside layout or build, and notify only when it changes. Run the Map layout, marker popup and floor rail tests against small fixtures and the approved real-font sizes.
+- [x] 3.1 Add failing selection, Scanner answer and Map card tests. Cover every inspection admission, no new inspection for FIR, refresh or no-op history close after import, an actual history close from a manual item or an accepted scan, same-item reinspection, Scanner-only correction and return actions, both Map floats and their Escape order, price projection, icon leases, the read-only no-fit marker summary and the Map geometry cases. Test float visibility and dismissal permutations in `map_answer_visibility_test.dart`, and test control focus and geometry at widget level. Use fixture-fed Map states without live game activity. Run the named red tests before changing those behaviors.
+- [x] 3.2 Put the answer block first on Scanner and remove the global strip. Expose the inspection counter with C7 documented. Give Map the answer card and independent pending-review notice, C3 and C5 in ADR-0066 and C8 in scan-correction. Share existing verdict, provenance, freshness and icon logic without moving the decision or history writers. Run selection, correction, accepted-scan, Scanner, verdict, freshness and icon tests.
+- [x] 3.3 Place Map floats and marker bubbles from the same measured geometry. Assert both dimensions of the fit check, control and keyboard reachability, Tab from the floor deck to the item card then the notice, floor-first Escape, focused or latest-float Escape, selected-pin actions, fallback and no-fit cases. Publish the no-fit summary outside layout or build, and notify only when it changes. Run the Map layout, marker popup and floor rail tests against small fixtures and the approved real-font sizes.
 
 ## 4. Integration verification
 

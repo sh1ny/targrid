@@ -127,7 +127,8 @@ void main() {
     expect(_page, findsNothing);
     expect(_topBar, findsOneWidget);
     expect(_statusBar, findsOneWidget);
-    expect(_answerStrip, findsOneWidget);
+    expect(_answerStrip, findsNothing);
+    expect(find.byKey(const Key('map-answer-card')), findsNothing);
     expect(tester.element(find.byType(MapWorkspace)), same(workspace));
     expect(h.services.maps.selectedMapId, selected);
   });
@@ -364,7 +365,10 @@ void main() {
     expect(_page, findsNothing);
     final item = h.services.catalog.snapshot!.items[accepted!.itemId]!;
     expect(
-      find.descendant(of: _answerStrip, matching: find.text(item.name)),
+      find.descendant(
+        of: find.byKey(const Key('map-answer-card')),
+        matching: find.text(item.name),
+      ),
       findsOneWidget,
     );
   });

@@ -71,7 +71,7 @@ const _names = {
   'charlie': 'Charlie plate',
 };
 
-/// Mounts the app on Map, shows `alpha` and offers a correction.
+/// Mounts Scanner, shows `alpha` and offers a correction.
 Future<M1Harness> _arrange(
   WidgetTester tester, {
   Map<String, String> names = _names,
@@ -91,7 +91,7 @@ Future<M1Harness> _arrange(
     );
   }
   selection.offerCorrection(offer ?? _offer());
-  await tester.tap(find.byKey(const Key('nav-map')));
+  await tester.tap(find.byKey(const Key('nav-scanner')));
   await tester.pumpAndSettle();
   return h;
 }
@@ -290,7 +290,7 @@ void main() {
       'charlie': 'Charlie plate',
     });
     selection.offerCorrection(_offer());
-    await tester.tap(find.byKey(const Key('nav-map')));
+    await tester.tap(find.byKey(const Key('nav-scanner')));
     await tester.pumpAndSettle();
     expect(selection.selectedId, 'alpha');
     expect(selection.item, isNull);
@@ -375,39 +375,41 @@ void main() {
         offer: fullOffer,
         size: const Size(1920, 1080),
       );
-      for (final area in ['nav-map', 'nav-scanner']) {
-        await tester.tap(find.byKey(Key(area)));
-        await tester.pumpAndSettle();
-        expectNoOwnScrollView();
-        final visible = tester.getRect(stripScroll());
-        void expectVisible(Finder finder, String what) {
-          final rect = tester.getRect(finder);
-          expect(
-            visible.contains(rect.topLeft) &&
-                visible.contains(rect.bottomRight - const Offset(.01, .01)),
-            isTrue,
-            reason: '$what is inside the visible strip on $area',
-          );
-        }
-
-        for (var i = 0; i < 5; i++) {
-          expectVisible(
-            find.byKey(Key('correction-candidate-f$i')),
-            'candidate f$i',
-          );
-        }
-        expectVisible(find.byKey(const Key('correction-query')), 'field');
-        for (final id in resultIds) {
-          expectVisible(result(id), 'result $id');
-        }
-        final scrollable = tester.state<ScrollableState>(
-          find
-              .descendant(of: stripScroll(), matching: find.byType(Scrollable))
-              .first,
+      await tester.tap(find.byKey(const Key('nav-map')));
+      await tester.pumpAndSettle();
+      expect(offerBlock, findsNothing);
+      expect(find.byKey(const Key('map-review-notice')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('map-review-open')));
+      await tester.pumpAndSettle();
+      expectNoOwnScrollView();
+      final visible = tester.getRect(stripScroll());
+      void expectVisible(Finder finder, String what) {
+        final rect = tester.getRect(finder);
+        expect(
+          visible.contains(rect.topLeft) &&
+              visible.contains(rect.bottomRight - const Offset(.01, .01)),
+          isTrue,
+          reason: '$what is inside the visible Scanner answer',
         );
-        expect(scrollable.position.maxScrollExtent, 0, reason: area);
-        expect(tester.takeException(), isNull);
       }
+
+      for (var i = 0; i < 5; i++) {
+        expectVisible(
+          find.byKey(Key('correction-candidate-f$i')),
+          'candidate f$i',
+        );
+      }
+      expectVisible(find.byKey(const Key('correction-query')), 'field');
+      for (final id in resultIds) {
+        expectVisible(result(id), 'result $id');
+      }
+      final scrollable = tester.state<ScrollableState>(
+        find
+            .descendant(of: stripScroll(), matching: find.byType(Scrollable))
+            .first,
+      );
+      expect(scrollable.position.maxScrollExtent, 0);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('scan-correction: Results wrap as buttons', (tester) async {

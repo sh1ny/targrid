@@ -28,7 +28,6 @@ class MapFloorRail extends StatefulWidget {
     required this.onStep,
     required this.onToggleAuto,
     required this.onCollapseChanged,
-    required this.onFocusChanged,
     required this.onReturnToMap,
     required this.onKeyEvent,
   });
@@ -50,9 +49,6 @@ class MapFloorRail extends StatefulWidget {
 
   /// Stores the collapse choice for the mounted workspace.
   final ValueChanged<bool> onCollapseChanged;
-
-  /// Reports whether any rail control has focus.
-  final ValueChanged<bool> onFocusChanged;
 
   /// Returns keyboard focus to the map without changing its selection.
   final VoidCallback onReturnToMap;
@@ -293,7 +289,6 @@ class MapFloorRailState extends State<MapFloorRail> {
       focusNode: _scope,
       skipTraversal: _expandFits,
       canRequestFocus: !_expandFits,
-      onFocusChange: widget.onFocusChanged,
       onKeyEvent: (_, event) {
         if (event.logicalKey != LogicalKeyboardKey.escape) {
           return widget.onKeyEvent(event);
@@ -866,7 +861,6 @@ Widget floorRailPreview() {
           floorState = floorState.withAuto(!floorState.autoFollowing);
         }),
         onCollapseChanged: (value) => setState(() => collapsed = value),
-        onFocusChanged: (_) {},
         onReturnToMap: () {},
         onKeyEvent: (_) => KeyEventResult.ignored,
       ),

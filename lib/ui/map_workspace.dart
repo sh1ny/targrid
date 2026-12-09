@@ -1,14 +1,17 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/semantics.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../application/app_services.dart';
 import '../application/map_controller.dart';
 import '../application/map_session_controller.dart';
+import '../domain/catalog.dart' show CatalogItem;
+import '../domain/decision.dart';
 import '../domain/map_coordinates.dart';
 import '../domain/map_floors.dart';
 import '../domain/map_marker_query.dart';
@@ -16,11 +19,17 @@ import '../domain/map_place_labels.dart';
 import '../domain/map_zone_style.dart';
 import '../domain/marker_categories.dart';
 import '../domain/number_text.dart';
+import '../domain/price_freshness.dart';
 import '../domain/settings.dart';
 import '../maps/map_marker_icons.dart';
 import '../maps/map_palette.dart';
 import '../maps/marker_presentation.dart';
 import '../maps/prepared_map.dart';
+import 'age_tick.dart';
+import 'answer_strip.dart' show provenanceLine;
+import 'freshness_tag.dart';
+import 'item_icon.dart';
+import 'map_answer_visibility.dart';
 import 'map_floor_rail.dart';
 import 'marker_popup.dart';
 import 'pin_editor.dart';
@@ -28,6 +37,12 @@ import 'labels.dart';
 import 'ember/blackgrid_tokens.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
+import 'verdict_plate.dart';
+
+part 'map_answer_card.dart';
+part 'map_overlay_layout.dart';
+
+const _actionColumnWidth = 48.0;
 
 /// How the player's position reaches the map, as the map help explains it.
 const _positionHelp =
@@ -96,6 +111,9 @@ class MapWorkspace extends StatefulWidget {
     super.key,
     required this.services,
     this.onOpenMapsSettings,
+    this.onOpenScanner,
+    this.showAnswer = true,
+    this.onMarkerWithoutBubble,
   });
 
   /// The initialized application services shared with the Map screen.
@@ -103,6 +121,15 @@ class MapWorkspace extends StatefulWidget {
 
   /// Opens Maps in Settings without starting a download.
   final VoidCallback? onOpenMapsSettings;
+
+  /// Opens Scanner without selecting the inspected item again.
+  final VoidCallback? onOpenScanner;
+
+  /// Shows the answer floats when not under a utility dialog.
+  final bool showAnswer;
+
+  /// Updates the Markers inspector when an onscreen marker has no room.
+  final ValueChanged<MarkerPresentation?>? onMarkerWithoutBubble;
 
   @override
   State<MapWorkspace> createState() => _MapWorkspaceState();
@@ -117,6 +144,15 @@ class _MapWorkspaceState extends State<MapWorkspace> {
   String? _selectedPin;
   String? _selectedPinMapId;
   final _focus = FocusNode(debugLabel: 'Native map workspace');
+  final _itemFocus = FocusNode(debugLabel: 'Map item answer');
+  final _reviewFocus = FocusNode(debugLabel: 'Map scan review notice');
+  final _bubbleFocus = FocusNode(debugLabel: 'Map marker details');
+  final _bottomFocus = FocusNode(debugLabel: 'Map pin actions');
+  final _answers = MapAnswerVisibility();
+  bool _floatsDisplaced = false;
+  bool _bubblePlaced = false;
+  MarkerPresentation? _unplacedMarker;
+  int _lastOverlay = 0;
   final _rail = GlobalKey<MapFloorRailState>();
   bool _railCollapsed = false;
   Timer? _floorToastTimer;
@@ -148,6 +184,10 @@ class _MapWorkspaceState extends State<MapWorkspace> {
     services.settings.removeListener(_syncQuestFilter);
     services.manualProgress.detach();
     _focus.dispose();
+    _itemFocus.dispose();
+    _reviewFocus.dispose();
+    _bubbleFocus.dispose();
+    _bottomFocus.dispose();
     _floorToastTimer?.cancel();
     super.dispose();
   }
@@ -203,6 +243,85 @@ class _MapWorkspaceState extends State<MapWorkspace> {
     _focus.requestFocus();
     maps.setSelectedMarker(null);
   }
+
+  void _dismissFloat(MapAnswerFloat target) {
+    final focus = target == MapAnswerFloat.item ? _itemFocus : _reviewFocus;
+    if (focus.hasFocus) _focus.requestFocus();
+    setState(() => _answers.dismiss(target));
+  }
+
+  KeyEventResult _escape(KeyEvent event) {
+    if (event.logicalKey != LogicalKeyboardKey.escape || event is KeyUpEvent) {
+      return KeyEventResult.ignored;
+    }
+    if (event is KeyRepeatEvent) return KeyEventResult.handled;
+    if (maps.selectedMarkerProjection != null) {
+      _closeMarker();
+      return KeyEventResult.handled;
+    }
+    if (_selectedPin != null) {
+      _closePin();
+      return KeyEventResult.handled;
+    }
+    if (!widget.showAnswer) return KeyEventResult.ignored;
+    final focused = _itemFocus.hasFocus
+        ? MapAnswerFloat.item
+        : _reviewFocus.hasFocus
+        ? MapAnswerFloat.review
+        : null;
+    final target = _answers.escapeTarget(
+      focused: focused,
+      covered: _floatsDisplaced,
+    );
+    if (target == null) return KeyEventResult.ignored;
+    _dismissFloat(target);
+    return KeyEventResult.handled;
+  }
+
+  void _reportLayout(_BubbleOutcome outcome, MarkerPresentation? marker) {
+    final ticket = ++_lastOverlay;
+    final summary = outcome.placed ? null : marker;
+    final previous = _unplacedMarker;
+    final summaryChanged =
+        previous?.title != summary?.title ||
+        previous?.categoryLabel != summary?.categoryLabel ||
+        !listEquals(previous?.facts, summary?.facts);
+    if (_floatsDisplaced == outcome.displaced &&
+        _bubblePlaced == outcome.placed &&
+        !summaryChanged) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ticket != _lastOverlay) return;
+      if ((outcome.displaced &&
+              (_itemFocus.hasFocus ||
+                  _reviewFocus.hasFocus ||
+                  _bottomFocus.hasFocus)) ||
+          (!outcome.placed && _bubbleFocus.hasFocus)) {
+        _focus.requestFocus();
+      }
+      if (_floatsDisplaced != outcome.displaced ||
+          _bubblePlaced != outcome.placed) {
+        setState(() {
+          _floatsDisplaced = outcome.displaced;
+          _bubblePlaced = outcome.placed;
+        });
+      }
+      if (summaryChanged) {
+        _unplacedMarker = summary;
+        widget.onMarkerWithoutBubble?.call(summary);
+      }
+    });
+  }
+
+  Widget _showFloat({required bool visible, required Widget child}) =>
+      Visibility(
+        visible: visible,
+        maintainSize: true,
+        maintainState: true,
+        maintainAnimation: true,
+        child: child,
+      );
 
   /// The hovered marker id, unless the map or its content changed since.
   String? get _liveHover =>
@@ -474,12 +593,7 @@ class _MapWorkspaceState extends State<MapWorkspace> {
         }
       }
     } else if (key == LogicalKeyboardKey.escape) {
-      if (event is KeyRepeatEvent) return KeyEventResult.handled;
-      maps.setSelectedMarker(null);
-      setState(() {
-        _selectedPin = null;
-        _selectedPinMapId = null;
-      });
+      return _escape(event);
     } else {
       return KeyEventResult.ignored;
     }
@@ -801,6 +915,7 @@ class _MapWorkspaceState extends State<MapWorkspace> {
       widget.services.catalog,
       widget.services.mapSession,
       widget.services.artwork,
+      widget.services.selection,
     ]),
     builder: (context, _) {
       final map = maps.preparedMap;
@@ -835,8 +950,8 @@ class _MapWorkspaceState extends State<MapWorkspace> {
           final floorState = _railFloorState;
           final rail = floorState == null
               ? null
-              : LayoutId(
-                  id: _MapOverlay.rail,
+              : _MapSlot(
+                  _MapOverlay.rail,
                   child: MapFloorRail(
                     key: _rail,
                     floorState: floorState,
@@ -848,235 +963,312 @@ class _MapWorkspaceState extends State<MapWorkspace> {
                     onToggleAuto: _toggleAutomaticFloor,
                     onCollapseChanged: (value) =>
                         setState(() => _railCollapsed = value),
-                    onFocusChanged: (_) {
-                      if (mounted) setState(() {});
-                    },
                     onReturnToMap: _focus.requestFocus,
                     onKeyEvent: _floorKey,
                   ),
                 );
-          final railFocused = _rail.currentState?.hasFocus ?? false;
+          final selection = widget.services.selection;
+          final item = selection.item;
+          final decision = selection.decision;
+          _answers.update(
+            inspection: item != null && decision != null
+                ? selection.inspectionId
+                : null,
+            offer: selection.correctionOffer?.reportId,
+          );
+          final showItem = widget.showAnswer && _answers.showsItem;
+          final showNotice = widget.showAnswer && _answers.showsReview;
+          final anchor = selectedProjection == null
+              ? null
+              : Offset(
+                  selectedProjection.viewportPoint.x,
+                  selectedProjection.viewportPoint.y,
+                );
+          final marker = anchor != null && (Offset.zero & size).contains(anchor)
+              ? presentMarker(
+                  selected!,
+                  mapMarkers: maps.activeMarkers,
+                  activeMode: widget.services.catalog.mode,
+                  catalogSnapshot: widget.services.catalog.snapshot,
+                )
+              : null;
+          final popupMetrics = marker == null
+              ? null
+              : (
+                  anchor: anchor!,
+                  minimum: MarkerPopup.minimumSize(context, marker),
+                );
+          final toast = _floorToast;
+          Widget overlays(BuildContext context, DateTime now) {
+            final measure = showItem || showNotice
+                ? _MapFloatText(context)
+                : null;
+            final data = showItem
+                ? _MapAnswerData(
+                    item!,
+                    decision!,
+                    provenanceLine(selection, now),
+                    now,
+                    measure!,
+                  )
+                : null;
+            final noticeWidth = showNotice ? measure!.noticeWidth : 0.0;
+            return FocusTraversalGroup(
+              policy: OrderedTraversalPolicy(
+                secondary: WidgetOrderTraversalPolicy(),
+              ),
+              child: _MapOverlayStack(
+                key: const ValueKey('map-overlay-layout'),
+                metrics: (
+                  itemMinimum: data?.twoRows ?? 0,
+                  reviewMinimum: showNotice && !showItem ? noticeWidth : 0,
+                  bubble: popupMetrics,
+                ),
+                onBubble: (outcome) => _reportLayout(outcome, marker),
+                children: [
+                  _MapSlot(_MapOverlay.picker, child: _mapPicker(context)),
+                  ?rail,
+                  if (data != null)
+                    _MapSlot(
+                      _MapOverlay.item,
+                      child: _showFloat(
+                        visible: !_floatsDisplaced,
+                        child: _MapItemCard(
+                          data: data,
+                          services: widget.services,
+                          focus: _itemFocus,
+                          onOpen: widget.onOpenScanner,
+                          dismiss: () => _dismissFloat(MapAnswerFloat.item),
+                        ),
+                      ),
+                    ),
+                  if (showNotice)
+                    _MapSlot(
+                      _MapOverlay.review,
+                      child: _showFloat(
+                        visible: !_floatsDisplaced,
+                        child: _MapReviewNotice(
+                          widthNeeded: noticeWidth,
+                          focus: _reviewFocus,
+                          onOpen: widget.onOpenScanner,
+                          dismiss: () => _dismissFloat(MapAnswerFloat.review),
+                        ),
+                      ),
+                    ),
+                  _MapSlot(
+                    _MapOverlay.actions,
+                    child: SingleChildScrollView(
+                      primary: false,
+                      child: _actionStack(canvasAvailable, visible),
+                    ),
+                  ),
+                  if (selectedPin != null)
+                    _MapSlot(
+                      _MapOverlay.pin,
+                      child: _showFloat(
+                        visible: !_floatsDisplaced,
+                        child: Focus(
+                          focusNode: _bottomFocus,
+                          canRequestFocus: false,
+                          child: _pinBar(selectedPin),
+                        ),
+                      ),
+                    ),
+                  if (map != null)
+                    _MapSlot(
+                      _MapOverlay.credit,
+                      child: _showFloat(
+                        visible: !_floatsDisplaced,
+                        child: Text(
+                          _creditText(map),
+                          key: const Key('map-attribution'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: EmberType.label.copyWith(
+                            color: _overlayInk.ink,
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (marker != null)
+                    _MapSlot(
+                      _MapOverlay.popup,
+                      child: LayoutBuilder(
+                        builder: (context, limits) => limits.maxWidth == 0
+                            ? const SizedBox.shrink()
+                            : ExcludeFocus(
+                                excluding: !_bubblePlaced,
+                                child: Focus(
+                                  focusNode: _bubbleFocus,
+                                  canRequestFocus: false,
+                                  child: MarkerPopup.placed(
+                                    key: ValueKey(selected!.id),
+                                    presentation: marker,
+                                    anchor: anchor!,
+                                    onClose: _closeMarker,
+                                  ),
+                                ),
+                              ),
+                      ),
+                    ),
+                  if (toast case (final mapId, final message)
+                      when floorState?.selection.policy.mapId == mapId)
+                    _MapSlot(
+                      _MapOverlay.toast,
+                      child: _buildFloorToast(message),
+                    ),
+                ],
+              ),
+            );
+          }
+
           return DecoratedBox(
             decoration: BoxDecoration(
               color: context.blackgrid.mapGround,
               border: Border.all(color: context.ember.hairline),
             ),
             child: ClipRect(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Focus(
-                    focusNode: _focus,
-                    onKeyEvent: canvasAvailable
-                        ? (_, event) => _key(event)
-                        : null,
-                    child: Listener(
-                      onPointerSignal: (event) {
-                        if (canvasAvailable && event is PointerScrollEvent) {
-                          GestureBinding.instance.pointerSignalResolver
-                              .register(event, (_) {
-                                maps.zoomAt(
-                                  ViewportPoint(
-                                    event.localPosition.dx,
-                                    event.localPosition.dy,
-                                  ),
-                                  event.scrollDelta.dy < 0 ? 1.15 : 1 / 1.15,
-                                );
-                              });
-                        }
-                      },
-                      child: MouseRegion(
-                        onHover: canvasAvailable ? _hover : null,
-                        onExit: (_) => _leave(),
-                        child: GestureDetector(
-                          key: const Key('native-map-viewport'),
-                          behavior: HitTestBehavior.opaque,
-                          onPanUpdate: canvasAvailable
-                              ? (event) =>
-                                    maps.panBy(event.delta.dx, event.delta.dy)
-                              : null,
-                          onTapUp: canvasAvailable
-                              ? (event) => _select(
-                                  ViewportPoint(
-                                    event.localPosition.dx,
-                                    event.localPosition.dy,
-                                  ),
-                                )
-                              : null,
-                          onSecondaryTapUp: canvasAvailable
-                              ? (event) {
-                                  if (!widget.services.settings.busy) {
-                                    _createPinAt(
-                                      ViewportPoint(
-                                        event.localPosition.dx,
-                                        event.localPosition.dy,
-                                      ),
-                                    );
-                                  }
-                                }
-                              : null,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              if (canvasAvailable)
-                                CustomPaint(
-                                  painter: _MapPainter(
-                                    maps,
-                                    widget.services.markerIcons,
-                                    pins,
-                                    showPins:
-                                        widget
-                                            .services
-                                            .settings
-                                            .settings
-                                            .markerFilters['CustomPins'] !=
-                                        false,
-                                    selectedMarker: selected?.id,
-                                    hoveredMarker: _liveHover,
-                                    selectedPin: selectedPin?.id,
-                                    selectMarker: _selectMarker,
-                                    selectPin: (id) {
-                                      _focus.requestFocus();
-                                      maps.setSelectedMarker(null);
-                                      setState(() {
-                                        _selectedPin = id;
-                                        _selectedPinMapId = maps.selectedMapId;
-                                      });
-                                    },
-                                  ),
-                                ),
-                              if (maps.loading)
-                                const Align(
-                                  alignment: Alignment.topCenter,
-                                  child: LinearProgressIndicator(),
-                                ),
-                              if (maps.error != null || maps.unavailable)
-                                Center(
-                                  child: SingleChildScrollView(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 24,
+              child: Focus(
+                canRequestFocus: false,
+                skipTraversal: true,
+                onKeyEvent: (_, event) => _escape(event),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Focus(
+                      focusNode: _focus,
+                      onKeyEvent: canvasAvailable
+                          ? (_, event) => _key(event)
+                          : null,
+                      child: Listener(
+                        onPointerSignal: (event) {
+                          if (canvasAvailable && event is PointerScrollEvent) {
+                            GestureBinding.instance.pointerSignalResolver
+                                .register(event, (_) {
+                                  maps.zoomAt(
+                                    ViewportPoint(
+                                      event.localPosition.dx,
+                                      event.localPosition.dy,
                                     ),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          maps.error ??
-                                              (checkingArtwork
-                                                  ? 'Checking saved artwork…'
-                                                  : 'Map unavailable'),
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            color:
-                                                EmberColors.dark.inkSecondary,
-                                          ),
+                                    event.scrollDelta.dy < 0 ? 1.15 : 1 / 1.15,
+                                  );
+                                });
+                          }
+                        },
+                        child: MouseRegion(
+                          onHover: canvasAvailable ? _hover : null,
+                          onExit: (_) => _leave(),
+                          child: GestureDetector(
+                            key: const Key('native-map-viewport'),
+                            behavior: HitTestBehavior.opaque,
+                            onPanUpdate: canvasAvailable
+                                ? (event) =>
+                                      maps.panBy(event.delta.dx, event.delta.dy)
+                                : null,
+                            onTapUp: canvasAvailable
+                                ? (event) => _select(
+                                    ViewportPoint(
+                                      event.localPosition.dx,
+                                      event.localPosition.dy,
+                                    ),
+                                  )
+                                : null,
+                            onSecondaryTapUp: canvasAvailable
+                                ? (event) {
+                                    if (!widget.services.settings.busy) {
+                                      _createPinAt(
+                                        ViewportPoint(
+                                          event.localPosition.dx,
+                                          event.localPosition.dy,
                                         ),
-                                        if (!checkingArtwork &&
-                                            maps.unavailable &&
-                                            widget.services.artwork != null &&
-                                            widget.onOpenMapsSettings != null)
-                                          TextButton(
-                                            onPressed:
-                                                widget.onOpenMapsSettings,
-                                            child: const Text(
-                                              'Open Maps in Settings',
+                                      );
+                                    }
+                                  }
+                                : null,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                if (canvasAvailable)
+                                  CustomPaint(
+                                    painter: _MapPainter(
+                                      maps,
+                                      widget.services.markerIcons,
+                                      pins,
+                                      showPins:
+                                          widget
+                                              .services
+                                              .settings
+                                              .settings
+                                              .markerFilters['CustomPins'] !=
+                                          false,
+                                      selectedMarker: selected?.id,
+                                      hoveredMarker: _liveHover,
+                                      selectedPin: selectedPin?.id,
+                                      selectMarker: _selectMarker,
+                                      selectPin: (id) {
+                                        _focus.requestFocus();
+                                        maps.setSelectedMarker(null);
+                                        setState(() {
+                                          _selectedPin = id;
+                                          _selectedPinMapId =
+                                              maps.selectedMapId;
+                                        });
+                                      },
+                                    ),
+                                  ),
+                                if (maps.loading)
+                                  const Align(
+                                    alignment: Alignment.topCenter,
+                                    child: LinearProgressIndicator(),
+                                  ),
+                                if (maps.error != null || maps.unavailable)
+                                  Center(
+                                    child: SingleChildScrollView(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 24,
+                                      ),
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            maps.error ??
+                                                (checkingArtwork
+                                                    ? 'Checking saved artwork…'
+                                                    : 'Map unavailable'),
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              color:
+                                                  EmberColors.dark.inkSecondary,
                                             ),
                                           ),
-                                      ],
+                                          if (!checkingArtwork &&
+                                              maps.unavailable &&
+                                              widget.services.artwork != null &&
+                                              widget.onOpenMapsSettings != null)
+                                            TextButton(
+                                              onPressed:
+                                                  widget.onOpenMapsSettings,
+                                              child: const Text(
+                                                'Open Maps in Settings',
+                                              ),
+                                            ),
+                                        ],
+                                      ),
                                     ),
                                   ),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  // These overlays are outside the canvas Focus and gesture
-                  // detector. Moving the keyed popup and rail changes their
-                  // paint and hit-test order without remounting them.
-                  CustomMultiChildLayout(
-                    delegate: _MapOverlayLayout(),
-                    children: [
-                      if (!railFocused && rail != null) rail,
-                      if (selectedProjection != null &&
-                          selectedProjection.viewportPoint.x >= 0 &&
-                          selectedProjection.viewportPoint.y >= 0 &&
-                          selectedProjection.viewportPoint.x < size.width &&
-                          selectedProjection.viewportPoint.y < size.height)
-                        LayoutId(
-                          id: _MapOverlay.popup,
-                          child: MarkerPopup(
-                            key: ValueKey(selectedProjection.marker.id),
-                            presentation: presentMarker(
-                              selectedProjection.marker,
-                              mapMarkers: maps.activeMarkers,
-                              activeMode: widget.services.catalog.mode,
-                              catalogSnapshot: widget.services.catalog.snapshot,
-                            ),
-                            anchor: Offset(
-                              selectedProjection.viewportPoint.x,
-                              selectedProjection.viewportPoint.y,
-                            ),
-                            onClose: _closeMarker,
-                          ),
-                        ),
-                      if (railFocused && rail != null) rail,
-                      LayoutId(
-                        id: _MapOverlay.picker,
-                        child: _mapPicker(context),
-                      ),
-                      LayoutId(
-                        id: _MapOverlay.actions,
-                        child: _actionStack(canvasAvailable, visible),
-                      ),
-                      if (selectedPin != null)
-                        LayoutId(
-                          id: _MapOverlay.pin,
-                          child: _pinBar(selectedPin),
-                        ),
-                      if (map != null)
-                        LayoutId(
-                          id: _MapOverlay.credit,
-                          child: Text(
-                            _creditText(map),
-                            key: const Key('map-attribution'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: EmberType.label.copyWith(
-                              color: _overlayInk.ink,
-                            ),
-                          ),
-                        ),
-                      if (_floorToast case (final mapId, final message)
-                          when floorState?.selection.policy.mapId == mapId)
-                        LayoutId(
-                          id: _MapOverlay.toast,
-                          child: IgnorePointer(
-                            child: Semantics(
-                              key: const Key('map-floor-toast'),
-                              container: true,
-                              liveRegion: true,
-                              child: DecoratedBox(
-                                decoration: _overlaySurface,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 4,
-                                  ),
-                                  child: Text(
-                                    message,
-                                    style: EmberType.control.copyWith(
-                                      color: _overlayInk.ink,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
+                    AgeTick(
+                      clock: widget.services.clock,
+                      enabled: showItem && Visibility.of(context),
+                      builder: overlays,
+                    ),
+                  ],
+                ),
               ),
             ),
           );
@@ -1086,59 +1278,24 @@ class _MapWorkspaceState extends State<MapWorkspace> {
   );
 }
 
-enum _MapOverlay { picker, rail, popup, actions, pin, credit, toast }
-
-/// Places the rail between the measured picker and the bottom overlays.
-class _MapOverlayLayout extends MultiChildLayoutDelegate {
-  @override
-  void performLayout(Size size) {
-    final clearWidth = math.max(0.0, size.width - 2 * _overlayInset - 48);
-    final left = BoxConstraints(maxWidth: clearWidth);
-    final picker = layoutChild(_MapOverlay.picker, left);
-    positionChild(
-      _MapOverlay.picker,
-      const Offset(_overlayInset, _overlayInset),
-    );
-    final actions = layoutChild(_MapOverlay.actions, const BoxConstraints());
-    positionChild(
-      _MapOverlay.actions,
-      Offset(size.width - _overlayInset - actions.width, _overlayInset),
-    );
-    var bottom = size.height - _overlayInset;
-    if (hasChild(_MapOverlay.credit)) {
-      final credit = layoutChild(_MapOverlay.credit, left);
-      bottom = size.height - _overlayInset + 4 - credit.height;
-      positionChild(_MapOverlay.credit, Offset(_overlayInset, bottom));
-    }
-    if (hasChild(_MapOverlay.pin)) {
-      final pin = layoutChild(_MapOverlay.pin, left);
-      final pinTop = size.height - _overlayInset - 24 - pin.height;
-      positionChild(_MapOverlay.pin, Offset(_overlayInset, pinTop));
-      bottom = math.min(bottom, pinTop);
-    }
-    if (hasChild(_MapOverlay.rail)) {
-      final top = _overlayInset + picker.height + 6;
-      layoutChild(
-        _MapOverlay.rail,
-        left.copyWith(maxHeight: math.max(0.0, bottom - top - 8)),
-      );
-      positionChild(_MapOverlay.rail, Offset(_overlayInset, top));
-    }
-    if (hasChild(_MapOverlay.popup)) {
-      layoutChild(_MapOverlay.popup, BoxConstraints.tight(size));
-      positionChild(_MapOverlay.popup, Offset.zero);
-    }
-    if (hasChild(_MapOverlay.toast)) {
-      final toast = layoutChild(_MapOverlay.toast, left);
-      positionChild(
-        _MapOverlay.toast,
-        Offset((size.width - toast.width) / 2, bottom - toast.height - 8),
-      );
-    }
-  }
-
-  @override
-  bool shouldRelayout(_MapOverlayLayout oldDelegate) => false;
+extension on _MapWorkspaceState {
+  Widget _buildFloorToast(String message) => IgnorePointer(
+    child: Semantics(
+      key: const Key('map-floor-toast'),
+      container: true,
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: _overlaySurface,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Text(
+            message,
+            style: EmberType.control.copyWith(color: _overlayInk.ink),
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 const _labelFontSize = 12.0;

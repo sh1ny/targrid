@@ -207,10 +207,13 @@ void main() {
     for (final size in [const Size(1660, 870), const Size(960, 720)]) {
       await pumpMapFixture(tester, size: size);
       final bar = tester.getRect(find.byKey(const Key('shell-top-bar')));
-      final strip = tester.getRect(find.byKey(const Key('answer-strip')));
+      expect(find.byKey(const Key('answer-strip')), findsNothing);
       final map = tester.getRect(_viewport);
-      expect(strip.top, greaterThanOrEqualTo(bar.bottom - .5), reason: '$size');
-      expect(map.top, greaterThanOrEqualTo(strip.bottom - .5), reason: '$size');
+      expect(
+        map.top,
+        inInclusiveRange(bar.bottom, bar.bottom + 14),
+        reason: '$size',
+      );
       // The map is the whole main column: nothing sits beside it.
       final column = tester.getRect(find.byType(MapScreen));
       expect(map.width, greaterThan(column.width * .9), reason: '$size');

@@ -21,7 +21,7 @@ import 'verdict_plate.dart';
 /// The one height the empty and ordinary single-line strip share.
 const double _normalStripHeight = 100;
 
-/// The shared current inspection shown before either workspace.
+/// The Scanner's current inspection, above its detail sections.
 ///
 /// Selection and Found in raid remain owned by the existing selection
 /// controller. The strip grows when the reason or text scale needs more room.
@@ -106,7 +106,7 @@ class AnswerStrip extends StatelessWidget {
                 : LayoutBuilder(
                     builder: (context, constraints) {
                       final wide =
-                          constraints.maxWidth >= 1300 &&
+                          constraints.maxWidth >= 1120 &&
                           MediaQuery.textScalerOf(context).scale(1) <= 1.2;
                       final who = _WhoBlock(
                         services: services,
@@ -189,25 +189,28 @@ class _WhoBlock extends StatelessWidget {
         color: context.ember.accentText,
       ),
       const SizedBox(width: 12),
-      ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 280),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(item.name, style: EmberType.title),
-            AgeTick(
-              clock: services.selection.clock,
-              period: tickPeriod,
-              builder: (context, now) => Text(
-                provenanceLine(services.selection, now),
-                key: const Key('answer-provenance'),
-                style: EmberType.label.copyWith(
-                  color: context.ember.inkSecondary,
+      Flexible(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 200),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(item.name, style: EmberType.title),
+              AgeTick(
+                clock: services.selection.clock,
+                enabled: Visibility.of(context),
+                period: tickPeriod,
+                builder: (context, now) => Text(
+                  provenanceLine(services.selection, now),
+                  key: const Key('answer-provenance'),
+                  style: EmberType.label.copyWith(
+                    color: context.ember.inkSecondary,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ],
