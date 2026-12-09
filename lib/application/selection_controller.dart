@@ -186,7 +186,7 @@ class SelectionController extends ChangeNotifier {
       verdict: verdict,
     );
     if (_disposed || generation != _generation) return;
-    if (!recorded) error = history.error;
+    if (!recorded) error = history.recordError;
     notifyListeners();
   }
 
@@ -244,7 +244,7 @@ class SelectionController extends ChangeNotifier {
       verdict: decision?.recommendation,
     );
     if (_disposed || generation != _generation) return;
-    if (!recorded) error = history.error;
+    if (!recorded) error = history.recordError;
     notifyListeners();
   }
 
@@ -430,7 +430,7 @@ class SelectionController extends ChangeNotifier {
       if (snapshot?.items[row.itemId] == null) error = 'This item is not in the current item data for this mode; the history row is kept.';
     } catch (_) {
       if (!_disposed && generation == _generation) {
-        error = 'Item data for that mode could not be opened.';
+        error = 'Saved item data could not be opened.';
       }
     }
     if (_disposed || generation != _generation) return;

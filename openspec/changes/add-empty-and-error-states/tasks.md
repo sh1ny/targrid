@@ -61,25 +61,25 @@
 | quest-tree: Quest recovery keeps the appropriate view available | Progress cannot be read with quest data present | `test/ui/quests/quest_progress_test.dart` | unreadable progress warns without dropping known requirements | red |
 | quest-tree: Quest recovery keeps the appropriate view available | Graph failure is limited to the Tree | `test/ui/quests/quest_progress_test.dart` | graph failure retains Progress and its counts | red |
 | scanner-evidence: Scanner shows the latest scan's evidence | Accepted scan | `test/ui/scanner_workspace_test.dart` | scanner-workspace: Accepted scan | green |
-| scanner-evidence: Scanner shows the latest scan's evidence | Rejected scan | `test/ui/scanner_workspace_test.dart` | rejected first scan names the candidate without its raw score | red |
-| scanner-evidence: Scanner shows the latest scan's evidence | Failed scan | `test/ui/scanner_workspace_test.dart` | failed first scan suggests trying again without its code | red |
-| scanner-evidence: Scanner shows the latest scan's evidence | No scan yet | `test/ui/scanner_workspace_test.dart` | Scanner names no scans and an available next step | red |
-| scanner-evidence: Scanner shows the latest scan's evidence | First scan in progress | `test/ui/scanner_workspace_test.dart` | first scan phase takes precedence over no scans yet | red |
+| scanner-evidence: Scanner shows the latest scan's evidence | Rejected scan | `test/ui/scan_evidence_panel_test.dart` | rejected report gives a plain reason with the best candidate not accepted | green |
+| scanner-evidence: Scanner shows the latest scan's evidence | Failed scan | `test/ui/scan_evidence_panel_test.dart` | failed report gives a plain reason and no code | green |
+| scanner-evidence: Scanner shows the latest scan's evidence | No scan yet | `test/ui/scanner_workspace_test.dart` | scanner-workspace: No scan yet | green |
+| scanner-evidence: Scanner shows the latest scan's evidence | First scan in progress | `test/ui/scan_evidence_panel_test.dart` | fallback phase says it is trying a wider scan | green |
 | scanner-evidence: Scanner shows the latest scan's evidence | Navigation keeps evidence | `test/ui/shell_test.dart` | scan evidence survives Map and back | green |
-| scanner-evidence: Scanner shows the latest scan's evidence | Newer accepted scan replaces the shown one | `test/ui/scanner_workspace_test.dart` | a newer accepted scan replaces the shown item | red |
+| scanner-evidence: Scanner shows the latest scan's evidence | Newer accepted scan replaces the shown one | `test/ui/scan_evidence_panel_test.dart` | a newer accepted scan replaces the shown item | green |
 | scanner-workspace: Scan evidence follows the details | Accepted scan | `test/ui/scanner_workspace_test.dart` | scanner-workspace: Accepted scan | green |
-| scanner-workspace: Scan evidence follows the details | No scan yet | `test/ui/scanner_workspace_test.dart` | Scanner names no scans and an available next step | red |
+| scanner-workspace: Scan evidence follows the details | No scan yet | `test/ui/scanner_workspace_test.dart` | scanner-workspace: No scan yet | green |
 | scanner-workspace: Scanner inspector holds recent items and the live scan note | Recent items without clipping | `test/ui/scanner_workspace_test.dart` | scanner-workspace: Recent items without clipping | green |
 | scanner-workspace: Scanner inspector holds recent items and the live scan note | Relative ages | `test/ui/history_panel_test.dart` | scanner-workspace: Relative ages | green |
 | scanner-workspace: Scanner inspector holds recent items and the live scan note | Ages move on while shown | `test/ui/history_panel_test.dart` | scanner-workspace: Ages move on while shown | green |
-| scanner-workspace: Scanner inspector holds recent items and the live scan note | Empty history | `test/ui/history_panel_test.dart` | an empty loaded history points to item search or scan | red |
-| scanner-workspace: Scanner inspector holds recent items and the live scan note | History still loading | `test/ui/history_panel_test.dart` | first history read shows static rows and not an empty result | red |
-| scanner-workspace: Scanner inspector holds recent items and the live scan note | History read fails | `test/ui/history_panel_test.dart` | a history read error keeps previously loaded rows operable | red |
-| scanner-workspace: Scanner inspector holds recent items and the live scan note | An entry is skipped or a new entry cannot be recorded | `test/application/history_controller_test.dart` | read warnings do not replace record failures or drop good rows | red |
-| scanner-workspace: Scanner detail sections name their missing input | Nothing selected | `test/ui/scanner_workspace_test.dart` | scanner-workspace: No item or unavailable item data | red |
-| scanner-workspace: Scanner detail sections name their missing input | Selected history item is not available | `test/ui/scanner_workspace_test.dart` | scanner-workspace: No item or unavailable item data | red |
-| scanner-workspace: Scanner shows the item data banner with the live answer | Item data failure on Scanner | `test/ui/scanner_workspace_test.dart` | live catalog failure keeps the Scanner's answer and offers Refresh | red |
-| scanner-workspace: Scanner shows the item data banner with the live answer | History of another mode | `test/ui/scanner_workspace_test.dart` | live catalog failure does not describe another mode's history | red |
+| scanner-workspace: Scanner inspector holds recent items and the live scan note | Empty history | `test/ui/history_panel_test.dart` | empty history shows No items yet and no error | green |
+| scanner-workspace: Scanner inspector holds recent items and the live scan note | History still loading | `test/ui/history_panel_test.dart` | first history read shows static rows and a later error keeps usable entries | green |
+| scanner-workspace: Scanner inspector holds recent items and the live scan note | History read fails | `test/ui/history_panel_test.dart` | first history read shows static rows and a later error keeps usable entries | green |
+| scanner-workspace: Scanner inspector holds recent items and the live scan note | An entry is skipped or a new entry cannot be recorded | `test/application/history_controller_test.dart` | an unreadable history row is skipped and counted in the error | green |
+| scanner-workspace: Scanner detail sections name their missing input | Nothing selected | `test/ui/scanner_workspace_test.dart` | scanner-workspace: No item or unavailable item data | green |
+| scanner-workspace: Scanner detail sections name their missing input | Selected history item is not available | `test/ui/scanner_workspace_test.dart` | scanner-workspace: No item or unavailable item data | green |
+| scanner-workspace: Scanner shows the item data banner with the live answer | Item data failure on Scanner | `test/ui/scanner_workspace_test.dart` | live catalog failure keeps the Scanner answer and offers Refresh | green |
+| scanner-workspace: Scanner shows the item data banner with the live answer | History of another mode | `test/ui/scanner_workspace_test.dart` | history opening and failure retain the existing exit actions | green |
 | settings-page: Item and map data section | Refresh map data | `test/ui/settings_page_test.dart` | settings-page: Refresh map data | green |
 | settings-page: Item and map data section | Unknown mode | `test/ui/settings_page_test.dart` | settings-page: Unknown mode | green |
 | settings-page: Item and map data section | No map data available | `test/ui/settings_page_test.dart` | settings-page: No map data available | green |
@@ -88,8 +88,8 @@
 | settings-page: Item data failure reports the cause and what stayed available | No cache and bad item data | `test/ui/settings_data_state_test.dart` | item data error and Refresh fit with enlarged real fonts | green |
 | settings-page: Item data failure reports the cause and what stayed available | Saved item data cannot be opened | `test/ui/settings_data_state_test.dart` | cache read failure names the saved file read and offers Refresh | green |
 | settings-page: Item data failure reports the cause and what stayed available | Stale status without a download failure | `test/ui/settings_data_state_test.dart` | stale item data without failure does not use a failure banner | green |
-| workspace-shell: Scanner preserves its recovery actions | History is loading or cannot be opened | `test/ui/scanner_workspace_test.dart` | history opening and failure retain the existing exit actions | red |
-| workspace-shell: Scanner preserves its recovery actions | Correction and earlier-mode scan stay recoverable | `test/ui/scanner_workspace_test.dart` | review and retired scan show their own recovery without changing selection | red |
+| workspace-shell: Scanner preserves its recovery actions | History is loading or cannot be opened | `test/ui/scanner_workspace_test.dart` | history opening and failure retain the existing exit actions | green |
+| workspace-shell: Scanner preserves its recovery actions | Correction and earlier-mode scan stay recoverable | `test/ui/scanner_screen_test.dart` | retired scan shows the scan-again message | green |
 | workspace-shell: Screenshot polling keeps the next step | Reading screenshots by polling | `test/ui/shell_status_bar_test.dart` | polling keeps the screenshot state next step | green |
 | workspace-shell: Screenshot polling keeps the next step | Polling does not hide a missing folder or read error | `test/ui/shell_status_bar_test.dart` | polling leaves folder and file errors actionable | green |
 
@@ -110,8 +110,8 @@
 
 ## 4. Scanner recovery and recent items
 
-- [ ] 4.1 Write and run the red Scanner and history tests. Use a controlled first read and failed same-session reread to distinguish pending, empty and retained history. Check exact catalog banner copy for the live answer and its absence for history in another mode. Rerun the carried evidence, history layout and age cases.
-- [ ] 4.2 Keep the answer first, recover from history and scans using the current actions, and put the existing catalog failure banner in the answer block when applicable. Distinguish history readiness, read and record feedback at their owner. Keep valid price and needs text, grouping, and previous evidence unchanged. Verify the Scan evidence, Scanner workspace, recent history, correction and latest-scan caller tests.
+- [x] 4.1 Write and run the red Scanner and history tests. Use a controlled first read and failed same-session reread to distinguish pending, empty and retained history. Check exact catalog banner copy for the live answer and its absence for history in another mode. Rerun the carried evidence, history layout and age cases.
+- [x] 4.2 Keep the answer first, recover from history and scans using the current actions, and put the existing catalog failure banner in the answer block when applicable. Distinguish history readiness, read and record feedback at their owner. Keep valid price and needs text, grouping, and previous evidence unchanged. Verify the Scan evidence, Scanner workspace, recent history, correction and latest-scan caller tests.
 
 ## 5. Quests, panels and search
 

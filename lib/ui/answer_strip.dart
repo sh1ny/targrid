@@ -9,6 +9,7 @@ import '../domain/inspection_context.dart';
 import '../domain/number_text.dart';
 import '../domain/verdict_reason.dart';
 import 'age_tick.dart';
+import 'catalog_failure_banner.dart';
 import 'correction_offer_block.dart';
 import 'ember/blackgrid_tokens.dart';
 import 'ember/ember_tokens.dart';
@@ -41,13 +42,22 @@ class AnswerStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([services.selection, services.scans]),
+    listenable: Listenable.merge([
+      services.selection,
+      services.scans,
+      services.catalog,
+    ]),
     builder: (context, _) {
       final selection = services.selection;
       final item = selection.item;
       final decision = selection.decision;
       final latest = services.scans.latest;
       final offer = selection.correctionOffer;
+      final catalog = services.catalog;
+      final showCatalogFailure =
+          catalog.error != null &&
+          (!selection.isHistory || selection.inspectionMode == catalog.mode);
+      final historyError = selection.isHistory ? selection.error : null;
       final actions = <Widget>[
         if (selection.isHistory)
           IconButton(
@@ -77,7 +87,12 @@ class AnswerStrip extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            item == null || decision == null
+            if (showCatalogFailure)
+              Padding(
+                padding: const EdgeInsets.only(bottom: EmberSpace.sm),
+                child: CatalogFailureBanner(catalog: catalog),
+              ),
+            selection.loadingHistory || item == null || decision == null
                 ? Align(
                     alignment: Alignment.centerLeft,
                     child: Column(
@@ -93,9 +108,13 @@ class AnswerStrip extends StatelessWidget {
                                           ? 'Last scan was in an earlier mode or session; scan again'
                                           : 'Find an item'
                                     : 'Scan needs review'
-                              : 'Item data unavailable',
+                              : historyError ?? 'Item data unavailable',
                         ),
-                        if (selection.selectedId == null &&
+                        if (!selection.loadingHistory && selection.isHistory)
+                          const Text(
+                            'Close history to pick or scan another item.',
+                          )
+                        else if (selection.selectedId == null &&
                             !selection.loadingHistory &&
                             offer == null)
                           const Text('Search with Ctrl K'),
@@ -147,7 +166,8 @@ class AnswerStrip extends StatelessWidget {
                       );
                     },
                   ),
-            if (selection.error != null)
+            if (selection.error != null &&
+                (historyError == null || (item != null && decision != null)))
               Text(
                 selection.error!,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),

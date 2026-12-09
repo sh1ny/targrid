@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:drift/native.dart';
+import 'package:targrid/data/database.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/decision.dart';
 import 'package:targrid/ui/item_icon.dart';
@@ -11,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../fixtures/m1/catalog/fixture.dart' show fixtureNow;
 import '../support/m1_harness.dart';
+import '../support/pump_async.dart';
 
 /// One activity to record before the panel is shown.
 typedef _Seed = ({
@@ -21,6 +26,49 @@ typedef _Seed = ({
 });
 
 void main() {
+  testWidgets(
+    'first history read shows static rows and a later error keeps usable entries',
+    (tester) async {
+      final h = (await tester.runAsync(() async {
+        final db = _HistoryReads();
+        await db.recordActivity('retained-fixture', GameMode.pvp, fixtureNow);
+        return M1Harness(database: db);
+      }))!;
+      addPumpedTearDown(tester, h.dispose);
+      final db = h.db as _HistoryReads;
+      final release = db.waitForRead = Completer<void>();
+      final history = h.services.history;
+      final firstRead = history.load();
+      try {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: blackgridTheme(Brightness.dark),
+            home: Scaffold(body: HistoryPanel(services: h.services)),
+          ),
+        );
+        expect(find.text('Reading recent items…'), findsOneWidget);
+        expect(find.text('No items yet.'), findsNothing);
+      } finally {
+        release.complete();
+      }
+      await pumpUntilComplete(tester, () => firstRead);
+      await tester.pump();
+      expect(find.text('retained-fixture'), findsOneWidget);
+      db.failRead = true;
+      await tester.runAsync(history.load);
+      await tester.pump();
+      expect(find.text('History could not be loaded.'), findsOneWidget);
+      expect(
+        find.text('Restart Targrid to try reading history again.'),
+        findsOneWidget,
+      );
+      expect(find.text('No items yet.'), findsNothing);
+      await tester.tap(find.text('retained-fixture'));
+      await tester.pump();
+      expect(h.services.selection.historyRow?.itemId, 'retained-fixture');
+    },
+  );
+
   Future<M1Harness> showHistory(
     WidgetTester tester, {
     String itemId = 'item-a',
@@ -369,7 +417,21 @@ void main() {
     await showHistory(tester, seed: false);
 
     expect(find.text('No items yet.'), findsOneWidget);
+    expect(find.text('Pick or scan an item to add it here.'), findsOneWidget);
     expect(find.textContaining('could not'), findsNothing);
     expect(find.textContaining('not recorded'), findsNothing);
   });
+}
+
+class _HistoryReads extends BlackgridDatabase {
+  _HistoryReads() : super(NativeDatabase.memory());
+  Completer<void>? waitForRead;
+  bool failRead = false;
+
+  @override
+  Future<({List<ItemActivity> rows, int skipped})> readActivity() async {
+    if (waitForRead case final wait?) await wait.future;
+    if (failRead) throw StateError('private/fixture');
+    return super.readActivity();
+  }
 }

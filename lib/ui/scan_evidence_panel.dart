@@ -185,9 +185,16 @@ class ScanEvidenceBody extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           ..._phase(scanner.phase),
-          if (shown == null)
-            const Text('No scan published yet')
-          else ...[
+          if (shown == null) ...[
+            if (scanner.phase == ScanPhase.idle) ...[
+              const Text('No scans yet'),
+              Text(
+                scanner.switchOn
+                    ? 'Use your scan key in Tarkov to scan an item.'
+                    : 'Turn on Live scan in the status bar to start scanning.',
+              ),
+            ],
+          ] else ...[
             if (latest != null && latest.id != shown.id)
               ..._note(context, latest),
             ..._summary(shown),
@@ -226,6 +233,7 @@ class ScanEvidenceBody extends StatelessWidget {
         style: Theme.of(context).textTheme.titleSmall,
       ),
       _candidate(match, key: 'scan-note-best'),
+      const Text('Try scanning the item again.'),
       const Divider(height: 24),
     ];
   }
@@ -239,10 +247,12 @@ class ScanEvidenceBody extends StatelessWidget {
     ScanRejected(:final reason, :final outcome) => [
       Text(scanRejectReasonLabel(reason), key: const Key('scan-reason')),
       _candidate(outcome?.match, key: 'scan-candidate'),
+      const Text('Try scanning the item again or pick it by name.'),
     ],
     ScanFailed(:final failure) => [
       Text(scanFailureCodeLabel(failure.code), key: const Key('scan-reason')),
       const Text('No candidate'),
+      const Text('Try scanning the item again.'),
     ],
     ScanSuperseded() => [
       Text(

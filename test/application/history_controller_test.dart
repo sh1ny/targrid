@@ -80,14 +80,20 @@ void main() {
     db.writeGate.complete();
     final history = HistoryController(db);
     await history.record('synthetic-unknown-item', GameMode.pve, fixtureNow);
-    expect(history.error, contains('The item you looked up was not recorded'));
+    expect(
+      history.recordError,
+      contains('The item you looked up was not recorded'),
+    );
     await history.record(
       'synthetic-unknown-item',
       GameMode.pve,
       fixtureNow,
       source: ActivitySource.scan,
     );
-    expect(history.error, 'The accepted scan was not recorded in history.');
+    expect(
+      history.recordError,
+      'The accepted scan was not recorded in history.',
+    );
     history.dispose();
     await db.close();
   });
@@ -195,7 +201,7 @@ void main() {
       await history.load();
       expect(history.rows.map((r) => r.itemId), unorderedEquals(['a', 'b']));
       expect(
-        history.error,
+        history.readWarning,
         '1 history entry could not be read and is not shown.',
       );
       final stored = await store.db
@@ -207,9 +213,22 @@ void main() {
       await history.load();
       expect(history.rows.length, 2);
       expect(
-        history.error,
+        history.readWarning,
         '2 history entries could not be read and are not shown.',
       );
+      expect(await history.record('', GameMode.pvp, fixtureNow), isFalse);
+      final writeFailure = history.recordError;
+      expect(
+        writeFailure,
+        'The item you looked up was not recorded in history.',
+      );
+      await history.load();
+      expect(history.recordError, writeFailure);
+      expect(
+        history.readWarning,
+        '2 history entries could not be read and are not shown.',
+      );
+      expect(history.rows.map((r) => r.itemId), unorderedEquals(['a', 'b']));
     }),
   );
 
@@ -219,7 +238,7 @@ void main() {
       await store.writeRawRow(insert, ['a', 'pve', 'manual', 1760000000]);
       await history.load();
       expect(history.rows.length, 1);
-      expect(history.error, isNull);
+      expect(history.readWarning, isNull);
     }),
   );
 }
