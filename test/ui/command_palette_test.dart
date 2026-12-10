@@ -238,6 +238,40 @@ void main() {
     },
   );
 
+  testWidgets(
+    'A Maps result stays open during another settings write and can run afterward',
+    (tester) async {
+      final db = GatedDatabase(NativeDatabase.memory());
+      final h = await pumpMapFixture(tester, database: db);
+      final settings = h.services.settings;
+      final gate = db.saveGate = Completer<void>();
+      unawaited(settings.setAlertVolume(42));
+      try {
+        await pumpUntilComplete(tester, () => db.saveEntered.future);
+        await _open(tester, 'thelab');
+        expect(key('palette-row-maps-thelab'), findsOneWidget);
+        await _press(tester, LogicalKeyboardKey.enter);
+        expect(_palette, findsOneWidget);
+        expect(h.services.maps.selectedMapId, 'shoreline');
+      } finally {
+        db.saveGate = null;
+        gate.complete();
+      }
+      await pumpUntilComplete(tester, () => settings.writesSettled);
+      expect(h.services.maps.selectedMapId, 'shoreline');
+      expect(
+        tester.widget<TextField>(_query).focusNode!.hasPrimaryFocus,
+        isTrue,
+      );
+
+      await _press(tester, LogicalKeyboardKey.enter);
+      await pumpUntilComplete(tester, () => settings.writesSettled);
+      await settleMapFixture(tester, h);
+      expect(_palette, findsNothing);
+      expect(h.services.maps.selectedMapId, 'thelab');
+    },
+  );
+
   for (final fail in [false, true]) {
     testWidgets(
       'A failed map write keeps the current area and a late save preserves newer focus (fail: $fail)',
