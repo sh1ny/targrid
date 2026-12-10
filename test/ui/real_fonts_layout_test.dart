@@ -5,7 +5,6 @@ import 'package:targrid/domain/verdict_reason.dart';
 import 'package:targrid/ui/answer_strip.dart';
 import 'package:targrid/ui/app.dart';
 import 'package:targrid/ui/labels.dart' show mapLabel;
-import 'package:targrid/ui/top_item_search.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,7 +41,7 @@ void main() {
     (Brightness.light, const Size(1660, 870)),
   ]) {
     testWidgets(
-      'item title keeps Literata beside Geist search and results ($room)',
+      'item title keeps Literata beside Geist palette controls ($room)',
       (tester) async {
         await tester.runAsync(loadRealFonts);
         _useRoom(tester, room);
@@ -56,13 +55,20 @@ void main() {
           renderedTextStyle(tester, _inStrip(find.text(item.name))).fontFamily,
           'Literata',
         );
-        final hint = find.text('Search items…');
-        expect(renderedTextStyle(tester, hint).fontFamily, 'Geist');
-        final field = find.descendant(
-          of: find.byType(TopItemSearch),
-          matching: find.byType(TextField),
+        await tester.tap(find.byKey(const Key('top-search-opener')));
+        await tester.pumpAndSettle();
+        final field = find.byKey(const Key('palette-query'));
+        expect(
+          renderedTextStyle(
+            tester,
+            find.text('Search items, quests, maps, commands…'),
+          ).fontFamily,
+          'Geist',
         );
-        expect(tester.getSize(field).height, 30);
+        expect(
+          tester.getSize(find.byKey(const Key('palette-input'))).height,
+          48,
+        );
         await tester.enterText(field, 'Component');
         await tester.pumpAndSettle();
         final editable = find.descendant(
@@ -70,13 +76,10 @@ void main() {
           matching: find.byType(EditableText),
         );
         expect(tester.widget<EditableText>(editable).style.fontFamily, 'Geist');
-        final result = find.descendant(
-          of: find.byKey(const Key('top-search-results')),
-          matching: find.text(item.name),
-        );
+        final row = find.byKey(Key('palette-row-items-${item.id}'));
+        final result = find.descendant(of: row, matching: find.text(item.name));
         expect(renderedTextStyle(tester, result).fontFamily, 'Geist');
-        final tile = find.ancestor(of: result, matching: find.byType(ListTile));
-        expect(tester.getSize(tile).height, 56);
+        expect(tester.getSize(row).height, 38);
         expect(tester.takeException(), isNull);
       },
     );
@@ -178,9 +181,7 @@ void main() {
     final barRect = tester.getRect(bar);
     final mode = tester.getRect(find.byKey(const Key('top-game-mode')));
     final inspector = tester.getRect(find.byKey(const Key('inspector-toggle')));
-    final search = tester.getRect(
-      find.widgetWithText(TextField, 'Search items…'),
-    );
+    final search = tester.getRect(find.byKey(const Key('top-search-opener')));
     expect(search.width, lessThanOrEqualTo(480));
     expect(search.right, lessThanOrEqualTo(mode.left));
     expect(mode.right, lessThanOrEqualTo(inspector.left));

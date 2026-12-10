@@ -22,6 +22,8 @@ class MapScreen extends StatelessWidget {
     this.showAnswer = true,
     this.onMarkerWithoutBubble,
     this.canvasFocus,
+    this.hasViewFocus,
+    this.workspaceKey,
   });
 
   /// The services whose map and settings the screen shows.
@@ -45,6 +47,12 @@ class MapScreen extends StatelessWidget {
   /// Optional destination for a shell command that moves focus to the canvas.
   final FocusNode? canvasFocus;
 
+  /// Reads the frame's window focus when handling a shortcut.
+  final bool Function()? hasViewFocus;
+
+  /// References the mounted canvas for frame commands.
+  final GlobalKey<MapWorkspaceState>? workspaceKey;
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -57,6 +65,7 @@ class MapScreen extends StatelessWidget {
         child: Semantics(
           container: true,
           child: MapWorkspace(
+            key: workspaceKey,
             services: services,
             onOpenMapsSettings: onOpenMapsSettings,
             onShowFilters: onShowFilters,
@@ -64,6 +73,7 @@ class MapScreen extends StatelessWidget {
             showAnswer: showAnswer,
             onMarkerWithoutBubble: onMarkerWithoutBubble,
             canvasFocus: canvasFocus,
+            hasViewFocus: hasViewFocus,
           ),
         ),
       ),

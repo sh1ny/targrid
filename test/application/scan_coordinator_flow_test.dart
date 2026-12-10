@@ -1463,9 +1463,8 @@ void main() {
     setUp(() async {
       h = M1Harness();
       await h.initialize();
-      h.services.selection.setQuery('Component');
       await h.services.selection.selectManual(
-        h.services.selection.results.first,
+        h.services.catalog.snapshot!.items['item-a']!,
       );
       over = _Rig(settings: h.services.settings, catalog: h.services.catalog);
       rig = over;

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:targrid/domain/map_shortcuts.dart';
 
 import '../support/map_widget_harness.dart';
 
@@ -87,6 +88,26 @@ void main() {
     expect(tester.widget<IconButton>(_helpButtonButton).onPressed, isNotNull);
     await _openHelp(tester);
     expect(_dialogText(tester), withArtwork);
+  });
+
+  testWidgets('Map help names the committed fit key', (tester) async {
+    final h = await pumpMapFixture(tester);
+    await tester.runAsync(
+      () => h.services.settings.setMapShortcut(
+        MapShortcut.fitMap,
+        'B',
+        scanHolds: h.services.scanner.holdsScanKey,
+      ),
+    );
+    await _openHelp(tester);
+    expect(
+      find.descendant(of: _dialog, matching: find.text('B')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: _dialog, matching: find.text('Home')),
+      findsNothing,
+    );
   });
 
   testWidgets('interface-theme: Map help closes', (tester) async {

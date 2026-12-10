@@ -102,6 +102,76 @@ void main() {
     });
   });
 
+  group('AppSettings.mapShortcuts', () {
+    test(
+      'Old preferences restore six shortcut defaults and keep other settings',
+      () {
+        final json = AppSettings(selectedMap: 'woods').toJson()
+          ..remove('mapShortcuts');
+        final restored = AppSettings.fromJson(json);
+        expect(restored.selectedMap, 'woods');
+        expect(restored.toJson()['mapShortcuts'], {
+          'jumpToPlayer': 'C',
+          'fitMap': 'Home',
+          'floorUp': 'Page Up',
+          'floorDown': 'Page Down',
+          'toggleAutoFloor': 'A',
+          'focusFloorRail': 'F',
+        });
+      },
+    );
+
+    test('Invalid and duplicate saved tokens fall back without touching scan or unrelated preferences', () {
+      final json =
+          AppSettings(selectedMap: 'woods', scanHotkey: ScanHotkey.f11).toJson()
+            ..['mapShortcuts'] = {
+              'jumpToPlayer': 'F11',
+              'fitMap': 'Q',
+              'floorUp': 'Q',
+              'floorDown': 'A',
+              'toggleAutoFloor': 'T',
+              'focusFloorRail': 9,
+            };
+      final restored = AppSettings.fromJson(json);
+      expect(restored.selectedMap, 'woods');
+      expect(restored.scanHotkey, ScanHotkey.f11);
+      expect(restored.toJson()['mapShortcuts'], {
+        'jumpToPlayer': 'C',
+        'fitMap': 'Q',
+        'floorUp': 'Page Up',
+        'floorDown': 'Page Down',
+        'toggleAutoFloor': 'A',
+        'focusFloorRail': 'F',
+      });
+    });
+
+    test('valid saved swaps and vacated keys survive import and restart', () {
+      final json = AppSettings().toJson()
+        ..['mapShortcuts'] = {
+          'jumpToPlayer': 'A',
+          'toggleAutoFloor': 'C',
+          'fitMap': 'F10',
+        };
+      final imported = ImportedPreferences(
+        mode: GameMode.pve,
+        selectedMap: 'woods',
+        saveMarkerFilters: false,
+        markerFilters: const {},
+      ).applyTo(AppSettings.fromJson(json));
+      final restored = AppSettings.fromJson(imported.toJson());
+      expect(restored.selectedMap, 'woods');
+      expect(restored.toJson()['mapShortcuts'], containsPair('fitMap', 'F10'));
+      expect(
+        restored.toJson()['mapShortcuts'],
+        containsPair('jumpToPlayer', 'A'),
+      );
+      expect(
+        restored.toJson()['mapShortcuts'],
+        containsPair('toggleAutoFloor', 'C'),
+      );
+    });
+  });
+
   group('AppSettings.scanHotkey', () {
     test('scanHotkey: no saved value', () {
       final saved = AppSettings(

@@ -346,7 +346,6 @@ void main() {
         selection.setCorrectionQuery('ANA M1 black');
         expect(selection.correctionResults.map((i) => i.id), ['ana-black']);
         expect(selection.correctionOffer!.query, 'ANA M1 black');
-        expect(selection.query, '');
         expect(selection.selectedId, 'f1');
         expect(selection.decision, same(decision));
       },

@@ -47,6 +47,13 @@ class FakeItemIconCache implements ItemIconCache {
   /// Every `(itemId, iconLink)` pair that was acquired, in order.
   final List<(String, String?)> acquires = [];
 
+  /// Stored views returned without holding a lease.
+  final cached = <(String, String?), ItemIconView>{};
+
+  @override
+  ItemIconView peek(String itemId, String? iconLink) =>
+      cached[(itemId, iconLink)] ?? const GenericItemIcon();
+
   /// Runs inside [acquire], before the new lease is returned, like the real
   /// cache publishing to the item's other leases.
   void Function(String itemId)? onAcquire;

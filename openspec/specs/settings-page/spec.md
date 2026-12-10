@@ -25,8 +25,8 @@ The Settings rail item SHALL open Settings in place of the main column and inspe
 - **THEN** Settings closes and the Scanner shows; while Settings is open, only Settings is current on the rail
 
 #### Scenario: Item search from Settings
-- **WHEN** Settings was opened from Map, Scanner or Quests and the player confirms an item in the top bar's item search
-- **THEN** Settings closes to Map with the item card when opened from Map, or to Scanner with the answer when opened from Scanner or Quests. The selection is recorded only once
+- **WHEN** Settings is visible over any area and the player confirms a palette item
+- **THEN** Settings closes to Scanner, the item becomes current, and the selection is recorded only once
 
 #### Scenario: Escape with an unsaved invalid edit
 - **WHEN** the player types "0:30" into the run-through length and presses Escape
@@ -59,11 +59,11 @@ The Settings rail item SHALL open Settings in place of the main column and inspe
 - **THEN** the inspector is still open, focus returns to the Settings rail item and the scrim-covered map is not in the keyboard order
 
 ### Requirement: Settings sections and their order
-The page SHALL list, in its sidebar and in its scrolling column, the sections General, Live scan, Item and map data, Local progress, Game files, Raid timers, Alerts, Maps and Diagnostics, in that order. Choosing a section in the sidebar SHALL scroll it into view and move keyboard focus to it. Choosing Diagnostics SHALL also expand it.
+The page SHALL list, in its sidebar and in its scrolling column, the sections General, Live scan, Item and map data, Local progress, Game files, Raid timers, Alerts, Maps, Shortcuts and Diagnostics, in that order. Choosing a section in the sidebar SHALL scroll it into view and move keyboard focus to it. Choosing Diagnostics SHALL also expand it.
 
 #### Scenario: Sidebar order
 - **WHEN** Settings opens
-- **THEN** the sidebar lists the nine sections in the order above, followed by nothing else, and no section is named Tracker progress
+- **THEN** the sidebar lists the ten sections in the order above, followed by nothing else, and no section is named Tracker progress
 
 #### Scenario: Jump to a section
 - **WHEN** the player chooses Raid timers in the sidebar
@@ -72,6 +72,10 @@ The page SHALL list, in its sidebar and in its scrolling column, the sections Ge
 #### Scenario: Jump to Alerts
 - **WHEN** the player chooses Alerts in the sidebar
 - **THEN** the Alerts section title is in view and holds keyboard focus
+
+#### Scenario: Jump to Shortcuts
+- **WHEN** the player chooses Shortcuts in the sidebar
+- **THEN** the Shortcuts section title is in view and holds keyboard focus
 
 #### Scenario: Jump to Diagnostics
 - **WHEN** Diagnostics is collapsed and the player chooses it in the sidebar
@@ -330,3 +334,34 @@ The item data banner SHALL use the catalog's own failure message as its body. Wi
 #### Scenario: Stale status without a download failure
 - **WHEN** the current mode is using a stale snapshot but no request failed
 - **THEN** the section says the item data is out of date without reporting a connection or download failure
+
+### Requirement: Shortcuts saves six map bindings without key conflicts
+The Shortcuts section SHALL use six X12 rows with Geist key dropdowns. The Settings writer SHALL save one action per edit and publish only after success. Both rebind controls SHALL refuse conflicts with a key already assigned or reserved, name the action that holds it, and keep the previous binding. Live scan SHALL refuse an app-owned key before native registration. Invalid stored shortcut values SHALL fall back without losing unrelated preferences.
+
+#### Scenario: Existing preferences retain today's keys
+- **WHEN** preferences without shortcut fields are loaded
+- **THEN** each action has its existing default and all previously saved settings remain in force
+
+#### Scenario: Future keys are reserved without acting
+- **WHEN** the player tries to assign T or 6 to a map action, then presses each key outside Settings
+- **THEN** Settings names Raid clock or Loadout as the action holding the key, and neither key runs an action
+
+#### Scenario: A binding takes effect only after a successful save
+- **WHEN** the player chooses a free key and the write is held, then committed, then the app reopens with those preferences
+- **THEN** only the edited dropdown shows the pending choice, only the old shortcut works before commit, and the new binding is used after commit and reopening
+
+#### Scenario: A failed shortcut write keeps the committed key
+- **WHEN** a write fails after the player selects a free key
+- **THEN** the dropdown returns to the saved key unless a newer edit is pending, the saved key remains in use, and a message at that row reports the failure
+
+#### Scenario: Conflicts name the action in both directions
+- **WHEN** a player tries to bind an occupied fixed, reserved, assigned or scan key to a Map action, or assigns an app-owned function key to Live scan
+- **THEN** the edit is refused, the previous settings remain in effect, the named conflict is visible in that row and the scan refusal never reaches native registration
+
+#### Scenario: Two queued edits cannot claim a single key
+- **WHEN** a map shortcut and another map shortcut or scan rebind try to claim the same available key while a save is in flight
+- **THEN** the first claim that commits owns the key, the later conflicting edit is refused, and the dispatcher and native registration cannot both use it
+
+#### Scenario: Corrupt shortcut data does not corrupt other preferences
+- **WHEN** stored shortcuts include an unknown value, a duplicate or a collision with the saved scan key
+- **THEN** the bad values fall back without introducing a conflict, and unrelated preferences and the saved scan key are preserved

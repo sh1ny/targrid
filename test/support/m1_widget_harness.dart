@@ -1,3 +1,4 @@
+import 'package:targrid/application/item_icon_cache.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/data/scan_frame_recorder.dart';
 import 'package:targrid/data/database.dart';
@@ -17,6 +18,7 @@ Future<M1Harness> pumpM1(
   ScanFakePorts? scanPorts,
   ScanFrameRecorder? scanFrameRecorder,
   BlackgridDatabase? database,
+  ItemIconCache? itemIcons,
   DateTime Function()? clock,
   void Function(Map<String, dynamic> wire)? shapeWire,
 }) async {
@@ -33,6 +35,7 @@ Future<M1Harness> pumpM1(
       scanPorts: scanPorts,
       scanFrameRecorder: scanFrameRecorder,
       database: database,
+      itemIcons: itemIcons,
       clock: clock,
       shapeWire: shapeWire,
     );

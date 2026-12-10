@@ -55,7 +55,6 @@ class SelectionController extends ChangeNotifier {
   final ScanEpoch Function()? _epoch;
   final DecisionEngine _engine = DecisionEngine();
   Timer? _timer;
-  String query = '';
   String? _manualId;
   String? _scanItemId;
   AcceptedScan? _scan;
@@ -134,7 +133,6 @@ class SelectionController extends ChangeNotifier {
         const [];
   }
 
-  List<CatalogItem> get results => catalog.snapshot?.search(query) ?? const [];
   ItemDecision? _decision;
   ItemDecision? get decision => _decision;
   String? error;
@@ -150,16 +148,28 @@ class SelectionController extends ChangeNotifier {
   late GameMode _authorityMode;
   bool _disposed = false;
 
-  void setQuery(String value) {
-    query = value;
-    notifyListeners();
-  }
-
   /// Applies an explicit manual FIR choice to the current selection.
   void setFir(FirState value) {
     _firOverride = value;
     _project();
     notifyListeners();
+  }
+
+  /// Projects a live manual pick without changing the inspection or history.
+  ///
+  /// An item not present in the current data produces no preview. A manual
+  /// pick starts with FIR Unknown regardless of the current selection.
+  ItemDecision? previewManual(String id) {
+    final snapshot = catalog.snapshot;
+    final item = snapshot?.items[id];
+    if (item == null) return null;
+    return _evaluate(
+      item,
+      catalog.mode,
+      snapshot,
+      FirState.unknown,
+      catalogStale: catalog.status != CatalogStatus.current,
+    );
   }
 
   Future<void> selectManual(CatalogItem value) async {
@@ -318,7 +328,7 @@ class SelectionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Sets the offer's search text without touching the selection or [query].
+  /// Sets the offer's search text without touching the current selection.
   ///
   /// With no current offer nothing changes.
   void setCorrectionQuery(String value) {
@@ -471,19 +481,32 @@ class SelectionController extends ChangeNotifier {
       _decision = null;
       return;
     }
-    _decision = _engine.evaluate(
+    _decision = _evaluate(
       selected,
-      InspectionContext(
-        mode: inspectionMode,
-        now: clock().toUtc(),
-        catalog: inspectionCatalog,
-        progress: progress.mode == inspectionMode ? progress.facts : null,
-        fir: fir,
-        catalogStale:
-            _usesLiveCatalog && catalog.status != CatalogStatus.current,
-      ),
+      inspectionMode,
+      inspectionCatalog,
+      fir,
+      catalogStale: _usesLiveCatalog && catalog.status != CatalogStatus.current,
     );
   }
+
+  ItemDecision _evaluate(
+    CatalogItem item,
+    GameMode mode,
+    CatalogSnapshot? snapshot,
+    FirState fir, {
+    required bool catalogStale,
+  }) => _engine.evaluate(
+    item,
+    InspectionContext(
+      mode: mode,
+      now: clock().toUtc(),
+      catalog: snapshot,
+      progress: progress.mode == mode ? progress.facts : null,
+      fir: fir,
+      catalogStale: catalogStale,
+    ),
+  );
 
   @override
   void dispose() {

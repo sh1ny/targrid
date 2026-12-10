@@ -12,6 +12,7 @@ import 'package:targrid/data/vision/vision_image.dart';
 import 'package:targrid/data/vision/vision_job.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/catalog_store.dart';
+import 'package:targrid/domain/map_shortcuts.dart';
 import 'package:targrid/domain/settings.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,10 +45,12 @@ final _marker = VisionTemplate(
 class _Rig {
   _Rig._(this.db, this.settings, this.catalog);
 
-  static Future<_Rig> create({ScanHotkey? saved}) async {
+  static Future<_Rig> create({ScanHotkey? saved, String? fitKey}) async {
     final db = GatedDatabase(NativeDatabase.memory());
-    if (saved != null) {
-      await db.saveSettings(AppSettings(scanHotkey: saved));
+    if (saved != null || fitKey != null) {
+      final json = AppSettings(scanHotkey: saved ?? ScanHotkey.f9).toJson();
+      if (fitKey != null) json['mapShortcuts'] = {'fitMap': fitKey};
+      await db.saveSettings(AppSettings.fromJson(json));
     }
     final settings = SettingsController(db);
     await settings.load();
@@ -273,6 +276,91 @@ void main() {
   });
 
   group('rebind', () {
+    test('an app-owned key is refused before a native rebind', () async {
+      rig = await _Rig.create(fitKey: 'F10');
+      await rig.switchOn();
+
+      expect(
+        await rig.coordinator.setHotkey(ScanHotkey.f10),
+        ScanRebindResult.refused,
+      );
+      expect(rig.trigger.hotkeyCalls.items, [ScanHotkey.f9]);
+      expect(await rig.savedHotkey(), ScanHotkey.f9);
+      expect(
+        rig.coordinator.hotkeyError,
+        allOf(contains('F10'), contains('Fit map')),
+      );
+    });
+
+    Future<String?> fitToF10() => rig.settings.setMapShortcut(
+      MapShortcut.fitMap,
+      'F10',
+      scanHolds: rig.coordinator.holdsScanKey,
+    );
+
+    test('a held app save wins against the later scan claim', () async {
+      await ready();
+      final gate = rig.db.saveGate = Completer<void>();
+      final app = fitToF10();
+      await rig.db.saveEntered.future;
+      final scan = rig.coordinator.setHotkey(ScanHotkey.f10);
+      gate.complete();
+      expect(await app, isNull);
+      expect(await scan, ScanRebindResult.refused);
+      expect(rig.trigger.hotkeyCalls.items, [ScanHotkey.f9]);
+      expect(await rig.savedHotkey(), ScanHotkey.f9);
+    });
+
+    test('two held Map edits cannot claim the same key', () async {
+      await ready();
+      final gate = rig.db.saveGate = Completer<void>();
+      final fit = fitToF10();
+      await rig.db.saveEntered.future;
+      final floor = rig.settings.setMapShortcut(
+        MapShortcut.floorDown,
+        'F10',
+        scanHolds: rig.coordinator.holdsScanKey,
+      );
+      gate.complete();
+      expect(await fit, isNull);
+      expect(await floor, 'F10 is already used by Fit map.');
+      final saved = (await rig.db.readSettings()).settings.mapShortcuts;
+      expect(saved[MapShortcut.fitMap], 'F10');
+      expect(saved[MapShortcut.floorDown], 'Page Down');
+    });
+
+    for (final nativeAccepts in [true, false]) {
+      test(
+        'a later app claim waits for native acceptance: $nativeAccepts',
+        () async {
+          await ready();
+          final gate = rig.trigger.hotkeyHold = Completer<void>();
+          if (!nativeAccepts) rig.trigger.heldKeys.add(ScanHotkey.f10);
+          final scan = rig.coordinator.setHotkey(ScanHotkey.f10);
+          await rig.trigger.hotkeyCalls.at(1);
+          final app = fitToF10();
+          expect(
+            rig.settings.settings.mapShortcuts[MapShortcut.fitMap],
+            'Home',
+          );
+          gate.complete();
+          expect(
+            await scan,
+            nativeAccepts ? ScanRebindResult.saved : ScanRebindResult.refused,
+          );
+          expect(await app, nativeAccepts ? contains('Scan key') : isNull);
+          expect(
+            rig.settings.settings.mapShortcuts[MapShortcut.fitMap],
+            nativeAccepts ? 'Home' : 'F10',
+          );
+          expect(
+            await rig.savedHotkey(),
+            nativeAccepts ? ScanHotkey.f10 : ScanHotkey.f9,
+          );
+        },
+      );
+    }
+
     test('rebind: rebind while ready', () async {
       await ready();
 

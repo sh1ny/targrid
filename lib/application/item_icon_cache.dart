@@ -161,6 +161,21 @@ class ItemIconCache {
     }
   }
 
+  /// Reads a stored icon for exactly [iconLink] without a lease or cache write.
+  ///
+  /// A missing file, or a cache not open for use, shows the generic icon.
+  ItemIconView peek(String itemId, String? iconLink) {
+    if (!_enabled || !_opened || _disposed || iconLink == null) {
+      return const GenericItemIcon();
+    }
+    final view = _viewFor(_rows[itemId], iconLink);
+    return switch (view) {
+      ReadyItemIcon(:final file) when !file.existsSync() =>
+        const GenericItemIcon(),
+      _ => view,
+    };
+  }
+
   /// Holds the icon of [itemId] for [iconLink] until the lease is released.
   ///
   /// The lease shows the generic icon until a stored file exists for exactly

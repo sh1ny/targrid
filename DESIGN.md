@@ -626,14 +626,14 @@ Direction B's answer strip (approved 2026-11-06), one full-width strip under the
   - the hex logo in the 64px cell over the rail;
   - the "TARGRID" wordmark (X9);
   - the area's context: its views as an Ember segmented control (24px options, a 12px icon and label per tab, `segment-on` for the current tab), or, for an area with one view, its name in UI Heading;
-  - the search field, an Ember input 30px tall, at most 480px and at least 160px wide, with a 14px search icon and a "Ctrl K" key cap (`kbd`, X22);
+  - the Search button, styled like an Ember input, 30px tall, at most 480px and at least 160px wide, with a 14px search icon and a "Ctrl K" key cap (`kbd`, X22);
   - free space;
   - the raid clock slot (X20);
   - the game mode chip: a 24px pill with a Strong Hairline border, a 6px state dot and the mode in Label type, opening the mode menu;
   - the inspector toggle, an Ember default button 28px tall with a panel icon and the word "Inspector", `aria-pressed` while open, tooltip "Inspector (I)". It keeps its word at every width. While Settings is open it is disabled, with the reason in its tooltip.
 - **When the top bar is short of room**, it gives way in this order: the wordmark hides; the search shrinks from 480 to 160px; the clock chip compacts (X20). Nothing else shrinks; at 960px every other part keeps its size. That 960px fits on one line is a sum of widths (about 880px), not yet a measurement: `redesign-app-shell`'s layout tests at 960px settle it. The final fallback is in X16.
 - Map, Scanner and Quests leave the top bar for the rail, and so do Stats, Import and Settings.
-- **Search until `add-command-palette`.** The field and Ctrl K stay today's item search; `add-command-palette` makes them open the palette (X22). Ctrl F stays the Quests search (X15).
+- **Search.** The top-bar button and Ctrl K open the same palette (X22). Ctrl F stays the Quests search (X15).
 - **Inspector**, 352px on Panel with a Hairline left edge. Its header holds the area's inspector tabs as a segmented control, a tab's count in Ink Tertiary after its name, 10px vertical and 14px horizontal padding, and a Hairline bottom edge. The body scrolls on its own, with 14px padding and 14px between sections. Each area keeps its own current tab for the session. The current card in an inspector is Ember's current card (Lifted Card, Ember Thread border, 3px inset Ember edge). Map opens on Raid, followed by Plan, Markers and Pins. Raid shows matched extracts above the started-quest objectives on the current map. Plan stays empty until M16. Pins shows the selected map's saved-pin count when it is not zero.
 - **Status bar**, 28px on Canvas with a Hairline top edge and 10px side padding. Items are quiet, 22px tall, 6px radius, Label type in Ink Tertiary, each with an optional 6px state dot: Ink (on, listening), Ink Tertiary (off, starting, stopping), `warn-ink` or `err-ink`. `ok` stays Ember's saved-state dot and is not used here. Hover is the Hover fill with Ink Secondary; an item in error uses Error Ink text.
   - Left group: screenshots, the game logs, and live scan (X4) until M15 retires it.
@@ -658,7 +658,7 @@ Direction B's answer strip (approved 2026-11-06), one full-width strip under the
 - **When the status bar is short of room**: logs, map data and progress shorten with an ellipsis first, in that order; then live scan's reason shortens to 24 characters. Screenshots, item data age and live scan's on and off words never shorten. Each item's full text is its tooltip and its accessible label, so a keyboard user hears it on focus; live scan stays one toggle.
 
 ### X12. Settings page
-**Need.** Moving configuration out of the Map and Scanner rails (X7) needs one place where every setting lives. With seven groups, a dialog would scroll inside a scroll.
+**Need.** The Map and Scanner rails (X7) need one place for settings. A dialog that held them all would scroll inside a scroll.
 
 **In Ember's idiom.** Settings opens in place of the answer strip, the work area and the inspector; the top bar and status bar stay. A Panel sidebar lists the sections. Its quiet Back button reads "Back to Map", "Back to Scanner" or "Back to Quests" according to where Settings opened. The page on the right is one scrolling column, at most 720px wide, with the page title in Literata Display and each section title in Literata Title. A setting has its name in Ink, a one-line explanation in Ink Tertiary and its control at the right. Changes save as they are made, with no Save button except for the Tracker token. Stats and Import stay dialogs.
 
@@ -672,6 +672,7 @@ Direction B's answer strip (approved 2026-11-06), one full-width strip under the
 | Raid timers | Show raid timers; time in raid, run-through and scav cooldown each on or off; run-through length (m:ss); Fence reputation per game mode |
 | Alerts | As the `settings-page` spec describes |
 | Maps | Save marker filters; download map artwork from tarkov.dev and GitHub, with each map's progress and what is available to use |
+| Shortcuts | One Geist key dropdown per Map action: Jump to player, Fit map, Floor up, Floor down, Toggle Auto floor and Focus floor rail. Live scan keeps its own key picker. |
 | Diagnostics | A collapsed section at the end, closed each time Settings opens: the log, screenshot and raid-panel status lines, the folders in use, and the saved screenshot's source and age (Map inputs); the latest scan's evidence, its stage timings and the 10 recent scans (Scans); and the data source URL, UTC times, record counts, cooldown end and age limits (Data sources). It holds the debug detail the Map and Scanner do not show |
 
 Two controls stay on the work screens because they belong to what is in front of the player: Found in raid sits with the verdict on the Scanner (X10), and the marker switches and filters sit in the Map inspector (X13).
@@ -834,16 +835,18 @@ Two controls stay on the work screens because they belong to what is in front of
 **Need.** Items, quests, maps and commands each need a way in from the keyboard, and the keys need one list the player can read and change.
 
 **In Ember's idiom.** `add-command-palette` builds both.
-- **Palette.** Ctrl K opens it from anywhere in Targrid's window, a text field included. It is a modal float over a Scrim: Lifted Card, Strong Hairline, 12px radius, Float shadow, no padding; `min(640px, window − 32px)` wide, centred, its top 72px below the window's top. It does not animate.
+- **Local floats and focus.** Both floats stay inside Targrid's own window. When one closes, the frame restores focus only to a visible, eligible control under X16's rule, including when a result names its destination.
+- **Palette.** Ctrl K opens it in Targrid's focused window, including from text fields and the overlay inspector. Ctrl K and "?" do not open over menus or separate dialogs; the open layer keeps its keys. The palette is a modal float over a Scrim: Lifted Card, Strong Hairline, 12px radius, Float shadow, no padding; `min(640px, window − 32px)` wide, centred, its top 72px below the window's top. It does not animate.
 - **Input row**, 48px tall, 14px side padding, Hairline below: a 16px search icon, the query in Body type, and an "Esc" key cap at the end. The caret and the input's focus ring keep Ember, as in every Ember input.
 - **Results** scroll inside at most `min(470px, window height − 72 − 48 − footer − 32)`, so the footer always shows, with 4px 6px 6px padding. They are grouped under Label-type headers in Ink Tertiary (10px 10px 6px padding) in this order: Items, Quests, Maps, Commands; later milestones add Ammo after Items.
   - Each group shows at most 8 rows and ends with a "Show all N" row when it has more. It is a row like the others, reached with Up and Down. Enter expands that group in place to at most 200 rows ("Refine the search to see more" after that) and keeps the palette open, with the keyboard row on the first newly shown row. Changing the query collapses it again.
   - When results refresh (the query changes or a source finishes loading), the keyboard row stays on the same result if it is still listed, else it goes to the first row.
+- **Commands.** List Map, Scanner, Quests, Settings and Inspector when available. Stats and Import show the current area in place of a key cap. In Quests include Find in Quests when available. On Map include enabled Fit, Jump to player, zoom, Browse markers, Add a pin and floor actions with their current keys. Leave out future screens, the Live scan key and All shortcuts; All shortcuts stays in the footer.
 - **Rows** (`palette-row`), 38px, 8px radius, 10px gaps: a 30px item frame (the item's cached icon, else the generic icon; a palette row never requests an icon), trader monogram or 14px icon; the name in Ink Secondary with the matched letters in Ink, weight 600; a Label-type kind or trader in Ink Tertiary; at the end, for an item, its shown price (X18's rule) in tabular Ink and its compact verdict plate, computed as a manual pick of that item computes it (Found in raid reset), so Enter shows the same verdict; for a quest its map; for a command its key cap. The keyboard row is the Hover fill. Matches are never amber.
 - **Footer**, Hairline above, 8px 14px, Label type in Ink Tertiary: "↑ ↓ move", "Enter open", "Tab next group", and an "All shortcuts" text button.
 - **Focus.** Focus is trapped in the palette. It stays in the input while Up and Down move the keyboard row (wrapping) and Tab and Shift Tab jump between groups. Tab from the last group, or from the input when no row can be run, moves focus to "All shortcuts"; Tab from there returns to the input.
 - **Running a row.** Enter on "Show all N" acts in place. Enter on any other row runs it and closes the palette (owner answer, 2026-12-08):
-  - an item becomes current: on the Map the player stays and the answer card shows it; from any other area the Scanner opens with it;
+  - an item becomes current: if Map is visible the player stays and the answer card shows it; otherwise Scanner opens with it, including from Settings over Map;
   - a quest opens Quests with it selected;
   - a map opens the Map with it chosen;
   - a command runs.
@@ -853,12 +856,12 @@ Two controls stay on the work screens because they belong to what is in front of
 - **Shortcuts sheet.** "?" opens it when no text field has focus; "All shortcuts" opens it from the palette, closing the palette, and the sheet takes over the palette's own opener as its opener. It is a modal dialog float whose first focus is its list: Lifted Card, 12px radius, Float shadow, 20px 22px padding, "Shortcuts" in Literata Headline, an "Esc" cap, a two-column list of 28px rows (the name in Control type, Ink Secondary; its key cap on the right) and one help line: "Single keys work when no text field has focus. Change them in Settings." Escape closes it, and focus follows X16's restoring rule.
 - **Key cap** (`kbd`). Geist 500 at 11px, Ink Tertiary, Strong Hairline border, 4px radius, 3px 5px padding, on Panel.
 - **Key inventory**, with scopes:
-  - Ctrl K: Targrid's window, text fields included.
-  - Frame keys (Targrid's window, no text field): 1 to 5, ",", I and "?".
+  - Ctrl K: Targrid's focused window, text fields included, unless a menu or separate dialog is open.
+  - Frame keys (Targrid's focused window, no text field): 1, 2, 4, ",", I and "?". "?" does not open over a menu or separate dialog.
   - Map canvas keys (focus on the map): arrows, + and −, Enter, Delete, Escape, N (add pin), C (jump to player) and Home (fit map).
   - Floor rail keys: Page Up, Page Down, A and F (X13).
   - T for the raid clock, once M16 builds its popover. It is a frame key.
-- **Rebinding.** Rebindable, with today's keys as defaults: "jump to player" (C), "fit map" (Home), the four floor rail keys and, from M16, the raid clock key. Every other key is fixed. `add-command-palette` reserves T for the raid clock and 6 for Loadout, so no binding can take T before M16 ships the popover or 6 before Loadout ships. A key may be bound to one action wherever two actions can be active together: frame keys are active with every scope, and the Map canvas and floor rail scopes are active together while the map has focus. So a binding may not repeat a frame key, a fixed key, or a key in the same group. Settings also refuses an app binding equal to the scan key, and the scan key's own rebind path refuses a key Targrid already binds, since ADR-0019 registers any unmodified F1 to F24 at system level. Settings names the action holding the key. Bindings are saved through `SettingsController`, the one Settings writer (ADR-0064), from a Shortcuts section of Settings.
+- **Rebinding.** Change Jump to player (C), Fit map (Home) and the four floor keys in Settings → Shortcuts, after Maps and before Diagnostics. Each uses the same Geist dropdown treatment as Scan key. T stays reserved for the raid clock until M16, and 6 stays reserved for Loadout. Settings names the action already using a key instead of saving it twice. This also applies across Live scan and Shortcuts: neither can take the other's key. Help and keyboard handling switch to the new key only after the save succeeds.
 - **The scan key.** The scan key (X4, F9 by default) is not part of this dispatcher. It stays a system hotkey on its existing rebind path (ADR-0019) and is the one key that acts outside Targrid's focus, until M15 retires it. Every other key acts only while Targrid's window has focus and, for single keys, while no text field has it. That guard covers the shortcuts above only. The focused control's and the top layer's own keys are not shortcuts and always act: in the palette's input, Up, Down, Tab, Shift Tab, Enter and Escape work as **Focus** and **Running a row** describe.
 
 ### X23. Empty, loading, error and offline states (`empty-state`)

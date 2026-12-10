@@ -126,8 +126,8 @@ Every dialog the app opens SHALL use the Ember raised surface and every bottom s
 In both rooms, input text and hints, picker triggers and options, and list rows SHALL use Geist. Displayed prices, counts, times, durations and percentages SHALL use Geist with tabular figures. Literata SHALL be reserved for standalone titles, including subject headers and dialog or sheet headings.
 
 #### Scenario: An item title beside controls
-- **WHEN** a selected item is shown next to the item search and its list of results
-- **THEN** the selected item's standalone title uses Literata, while the search hint, typed text and result names use Geist
+- **WHEN** the player views a selected item's title, the palette, the shortcuts sheet and the Shortcuts settings in either room
+- **THEN** the item title and Shortcuts headings use Literata, while the palette query and hint, result names, shortcuts list, Settings rows and key dropdowns use Geist
 
 #### Scenario: An open picker is still a control
 - **WHEN** the current-map picker opens in either room

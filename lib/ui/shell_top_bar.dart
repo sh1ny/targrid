@@ -46,13 +46,8 @@ class _ShellTopBar extends StatelessWidget {
     required this.area,
     required this.questProgress,
     required this.onQuestProgress,
-    required this.searchKey,
-    required this.searchFocus,
     required this.searchOpener,
-    required this.query,
     required this.onSearch,
-    required this.onPicked,
-    required this.onSearchModeChanged,
     required this.onOpenTimers,
     required this.inspectorFocus,
     required this.inspectorOpen,
@@ -63,13 +58,8 @@ class _ShellTopBar extends StatelessWidget {
   final String area;
   final bool questProgress;
   final ValueChanged<bool> onQuestProgress;
-  final GlobalKey searchKey;
-  final FocusNode searchFocus;
   final FocusNode searchOpener;
-  final TextEditingController query;
   final VoidCallback onSearch;
-  final VoidCallback onPicked;
-  final ValueChanged<bool> onSearchModeChanged;
   final VoidCallback onOpenTimers;
   final FocusNode inspectorFocus;
   final bool inspectorOpen;
@@ -133,7 +123,6 @@ class _ShellTopBar extends StatelessWidget {
     if (fixed() + searchWidth > allWidth) compactQuest = area == 'Quests';
     if (fixed() + searchWidth > allWidth) timerDensity = _ClockDensity.icon;
     if (fixed() + searchWidth > allWidth) twoRows = true;
-    onSearchModeChanged(compactSearch);
 
     Widget cell(Widget child, {double? width}) => SizedBox(
       width: width,
@@ -195,12 +184,35 @@ class _ShellTopBar extends StatelessWidget {
             : SizedBox(
                 height: metrics.searchHeight,
                 width: searchWidth,
-                child: TopItemSearch(
-                  key: searchKey,
-                  services: services,
-                  controller: query,
-                  focusNode: searchFocus,
-                  onPicked: onPicked,
+                child: Tooltip(
+                  message: 'Search (Ctrl K)',
+                  child: OutlinedButton(
+                    key: const Key('top-search-opener'),
+                    focusNode: searchOpener,
+                    onPressed: onSearch,
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: context.ember.raised,
+                      foregroundColor: context.ember.inkSecondary,
+                      side: BorderSide(color: context.ember.hairlineStrong),
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(EmberRadius.m),
+                      ),
+                    ),
+                    child: const Row(
+                      spacing: 8,
+                      children: [
+                        Icon(Icons.search, size: 14),
+                        Expanded(
+                          child: Text(
+                            'Search',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        KeyCap('Ctrl K'),
+                      ],
+                    ),
+                  ),
                 ),
               ),
         width: searchWidth,

@@ -23,8 +23,9 @@ void main() {
     await h.services.catalog.refresh();
     expect(h.services.catalog.status, CatalogStatus.current);
     final revision = h.services.catalog.snapshot!.revision;
-    h.services.selection.setQuery('Component');
-    await h.services.selection.selectManual(h.services.selection.results.first);
+    await h.services.selection.selectManual(
+      h.services.catalog.snapshot!.items['item-a']!,
+    );
     h.services.selection.setFir(FirState.yes);
     expect(h.services.history.rows.length, 1);
     final history = h.services.history.rows.single;

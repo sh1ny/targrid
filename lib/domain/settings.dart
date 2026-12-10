@@ -1,6 +1,7 @@
 import 'alerts.dart';
 import 'catalog.dart';
 import 'decision.dart';
+import 'map_shortcuts.dart';
 
 const supportedMaps = <String>[
   'factory',
@@ -239,6 +240,7 @@ class AppSettings {
     this.followGameLogs = true,
     this.liveScan = false,
     this.scanHotkey = ScanHotkey.f9,
+    this.mapShortcuts = const MapShortcuts.defaults(),
     RaidTimerSettings? raidTimers,
     this.themeMode = ThemeChoice.system,
     this.showAllQuests = false,
@@ -262,6 +264,9 @@ class AppSettings {
 
   /// The key that triggers a scan. F9 by default.
   final ScanHotkey scanHotkey;
+
+  /// The app-local Map bindings that have been saved.
+  final MapShortcuts mapShortcuts;
 
   /// The raid timer preferences and cooldown starts.
   final RaidTimerSettings raidTimers;
@@ -287,6 +292,7 @@ class AppSettings {
     bool? followGameLogs,
     bool? liveScan,
     ScanHotkey? scanHotkey,
+    MapShortcuts? mapShortcuts,
     RaidTimerSettings? raidTimers,
     ThemeChoice? themeMode,
     bool? showAllQuests,
@@ -303,6 +309,7 @@ class AppSettings {
     followGameLogs: followGameLogs ?? this.followGameLogs,
     liveScan: liveScan ?? this.liveScan,
     scanHotkey: scanHotkey ?? this.scanHotkey,
+    mapShortcuts: mapShortcuts ?? this.mapShortcuts,
     raidTimers: raidTimers ?? this.raidTimers,
     themeMode: themeMode ?? this.themeMode,
     showAllQuests: showAllQuests ?? this.showAllQuests,
@@ -319,6 +326,7 @@ class AppSettings {
     'followGameLogs': followGameLogs,
     'liveScan': liveScan,
     'scanHotkey': scanHotkey.stored,
+    'mapShortcuts': mapShortcuts.toJson(),
     'raidTimers': raidTimers.toJson(),
     'themeMode': themeMode.name,
     'showAllQuests': showAllQuests,
@@ -362,6 +370,7 @@ class AppSettings {
       (c) => c.name == json['themeMode'],
       orElse: () => ThemeChoice.system,
     );
+    final scanHotkey = ScanHotkey.fromStored(json['scanHotkey']);
     return AppSettings(
       mode: mode,
       selectedMap: map,
@@ -372,7 +381,11 @@ class AppSettings {
       cleanUpRaidScreenshots: json['cleanUpRaidScreenshots'] == true,
       followGameLogs: json['followGameLogs'] as bool? ?? true,
       liveScan: json['liveScan'] as bool? ?? false,
-      scanHotkey: ScanHotkey.fromStored(json['scanHotkey']),
+      scanHotkey: scanHotkey,
+      mapShortcuts: MapShortcuts.fromJson(
+        json['mapShortcuts'],
+        scanKey: scanHotkey.stored,
+      ),
       raidTimers: timers,
       themeMode: theme,
       showAllQuests: json['showAllQuests'] as bool? ?? false,

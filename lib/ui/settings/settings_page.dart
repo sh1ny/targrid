@@ -21,6 +21,7 @@ import 'maps_settings.dart';
 import 'raid_timers_settings.dart';
 import 'settings_diagnostics_body.dart';
 import 'settings_section.dart';
+import 'shortcuts_settings.dart';
 
 /// The Settings page: a sidebar of sections beside one scrolling column of
 /// rows.
@@ -386,6 +387,18 @@ class _SettingsPageState extends State<SettingsPage> {
               (current) => current.copyWith(saveMarkerFilters: save),
             ),
             artwork: _services.artwork,
+          ),
+        ),
+        _section(
+          context,
+          SettingsSection.shortcuts,
+          ShortcutsSettings(
+            bindings: settings.settings.mapShortcuts,
+            save: (action, key) => settings.setMapShortcut(
+              action,
+              key,
+              scanHolds: _services.scanner.holdsScanKey,
+            ),
           ),
         ),
         _section(

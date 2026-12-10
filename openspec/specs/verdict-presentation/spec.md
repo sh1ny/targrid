@@ -6,7 +6,7 @@ Defines how a keep/sell verdict is shown to the player so it reads at a glance: 
 ## Requirements
 
 ### Requirement: One plate per verdict
-The Scanner answer SHALL show the verdict word on a 44 logical pixel plate in Geist 600 at 22 logical pixels. The Map card SHALL show the same verdict on a compact 26 logical pixel plate with 6 logical pixel corners in Geist 600 at 12.5 logical pixels. Both SHALL use the verdict tones, fills, borders and dashes in X1, and SHALL NOT use the accent colour.
+The Scanner answer SHALL show the verdict word on a 44 logical pixel plate in Geist 600 at 22 logical pixels. The Map card and command palette item rows SHALL show the verdict on a compact 26 logical pixel plate with 6 logical pixel corners in Geist 600 at 12.5 logical pixels. All plates SHALL use the verdict tones, fills, borders and dashes in X1, and SHALL NOT use the accent colour. The palette SHALL compute the row's verdict as a manual pick of that item with Found in raid reset.
 
 #### Scenario: Each verdict has its style
 - **WHEN** the Scanner answer block and Map card show each verdict in turn, in either room
@@ -20,13 +20,18 @@ The Scanner answer SHALL show the verdict word on a 44 logical pixel plate in Ge
 - **WHEN** any of the six plates is rendered in either room
 - **THEN** none of its fill, border or text colours equals the room's `accent` or `accent-text` value
 
+#### Scenario: Palette preview uses the manual verdict
+- **GIVEN** a selected item with a Found in raid override that would change its verdict
+- **WHEN** the player finds that item in the palette and confirms it with the same source facts
+- **THEN** the compact row preview uses the reset Found in raid verdict, and the confirmed manual pick has that verdict
+
 ### Requirement: Price on the Flea and Trader plates
-Scanner SHALL show the deciding price after the Flea or Trader verdict word in the same type role and Ink. Map SHALL show that price beside the compact plate and never inside it. Keep, Keep for later and Check on Map SHALL use an eligible Flea quote, else the best trader cash price, else "No price". Prices SHALL use grouped, tabular Geist figures. A missing price SHALL NOT change the plate.
+Scanner SHALL show the deciding price after the Flea or Trader verdict word in the same type role and Ink. Map and palette item rows SHALL show that price beside the compact plate and never inside it. Keep, Keep for later and Check on Map and in the palette SHALL use an eligible Flea quote, else the best trader cash price, else "No price". Prices SHALL use grouped, tabular Geist figures. A missing price SHALL NOT change the plate.
 
 #### Scenario: Flea plate with its price
 - **GIVEN** a decision of Flea with a Flea price of 38277 roubles
 - **WHEN** the plate is rendered
-- **THEN** Scanner reads "Flea" followed by "₽38,277" within the plate and Map shows "₽38,277" beside the plate
+- **THEN** Scanner reads "Flea" followed by "₽38,277" within the plate and Map and the palette show "₽38,277" beside the plate
 
 #### Scenario: A plate whose verdict has no price
 - **WHEN** the verdict is Keep, Keep for later, Check / May Need or Price unavailable
@@ -37,8 +42,13 @@ Scanner SHALL show the deciding price after the Flea or Trader verdict word in t
 - **WHEN** Map shows its card, first with a trader quote and then without one
 - **THEN** the card shows the grouped trader price with the trader name and "Not on the Flea", then "No price". Neither shows a Flea age or changes the verdict
 
+#### Scenario: Palette price fallback does not add another line
+- **GIVEN** Keep, Keep for later or Check items with an ineligible Flea quote
+- **WHEN** the palette shows one with a trader price and one without a trader price
+- **THEN** the first shows the grouped trader price and the second shows "No price", alongside their compact plates
+
 ### Requirement: One-line verdict reason
-Below its plate the Scanner answer block SHALL show one plain-language reason, derived from the decision alone, never empty. It SHALL wrap onto further lines rather than clip, fade or truncate, at every width. Prices and counts in the reason SHALL use thousands separators. Developer terms and internal IDs SHALL NOT appear in it.
+Below its plate the Scanner answer block SHALL show one plain-language reason, derived from the decision alone, never empty. It SHALL wrap onto further lines rather than clip, fade or truncate, at every width. Prices and counts in the reason SHALL use thousands separators. Developer terms and internal IDs SHALL NOT appear in it. The Map card and palette rows SHALL NOT show a verdict reason line.
 
 #### Scenario: Keep names the need that decided it
 - **GIVEN** a Keep decision whose first actionable need is the task "Shortage" needing 3 found-in-raid items
@@ -119,8 +129,8 @@ Below its plate the Scanner answer block SHALL show one plain-language reason, d
 - **THEN** the whole reason text is laid out on two or more lines, with no ellipsis and no overflow
 
 #### Scenario: Compact Map plate has no reason line
-- **WHEN** Map shows a current item and a verdict
-- **THEN** the compact plate has no reason text and Scanner still shows the reason for the same decision
+- **WHEN** Map and the palette show an item and verdict
+- **THEN** neither compact treatment has reason text and Scanner still shows the reason for the same decision
 
 ### Requirement: Price freshness tag
 The Scanner answer price block and Prices Updated row SHALL retain their Flea freshness tag unless the item cannot be sold there. Map SHALL show the tag only when its shown price is a Flea quote. A time within one hour SHALL read "Prices <local time>" in Ink Tertiary; stale, missing and future times SHALL use Warning and say so in words.
