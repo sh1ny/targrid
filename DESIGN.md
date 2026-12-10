@@ -835,6 +835,7 @@ Two controls stay on the work screens because they belong to what is in front of
 **Need.** Items, quests, maps and commands each need a way in from the keyboard, and the keys need one list the player can read and change.
 
 **In Ember's idiom.** `add-command-palette` builds both.
+- **Local floats and focus.** Both floats stay inside Targrid's own window. When one closes, the frame restores focus only to a visible, eligible control under X16's rule, including when a result names its destination.
 - **Palette.** Ctrl K opens it in Targrid's focused window, including from text fields and the overlay inspector. Ctrl K and "?" do not open over menus or separate dialogs; the open layer keeps its keys. The palette is a modal float over a Scrim: Lifted Card, Strong Hairline, 12px radius, Float shadow, no padding; `min(640px, window − 32px)` wide, centred, its top 72px below the window's top. It does not animate.
 - **Input row**, 48px tall, 14px side padding, Hairline below: a 16px search icon, the query in Body type, and an "Esc" key cap at the end. The caret and the input's focus ring keep Ember, as in every Ember input.
 - **Results** scroll inside at most `min(470px, window height − 72 − 48 − footer − 32)`, so the footer always shows, with 4px 6px 6px padding. They are grouped under Label-type headers in Ink Tertiary (10px 10px 6px padding) in this order: Items, Quests, Maps, Commands; later milestones add Ammo after Items.

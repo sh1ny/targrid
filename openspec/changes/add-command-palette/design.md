@@ -102,7 +102,7 @@ TIER: FULL
 
 - **C1:** Item confirmation uses a manual inspection once and leaves a visible Map open. Kind: invariant. Destination: spec: `specs/workspace-shell/spec.md` → Requirement: Confirming a palette result uses the existing destination.
 - **C2:** Palette lookup never requests data or an icon. Kind: invariant. Destination: spec: `specs/workspace-shell/spec.md` → Requirement: The command palette searches current data and available actions.
-- **C3:** Both new floats stay in Targrid's own window. Named destinations and lower-layer focus remain subject to the frame's visibility rule. Kind: invariant. Destination: ADR 0066.
+- **C3:** Both new floats stay in Targrid's own window. Named destinations and lower-layer focus remain subject to the frame's visibility rule. Kind: invariant. Destination: `DESIGN.md` → X22, Local floats and focus.
 - **C4:** T and 6 are reserved without acting. The scan binding stays on its existing path; live dispatch uses only a saved key. Kind: deliberate gap. Destination: spec: `specs/settings-page/spec.md` → Requirement: Shortcuts saves six map bindings without key conflicts.
 - **C5:** Rebinding does not replace focused controls' own keys, including Escape and rail Home navigation. Kind: invariant. Destination: spec: `specs/map-controls/spec.md` → Requirement: Map shortcuts step floors and reach the rail.
 - **C6:** Palette item verdicts reset FIR. Kind: invariant. Destination: spec: `specs/verdict-presentation/spec.md` → Requirement: One plate per verdict.
