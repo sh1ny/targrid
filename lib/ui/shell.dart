@@ -634,6 +634,7 @@ class _BlackgridShellState extends State<BlackgridShell>
                       showAnswer: !_utilityDialogOpen,
                       onMarkerWithoutBubble: _reportMarkerWithoutBubble,
                       canvasFocus: _mapCanvasFocus,
+                      hasViewFocus: () => _windowFocused,
                     ),
                   ),
                   _mountedArea(

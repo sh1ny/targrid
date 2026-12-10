@@ -10,13 +10,13 @@
 | interface-theme: Controls and numbers use the interface face | Times keep their time format | `test/ui/freshness_tag_test.dart` and `test/ui/raid_timer_strip_test.dart` | quote time uses tabular Geist; scav countdown renders 31:42 in tabular Geist | green |
 | interface-theme: Controls and numbers use the interface face | Diagnostic durations keep their precision | `test/ui/scan_diagnostics_test.dart` | diagnostic durations use tabular Geist without grouping | green |
 | interface-theme: Controls and numbers use the interface face | A volume percentage keeps its unit | `test/ui/settings_page_alerts_test.dart` | volume percent uses tabular Geist | green |
-| map-controls: Map shortcuts step floors and reach the rail | Step with multiple overlays active | `test/ui/map_floor_rail_test.dart` | A saved floor step replaces overlays and announces the destination | red |
-| map-controls: Map shortcuts step floors and reach the rail | At the end of the floor stack | `test/ui/map_floor_rail_test.dart` | A saved boundary step keeps selection and Auto | red |
-| map-controls: Map shortcuts step floors and reach the rail | Shortcuts outside the map | `test/ui/map_floor_rail_test.dart` | Map shortcuts ignore editors, popups and unfocused views | red |
-| map-controls: Map shortcuts step floors and reach the rail | No rail accepts floor shortcuts | `test/ui/map_floor_rail_test.dart` | Rebound floor keys do nothing without a rail | red |
-| map-controls: Map shortcuts step floors and reach the rail | Canvas uses the rebound fit and player keys | `test/ui/map_floor_rail_test.dart` | Rebound fit and player actions use only the canvas | red |
+| map-controls: Map shortcuts step floors and reach the rail | Step with multiple overlays active | `test/ui/map_floor_rail_test.dart` | A saved floor step replaces overlays and announces the destination | green |
+| map-controls: Map shortcuts step floors and reach the rail | At the end of the floor stack | `test/ui/map_floor_rail_test.dart` | A saved boundary step keeps selection and Auto | green |
+| map-controls: Map shortcuts step floors and reach the rail | Shortcuts outside the map | `test/ui/map_floor_rail_test.dart`, `test/ui/settings_page_shell_test.dart` | Map shortcuts ignore popups and unfocused views; settings-page: Map keys while Settings is open | green |
+| map-controls: Map shortcuts step floors and reach the rail | No rail accepts floor shortcuts | `test/ui/map_floor_rail_test.dart` | Rebound floor keys do nothing without a rail | green |
+| map-controls: Map shortcuts step floors and reach the rail | Canvas uses the rebound fit and player keys | `test/ui/map_floor_rail_test.dart` | Rebound fit and player actions use only the canvas | green |
 | map-help: Help lists the map controls | Controls section content | `test/ui/map_help_test.dart` | the help lists every map control | green |
-| map-help: Help lists the map controls | Help uses committed bindings | `test/ui/map_help_test.dart` | Map help and Shortcuts read committed keys | red |
+| map-help: Help lists the map controls | Help uses committed bindings | `test/ui/map_help_test.dart`, `test/ui/shortcut_settings_test.dart` | Map help names the committed fit key; Only the edited control previews a pending key; commit and restart use the new key | green |
 | map-help: Help lists the map controls | Help text has no developer wording | `test/ui/map_help_test.dart` | the help text has no filter keys or raw identifiers | green |
 | player-facing-text: Developer wording stays out of the open view | Search field hint | `test/ui/command_palette_test.dart` | Empty query hint names all four kinds without developer terms | red |
 | player-facing-text: Developer wording stays out of the open view | Searching by ID still works | `test/ui/command_palette_test.dart` | A tarkov.dev ID returns its item by name in Items | red |
@@ -37,18 +37,18 @@
 | settings-page: Settings opens as a page | Settings action while open | `test/ui/settings_page_shell_test.dart` | settings-page: Settings action while open | green |
 | settings-page: Settings opens as a page | Back to Quests | `test/ui/settings_page_shell_test.dart` | settings-page: Back to Quests | green |
 | settings-page: Settings opens as a page | Settings Back and Escape return focus | `test/ui/command_palette_test.dart` | Settings Back and Escape return to the rail over a covered Map | red |
-| settings-page: Settings sections and their order | Sidebar order | `test/ui/settings_page_test.dart` | sidebar lists the sections in order | red |
+| settings-page: Settings sections and their order | Sidebar order | `test/ui/settings_page_test.dart` | sidebar lists the sections in order | green |
 | settings-page: Settings sections and their order | Jump to a section | `test/ui/settings_page_test.dart` | settings-page: Jump to a section | green |
 | settings-page: Settings sections and their order | Jump to Alerts | `test/ui/settings_page_test.dart` | settings-page: Jump to Alerts | green |
-| settings-page: Settings sections and their order | Jump to Shortcuts | `test/ui/settings_page_test.dart` | Shortcuts sidebar link focuses the section | red |
+| settings-page: Settings sections and their order | Jump to Shortcuts | `test/ui/settings_page_test.dart` | Shortcuts sidebar link focuses the section | green |
 | settings-page: Settings sections and their order | Jump to Diagnostics | `test/ui/settings_page_test.dart` | settings-page: Jump to Diagnostics | green |
-| settings-page: Shortcuts saves six map bindings without key conflicts | Existing preferences retain today's keys | `test/domain/settings_test.dart` | Old preferences restore six shortcut defaults and keep other settings | red |
-| settings-page: Shortcuts saves six map bindings without key conflicts | Future keys are reserved without acting | `test/ui/shortcut_settings_test.dart` | T and 6 name their future actions but do not run them | red |
-| settings-page: Shortcuts saves six map bindings without key conflicts | A binding takes effect only after a successful save | `test/ui/shortcut_settings_test.dart` | Only the edited control previews a pending key; commit and restart use the new key | red |
-| settings-page: Shortcuts saves six map bindings without key conflicts | A failed shortcut write keeps the committed key | `test/ui/shortcut_settings_test.dart` | Failed shortcut save keeps the old binding and its row error | red |
-| settings-page: Shortcuts saves six map bindings without key conflicts | Conflicts name the action in both directions | `test/ui/shortcut_settings_test.dart` | Both settings sections name the other owner and leave keys unchanged | red |
-| settings-page: Shortcuts saves six map bindings without key conflicts | Two queued edits cannot claim a single key | `test/application/settings_shortcuts_test.dart` | Queued map and scan claims settle in writer order without shared use | red |
-| settings-page: Shortcuts saves six map bindings without key conflicts | Corrupt shortcut data does not corrupt other preferences | `test/domain/settings_test.dart` | Invalid and duplicate saved tokens fall back without touching scan or unrelated preferences | red |
+| settings-page: Shortcuts saves six map bindings without key conflicts | Existing preferences retain today's keys | `test/domain/settings_test.dart` | Old preferences restore six shortcut defaults and keep other settings | green |
+| settings-page: Shortcuts saves six map bindings without key conflicts | Future keys are reserved without acting | `test/ui/shortcut_settings_test.dart` | T and 6 name their future actions but do not run them | green |
+| settings-page: Shortcuts saves six map bindings without key conflicts | A binding takes effect only after a successful save | `test/ui/shortcut_settings_test.dart` | Only the edited control previews a pending key; commit and restart use the new key | green |
+| settings-page: Shortcuts saves six map bindings without key conflicts | A failed shortcut write keeps the committed key | `test/ui/shortcut_settings_test.dart` | Failed shortcut save keeps the old binding and its row error | green |
+| settings-page: Shortcuts saves six map bindings without key conflicts | Conflicts name the action in both directions | `test/ui/shortcut_settings_test.dart` | Both settings sections name the other owner and leave keys unchanged | green |
+| settings-page: Shortcuts saves six map bindings without key conflicts | Two queued edits cannot claim a single key | `test/application/scan_coordinator_hotkey_test.dart` | two held Map edits cannot claim the same key; a held app save wins against the later scan claim; a later app claim waits for native acceptance | green |
+| settings-page: Shortcuts saves six map bindings without key conflicts | Corrupt shortcut data does not corrupt other preferences | `test/domain/settings_test.dart` | Invalid and duplicate saved tokens fall back without touching scan or unrelated preferences | green |
 | verdict-presentation: One plate per verdict | Each verdict has its style | `test/ui/verdict_plate_test.dart` | each verdict has its plate style in both rooms | green |
 | verdict-presentation: One plate per verdict | Verdicts differ without colour | `test/ui/verdict_plate_test.dart` | Keep, Flea and Price unavailable differ by fill and border | green |
 | verdict-presentation: One plate per verdict | No plate is drawn in the accent | `test/ui/verdict_plate_test.dart` | no plate uses accent or accent-text | green |
@@ -107,10 +107,10 @@
 
 ## 1. Save and dispatch the six map keys
 
-- [ ] 1.1 Add red cases for default and malformed preferences, valid round trips, fixed and reserved conflicts, scan collisions and concurrent claims in the settings and scan-coordinator suites. Use a held write or native reply rather than a timed wait. Check both ordering directions and a rejected first claim. Record the failing targeted checks.
-- [ ] 1.2 Implement D6 and C4 in the existing preferences row and writer. Preserve native-first registration, stop fences, rollback and import behavior. Rerun the red cases and all existing `scan_coordinator_hotkey_test.dart` rebind cases; turn covered rows green.
-- [ ] 1.3 Add red Settings and Map cases for section order and focus, pending and refused saves, canvas and rail scopes, an unfocused view, reassignment, absent rail and reserved keys. Verify failure on the old bindings. Use the existing Map fixture and signalled saves.
-- [ ] 1.4 Build the Shortcuts settings rows and wire committed bindings through Map, including C5 and Map help. Run the Settings and Map cases, retain the old floor and help coverage, and turn covered rows green. The full sheet's agreement check lands with group 4.
+- [x] 1.1 Add red cases for default and malformed preferences, valid round trips, fixed and reserved conflicts, scan collisions and concurrent claims in the settings and scan-coordinator suites. Use a held write or native reply rather than a timed wait. Check both ordering directions and a rejected first claim. Record the failing targeted checks.
+- [x] 1.2 Implement D6 and C4 in the existing preferences row and writer. Preserve native-first registration, stop fences, rollback and import behavior. Rerun the red cases and all existing `scan_coordinator_hotkey_test.dart` rebind cases; turn covered rows green.
+- [x] 1.3 Add red Settings and Map cases for section order and focus, pending and refused saves, canvas and rail scopes, an unfocused view, reassignment, absent rail and reserved keys. Verify failure on the old bindings. Use the existing Map fixture and signalled saves.
+- [x] 1.4 Build the Shortcuts settings rows and wire committed bindings through Map, including C5 and Map help. Run the Settings and Map cases, retain the old floor and help coverage, and turn covered rows green. The full sheet's agreement check lands with group 4.
 
 ## 2. Bound palette results and preview item decisions
 

@@ -1,6 +1,13 @@
-import 'dart:ui' show CheckedState, Tristate;
+import 'dart:ui'
+    show
+        CheckedState,
+        Tristate,
+        ViewFocusDirection,
+        ViewFocusEvent,
+        ViewFocusState;
 
 import 'package:targrid/domain/map_coordinates.dart';
+import 'package:targrid/domain/map_shortcuts.dart';
 import 'package:targrid/ui/ember/ember_tokens.dart';
 import 'package:targrid/ui/map_floor_rail.dart';
 import 'package:flutter/services.dart';
@@ -159,8 +166,20 @@ void main() {
     }
   });
 
-  testWidgets('a single manual floor has no rail', (tester) async {
-    await pumpMapFixture(tester, singleFloor: true);
+  testWidgets('Rebound floor keys do nothing without a rail', (tester) async {
+    final h = await pumpMapFixture(tester, singleFloor: true);
+    expect(_rail, findsNothing);
+    await tester.runAsync(
+      () => h.services.settings.setMapShortcut(
+        MapShortcut.focusFloorRail,
+        'G',
+        scanHolds: h.services.scanner.holdsScanKey,
+      ),
+    );
+    await _focusMap(tester);
+    final focused = FocusManager.instance.primaryFocus;
+    await _key(tester, LogicalKeyboardKey.keyG);
+    expect(FocusManager.instance.primaryFocus, same(focused));
     expect(_rail, findsNothing);
   });
 
@@ -360,40 +379,57 @@ void main() {
     expect(find.byTooltip('Expand floors'), findsOneWidget);
   });
 
-  testWidgets('a step replaces overlays and announces the destination', (
-    tester,
-  ) async {
-    final h = await pumpMapFixture(tester, extraFloors: 2);
-    final maps = h.services.maps;
-    maps.toggleFloor('lower');
-    maps.toggleFloor('deck-1');
-    await settleMapFixture(tester, h);
-    await _focusMap(tester);
-    await _key(tester, LogicalKeyboardKey.pageDown);
-    expect(maps.floorSelection!.visibleLayerIds, ['ground', 'deck-0']);
-    final toast = find.byKey(const Key('map-floor-toast'));
-    expect(find.text('Floor: Deck 1, 4 of 5'), findsOneWidget);
-    expect(
-      tester
-          .getSemantics(toast)
-          .getSemanticsData()
-          .flagsCollection
-          .isLiveRegion,
-      isTrue,
-    );
-    await tester.pump(const Duration(milliseconds: 2600));
-    expect(toast, findsNothing);
-    await settleMapFixture(tester, h);
-  });
+  testWidgets(
+    'A saved floor step replaces overlays and announces the destination',
+    (tester) async {
+      final h = await pumpMapFixture(tester, extraFloors: 2);
+      final maps = h.services.maps;
+      maps.toggleFloor('lower');
+      await tester.runAsync(
+        () => h.services.settings.setMapShortcut(
+          MapShortcut.floorDown,
+          'G',
+          scanHolds: h.services.scanner.holdsScanKey,
+        ),
+      );
+      maps.toggleFloor('deck-1');
+      await settleMapFixture(tester, h);
+      await _focusMap(tester);
+      await _key(tester, LogicalKeyboardKey.pageDown);
+      expect(maps.floorSelection!.visibleLayerIds, contains('deck-1'));
+      await _key(tester, LogicalKeyboardKey.keyG);
+      expect(maps.floorSelection!.visibleLayerIds, ['ground', 'deck-0']);
+      final toast = find.byKey(const Key('map-floor-toast'));
+      expect(find.text('Floor: Deck 1, 4 of 5'), findsOneWidget);
+      expect(
+        tester
+            .getSemantics(toast)
+            .getSemanticsData()
+            .flagsCollection
+            .isLiveRegion,
+        isTrue,
+      );
+      await tester.pump(const Duration(milliseconds: 2600));
+      expect(toast, findsNothing);
+      await settleMapFixture(tester, h);
+    },
+  );
 
-  testWidgets('a boundary step keeps selection and Auto', (tester) async {
+  testWidgets('A saved boundary step keeps selection and Auto', (tester) async {
     final h = await pumpMapFixture(tester);
     await _labs(tester, h);
+    await tester.runAsync(
+      () => h.services.settings.setMapShortcut(
+        MapShortcut.floorUp,
+        'G',
+        scanHolds: h.services.scanner.holdsScanKey,
+      ),
+    );
     h.services.maps.setPlayerSample(GamePoint(128, 128, height: 4));
     await settleMapFixture(tester, h);
     final selection = h.services.maps.floorSelection;
     await _focusMap(tester);
-    await _key(tester, LogicalKeyboardKey.pageUp);
+    await _key(tester, LogicalKeyboardKey.keyG);
     expect(h.services.maps.automaticFloorFollowing, isTrue);
     expect(h.services.maps.floorSelection, same(selection));
     expect(
@@ -426,6 +462,100 @@ void main() {
     await _tabToAction(tester, auto);
     _expectFocusOutline(tester, auto);
     await controlLetters();
+  });
+
+  testWidgets('Rebound fit and player actions use only the canvas', (
+    tester,
+  ) async {
+    final h = await pumpMapFixture(tester);
+    final maps = h.services.maps;
+    await tester.runAsync(() async {
+      final settings = h.services.settings;
+      final holds = h.services.scanner.holdsScanKey;
+      expect(
+        await settings.setMapShortcut(
+          MapShortcut.fitMap,
+          'B',
+          scanHolds: holds,
+        ),
+        isNull,
+      );
+      expect(
+        await settings.setMapShortcut(
+          MapShortcut.jumpToPlayer,
+          'D',
+          scanHolds: holds,
+        ),
+        isNull,
+      );
+    });
+    await _focusMap(tester);
+    final fitted = maps.transform.translationX;
+    maps.panBy(40, 0);
+    maps.setPlayerSample(GamePoint(128, 128, height: 4));
+    await _key(tester, LogicalKeyboardKey.home);
+    await _key(tester, LogicalKeyboardKey.keyC);
+    expect(maps.transform.translationX, fitted + 40);
+    await _key(tester, LogicalKeyboardKey.keyD);
+    expect(
+      maps.playerViewportPoint!.x,
+      closeTo(tester.getRect(_map).width / 2, .01),
+    );
+    await _key(tester, LogicalKeyboardKey.keyB);
+    expect(maps.transform.translationX, fitted);
+  });
+
+  testWidgets('Map shortcuts ignore popups and unfocused views', (
+    tester,
+  ) async {
+    final h = await pumpMapFixture(tester, extraFloors: 2);
+    await _focusMap(tester);
+    final maps = h.services.maps;
+    final old = maps.transform.translationX;
+    tester.binding.handleViewFocusChanged(
+      ViewFocusEvent(
+        viewId: tester.view.viewId,
+        state: ViewFocusState.unfocused,
+        direction: ViewFocusDirection.undefined,
+      ),
+    );
+    await _key(tester, LogicalKeyboardKey.arrowRight);
+    expect(maps.transform.translationX, old);
+    tester.binding.handleViewFocusChanged(
+      ViewFocusEvent(
+        viewId: tester.view.viewId,
+        state: ViewFocusState.focused,
+        direction: ViewFocusDirection.undefined,
+      ),
+    );
+    await _focusMap(tester);
+    await _key(tester, LogicalKeyboardKey.arrowRight);
+    expect(maps.transform.translationX, old - 40);
+    final exit = maps.visibleMarkers().firstWhere(
+      (entry) => entry.marker.id == 'ground-exit',
+    );
+    final position =
+        tester.getTopLeft(_map) +
+        Offset(exit.viewportPoint.x, exit.viewportPoint.y);
+    await tester.tapAt(position);
+    await tester.pumpAndSettle();
+    final popup = tester.element(find.byKey(const Key('marker-popup')));
+    bool popupFocused() {
+      var focused = false;
+      FocusManager.instance.primaryFocus?.context?.visitAncestorElements((e) {
+        focused = e == popup;
+        return !focused;
+      });
+      return focused;
+    }
+
+    for (var i = 0; i < 16 && !popupFocused(); i++) {
+      await _key(tester, LogicalKeyboardKey.tab);
+    }
+    expect(popupFocused(), isTrue);
+    final before = maps.transform.translationX;
+    await _key(tester, LogicalKeyboardKey.home);
+    expect(maps.transform.translationX, before);
   });
 
   testWidgets('a focused rail that disappears returns focus to the map', (

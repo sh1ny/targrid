@@ -6,6 +6,7 @@ import '../data/database.dart';
 import '../domain/alerts.dart';
 import '../domain/catalog.dart';
 import '../domain/import_preview.dart';
+import '../domain/map_shortcuts.dart';
 import '../domain/settings.dart';
 import 'alerts_controller.dart' show AlertSettingsSource;
 import 'raid_timers_controller.dart';
@@ -205,8 +206,11 @@ class SettingsController extends ChangeNotifier
   ///
   /// The callback runs when this edit reaches the front of the queue, not at
   /// submission. Each call completes with its own save result.
-  Future<bool> save(AppSettings Function(AppSettings) edit) async {
-    if (_closing) return false;
+  Future<bool> save(AppSettings Function(AppSettings) edit) =>
+      _admitPreference(() => _write(edit(_settings)), false);
+
+  Future<T> _admitPreference<T>(Future<T> Function() edit, T failure) async {
+    if (_closing) return failure;
     return _enqueue(() async {
       if (_reloadNeeded) {
         try {
@@ -214,12 +218,49 @@ class SettingsController extends ChangeNotifier
         } catch (_) {
           error = _saveError;
           notifyListeners();
-          return false;
+          return failure;
         }
       }
-      return _write(edit(_settings));
+      return edit();
     });
   }
+
+  /// Saves one app binding against the preferences at the head of the queue.
+  ///
+  /// [scanHolds] also checks for a native registration that a failed rollback
+  /// left in place. Returns the row's error, or null if the binding is saved.
+  Future<String?> setMapShortcut(
+    MapShortcut action,
+    String key, {
+    required bool Function(String key) scanHolds,
+  }) => _admitPreference<String?>(() async {
+    if (!MapShortcuts.choices.contains(key))
+      return 'Choose a key from the list.';
+    final bindings = _settings.mapShortcuts;
+    final conflict =
+        bindings.conflict(action, key, scanKey: _settings.scanHotkey.stored) ??
+        (scanHolds(key) ? 'Scan key' : null);
+    if (conflict != null) return '$key is already used by $conflict.';
+    if (bindings[action] == key) return null;
+    final next = _settings.copyWith(mapShortcuts: bindings.bind(action, key));
+    return await _write(next) ? null : _saveError;
+  }, _saveError);
+
+  /// Holds the preference writer's turn while Scan checks and rebinds [key].
+  ///
+  /// [rebind] receives an overlapping app action, if any, and a commit
+  /// callback for this turn. It retains responsibility for the native result
+  /// and any rollback. Null means the settings writer was unavailable.
+  Future<T?> rebindScanKey<T extends Object>(
+    ScanHotkey key,
+    Future<T> Function(String? conflict, Future<bool> Function() commit) rebind,
+  ) => _admitPreference<T?>(
+    () => rebind(
+      _settings.mapShortcuts.ownerOf(key.stored)?.label,
+      () => _write(_settings.copyWith(scanHotkey: key)),
+    ),
+    null,
+  );
 
   /// Commits the import and reloads settings and pins before another write.
   ///

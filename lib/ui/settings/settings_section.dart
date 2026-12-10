@@ -27,6 +27,9 @@ enum SettingsSection {
   /// Artwork downloads and saved marker filters.
   maps('Maps'),
 
+  /// Map keyboard bindings.
+  shortcuts('Shortcuts'),
+
   /// The collapsed technical detail.
   diagnostics('Diagnostics');
 

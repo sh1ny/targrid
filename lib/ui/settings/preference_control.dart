@@ -10,15 +10,30 @@ class PreferenceControl<T> extends StatefulWidget {
   const PreferenceControl({
     super.key,
     required this.saved,
-    required this.onSave,
+    required Future<bool> Function(T) onSave,
     required this.builder,
-  });
+  }) : _onSave = onSave,
+       _saveMessage = null;
+
+  /// Shows the specific refusal returned by the preference's owner.
+  const PreferenceControl.withMessage({
+    super.key,
+    required this.saved,
+    required Future<String?> Function(T) onSave,
+    required this.builder,
+  }) : _onSave = null,
+       _saveMessage = onSave;
 
   /// The value published by the owner after a successful save.
   final T saved;
 
-  /// Submits one edit and completes with its own save result.
-  final Future<bool> Function(T) onSave;
+  final Future<bool> Function(T)? _onSave;
+  final Future<String?> Function(T)? _saveMessage;
+
+  Future<String?> _save(T value) async {
+    if (_saveMessage case final save?) return save(value);
+    return await _onSave!(value) ? null : notSavedMessage;
+  }
 
   /// Builds the row with the displayed value, submit callback and save error.
   final Widget Function(T, ValueChanged<T>, String?) builder;
@@ -35,15 +50,15 @@ class _PreferenceControlState<T> extends State<PreferenceControl<T>> {
   void _edit(T value) {
     final revision = ++_revision;
     setState(() => _pending = (value,));
-    unawaited(_finish(revision, widget.onSave(value)));
+    unawaited(_finish(revision, widget._save(value)));
   }
 
-  Future<void> _finish(int revision, Future<bool> saving) async {
-    final saved = await saving;
+  Future<void> _finish(int revision, Future<String?> saving) async {
+    final message = await saving;
     if (!mounted || revision != _revision) return;
     setState(() {
       _pending = null;
-      _error = saved ? null : notSavedMessage;
+      _error = message;
     });
   }
 

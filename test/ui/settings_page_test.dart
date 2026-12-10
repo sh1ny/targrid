@@ -473,6 +473,7 @@ void main() {
         'Raid timers',
         'Alerts',
         'Maps',
+        'Shortcuts',
         'Diagnostics',
       ]);
       // The scrolling column lists the same sections in the same order.
@@ -481,7 +482,7 @@ void main() {
           tester.getTopLeft(_title(section)).dy,
       ];
       expect(tops, orderedEquals([...tops]..sort()));
-      expect(SettingsSection.values, hasLength(9));
+      expect(SettingsSection.values, hasLength(10));
     });
 
     testWidgets('settings-page: Jump to a section', (tester) async {
@@ -504,6 +505,18 @@ void main() {
       await tester.tap(_nav(SettingsSection.alerts));
       await tester.pumpAndSettle();
 
+      expect(_inView(tester, title), isTrue);
+      expect(_holdsFocus(tester, title), isTrue);
+    });
+
+    testWidgets('Shortcuts sidebar link focuses the section', (tester) async {
+      await _pumpHarness(tester);
+      final link = find.byKey(const Key('settings-nav-shortcuts'));
+      expect(link, findsOneWidget);
+      await tester.ensureVisible(link);
+      await tester.tap(link);
+      await tester.pumpAndSettle();
+      final title = find.byKey(const Key('settings-title-shortcuts'));
       expect(_inView(tester, title), isTrue);
       expect(_holdsFocus(tester, title), isTrue);
     });

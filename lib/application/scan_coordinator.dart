@@ -168,7 +168,7 @@ enum ScanRebindResult {
   /// Another rebind was running; nothing changed.
   busy,
 
-  /// The OS refused the key; the old registration and binding are kept.
+  /// The app or OS refused the key; the old registration and binding are kept.
   refused,
 
   /// The preference could not be saved; the old registration was restored.
@@ -1683,7 +1683,7 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
   bool _disposed = false;
   bool _started = false;
   int _intent = 0;
-  Future<bool>? _saving;
+  Future<void>? _saving;
   Future<void>? _offPersist;
 
   ScanPhase _phase = ScanPhase.idle;
@@ -1725,6 +1725,12 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
   /// What the OS holds for the scan hotkey.
   ScanHotkeyState get hotkeyState => _hotkeyState;
 
+  /// Whether the last published native registration still holds [key].
+  bool holdsScanKey(String key) => switch (_hotkeyState) {
+    ScanHotkeyRegistered(key: final registered) => registered.stored == key,
+    _ => false,
+  };
+
   /// Whether a hotkey rebind is running.
   bool get hotkeyRebinding => _rebinding;
 
@@ -1764,15 +1770,35 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
   Future<ScanRebindResult> _rebind(ScanHotkey key) async {
     await _savesLanded();
     if (_disposed) return ScanRebindResult.stopped;
+    final activation = _current;
+    final result = await _trackSave(
+      settings.rebindScanKey(key, (conflict, commit) async {
+        if (_disposed || (activation != null && _stale(activation))) {
+          return ScanRebindResult.stopped;
+        }
+        if (conflict != null) {
+          _hotkeyError = '${key.label} is already used by $conflict.';
+          return ScanRebindResult.refused;
+        }
+        return _runRebind(key, commit);
+      }),
+    );
+    if (result != null) return result;
+    _hotkeyError = _hotkeyNotSaved;
+    return ScanRebindResult.notSaved;
+  }
+
+  Future<ScanRebindResult> _runRebind(
+    ScanHotkey key,
+    Future<bool> Function() commit,
+  ) async {
     final a = _current;
     final trigger = _platform?.trigger;
     if (a == null ||
         trigger == null ||
-        _stale(a) ||
         !a.hookInstalled ||
         _state != LiveScanState.ready) {
-      // Not ready: nothing is registered, so only the binding changes.
-      final saved = await _saveHotkey(key);
+      final saved = await commit();
       if (_disposed) return ScanRebindResult.stopped;
       if (saved) return ScanRebindResult.saved;
       _hotkeyError = _hotkeyNotSaved;
@@ -1780,8 +1806,9 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
     }
 
     final previous = _hotkeyState;
-    final result = await trigger.setHotkey(key);
-    if (_stale(a)) return ScanRebindResult.stopped;
+    final attempt = await _unlessCancelled(a, trigger.setHotkey(key));
+    if (attempt == null || _stale(a)) return ScanRebindResult.stopped;
+    final result = attempt.$1;
     if (result is! HotkeyApplied) {
       _hotkeyError =
           '${key.label} could not be registered: ${_hotkeyReason(result)}';
@@ -1790,7 +1817,7 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
     _hotkeyState = _registrationState(key);
     _notify();
 
-    final saved = await _saveHotkey(key);
+    final saved = await commit();
     if (_stale(a)) {
       // The stop released the keys and published `inactive`; only the save
       // outcome is left to report.
@@ -1806,16 +1833,20 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
       ScanHotkeyDisabled() ||
       ScanHotkeyInactive() => ScanHotkey.off,
     };
-    final restored = await trigger.setHotkey(restoreKey);
-    if (_stale(a)) return ScanRebindResult.notSaved;
+    final restore = await _unlessCancelled(a, trigger.setHotkey(restoreKey));
+    if (restore == null || _stale(a)) return ScanRebindResult.notSaved;
+    final restored = restore.$1;
     if (restored is HotkeyApplied) {
       _hotkeyState = previous;
     } else if (restoreKey != ScanHotkey.off) {
       // Another application took the old key meanwhile: release the new one,
       // so the published state matches what the OS holds.
-      final released = await trigger.setHotkey(ScanHotkey.off);
-      if (_stale(a)) return ScanRebindResult.notSaved;
-      if (released is HotkeyApplied) {
+      final release = await _unlessCancelled(
+        a,
+        trigger.setHotkey(ScanHotkey.off),
+      );
+      if (release == null || _stale(a)) return ScanRebindResult.notSaved;
+      if (release.$1 is HotkeyApplied) {
         _hotkeyState = ScanHotkeyUnavailable(
           restoreKey,
           _hotkeyReason(restored),
@@ -1982,19 +2013,15 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
 
   /// Saves the `liveScan` setting, tracked so later taps wait for it.
   Future<bool> _save({required bool on}) =>
-      _trackedSave((current) => current.copyWith(liveScan: on));
+      _trackSave(settings.save((current) => current.copyWith(liveScan: on)));
 
-  /// Saves the scan hotkey binding on the same tracked path.
-  Future<bool> _saveHotkey(ScanHotkey key) =>
-      _trackedSave((current) => current.copyWith(scanHotkey: key));
-
-  /// Tracks [change] for scan actions that must wait for its result.
-  Future<bool> _trackedSave(AppSettings Function(AppSettings) change) async {
-    final save = _saving = settings.save(change);
+  /// Tracks [save] for later scan actions without rethrowing to those waiters.
+  Future<T> _trackSave<T>(Future<T> save) async {
+    final settled = _saving = save.then<void>((_) {}, onError: (Object _) {});
     try {
       return await save;
     } finally {
-      if (identical(_saving, save)) _saving = null;
+      if (identical(_saving, settled)) _saving = null;
     }
   }
 
@@ -2002,8 +2029,7 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
   /// running.
   Future<void> _savesLanded() async {
     for (var running = _saving; running != null; running = _saving) {
-      // A failed save is the tap's own error to report, not this wait's.
-      await running.then((_) {}, onError: (Object _) {});
+      await running;
     }
   }
 
