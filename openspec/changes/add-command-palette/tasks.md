@@ -4,7 +4,7 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| interface-theme: Controls and numbers use the interface face | An item title beside controls | `test/ui/real_fonts_layout_test.dart` | Item and Shortcuts titles use Literata; palette and key controls use Geist | red |
+| interface-theme: Controls and numbers use the interface face | An item title beside controls | `test/ui/real_fonts_layout_test.dart`, `test/ui/command_palette_layout_test.dart` | item title keeps Literata beside Geist palette controls; X22 floats preserve hit targets and footer with shipped fonts | green |
 | interface-theme: Controls and numbers use the interface face | An open picker is still a control | `test/ui/real_fonts_layout_test.dart` | map picker trigger and options use Geist ($room) | green |
 | interface-theme: Controls and numbers use the interface face | Different digits occupy the same space | `test/ui/real_fonts_layout_test.dart` | grouped prices and counts have tabular advances ($room) | green |
 | interface-theme: Controls and numbers use the interface face | Times keep their time format | `test/ui/freshness_tag_test.dart` and `test/ui/raid_timer_strip_test.dart` | quote time uses tabular Geist; scav countdown renders 31:42 in tabular Geist | green |
@@ -16,7 +16,7 @@
 | map-controls: Map shortcuts step floors and reach the rail | No rail accepts floor shortcuts | `test/ui/map_floor_rail_test.dart` | Rebound floor keys do nothing without a rail | green |
 | map-controls: Map shortcuts step floors and reach the rail | Canvas uses the rebound fit and player keys | `test/ui/map_floor_rail_test.dart` | Rebound fit and player actions use only the canvas | green |
 | map-help: Help lists the map controls | Controls section content | `test/ui/map_help_test.dart` | the help lists every map control | green |
-| map-help: Help lists the map controls | Help uses committed bindings | `test/ui/map_help_test.dart`, `test/ui/shortcut_settings_test.dart` | Map help names the committed fit key; Only the edited control previews a pending key; commit and restart use the new key | green |
+| map-help: Help lists the map controls | Help uses committed bindings | `test/ui/shortcuts_sheet_test.dart`, `test/ui/shortcut_settings_test.dart` | Sheet, Map help and dispatch use the committed key, not a held edit; Only the edited control previews a pending key; commit and restart use the new key | green |
 | map-help: Help lists the map controls | Help text has no developer wording | `test/ui/map_help_test.dart` | the help text has no filter keys or raw identifiers | green |
 | player-facing-text: Developer wording stays out of the open view | Search field hint | `test/ui/shell_test.dart` | Empty query hint names all four kinds without developer terms | green |
 | player-facing-text: Developer wording stays out of the open view | Searching by ID still works | `test/ui/shell_test.dart` | A tarkov.dev ID returns its item by name in Items | green |
@@ -36,7 +36,7 @@
 | settings-page: Settings opens as a page | Scan while Settings is open | `test/ui/settings_page_shell_test.dart` | settings-page: Scan while Settings is open | green |
 | settings-page: Settings opens as a page | Settings action while open | `test/ui/settings_page_shell_test.dart` | settings-page: Settings action while open | green |
 | settings-page: Settings opens as a page | Back to Quests | `test/ui/settings_page_shell_test.dart` | settings-page: Back to Quests | green |
-| settings-page: Settings opens as a page | Settings Back and Escape return focus | `test/ui/command_palette_test.dart` | Settings Back and Escape return to the rail over a covered Map | red |
+| settings-page: Settings opens as a page | Settings Back and Escape return focus | `test/ui/shortcuts_sheet_test.dart` | Settings Back and Escape return to the rail over a covered Map | green |
 | settings-page: Settings sections and their order | Sidebar order | `test/ui/settings_page_test.dart` | sidebar lists the sections in order | green |
 | settings-page: Settings sections and their order | Jump to a section | `test/ui/settings_page_test.dart` | settings-page: Jump to a section | green |
 | settings-page: Settings sections and their order | Jump to Alerts | `test/ui/settings_page_test.dart` | settings-page: Jump to Alerts | green |
@@ -53,10 +53,10 @@
 | verdict-presentation: One plate per verdict | Verdicts differ without colour | `test/ui/verdict_plate_test.dart` | Keep, Flea and Price unavailable differ by fill and border | green |
 | verdict-presentation: One plate per verdict | No plate is drawn in the accent | `test/ui/verdict_plate_test.dart` | no plate uses accent or accent-text | green |
 | verdict-presentation: One plate per verdict | Palette preview uses the manual verdict | `test/ui/command_palette_test.dart` | Menu preview and manual confirmation agree after an FIR override | green |
-| verdict-presentation: Price on the Flea and Trader plates | Flea plate with its price | `test/ui/command_palette_test.dart` | Scanner keeps price in the plate and both compact surfaces put it beside | red |
+| verdict-presentation: Price on the Flea and Trader plates | Flea plate with its price | `test/ui/command_palette_test.dart` | Scanner keeps price in the plate and both compact surfaces put it beside | green |
 | verdict-presentation: Price on the Flea and Trader plates | A plate whose verdict has no price | `test/ui/verdict_plate_test.dart` | plates without a price show only the word | green |
 | verdict-presentation: Price on the Flea and Trader plates | Map price fallback does not change the verdict | `test/ui/shell_test.dart` | Map price projects $expected without a second verdict price | green |
-| verdict-presentation: Price on the Flea and Trader plates | Palette price fallback does not add another line | `test/ui/command_palette_test.dart` | Compact row uses trader fallback or No price without a second line | red |
+| verdict-presentation: Price on the Flea and Trader plates | Palette price fallback does not add another line | `test/ui/command_palette_test.dart` | Compact row uses trader fallback or No price without a second line | green |
 | verdict-presentation: One-line verdict reason | Keep names the need that decided it | `test/domain/verdict_reason_test.dart` | Keep names the first actionable need with its count | green |
 | verdict-presentation: One-line verdict reason | Keep shows a large count | `test/domain/verdict_reason_test.dart` | Keep groups a large remaining quantity | green |
 | verdict-presentation: One-line verdict reason | Keep with an unknown count | `test/domain/verdict_reason_test.dart` | Keep with an unknown count has no number | green |
@@ -84,7 +84,7 @@
 | workspace-shell: Top bar keeps navigation and timers reachable | Segmented area switch | `test/ui/app_frame_test.dart` | Quests view controls are in the top bar and follow Ctrl F | green |
 | workspace-shell: Top bar keeps navigation and timers reachable | Three segments at 960 pixels | `test/ui/app_frame_test.dart` | approved rail and labelled tools fit the first compact width | green |
 | workspace-shell: Top bar keeps navigation and timers reachable | Areas stay mounted | `test/ui/command_palette_test.dart` | Leaving and returning keeps Map viewport and Tree selection | green |
-| workspace-shell: The command palette searches current data and available actions | An existing menu or dialog keeps its keyboard | `test/ui/command_palette_test.dart` | Menu, Stats, Import and pin editor keep both X22 keys | red |
+| workspace-shell: The command palette searches current data and available actions | An existing menu or dialog keeps its keyboard | `test/ui/shortcuts_sheet_test.dart` | Existing menu or dialog keeps both X22 keys | green |
 | workspace-shell: The command palette searches current data and available actions | One query matches all four groups | `test/ui/command_palette_test.dart`, `test/ui/ember_surfaces_test.dart` | Mixed-source results render in order with ink matches and correct metadata; the highlighted palette row uses opaque ink and the hover fill | green |
 | workspace-shell: The command palette searches current data and available actions | Empty query lists current commands | `test/ui/command_palette_test.dart` | Empty query shows working commands, keys and keyless destinations only | green |
 | workspace-shell: The command palette searches current data and available actions | Source loading or failure does not hide other results | `test/ui/command_palette_test.dart` | An unavailable source changes from loading to recovery without hiding matches | green |
@@ -97,13 +97,13 @@
 | workspace-shell: Confirming a palette result uses the existing destination | Item confirmation with the overlay inspector open | `test/ui/command_palette_test.dart` | Map item selection preserves the overlay and restores the inspector opener | green |
 | workspace-shell: Confirming a palette result uses the existing destination | Confirm an item away from Map | `test/ui/app_frame_test.dart` | confirmed item pick from $area opens $answer (Settings: false) | green |
 | workspace-shell: Confirming a palette result uses the existing destination | Confirm a quest, a map or a command | `test/ui/command_palette_test.dart` | Results use Quest Tree, the map hand-pick and the Stats dialog | green |
-| workspace-shell: Confirming a palette result uses the existing destination | A failed or delayed map write preserves newer navigation | `test/ui/command_palette_test.dart` | A failed map write keeps the current area and a late save preserves newer focus | green |
+| workspace-shell: Confirming a palette result uses the existing destination | A failed or delayed map write preserves newer navigation | `test/ui/command_palette_test.dart` | A failed map write keeps the current area and a late save preserves newer focus; A late Map save does not steal focus moved within the same area | green |
 | workspace-shell: Confirming a palette result uses the existing destination | Failed-source recovery names a destination over the inspector | `test/ui/command_palette_test.dart` | Recovery over Map’s overlay focuses Item and map data at 960 pixels | green |
 | workspace-shell: Confirming a palette result uses the existing destination | A quest result takes focus over the inspector | `test/ui/command_palette_test.dart` | A quest result closes a covering overlay and focuses its Tree node | green |
-| workspace-shell: Confirming a palette result uses the existing destination | Dismiss without performing an action | `test/ui/command_palette_test.dart` | Escape only closes the top layer and records no item, even on repeat | red |
-| workspace-shell: The shortcuts sheet is modal and window-local | Open with a local key, not while typing or unfocused | `test/ui/command_palette_test.dart` | Question mark needs window focus and a noneditor; Ctrl K opens from an editor | red |
-| workspace-shell: The shortcuts sheet is modal and window-local | All shortcuts preserves the original opener | `test/ui/command_palette_test.dart` | The sheet inherits the palette opener and does not reopen the palette | red |
-| workspace-shell: The shortcuts sheet is modal and window-local | The palette and sheet fit the frame | `test/ui/command_palette_layout_test.dart` | X22 floats preserve hit targets and footer with shipped fonts at required widths | red |
+| workspace-shell: Confirming a palette result uses the existing destination | Dismiss without performing an action | `test/ui/app_frame_test.dart` | Escape only closes the top layer and records no item, even on repeat | green |
+| workspace-shell: The shortcuts sheet is modal and window-local | Open with a local key, not while typing or unfocused | `test/ui/shortcuts_sheet_test.dart` | Question mark needs window focus and a noneditor; Ctrl K opens from an editor | green |
+| workspace-shell: The shortcuts sheet is modal and window-local | All shortcuts preserves the original opener | `test/ui/shortcuts_sheet_test.dart` | All shortcuts preserves the original opener without reopening the palette | green |
+| workspace-shell: The shortcuts sheet is modal and window-local | The palette and sheet fit the frame | `test/ui/command_palette_layout_test.dart` | X22 floats preserve hit targets and footer with shipped fonts at $size ($room) | green |
 
 ## 1. Save and dispatch the six map keys
 
@@ -128,8 +128,8 @@
 
 ## 4. Show the shortcuts sheet and verify frame arbitration
 
-- [ ] 4.1 Add the sheet portion of the A1 test before wiring its opener. Write failing widget cases for ? with focus, a text editor and an unfocused view; menu and dialog priority; palette-to-sheet focus restoration; and shared committed help and map bindings. Record red in the targeted files.
-- [ ] 4.2 Build the sheet and wire its named first focus, footer handoff and Escape behavior. Apply C3 and C8 using ADR-0066 and the approved X22 exception; update X22 to say Ctrl K and ? do not open over menus or separate dialogs and to record the approved command rows and Shortcuts section treatment. Run both float layouts, the window and layer tests, Map help and the remaining font checks, then turn covered rows green.
+- [x] 4.1 Add the sheet portion of the A1 test before wiring its opener. Write failing widget cases for ? with focus, a text editor and an unfocused view; menu and dialog priority; palette-to-sheet focus restoration; and shared committed help and map bindings. Record red in the targeted files.
+- [x] 4.2 Build the sheet and wire its named first focus, footer handoff and Escape behavior. Apply C3 and C8 using ADR-0066 and the approved X22 exception; update X22 to say Ctrl K and ? do not open over menus or separate dialogs and to record the approved command rows and Shortcuts section treatment. Run both float layouts, the window and layer tests, Map help and the remaining font checks, then turn covered rows green.
 
 ## 5. Verify the combined change
 

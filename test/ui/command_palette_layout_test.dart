@@ -4,6 +4,7 @@ import 'package:targrid/ui/verdict_plate.dart';
 
 import '../support/m1_widget_harness.dart';
 import '../support/real_fonts.dart';
+import '../support/rendered_text_style.dart';
 
 Finder _key(String label) => find.byKey(Key(label));
 
@@ -79,6 +80,22 @@ void main() {
           expect(surface, findsNothing);
           expect(_key('shortcuts-sheet'), findsOneWidget);
           expect(_key('shortcuts-list').hitTestable(), findsOneWidget);
+          final sheet = _key('shortcuts-sheet');
+          final title = find
+              .descendant(of: sheet, matching: find.text('Shortcuts'))
+              .first;
+          expect(renderedTextStyle(tester, title).fontFamily, 'Literata');
+          final fit = _key('shortcut-sheet-Fit map');
+          expect(fit.hitTestable(), findsOneWidget);
+          expect(tester.getSize(fit).height, 28);
+          expect(
+            renderedTextStyle(
+              tester,
+              find.descendant(of: fit, matching: find.text('Home')),
+            ).fontFamily,
+            'Geist',
+          );
+          expect(_key('nav-map').hitTestable(), findsNothing);
           expect(tester.takeException(), isNull);
         },
       );

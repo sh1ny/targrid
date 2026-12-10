@@ -149,7 +149,12 @@ extension _PaletteFrame on _BlackgridShellState {
         if (_isOverlay && _inspectorOpen) _setInspectorOpen(false);
         _restoreFocus(null, quest: id.value);
       case PaletteGroup.maps:
-        _restoreFocus(opener, inSettings: true);
+        FocusNode? returnTarget;
+        _restoreFocus(
+          opener,
+          inSettings: true,
+          onTarget: (target) => returnTarget = target,
+        );
         final revision = _navigationRevision;
         final saved = await services.settings.setMap(id.value);
         if (!mounted) return;
@@ -160,7 +165,11 @@ extension _PaletteFrame on _BlackgridShellState {
           }
           return;
         }
-        if (revision != _navigationRevision || !_frameRouteCurrent) return;
+        if (revision != _navigationRevision ||
+            !_windowFocused ||
+            !_frameRouteCurrent ||
+            returnTarget?.hasFocus == false)
+          return;
         _selectArea(0);
         if (_isOverlay && _inspectorOpen) _setInspectorOpen(false);
         _restoreFocus(null, destination: _mapCanvasFocus);

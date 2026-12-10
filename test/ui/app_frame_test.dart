@@ -493,25 +493,33 @@ void main() {
     });
   }
 
-  testWidgets('Escape closes search and then the overlay only', (tester) async {
-    final h = await pumpM1(tester, size: const Size(960, 720));
-    await tester.tap(key('inspector-toggle'));
-    await tester.pumpAndSettle();
-    final scrim = key('inspector-scrim');
-    final results = key('command-palette');
-    expect(scrim, findsOneWidget);
-    await tester.tap(key('top-search-opener'));
-    await tester.pumpAndSettle();
-    await tester.enterText(key('palette-query'), 'Synthetic');
-    await tester.pumpAndSettle();
-    expect(results, findsOneWidget);
-    await press(tester, LogicalKeyboardKey.escape);
-    expect(results, findsNothing);
-    expect(scrim, findsOneWidget);
-    await press(tester, LogicalKeyboardKey.escape);
-    expect(scrim, findsNothing);
-    expect(h.services.selection.selectedId, isNull);
-  });
+  testWidgets(
+    'Escape only closes the top layer and records no item, even on repeat',
+    (tester) async {
+      final h = await pumpM1(tester, size: const Size(960, 720));
+      await tester.tap(key('inspector-toggle'));
+      await tester.pumpAndSettle();
+      final scrim = key('inspector-scrim');
+      final results = key('command-palette');
+      expect(scrim, findsOneWidget);
+      await tester.tap(key('top-search-opener'));
+      await tester.pumpAndSettle();
+      await tester.enterText(key('palette-query'), 'Synthetic');
+      await tester.pumpAndSettle();
+      expect(results, findsOneWidget);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.escape);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(results, findsNothing);
+      expect(scrim, findsOneWidget);
+      await press(tester, LogicalKeyboardKey.escape);
+      expect(scrim, findsNothing);
+      expect(h.services.selection.selectedId, isNull);
+      expect(h.services.history.rows, isEmpty);
+    },
+  );
 
   for (final (area, source, answer) in [
     ('map', MapScreen, MapScreen),

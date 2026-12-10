@@ -1,4 +1,5 @@
 import '../domain/catalog.dart' show GameMode;
+import '../domain/number_text.dart';
 
 /// The displayed group order, also used for keyboard traversal.
 enum PaletteGroup {
@@ -186,7 +187,7 @@ final class PaletteSource<T> {
             mode: mode,
             role: PaletteRowRole.showAll,
             value: '',
-          ), 'Show all $count'),
+          ), 'Show all ${formatCount(count)}'),
       ]),
       matchCount: count,
       refine: expanded && count > limit,

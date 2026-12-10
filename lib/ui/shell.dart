@@ -204,17 +204,19 @@ class _BlackgridShellState extends State<BlackgridShell>
     super.dispose();
   }
 
-  void _focusInspectorDefault() {
+  FocusNode _focusInspectorDefault() {
     final tab = _area == 0 ? _mapTabFocus[_mapInspector.value.tab] : null;
     final target = tab?.context;
     if (tab != null && target != null && tab.canRequestFocus) {
       tab.requestFocus();
       unawaited(Scrollable.ensureVisible(target));
-      return;
+      return tab;
     }
-    final first = FocusTraversalGroup.of(context)
-        .findFirstFocus(_inspectorScope);
-    (first ?? _inspectorScope).requestFocus();
+    final first =
+        FocusTraversalGroup.of(context).findFirstFocus(_inspectorScope) ??
+        _inspectorScope;
+    first.requestFocus();
+    return first;
   }
 
   void _focusOverlay({bool keepInspectorFocus = false}) {
@@ -325,10 +327,12 @@ class _BlackgridShellState extends State<BlackgridShell>
     String? quest,
     FocusNode? destination,
     bool inSettings = false,
+    ValueChanged<FocusNode>? onTarget,
   }) {
     final revision = _navigationRevision;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted ||
+          !_windowFocused ||
           revision != _navigationRevision ||
           _x22Open ||
           !this._frameRouteCurrent ||
@@ -357,12 +361,16 @@ class _BlackgridShellState extends State<BlackgridShell>
           (settingsOpen ||
               !covered ||
               !opener.ancestors.contains(_areaScopes[_area]))) {
+        onTarget?.call(opener);
         opener.requestFocus();
       } else if (settingsOpen) {
+        onTarget?.call(_settingsScope);
         _settingsScope.requestFocus();
       } else if (covered) {
-        _focusInspectorDefault();
+        final tab = _focusInspectorDefault();
+        onTarget?.call(tab);
       } else {
+        onTarget?.call(_areaScopes[_area]);
         _areaScopes[_area].requestFocus();
       }
     });
@@ -404,10 +412,18 @@ class _BlackgridShellState extends State<BlackgridShell>
     final hardware = HardwareKeyboard.instance;
     if (event is! KeyDownEvent ||
         hardware.isAltPressed ||
-        hardware.isMetaPressed ||
-        hardware.isShiftPressed) {
+        hardware.isMetaPressed) {
       return KeyEventResult.ignored;
     }
+    if (!hardware.isControlPressed &&
+        (event.character == '?' ||
+            key.keyLabel == '?' ||
+            (hardware.isShiftPressed && key == LogicalKeyboardKey.slash))) {
+      if (_editorHasFocus || !this._canOpenFloat) return KeyEventResult.ignored;
+      unawaited(this._openShortcuts(FocusManager.instance.primaryFocus));
+      return KeyEventResult.handled;
+    }
+    if (hardware.isShiftPressed) return KeyEventResult.ignored;
     if (hardware.isControlPressed) {
       if (key == LogicalKeyboardKey.keyK) {
         if (!this._canOpenFloat) return KeyEventResult.ignored;
@@ -422,12 +438,7 @@ class _BlackgridShellState extends State<BlackgridShell>
       }
       return KeyEventResult.handled;
     }
-    final focus = FocusManager.instance.primaryFocus?.context;
-    if (focus?.widget is EditableText ||
-        focus?.findAncestorWidgetOfExactType<EditableText>() != null ||
-        focus?.findAncestorWidgetOfExactType<TextField>() != null) {
-      return KeyEventResult.ignored;
-    }
+    if (_editorHasFocus) return KeyEventResult.ignored;
     switch (key) {
       case LogicalKeyboardKey.digit1:
         _selectArea(0);
@@ -447,6 +458,13 @@ class _BlackgridShellState extends State<BlackgridShell>
         return KeyEventResult.ignored;
     }
     return KeyEventResult.handled;
+  }
+
+  bool get _editorHasFocus {
+    final focus = FocusManager.instance.primaryFocus?.context;
+    return focus?.widget is EditableText ||
+        focus?.findAncestorWidgetOfExactType<EditableText>() != null ||
+        focus?.findAncestorWidgetOfExactType<TextField>() != null;
   }
 
   _RailItem get _currentRail => _settings != null

@@ -640,4 +640,111 @@ void main() {
     expect(_item('item-a'), findsNothing);
     expect(find.text('Nothing matches “item-a”'), findsOneWidget);
   });
+
+  testWidgets(
+    'A late Map save does not steal focus moved within the same area',
+    (tester) async {
+      final db = GatedDatabase(NativeDatabase.memory());
+      final h = await pumpMapFixture(tester, database: db);
+      final quests = key('nav-quests');
+      await tester.tap(quests);
+      await tester.pumpAndSettle();
+      await tester.tap(key('top-search-opener'));
+      await tester.pumpAndSettle();
+      final gate = db.saveGate = Completer<void>();
+      FocusNode? newerFocus;
+      try {
+        await tester.enterText(_query, 'thelab');
+        await tester.pumpAndSettle();
+        await _activate(tester, key('palette-row-maps-thelab'));
+        await pumpUntilComplete(tester, () => db.saveEntered.future);
+        final restored = FocusManager.instance.primaryFocus;
+        await tester.tap(quests);
+        await tester.pumpAndSettle();
+        newerFocus = FocusManager.instance.primaryFocus;
+        expect(newerFocus, isNot(same(restored)));
+      } finally {
+        gate.complete();
+      }
+      await pumpUntilComplete(tester, () => h.services.settings.writesSettled);
+      await settleMapFixture(tester, h);
+      expect(h.services.settings.settings.selectedMap, 'thelab');
+      expect(find.byType(QuestsScreen), findsOneWidget);
+      expect(FocusManager.instance.primaryFocus, same(newerFocus));
+    },
+  );
+
+  testWidgets(
+    'Scanner keeps price in the plate and both compact surfaces put it beside',
+    (tester) async {
+      final h = await pumpM1(
+        tester,
+        shapeWire: (wire) {
+          (wire['tasks']['data']['tasks'] as Map).clear();
+          (wire['hideout']['data'] as Map).clear();
+          wire['crafts']['data'] = [];
+          wire['barters']['data'] = [];
+          wire['items']['data']['items']['item-a']['avg24hPrice'] = 1234567;
+        },
+      );
+      await tester.runAsync(() => h.recordPlayerLevel(1));
+      final price = find.text('₽1,234,567');
+      void beside(Finder surface) {
+        final plate = find.descendant(
+          of: surface,
+          matching: find.byType(VerdictPlate),
+        );
+        expect(find.descendant(of: surface, matching: price), findsOneWidget);
+        expect(find.descendant(of: plate, matching: price), findsNothing);
+      }
+
+      await _open(tester, 'item-a');
+      beside(_item('item-a'));
+      await _activate(tester, _item('item-a'));
+      beside(key('map-answer-card'));
+      await tester.tap(key('nav-scanner'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(of: key('answer-strip'), matching: find.text('Yes')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        h.services.selection.decision!.recommendation,
+        Recommendation.flea,
+      );
+      final plate = find.descendant(
+        of: key('answer-strip'),
+        matching: find.byType(VerdictPlate),
+      );
+      expect(find.descendant(of: plate, matching: price), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Compact row uses trader fallback or No price without a second line',
+    (tester) async {
+      await pumpM1(
+        tester,
+        shapeWire: (wire) {
+          final items = wire['items']['data']['items'] as Map;
+          items['item-a']['types'] = ['noFlea'];
+          items['item-b']['types'] = ['noFlea'];
+          items['item-b']['sellToTrader'] = [];
+        },
+      );
+      await _open(tester, 'component');
+      for (final (id, label) in [('item-a', '₽120'), ('item-b', 'No price')]) {
+        final row = _item(id);
+        expect(
+          find.descendant(of: row, matching: find.text(label)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: row, matching: find.text('Flea')),
+          findsNothing,
+        );
+        expect(tester.getSize(row).height, 38);
+      }
+    },
+  );
 }

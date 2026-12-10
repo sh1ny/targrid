@@ -125,8 +125,12 @@ class ShortcutsSheet extends StatelessWidget {
                                   ]),
                                   const SizedBox(height: 12),
                                   _group(context, 'Map canvas and floor rail', [
-                                    for (final action
-                                        in MapShortcut.values.skip(2))
+                                    for (final action in [
+                                      MapShortcut.floorUp,
+                                      MapShortcut.floorDown,
+                                      MapShortcut.toggleAutoFloor,
+                                      MapShortcut.focusFloorRail,
+                                    ])
                                       (action.label, keys[action]),
                                   ]),
                                 ],
