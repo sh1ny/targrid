@@ -258,8 +258,9 @@ void main() {
     await _open(tester);
     final item = h.services.catalog.snapshot!.items['item-a']!;
 
-    final search = find.widgetWithText(TextField, 'Search items…');
-    await tester.tap(search);
+    await tester.tap(find.byKey(const Key('top-search-opener')));
+    await tester.pumpAndSettle();
+    final search = find.byKey(const Key('palette-query'));
     await tester.enterText(search, 'item-a');
     await tester.pumpAndSettle();
     expect(_page, findsOneWidget, reason: 'typing alone does not close it');

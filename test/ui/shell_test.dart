@@ -458,57 +458,6 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('an empty item search asks for a different name', (tester) async {
-    final h = await pumpM1(tester, size: const Size(1660, 870));
-    final search = find.descendant(
-      of: find.byKey(const Key('shell-top-bar')),
-      matching: find.byType(TextField),
-    );
-    await tester.tap(search);
-    await tester.enterText(search, 'no fixture item matches this');
-    await tester.pumpAndSettle();
-    expect(find.text('No matching items. Try another name.'), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    expect(h.services.selection.selectedId, isNull);
-  });
-
-  testWidgets(
-    'workspace-shell: Anchored search results and explicit selection',
-    (tester) async {
-      await tester.runAsync(loadRealFonts);
-      final h = await pumpM1(tester, size: const Size(960, 720));
-      final search = find.descendant(
-        of: find.byKey(const Key('shell-top-bar')),
-        matching: find.byType(TextField),
-      );
-      final results = find.byKey(const Key('top-search-results'));
-      for (final area in ['nav-map', 'nav-scanner', 'nav-quests']) {
-        await tester.tap(find.byKey(Key(area)));
-        await tester.pumpAndSettle();
-        await tester.tap(search);
-        await tester.enterText(search, 'Synth');
-        await tester.enterText(search, 'Synthetic');
-        await tester.pumpAndSettle();
-        expect(h.services.selection.selectedId, isNull);
-        expect(h.services.history.rows, isEmpty);
-        expect(results, findsOneWidget);
-        expect(
-          tester.getTopLeft(results).dy,
-          greaterThanOrEqualTo(tester.getBottomLeft(search).dy),
-        );
-        if (area != 'nav-quests') {
-          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-          await tester.pumpAndSettle();
-          expect(results, findsNothing);
-        }
-      }
-      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-      expect(h.services.selection.selectedId, isNotNull);
-    },
-  );
-
   testWidgets('workspace-shell: Scanner history leads the inspector', (
     tester,
   ) async {
@@ -707,12 +656,13 @@ void main() {
       await tester.tap(find.byKey(const Key('inspector-toggle')));
       await tester.pumpAndSettle();
     }
-    final search = find.widgetWithText(TextField, 'Search items…');
+    final search = find.byKey(const Key('top-search-opener'));
     await tester.tap(search);
+    await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('shell-inspector')), findsOneWidget);
-    expect(tester.widget<TextField>(search).focusNode!.hasFocus, isTrue);
+    expect(tester.widget<OutlinedButton>(search).focusNode!.hasFocus, isTrue);
   });
 
   testWidgets('closed inspector unmounts the history list', (tester) async {
@@ -1245,7 +1195,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
-    final search = find.widgetWithText(TextField, 'Search items…');
+    final search = find.byKey(const Key('palette-query'));
     expect(tester.widget<TextField>(search).focusNode!.hasFocus, isTrue);
     await tester.enterText(search, 'item-a');
     await tester.testTextInput.receiveAction(TextInputAction.done);
@@ -1907,7 +1857,10 @@ void main() {
     final bar = find.byKey(const Key('shell-top-bar'));
     final barRect = tester.getRect(bar);
     final search = tester.getRect(
-      find.descendant(of: bar, matching: find.byType(TextField)),
+      find.descendant(
+        of: bar,
+        matching: find.byKey(const Key('top-search-opener')),
+      ),
     );
     expect(search.width, lessThanOrEqualTo(480));
     final timers = tester.getRect(
@@ -1966,7 +1919,10 @@ void main() {
           await resize(size);
           final reason = '$size, timers shown: $timersShown';
           final search = tester.getRect(
-            find.descendant(of: bar, matching: find.byType(TextField)),
+            find.descendant(
+              of: bar,
+              matching: find.byKey(const Key('top-search-opener')),
+            ),
           );
           final areaLabel = tester.getRect(
             find.descendant(of: bar, matching: find.text('Map')),
@@ -2332,29 +2288,34 @@ void main() {
     },
   );
 
-  testWidgets('search hint asks for an item name without canonical', (
+  testWidgets('Empty query hint names all four kinds without developer terms', (
     tester,
   ) async {
     await pumpM1(tester);
-    final hint = tester
-        .widgetList<TextField>(find.byType(TextField))
-        .map((f) => f.decoration?.hintText)
-        .whereType<String>()
-        .toList();
-    expect(hint, contains('Search items…'));
-    expect(hint.any((h) => h.toLowerCase().contains('canonical')), isFalse);
+    await tester.tap(find.byKey(const Key('top-search-opener')));
+    await tester.pumpAndSettle();
+    final query = tester.widget<TextField>(
+      find.byKey(const Key('palette-query')),
+    );
+    expect(query.decoration!.hintText, 'Search items, quests, maps, commands…');
   });
 
-  testWidgets('search still finds an item by its tarkov.dev id', (
+  testWidgets('A tarkov.dev ID returns its item by name in Items', (
     tester,
   ) async {
     final h = await pumpM1(tester);
-    final field = find.byWidgetPredicate(
-      (w) => w is TextField && w.decoration?.hintText != null,
-    );
-    await tester.enterText(field.first, 'item-a');
+    await tester.tap(find.byKey(const Key('top-search-opener')));
     await tester.pumpAndSettle();
-    expect(h.services.selection.results.map((i) => i.id), contains('item-a'));
+    await tester.enterText(find.byKey(const Key('palette-query')), 'item-a');
+    await tester.pumpAndSettle();
+    final row = find.byKey(const Key('palette-row-items-item-a'));
+    expect(
+      find.descendant(
+        of: row,
+        matching: find.text(h.services.catalog.snapshot!.items['item-a']!.name),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('the rail Stats button opens the Stats dialog', (tester) async {

@@ -223,26 +223,33 @@ void main() {
     expect(text.style?.color, EmberColors.dark.errInk);
   });
 
-  testWidgets('the selected search result keeps opaque text', (tester) async {
-    await pumpM1(tester);
-    await tester.tap(find.byKey(const Key('nav-scanner')));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, 'Synthetic component');
-    await tester.pumpAndSettle();
-    final tile = tester.widget<ListTile>(
-      find.descendant(
-        of: find.byKey(const Key('top-search-results')),
-        matching: find.widgetWithText(ListTile, 'Synthetic component'),
-      ),
-    );
-    final ember = Theme.of(tester.element(find.byType(Scaffold).first))
-        .extension<EmberColors>()!;
-    expect(tile.selected, isTrue);
-    // selectedColor is the text and icon colour, so it must be opaque; the
-    // soft accent is a fill and belongs in selectedTileColor.
-    expect(tile.selectedColor, ember.accentText);
-    expect(tile.selectedTileColor, ember.accentSoft);
-  });
+  testWidgets(
+    'the highlighted palette row uses opaque ink and the hover fill',
+    (tester) async {
+      await pumpM1(tester);
+      await tester.tap(find.byKey(const Key('top-search-opener')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('palette-query')),
+        'Synthetic component',
+      );
+      await tester.pumpAndSettle();
+      final row = find.byKey(const Key('palette-row-items-item-a'));
+      expect(tester.widget<Semantics>(row).properties.selected, isTrue);
+      final material = tester.widget<Material>(
+        find.descendant(of: row, matching: find.byType(Material)).first,
+      );
+      final label = tester.widget<Text>(
+        find.descendant(of: row, matching: find.text('Synthetic component')),
+      );
+      final ember = Theme.of(tester.element(row)).extension<EmberColors>()!;
+      final match = (label.textSpan! as TextSpan).children!
+          .whereType<TextSpan>()
+          .singleWhere((span) => span.text == 'Synthetic component');
+      expect(match.style!.color, ember.ink);
+      expect(material.color, ember.hover);
+    },
+  );
 
   testWidgets('interface-theme: Stats dialog', (tester) async {
     for (final brightness in Brightness.values) {

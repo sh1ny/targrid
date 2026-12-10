@@ -55,7 +55,6 @@ class SelectionController extends ChangeNotifier {
   final ScanEpoch Function()? _epoch;
   final DecisionEngine _engine = DecisionEngine();
   Timer? _timer;
-  String query = '';
   String? _manualId;
   String? _scanItemId;
   AcceptedScan? _scan;
@@ -134,7 +133,6 @@ class SelectionController extends ChangeNotifier {
         const [];
   }
 
-  List<CatalogItem> get results => catalog.snapshot?.search(query) ?? const [];
   ItemDecision? _decision;
   ItemDecision? get decision => _decision;
   String? error;
@@ -149,11 +147,6 @@ class SelectionController extends ChangeNotifier {
   int get inspectionId => _inspectionId;
   late GameMode _authorityMode;
   bool _disposed = false;
-
-  void setQuery(String value) {
-    query = value;
-    notifyListeners();
-  }
 
   /// Applies an explicit manual FIR choice to the current selection.
   void setFir(FirState value) {
@@ -335,7 +328,7 @@ class SelectionController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Sets the offer's search text without touching the selection or [query].
+  /// Sets the offer's search text without touching the current selection.
   ///
   /// With no current offer nothing changes.
   void setCorrectionQuery(String value) {

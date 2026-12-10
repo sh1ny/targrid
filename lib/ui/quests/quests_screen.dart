@@ -156,6 +156,9 @@ class QuestsScreenState extends State<QuestsScreen> {
   QuestTreeController get _q => widget.controller;
   bool get _showingProgress => widget.progress.value;
 
+  /// Whether a quest menu is taking keyboard input.
+  bool get menuOpen => _menu.currentState?.isOpen == true;
+
   /// Opens Tree and focuses its search field when search is available.
   void focusSearch() {
     if (_showTree()) {

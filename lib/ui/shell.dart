@@ -6,7 +6,10 @@ import 'package:flutter/services.dart';
 
 import '../application/app_services.dart';
 import '../application/catalog_controller.dart';
+import '../application/command_palette_results.dart';
+import '../application/command_palette_sources.dart';
 import '../application/live_map_data_controller.dart';
+import '../application/quest_tree_controller.dart' show QuestReady;
 import '../application/progress_authority.dart';
 import '../application/scan_coordinator.dart';
 import '../domain/catalog.dart';
@@ -14,10 +17,12 @@ import '../domain/map_session.dart';
 import '../domain/raid_timers.dart';
 import 'app_logo.dart';
 import '../maps/marker_presentation.dart';
+import 'command_palette.dart';
 import 'import_dialog.dart';
 import 'labels.dart';
 import 'map_inspector.dart';
 import 'map_screen.dart';
+import 'map_workspace.dart' show MapCanvasCommand, MapWorkspaceState;
 import 'quests/quest_inspector.dart';
 import 'quests/quests_screen.dart';
 import 'scanner_inspector.dart';
@@ -27,11 +32,13 @@ import 'settings/map_artwork_settings.dart';
 import 'settings/settings_page.dart';
 import 'settings/settings_section.dart';
 import 'stats_dialog.dart';
-import 'top_item_search.dart';
+import 'shortcuts_sheet.dart';
 import 'ember/theme_access.dart';
 import 'ember/ember_tokens.dart';
+import 'ember/key_cap.dart';
 
 part 'raid_timer_strip.dart';
+part 'shell_palette.dart';
 part 'shell_rail.dart';
 part 'shell_status_bar.dart';
 part 'shell_top_bar.dart';
@@ -69,6 +76,7 @@ class _BlackgridShellState extends State<BlackgridShell>
     with WidgetsBindingObserver {
   static const _questsArea = 2;
   final _questScreen = GlobalKey<QuestsScreenState>();
+  final _mapWorkspace = GlobalKey<MapWorkspaceState>();
   final _questProgress = ValueNotifier(false);
   final _areaScopes = List.generate(
     3,
@@ -99,11 +107,10 @@ class _BlackgridShellState extends State<BlackgridShell>
     traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
   );
   final _markerSearchFocus = FocusNode(debugLabel: 'Find markers');
-  final _query = TextEditingController();
-  final _searchFocus = FocusNode(debugLabel: 'Item search');
-  final _searchOpener = FocusNode(debugLabel: 'Compact search');
-  final _searchKey = GlobalKey();
-  bool _compactSearch = false;
+  final _searchOpener = FocusNode(debugLabel: 'Search');
+  final _settingsScope = FocusScopeNode(debugLabel: 'Settings region');
+  bool _x22Open = false;
+  int _navigationRevision = 0;
   bool _windowFocused = true;
   final _inspectorFocus = FocusNode(debugLabel: 'Inspector toggle');
   final _rootFocus = FocusNode(debugLabel: 'Targrid');
@@ -114,7 +121,6 @@ class _BlackgridShellState extends State<BlackgridShell>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _query.text = widget.services.selection.query;
     if (widget.services.artwork != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_offerMapArtwork());
@@ -181,10 +187,9 @@ class _BlackgridShellState extends State<BlackgridShell>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _questProgress.dispose();
-    _query.dispose();
-    _searchFocus.dispose();
     _markerSearchFocus.dispose();
     _searchOpener.dispose();
+    _settingsScope.dispose();
     _mapInspector.dispose();
     for (final node in _mapTabFocus.values) {
       node.dispose();
@@ -216,6 +221,7 @@ class _BlackgridShellState extends State<BlackgridShell>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
           _inspectorOpen &&
+          !_x22Open &&
           _isOverlay &&
           _settings == null &&
           (!keepInspectorFocus || !_inspectorScope.hasFocus)) {
@@ -263,6 +269,7 @@ class _BlackgridShellState extends State<BlackgridShell>
     FocusNode? destination,
     bool focusOverlay = true,
   }) {
+    ++_navigationRevision;
     setState(() {
       _inspectorOpen = open;
       if (open) _inspectorVisible = true;
@@ -287,8 +294,10 @@ class _BlackgridShellState extends State<BlackgridShell>
     final open = _settings;
     if (open != null) {
       if (section != null) setState(() => _settings = open.retarget(section));
+      if (section != null) ++_navigationRevision;
       return;
     }
+    ++_navigationRevision;
     setState(
       () => _settings = _SettingsView(
         backArea: _area,
@@ -302,6 +311,7 @@ class _BlackgridShellState extends State<BlackgridShell>
   void _closeSettings({int? area}) {
     final open = _settings;
     if (open == null) return;
+    ++_navigationRevision;
     unawaited(_settingsFlush.flush());
     setState(() {
       _area = area ?? open.backArea;
@@ -314,9 +324,16 @@ class _BlackgridShellState extends State<BlackgridShell>
     FocusNode? opener, {
     String? quest,
     FocusNode? destination,
+    bool inSettings = false,
   }) {
+    final revision = _navigationRevision;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _settings != null) return;
+      if (!mounted ||
+          revision != _navigationRevision ||
+          _x22Open ||
+          !this._frameRouteCurrent ||
+          (_settings != null && !inSettings))
+        return;
       if (quest != null &&
           _area == _questsArea &&
           _questScreen.currentState?.restoreQuestFocus(quest) == true) {
@@ -331,13 +348,18 @@ class _BlackgridShellState extends State<BlackgridShell>
         destination.requestFocus();
         return;
       }
+      final settingsOpen = _settings != null;
       // Detached openers can still report their cached ancestors.
       if (opener != null &&
           opener.parent != null &&
           opener.canRequestFocus &&
           opener.ancestors.contains(_rootFocus) &&
-          (!covered || !opener.ancestors.contains(_areaScopes[_area]))) {
+          (settingsOpen ||
+              !covered ||
+              !opener.ancestors.contains(_areaScopes[_area]))) {
         opener.requestFocus();
+      } else if (settingsOpen) {
+        _settingsScope.requestFocus();
       } else if (covered) {
         _focusInspectorDefault();
       } else {
@@ -351,6 +373,7 @@ class _BlackgridShellState extends State<BlackgridShell>
       _closeSettings(area: area);
     } else if (area != _area) {
       _questInspectorOpener = null;
+      ++_navigationRevision;
       setState(() => _area = area);
       if (opener == null || (_inspectorOpen && _isOverlay)) {
         _restoreFocus(opener);
@@ -358,35 +381,13 @@ class _BlackgridShellState extends State<BlackgridShell>
     }
   }
 
-  void _pickedItem() =>
-      _selectArea((_settings?.backArea ?? _area) == 0 ? 0 : 1);
-
-  void _showSearch() {
-    if (!_compactSearch) {
-      _searchFocus.requestFocus();
-      return;
-    }
-    final opener = FocusManager.instance.primaryFocus;
-    unawaited(
-      showDialog<bool>(
-        context: context,
-        builder: (context) =>
-            _CompactSearch(services: widget.services, query: _query),
-      ).then((picked) {
-        if (!mounted) return;
-        if (picked == true) _pickedItem();
-        if (picked != true &&
-            opener != null &&
-            opener.context != null &&
-            opener.canRequestFocus) {
-          opener.requestFocus();
-        }
-      }),
-    );
-  }
-
   KeyEventResult _key(FocusNode _, KeyEvent event) {
-    if (!_windowFocused || event is KeyUpEvent) return KeyEventResult.ignored;
+    if (!_windowFocused ||
+        _x22Open ||
+        !this._frameRouteCurrent ||
+        event is KeyUpEvent) {
+      return KeyEventResult.ignored;
+    }
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape &&
         (_settings != null ||
@@ -409,7 +410,8 @@ class _BlackgridShellState extends State<BlackgridShell>
     }
     if (hardware.isControlPressed) {
       if (key == LogicalKeyboardKey.keyK) {
-        _showSearch();
+        if (!this._canOpenFloat) return KeyEventResult.ignored;
+        unawaited(this._openPalette());
       } else if (key == LogicalKeyboardKey.keyF &&
           _area == _questsArea &&
           _settings == null &&
@@ -488,6 +490,7 @@ class _BlackgridShellState extends State<BlackgridShell>
     Future<void> Function() show,
     FocusNode opener,
   ) async {
+    ++_navigationRevision;
     setState(() => _utilityDialogOpen = true);
     try {
       await show();
@@ -523,13 +526,9 @@ class _BlackgridShellState extends State<BlackgridShell>
                 area: _settings == null ? _areaName(_area) : 'Settings',
                 questProgress: progress,
                 onQuestProgress: (value) => _questProgress.value = value,
-                searchKey: _searchKey,
-                searchFocus: _searchFocus,
                 searchOpener: _searchOpener,
-                query: _query,
-                onSearch: _showSearch,
-                onPicked: _pickedItem,
-                onSearchModeChanged: (compact) => _compactSearch = compact,
+                onSearch: () =>
+                    unawaited(this._openPalette(opener: _searchOpener)),
                 onOpenTimers: () =>
                     _openSettings(section: SettingsSection.raidTimers),
                 inspectorFocus: _inspectorFocus,
@@ -555,17 +554,20 @@ class _BlackgridShellState extends State<BlackgridShell>
                         ),
                         if (_settings case final settings?)
                           Positioned.fill(
-                            child: SettingsPage(
-                              services: widget.services,
-                              alerts: widget.services.alerts,
-                              screenshotCleanup:
-                                  widget.services.screenshotCleanup,
-                              backLabel:
-                                  'Back to ${_areaName(settings.backArea)}',
-                              onBack: _closeSettings,
-                              flush: _settingsFlush,
-                              section: settings.section,
-                              request: settings.request,
+                            child: FocusScope(
+                              node: _settingsScope,
+                              child: SettingsPage(
+                                services: widget.services,
+                                alerts: widget.services.alerts,
+                                screenshotCleanup:
+                                    widget.services.screenshotCleanup,
+                                backLabel:
+                                    'Back to ${_areaName(settings.backArea)}',
+                                onBack: _closeSettings,
+                                flush: _settingsFlush,
+                                section: settings.section,
+                                request: settings.request,
+                              ),
                             ),
                           ),
                       ],
@@ -635,6 +637,7 @@ class _BlackgridShellState extends State<BlackgridShell>
                       onMarkerWithoutBubble: _reportMarkerWithoutBubble,
                       canvasFocus: _mapCanvasFocus,
                       hasViewFocus: () => _windowFocused,
+                      workspaceKey: _mapWorkspace,
                     ),
                   ),
                   _mountedArea(
@@ -760,45 +763,4 @@ class _BlackgridShellState extends State<BlackgridShell>
     _questsArea => 'Quests',
     _ => 'Map',
   };
-}
-
-class _CompactSearch extends StatefulWidget {
-  const _CompactSearch({required this.services, required this.query});
-  final AppServices services;
-  final TextEditingController query;
-
-  @override
-  State<_CompactSearch> createState() => _CompactSearchState();
-}
-
-class _CompactSearchState extends State<_CompactSearch> {
-  final _focus = FocusNode(debugLabel: 'Item search');
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focus.requestFocus();
-    });
-  }
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Dialog(
-    alignment: Alignment.topCenter,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 480),
-      child: TopItemSearch(
-        services: widget.services,
-        controller: widget.query,
-        focusNode: _focus,
-        onPicked: () => Navigator.pop(context, true),
-      ),
-    ),
-  );
 }

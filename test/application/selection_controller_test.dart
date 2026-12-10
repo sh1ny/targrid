@@ -315,13 +315,9 @@ void main() {
     addTearDown(h.dispose);
     await h.initialize();
     final s = h.services.selection;
-    s.setQuery('item-a');
-    expect(s.results.single.id, 'item-a');
-    await s.selectManual(s.results.single);
+    await s.selectManual(h.services.catalog.snapshot!.items['item-a']!);
     expect(h.services.history.rows.single.itemId, 'item-a');
     s.setFir(FirState.yes);
-    s.setQuery('item');
-    expect(s.fir, FirState.yes);
     expect(h.services.scans.hasAcceptedScan, isFalse);
     final same = s.item!;
     await s.selectManual(same);

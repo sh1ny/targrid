@@ -100,11 +100,11 @@ void main() {
     await press(tester, LogicalKeyboardKey.digit1);
     expect(find.byType(QuestsScreen), findsOneWidget);
     setViewFocus(ViewFocusState.focused);
-    await tester.tap(find.widgetWithText(TextField, 'Search items…'));
-    await tester.pump();
+    await tester.tap(key('top-search-opener'));
+    await tester.pumpAndSettle();
     await press(tester, LogicalKeyboardKey.digit1);
     expect(find.byType(QuestsScreen), findsOneWidget);
-    await press(tester, LogicalKeyboardKey.tab);
+    await press(tester, LogicalKeyboardKey.escape);
     await press(tester, LogicalKeyboardKey.digit1);
     expect(find.byType(MapScreen), findsOneWidget);
     await press(tester, LogicalKeyboardKey.comma);
@@ -196,7 +196,7 @@ void main() {
     await pumpMapFixture(tester, size: const Size(1081, 720));
     await tester.tap(key('map-tab-pins'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(TextField, 'Search items…'));
+    await tester.tap(key('nav-map'));
     await tester.pump();
     tester.view.physicalSize = const Size(960, 720);
     await tester.pumpAndSettle();
@@ -459,10 +459,7 @@ void main() {
         );
         await tester.tap(key('top-search-opener'));
         await tester.pumpAndSettle();
-        expect(
-          find.widgetWithText(TextField, 'Search items…').hitTestable(),
-          findsOneWidget,
-        );
+        expect(key('palette-query').hitTestable(), findsOneWidget);
         await press(tester, LogicalKeyboardKey.escape);
       }
       await tester.tap(clock);
@@ -501,12 +498,11 @@ void main() {
     await tester.tap(key('inspector-toggle'));
     await tester.pumpAndSettle();
     final scrim = key('inspector-scrim');
-    final results = key('top-search-results');
+    final results = key('command-palette');
     expect(scrim, findsOneWidget);
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Search items…'),
-      'Synthetic',
-    );
+    await tester.tap(key('top-search-opener'));
+    await tester.pumpAndSettle();
+    await tester.enterText(key('palette-query'), 'Synthetic');
     await tester.pumpAndSettle();
     expect(results, findsOneWidget);
     await press(tester, LogicalKeyboardKey.escape);
@@ -524,7 +520,7 @@ void main() {
   ]) {
     for (final fromSettings in [false, true]) {
       testWidgets(
-        'confirmed item pick from $area opens $answer (Settings: $fromSettings)',
+        'confirmed item pick from $area opens ${fromSettings ? ScannerScreen : answer} (Settings: $fromSettings)',
         (tester) async {
           final h = await pumpM1(tester, size: const Size(960, 720));
           final item = h.services.catalog.snapshot!.items.values.first;
@@ -534,7 +530,9 @@ void main() {
             await tester.tap(key('nav-settings'));
             await tester.pumpAndSettle();
           }
-          final field = find.widgetWithText(TextField, 'Search items…');
+          await tester.tap(key('top-search-opener'));
+          await tester.pumpAndSettle();
+          final field = key('palette-query');
           await tester.enterText(field, item.name);
           await tester.pumpAndSettle();
           expect(h.services.selection.selectedId, isNull);
@@ -542,14 +540,14 @@ void main() {
             find.byType(fromSettings ? SettingsPage : source),
             findsOneWidget,
           );
-          final result = find.descendant(
-            of: key('top-search-results'),
-            matching: find.text(item.name),
-          );
+          final result = key('palette-row-items-${item.id}');
           await tester.runAsync(() => tester.tap(result.first));
           await tester.pumpAndSettle();
           expect(h.services.selection.selectedId, item.id);
-          expect(find.byType(answer), findsOneWidget);
+          expect(
+            find.byType(fromSettings ? ScannerScreen : answer),
+            findsOneWidget,
+          );
         },
       );
     }

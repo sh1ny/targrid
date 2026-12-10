@@ -110,6 +110,33 @@ final _overlaySurface = BoxDecoration(
   borderRadius: BorderRadius.circular(EmberRadius.m),
 );
 
+/// Map actions that can be run without synthesizing a key event.
+enum MapCanvasCommand {
+  fitMap('Fit map', shortcut: MapShortcut.fitMap),
+  zoomIn('Zoom in', fixedKey: '+'),
+  zoomOut('Zoom out', fixedKey: '−'),
+  jumpToPlayer('Jump to player', shortcut: MapShortcut.jumpToPlayer),
+  addPin('Add a pin', fixedKey: 'N'),
+  browse('Browse markers', fixedKey: 'Enter'),
+  floorUp('Floor up', shortcut: MapShortcut.floorUp),
+  floorDown('Floor down', shortcut: MapShortcut.floorDown),
+  autoFloor('Toggle Auto floor', shortcut: MapShortcut.toggleAutoFloor),
+  focusFloors('Focus floor rail', shortcut: MapShortcut.focusFloorRail);
+
+  const MapCanvasCommand(this.label, {this.fixedKey, this.shortcut});
+
+  /// The name in palette results.
+  final String label;
+  final String? fixedKey;
+  final MapShortcut? shortcut;
+
+  /// The key cap for this action under the committed bindings.
+  String keyFor(MapShortcuts bindings) => switch (shortcut) {
+    final action? => bindings[action],
+    null => fixedKey!,
+  };
+}
+
 /// Native artwork and screen-space targets share the controller's view geometry.
 ///
 /// While mounted it also attaches `services.manualProgress` and pushes the
@@ -157,10 +184,11 @@ class MapWorkspace extends StatefulWidget {
   final bool Function()? hasViewFocus;
 
   @override
-  State<MapWorkspace> createState() => _MapWorkspaceState();
+  MapWorkspaceState createState() => MapWorkspaceState();
 }
 
-class _MapWorkspaceState extends State<MapWorkspace> {
+/// Access to the mounted Map's actions and their current admission rules.
+class MapWorkspaceState extends State<MapWorkspace> {
   String? _hoveredMarker;
   int? _hoverGeneration;
 
@@ -183,6 +211,7 @@ class _MapWorkspaceState extends State<MapWorkspace> {
   MarkerPresentation? _unplacedMarker;
   int _lastOverlay = 0;
   final _rail = GlobalKey<MapFloorRailState>();
+  final _mapMenu = MenuController();
   bool _railCollapsed = false;
   Timer? _floorToastTimer;
   (String mapId, String message)? _floorToast;
@@ -243,6 +272,64 @@ class _MapWorkspaceState extends State<MapWorkspace> {
 
   bool get _canvasAvailable => maps.preparedMap != null && !maps.unavailable;
 
+  /// Whether the Map picker currently owns the keyboard.
+  bool get menuOpen => _mapMenu.isOpen;
+
+  /// Whether [action] can run against the current canvas and rail.
+  bool canRun(MapCanvasCommand action) {
+    if (!_canvasAvailable) return false;
+    return switch (action) {
+      MapCanvasCommand.fitMap ||
+      MapCanvasCommand.zoomIn ||
+      MapCanvasCommand.zoomOut => true,
+      MapCanvasCommand.jumpToPlayer => maps.playerPosition != null,
+      MapCanvasCommand.addPin => !widget.services.settings.busy,
+      MapCanvasCommand.browse =>
+        maps.visibleMarkers().isNotEmpty ||
+            widget.services.settings.pins.any(_isVisiblePin),
+      MapCanvasCommand.floorUp => _canStep(1),
+      MapCanvasCommand.floorDown => _canStep(-1),
+      MapCanvasCommand.autoFloor =>
+        _rail.currentState?.isVisible == true && maps.automaticFloorSupported,
+      MapCanvasCommand.focusFloors => _rail.currentState?.isVisible == true,
+    };
+  }
+
+  bool _canStep(int by) {
+    final selection = _railFloorState?.selection;
+    if (selection == null || _rail.currentState?.isVisible != true)
+      return false;
+    final next = selection.currentIndex + by;
+    return next >= 0 && next < selection.policy.floors.length;
+  }
+
+  /// Runs [action] through the same methods as the toolbar and local keys.
+  void runCommand(MapCanvasCommand action) {
+    if (!canRun(action)) return;
+    switch (action) {
+      case MapCanvasCommand.fitMap:
+        maps.fit();
+      case MapCanvasCommand.zoomIn:
+        maps.zoomAt(_viewportCenter, 1.25);
+      case MapCanvasCommand.zoomOut:
+        maps.zoomAt(_viewportCenter, .8);
+      case MapCanvasCommand.jumpToPlayer:
+        maps.centerOnPlayer();
+      case MapCanvasCommand.addPin:
+        _createPinAt(_viewportCenter);
+      case MapCanvasCommand.browse:
+        unawaited(_browse());
+      case MapCanvasCommand.floorUp:
+        _stepFloor(1);
+      case MapCanvasCommand.floorDown:
+        _stepFloor(-1);
+      case MapCanvasCommand.autoFloor:
+        _toggleAutomaticFloor();
+      case MapCanvasCommand.focusFloors:
+        _rail.currentState?.focusCurrent();
+    }
+  }
+
   ViewportPoint get _viewportCenter =>
       ViewportPoint(maps.viewportSize.width / 2, maps.viewportSize.height / 2);
 
@@ -281,6 +368,7 @@ class _MapWorkspaceState extends State<MapWorkspace> {
   }
 
   KeyEventResult _escape(KeyEvent event) {
+    if (widget.hasViewFocus?.call() == false) return KeyEventResult.ignored;
     if (event.logicalKey != LogicalKeyboardKey.escape || event is KeyUpEvent) {
       return KeyEventResult.ignored;
     }
@@ -783,6 +871,7 @@ class _MapWorkspaceState extends State<MapWorkspace> {
         settings.settings.screenshotDirectory.isNotEmpty ||
         session.screenshot.directory.isNotEmpty;
     return MenuAnchor(
+      controller: _mapMenu,
       menuChildren: [
         for (final id in supportedMaps)
           MenuItemButton(
@@ -848,56 +937,33 @@ class _MapWorkspaceState extends State<MapWorkspace> {
   );
 
   /// The icon stack at the map's right edge.
-  Widget _actionStack(bool canvasAvailable, List<ProjectedMapMarker> visible) {
-    final settings = widget.services.settings;
+  Widget _actionStack() {
+    Widget button(MapCanvasCommand action, String label, IconData icon) =>
+        _actionButton(
+          tooltip: label,
+          icon: icon,
+          onPressed: canRun(action) ? () => runCommand(action) : null,
+        );
     return DecoratedBox(
       key: const Key('map-actions'),
       decoration: _overlaySurface,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _actionButton(
-            tooltip: 'Fit map',
-            icon: Icons.fit_screen,
-            onPressed: canvasAvailable ? maps.fit : null,
+          button(MapCanvasCommand.fitMap, 'Fit map', Icons.fit_screen),
+          button(MapCanvasCommand.zoomIn, 'Zoom in', Icons.add),
+          button(MapCanvasCommand.zoomOut, 'Zoom out', Icons.remove),
+          button(
+            MapCanvasCommand.jumpToPlayer,
+            'Center on player',
+            Icons.my_location,
           ),
-          _actionButton(
-            tooltip: 'Zoom in',
-            icon: Icons.add,
-            onPressed: canvasAvailable
-                ? () => maps.zoomAt(_viewportCenter, 1.25)
-                : null,
+          button(
+            MapCanvasCommand.addPin,
+            'Pin at view center',
+            Icons.add_location_alt_outlined,
           ),
-          _actionButton(
-            tooltip: 'Zoom out',
-            icon: Icons.remove,
-            onPressed: canvasAvailable
-                ? () => maps.zoomAt(_viewportCenter, .8)
-                : null,
-          ),
-          _actionButton(
-            tooltip: 'Center on player',
-            icon: Icons.my_location,
-            onPressed: canvasAvailable && maps.playerPosition != null
-                ? maps.centerOnPlayer
-                : null,
-          ),
-          _actionButton(
-            tooltip: 'Pin at view center',
-            icon: Icons.add_location_alt_outlined,
-            onPressed: canvasAvailable && !settings.busy
-                ? () => _createPinAt(_viewportCenter)
-                : null,
-          ),
-          _actionButton(
-            tooltip: 'Browse markers',
-            icon: Icons.list,
-            onPressed:
-                canvasAvailable &&
-                    (visible.isNotEmpty || settings.pins.any(_isVisiblePin))
-                ? _browse
-                : null,
-          ),
+          button(MapCanvasCommand.browse, 'Browse markers', Icons.list),
           _actionButton(
             tooltip: 'Map help',
             icon: Icons.help_outline,
@@ -1218,7 +1284,7 @@ class _MapWorkspaceState extends State<MapWorkspace> {
                     _MapOverlay.actions,
                     child: SingleChildScrollView(
                       primary: false,
-                      child: _actionStack(canvasAvailable, visible),
+                      child: _actionStack(),
                     ),
                   ),
                   if (selectedPin != null)
@@ -1410,7 +1476,7 @@ class _MapWorkspaceState extends State<MapWorkspace> {
   );
 }
 
-extension on _MapWorkspaceState {
+extension on MapWorkspaceState {
   Widget _buildFloorToast(String message) => IgnorePointer(
     child: Semantics(
       key: const Key('map-floor-toast'),

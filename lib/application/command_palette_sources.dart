@@ -30,7 +30,8 @@ Map<PaletteGroup, PaletteSource<Object?>> paletteSources(
     PaletteGroup.items: PaletteSource<CatalogItem>(
       snapshot?.items.values ?? const [],
       idOf: (item) => item.id,
-      labelOf: (item) => item.name,
+      labelOf: (item) =>
+          item.name == item.id ? item.shortName ?? '' : item.name,
       aliasOf: (item) => item.shortName,
       alsoMatches: (item, needle) =>
           item.normalizedName.toLowerCase().contains(needle),
@@ -45,9 +46,14 @@ Map<PaletteGroup, PaletteSource<Object?>> paletteSources(
           ? quests.catalogIdentity!.tasksById.values
           : const [],
       idOf: (task) => task.id,
-      labelOf: (task) => task.name,
+      labelOf: (task) => task.name == task.id ? '' : task.name,
       aliasOf: (task) => task.normalizedName,
-      secondaryOf: (task) => quests.owningTrader(task)?.name ?? 'Other',
+      secondaryOf: (task) {
+        final trader = quests.owningTrader(task);
+        return trader == null || trader.name == trader.id
+            ? 'Other'
+            : trader.name;
+      },
       detailOf: (task) => _mapLabel(pack, task.mapId),
       mode: quests.mode,
       status: switch (questState) {

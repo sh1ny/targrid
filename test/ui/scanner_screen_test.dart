@@ -16,6 +16,15 @@ import '../support/m1_harness.dart';
 import '../support/m1_widget_harness.dart';
 import 'support/scan_ui_support.dart';
 
+Finder _paletteItem(String id) => find.byKey(Key('palette-row-items-$id'));
+
+Future<void> _search(WidgetTester tester, String query) async {
+  await tester.tap(find.byKey(const Key('top-search-opener')));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byKey(const Key('palette-query')), query);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets(
     'scanner-evidence: Scanner functions remain reachable without the old rail',
@@ -25,7 +34,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Picking an item here does not scan.'), findsNothing);
       expect(find.text('Type an item name.'), findsNothing);
-      expect(find.widgetWithText(TextField, 'Search items…'), findsOneWidget);
+      expect(
+        find.byKey(const Key('top-search-opener')).hitTestable(),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('top-game-mode')), findsOneWidget);
       expect(find.byKey(const Key('status-item-data')), findsOneWidget);
       expect(find.byKey(const Key('status-progress')), findsOneWidget);
@@ -37,20 +49,11 @@ void main() {
       final h = await pumpM1(tester);
       await tester.tap(find.byKey(const Key('nav-scanner')));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Synthetic component');
-      await tester.pump();
-      expect(
-        find.widgetWithText(ListTile, 'Synthetic component'),
-        findsOneWidget,
-      );
-      // The raid timer strip sits above the Scanner; scroll the row in.
-      await tester.ensureVisible(
-        find.widgetWithText(ListTile, 'Synthetic component'),
-      );
-      await tester.pump();
+      await _search(tester, 'Synthetic component');
+      expect(_paletteItem('item-a').hitTestable(), findsOneWidget);
       await tapM1Async(
         tester,
-        find.widgetWithText(ListTile, 'Synthetic component'),
+        _paletteItem('item-a'),
         () => h.services.history.rows.length == 1,
       );
       expect(h.services.selection.item!.id, 'item-a');
@@ -74,22 +77,12 @@ void main() {
       expect(find.byKey(const Key('answer-strip')), findsNothing);
       await tester.tap(find.byKey(const Key('nav-scanner')));
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        'Synthetic component',
-      );
       expect(h.services.selection.fir, FirState.yes);
       expect(h.services.scans.hasAcceptedScan, isFalse);
-      await tester.enterText(find.byType(TextField), 'item-b');
-      await tester.pump();
-      // The raid timer strip sits above the Scanner; scroll the row in.
-      await tester.ensureVisible(
-        find.widgetWithText(ListTile, 'Alternative component'),
-      );
-      await tester.pump();
+      await _search(tester, 'item-b');
       await tapM1Async(
         tester,
-        find.widgetWithText(ListTile, 'Alternative component'),
+        _paletteItem('item-b'),
         () => h.services.history.rows.any((row) => row.itemId == 'item-b'),
       );
       expect(h.services.selection.fir, FirState.unknown);
@@ -107,16 +100,10 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('nav-scanner')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'item-a');
-    await tester.pump();
-    // The raid timer strip sits above the Scanner; scroll the row in.
-    await tester.ensureVisible(
-      find.widgetWithText(ListTile, 'Synthetic component'),
-    );
-    await tester.pump();
+    await _search(tester, 'item-a');
     await tapM1Async(
       tester,
-      find.widgetWithText(ListTile, 'Synthetic component'),
+      _paletteItem('item-a'),
       () => h.services.selection.error != null,
     );
     expect(
@@ -133,16 +120,10 @@ void main() {
     final h = await pumpM1(tester, scanPorts: ports);
     await tester.tap(find.byKey(const Key('nav-scanner')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'Synthetic component');
-    await tester.pump();
-    // The raid timer strip sits above the Scanner; scroll the row in.
-    await tester.ensureVisible(
-      find.widgetWithText(ListTile, 'Synthetic component'),
-    );
-    await tester.pump();
+    await _search(tester, 'Synthetic component');
     await tapM1Async(
       tester,
-      find.widgetWithText(ListTile, 'Synthetic component'),
+      _paletteItem('item-a'),
       () => h.services.history.rows.length == 1,
     );
     String provenance() =>
