@@ -234,8 +234,9 @@ class SettingsController extends ChangeNotifier
     String key, {
     required bool Function(String key) scanHolds,
   }) => _admitPreference<String?>(() async {
-    if (!MapShortcuts.choices.contains(key))
+    if (!MapShortcuts.choices.contains(key)) {
       return 'Choose a key from the list.';
+    }
     final bindings = _settings.mapShortcuts;
     final conflict =
         bindings.conflict(action, key, scanKey: _settings.scanHotkey.stored) ??

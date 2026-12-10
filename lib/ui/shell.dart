@@ -335,9 +335,10 @@ class _BlackgridShellState extends State<BlackgridShell>
           !_windowFocused ||
           revision != _navigationRevision ||
           _x22Open ||
-          !this._frameRouteCurrent ||
-          (_settings != null && !inSettings))
+          !_frameRouteCurrent ||
+          (_settings != null && !inSettings)) {
         return;
+      }
       if (quest != null &&
           _area == _questsArea &&
           _questScreen.currentState?.restoreQuestFocus(quest) == true) {
@@ -392,7 +393,7 @@ class _BlackgridShellState extends State<BlackgridShell>
   KeyEventResult _key(FocusNode _, KeyEvent event) {
     if (!_windowFocused ||
         _x22Open ||
-        !this._frameRouteCurrent ||
+        !_frameRouteCurrent ||
         event is KeyUpEvent) {
       return KeyEventResult.ignored;
     }
@@ -419,15 +420,15 @@ class _BlackgridShellState extends State<BlackgridShell>
         (event.character == '?' ||
             key.keyLabel == '?' ||
             (hardware.isShiftPressed && key == LogicalKeyboardKey.slash))) {
-      if (_editorHasFocus || !this._canOpenFloat) return KeyEventResult.ignored;
-      unawaited(this._openShortcuts(FocusManager.instance.primaryFocus));
+      if (_editorHasFocus || !_canOpenFloat) return KeyEventResult.ignored;
+      unawaited(_openShortcuts(FocusManager.instance.primaryFocus));
       return KeyEventResult.handled;
     }
     if (hardware.isShiftPressed) return KeyEventResult.ignored;
     if (hardware.isControlPressed) {
       if (key == LogicalKeyboardKey.keyK) {
-        if (!this._canOpenFloat) return KeyEventResult.ignored;
-        unawaited(this._openPalette());
+        if (!_canOpenFloat) return KeyEventResult.ignored;
+        unawaited(_openPalette());
       } else if (key == LogicalKeyboardKey.keyF &&
           _area == _questsArea &&
           _settings == null &&
@@ -545,8 +546,7 @@ class _BlackgridShellState extends State<BlackgridShell>
                 questProgress: progress,
                 onQuestProgress: (value) => _questProgress.value = value,
                 searchOpener: _searchOpener,
-                onSearch: () =>
-                    unawaited(this._openPalette(opener: _searchOpener)),
+                onSearch: () => unawaited(_openPalette(opener: _searchOpener)),
                 onOpenTimers: () =>
                     _openSettings(section: SettingsSection.raidTimers),
                 inspectorFocus: _inspectorFocus,

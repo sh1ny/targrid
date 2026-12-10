@@ -133,7 +133,7 @@
 
 ## 5. Verify the combined change
 
-- [ ] 5.1 Run the applicable offline analyzer and test gates on the final code and check strict OpenSpec validation and release notes. Before heavy local checks or a map-cache fetch, run the gaming check. If it reports active play, use the matching CI checks, and keep local work to targeted offline checks. Do not start a live-game test. The owner checks the frame in a raid and on a second monitor at M13 close.
+- [x] 5.1 Run the applicable offline analyzer and test gates on the final code and check strict OpenSpec validation and release notes. Before heavy local checks or a map-cache fetch, run the gaming check. If it reports active play, use the matching CI checks, and keep local work to targeted offline checks. Do not start a live-game test. The owner checks the frame in a raid and on a second monitor at M13 close.
 
 ## Workflow follow-up
 

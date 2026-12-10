@@ -89,8 +89,9 @@ class ShortcutsSheet extends StatelessWidget {
                               event is KeyUpEvent) {
                             return KeyEventResult.ignored;
                           }
-                          if (event is KeyDownEvent)
+                          if (event is KeyDownEvent) {
                             Navigator.of(context).pop();
+                          }
                           return KeyEventResult.handled;
                         },
                         child: SingleChildScrollView(

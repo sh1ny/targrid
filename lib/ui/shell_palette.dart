@@ -168,8 +168,9 @@ extension _PaletteFrame on _BlackgridShellState {
         if (revision != _navigationRevision ||
             !_windowFocused ||
             !_frameRouteCurrent ||
-            returnTarget?.hasFocus == false)
+            returnTarget?.hasFocus == false) {
           return;
+        }
         _selectArea(0);
         if (_isOverlay && _inspectorOpen) _setInspectorOpen(false);
         _restoreFocus(null, destination: _mapCanvasFocus);

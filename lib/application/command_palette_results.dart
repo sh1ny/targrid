@@ -120,8 +120,9 @@ final class PaletteSource<T> {
       hasData = true;
       if (needle.isEmpty) {
         count++;
-        if (kept.length < limit)
+        if (kept.length < limit) {
           kept.add((entry, label, '', idOf(entry), 0, -1));
+        }
         continue;
       }
       final folded = label.toLowerCase();
@@ -141,8 +142,9 @@ final class PaletteSource<T> {
       };
       if (rank == -1) continue;
       count++;
-      if (kept.length == limit && _compare(rank, folded, id, kept.last) >= 0)
+      if (kept.length == limit && _compare(rank, folded, id, kept.last) >= 0) {
         continue;
+      }
       var low = 0;
       var high = kept.length;
       while (low < high) {

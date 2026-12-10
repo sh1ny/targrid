@@ -10,10 +10,9 @@ class PreferenceControl<T> extends StatefulWidget {
   const PreferenceControl({
     super.key,
     required this.saved,
-    required Future<bool> Function(T) onSave,
+    required Future<bool> Function(T) this._onSave,
     required this.builder,
-  }) : _onSave = onSave,
-       _saveMessage = null;
+  }) : _saveMessage = null;
 
   /// Shows the specific refusal returned by the preference's owner.
   const PreferenceControl.withMessage({

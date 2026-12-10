@@ -324,7 +324,7 @@ void main() {
       gate.complete();
       expect(await fit, isNull);
       expect(await floor, 'F10 is already used by Fit map.');
-      final saved = (await rig.db.readSettings())!.settings.mapShortcuts;
+      final saved = (await rig.db.readSettings()).settings.mapShortcuts;
       expect(saved[MapShortcut.fitMap], 'F10');
       expect(saved[MapShortcut.floorDown], 'Page Down');
     });

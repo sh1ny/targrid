@@ -297,8 +297,9 @@ class MapWorkspaceState extends State<MapWorkspace> {
 
   bool _canStep(int by) {
     final selection = _railFloorState?.selection;
-    if (selection == null || _rail.currentState?.isVisible != true)
+    if (selection == null || _rail.currentState?.isVisible != true) {
       return false;
+    }
     final next = selection.currentIndex + by;
     return next >= 0 && next < selection.policy.floors.length;
   }
@@ -1140,9 +1141,6 @@ class MapWorkspaceState extends State<MapWorkspace> {
               tone: EmberBannerTone.warning,
             )
           : _markerNote(mapPins, showPins);
-      final visible = canvasAvailable
-          ? maps.visibleMarkers()
-          : const <ProjectedMapMarker>[];
       final selectedProjection = canvasAvailable
           ? maps.selectedMarkerProjection
           : null;

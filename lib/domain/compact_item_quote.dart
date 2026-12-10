@@ -23,8 +23,9 @@ final class CompactItemQuote {
         decision.fleaEligible != false && decision.fleaGross != null,
       _ => false,
     };
-    if (useFlea)
+    if (useFlea) {
       return CompactItemQuote._(decision.fleaGross, 'Flea', flea: true);
+    }
     final trader = decision.traderGross;
     return CompactItemQuote._(
       trader,

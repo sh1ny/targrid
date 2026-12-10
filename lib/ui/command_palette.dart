@@ -166,8 +166,9 @@ class _CommandPaletteState extends State<CommandPalette> {
   }
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
-    if (event is KeyUpEvent || !widget.hasViewFocus())
+    if (event is KeyUpEvent || !widget.hasViewFocus()) {
       return KeyEventResult.ignored;
+    }
     final keyboard = HardwareKeyboard.instance;
     if (keyboard.isControlPressed ||
         keyboard.isAltPressed ||
