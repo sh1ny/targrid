@@ -91,9 +91,9 @@
 | workspace-shell: The command palette searches current data and available actions | Retained data is still searchable | `test/ui/command_palette_test.dart` | Retained mode data and uninstalled maps are searchable without requests | red |
 | workspace-shell: The command palette searches current data and available actions | Browsing results makes no request | `test/ui/command_palette_test.dart` | Browsing leaves icon and source clients idle until confirming an item | red |
 | workspace-shell: The command palette searches current data and available actions | No query or row leaks across modes | `test/ui/command_palette_test.dart` | A mode switch retires old item and quest rows without clearing query | red |
-| workspace-shell: The command palette bounds the results and keeps the selected row visible | Expand and refine a large group | `test/application/command_palette_results_test.dart` | Expansion selects row nine, caps at 200 and resets on query change | red |
+| workspace-shell: The command palette bounds the results and keeps the selected row visible | Expand and refine a large group | `test/application/command_palette_results_test.dart` | Expansion selects row nine, caps at 200 and resets on query change | green |
 | workspace-shell: The command palette bounds the results and keeps the selected row visible | Move the highlight and cycle focus | `test/ui/command_palette_test.dart` | Arrows wrap and Tab cycles group starts and the footer without leaving the dialog | red |
-| workspace-shell: The command palette bounds the results and keeps the selected row visible | Refresh preserves an identity, not a row number | `test/application/command_palette_results_test.dart` | Re-ranking keeps the same result or falls back to the first runnable row | red |
+| workspace-shell: The command palette bounds the results and keeps the selected row visible | Refresh preserves an identity, not a row number | `test/application/command_palette_results_test.dart` | Re-ranking keeps the same result or falls back to the first runnable row | green |
 | workspace-shell: Confirming a palette result uses the existing destination | Item confirmation with the overlay inspector open | `test/ui/command_palette_test.dart` | Map item selection preserves the overlay and restores the inspector opener | red |
 | workspace-shell: Confirming a palette result uses the existing destination | Confirm an item away from Map | `test/ui/command_palette_test.dart` | Confirmed item appears on Map or Scanner according to its origin | red |
 | workspace-shell: Confirming a palette result uses the existing destination | Confirm a quest, a map or a command | `test/ui/command_palette_test.dart` | Results use Quest Tree, the map hand-pick and the Stats dialog | red |
@@ -114,10 +114,10 @@
 
 ## 2. Bound palette results and preview item decisions
 
-- [ ] 2.1 Write failing model cases for group ordering, exact, prefix, substring and alias matches, stable ties, capped expansion, first newly visible row, source changes and mode-scoped identities. Use small fixtures except the case that proves the limit. Record the targeted red check.
-- [ ] 2.2 Implement D2's bounded projection and row navigation model over the accepted item, quest, map and command inputs. Rerun the model cases and turn the model rows green.
-- [ ] 2.3 Write red application cases for previewing a manual decision with an FIR override present, the shared compact quote, and read-only cached icon results. Use the existing catalog clock and counting client. Verify red without starting the app or the game.
-- [ ] 2.4 Implement D4, C2, C6 and C7 with the existing owners. Verify verdict and quote agreement, no preview history or scan mutation, and no icon lease, write or client call. Keep the existing Map price and verdict reason checks green. Group 3 verifies the same contract through the laid-out rows.
+- [x] 2.1 Write failing model cases for group ordering, exact, prefix, substring and alias matches, stable ties, capped expansion, first newly visible row, source changes and mode-scoped identities. Use small fixtures except the case that proves the limit. Record the targeted red check.
+- [x] 2.2 Implement D2's bounded projection and row navigation model over the accepted item, quest, map and command inputs. Rerun the model cases and turn the model rows green.
+- [x] 2.3 Write red application cases for previewing a manual decision with an FIR override present, the shared compact quote, and read-only cached icon results. Use the existing catalog clock and counting client. Verify red without starting the app or the game.
+- [x] 2.4 Implement D4, C2, C6 and C7 with the existing owners. Verify verdict and quote agreement, no preview history or scan mutation, and no icon lease, write or client call. Keep the existing Map price and verdict reason checks green. Group 3 verifies the same contract through the laid-out rows.
 
 ## 3. Replace search and run palette rows
 

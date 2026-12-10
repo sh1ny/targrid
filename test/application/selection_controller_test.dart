@@ -56,6 +56,44 @@ class _HeldActivityDatabase extends BlackgridDatabase {
 }
 
 void main() {
+  test(
+    'Manual preview resets FIR without changing inspection or history',
+    () async {
+      final h = M1Harness(
+        shapeWire: (wire) {
+          (wire['hideout']['data'] as Map).clear();
+          wire['crafts']['data'] = [];
+          wire['barters']['data'] = [];
+        },
+      );
+      addTearDown(h.dispose);
+      await h.initialize();
+      await h.progressReady();
+      final selection = h.services.selection;
+      final item = h.services.catalog.snapshot!.items['item-a']!;
+      await selection.selectManual(item);
+      selection.setFir(FirState.yes);
+      final selected = selection.decision;
+      final rows = h.services.history.rows.toList();
+      expect(selected!.recommendation, Recommendation.keep);
+      var changed = false;
+      void listener() => changed = true;
+      selection.addListener(listener);
+      final preview = selection.previewManual(item.id)!;
+      selection.removeListener(listener);
+      expect(preview.recommendation, Recommendation.check);
+      expect(preview.openInputs, contains(OpenInput.foundInRaid));
+      expect(changed, isFalse);
+      expect(selection.decision, same(selected));
+      expect(selection.fir, FirState.yes);
+      expect(h.services.history.rows, rows);
+      await selection.selectManual(item);
+      expect(selection.decision!.recommendation, preview.recommendation);
+      expect(selection.decision!.openInputs, preview.openInputs);
+      expect(selection.previewManual('unknown-item'), isNull);
+    },
+  );
+
   test('progress-authority: Manual edit recomputes the shown advice', () async {
     final h = M1Harness(
       shapeWire: (wire) {

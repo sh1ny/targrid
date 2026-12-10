@@ -226,6 +226,25 @@ void main() {
   }
 
   group('item icon cache', () {
+    test('Read-only icon lookup makes no request or cache write', () async {
+      final old = now.subtract(const Duration(days: 31));
+      final file = await seed('a', validatedAt: old, lastShownAt: old);
+      final cache = await openCache();
+      expect(cache.peek('a', linkFor('a')), ReadyItemIcon(file));
+      expect(cache.peek('a', linkFor('replaced')), const GenericItemIcon());
+      expect(
+        cache.peek('uncached', linkFor('uncached')),
+        const GenericItemIcon(),
+      );
+      file.deleteSync();
+      expect(cache.peek('a', linkFor('a')), const GenericItemIcon());
+      await itemIconCacheIdle(cache);
+      expect(client.calls, isEmpty);
+      expect((await rowFor('a'))!.lastShownAt, atMoment(old));
+      expect((await rowFor('a'))!.fileName, isNotNull);
+      expect(await rowFor('uncached'), isNull);
+    });
+
     test(
       'names files from hashes so unsafe item ids stay inside the folder',
       () async {

@@ -11,6 +11,7 @@ import '../application/app_services.dart';
 import '../application/map_controller.dart';
 import '../application/map_session_controller.dart';
 import '../domain/catalog.dart' show CatalogItem;
+import '../domain/compact_item_quote.dart';
 import '../domain/decision.dart';
 import '../domain/map_coordinates.dart';
 import '../domain/map_floors.dart';

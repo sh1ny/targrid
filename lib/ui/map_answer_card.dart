@@ -171,48 +171,16 @@ final class _MapAnswerData {
 final class _MapAnswerPrice {
   _MapAnswerPrice(CatalogItem item, ItemDecision decision, this.now)
     : quoteAt = item.quoteAt,
-      _quote = _project(decision);
+      _quote = CompactItemQuote.fromDecision(decision);
 
   final DateTime? quoteAt;
   final DateTime now;
-  final ({num? amount, String? source, bool flea, bool excluded}) _quote;
-  num? get amount => _quote.amount;
+  final CompactItemQuote _quote;
   String? get source => _quote.source;
   bool get flea => _quote.flea;
   bool get excluded => _quote.excluded;
 
-  static ({num? amount, String? source, bool flea, bool excluded}) _project(
-    ItemDecision decision,
-  ) {
-    if (decision.recommendation == Recommendation.priceUnavailable) {
-      return (amount: null, source: null, flea: false, excluded: false);
-    }
-    final useFlea = switch (decision.recommendation) {
-      Recommendation.flea => true,
-      Recommendation.keep ||
-      Recommendation.keepForLater ||
-      Recommendation.check =>
-        decision.fleaEligible != false && decision.fleaGross != null,
-      _ => false,
-    };
-    if (useFlea) {
-      return (
-        amount: decision.fleaGross,
-        source: 'Flea',
-        flea: true,
-        excluded: false,
-      );
-    }
-    final trader = decision.traderGross;
-    return (
-      amount: trader,
-      source: trader == null ? null : decision.traderName ?? 'Trader',
-      flea: false,
-      excluded: trader != null && decision.fleaEligible == false,
-    );
-  }
-
-  String get label => amount == null ? 'No price' : rub(amount);
+  String get label => _quote.label;
 
   double width(_MapFloatText measure) {
     final base = measure.width(label, _mapPriceStyle);
@@ -247,7 +215,7 @@ final class _MapAnswerPrice {
         Text(
           label,
           style: _mapPriceStyle.copyWith(
-            color: amount == null ? ember.inkTertiary : ember.ink,
+            color: _quote.amount == null ? ember.inkTertiary : ember.ink,
           ),
         ),
         if (source case final name?)

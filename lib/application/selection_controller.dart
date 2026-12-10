@@ -162,6 +162,23 @@ class SelectionController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Projects a live manual pick without changing the inspection or history.
+  ///
+  /// An item not present in the current data produces no preview. A manual
+  /// pick starts with FIR Unknown regardless of the current selection.
+  ItemDecision? previewManual(String id) {
+    final snapshot = catalog.snapshot;
+    final item = snapshot?.items[id];
+    if (item == null) return null;
+    return _evaluate(
+      item,
+      catalog.mode,
+      snapshot,
+      FirState.unknown,
+      catalogStale: catalog.status != CatalogStatus.current,
+    );
+  }
+
   Future<void> selectManual(CatalogItem value) async {
     final generation = ++_generation;
     ++_inspectionId;
@@ -471,19 +488,32 @@ class SelectionController extends ChangeNotifier {
       _decision = null;
       return;
     }
-    _decision = _engine.evaluate(
+    _decision = _evaluate(
       selected,
-      InspectionContext(
-        mode: inspectionMode,
-        now: clock().toUtc(),
-        catalog: inspectionCatalog,
-        progress: progress.mode == inspectionMode ? progress.facts : null,
-        fir: fir,
-        catalogStale:
-            _usesLiveCatalog && catalog.status != CatalogStatus.current,
-      ),
+      inspectionMode,
+      inspectionCatalog,
+      fir,
+      catalogStale: _usesLiveCatalog && catalog.status != CatalogStatus.current,
     );
   }
+
+  ItemDecision _evaluate(
+    CatalogItem item,
+    GameMode mode,
+    CatalogSnapshot? snapshot,
+    FirState fir, {
+    required bool catalogStale,
+  }) => _engine.evaluate(
+    item,
+    InspectionContext(
+      mode: mode,
+      now: clock().toUtc(),
+      catalog: snapshot,
+      progress: progress.mode == mode ? progress.facts : null,
+      fir: fir,
+      catalogStale: catalogStale,
+    ),
+  );
 
   @override
   void dispose() {
