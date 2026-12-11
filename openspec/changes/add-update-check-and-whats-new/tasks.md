@@ -61,7 +61,7 @@
 
 ## 5. Integration checks
 
-- [ ] 5.1 Run the strict OpenSpec and proposal release-notes checks. After the mandated gaming check, run the pinned analyze and offline tests, plus any required map cache check; if the owner is playing, record which matching checks must run on the PR instead. Windows CI proves the release bundle and installer. Do not mark the owner's live frame and second-monitor sign-off as verified; it belongs to the M13 close.
+- [x] 5.1 Run the strict OpenSpec and proposal release-notes checks. After the mandated gaming check, run the pinned analyze and offline tests, plus any required map cache check; if the owner is playing, record which matching checks must run on the PR instead. Windows CI proves the release bundle and installer. Do not mark the owner's live frame and second-monitor sign-off as verified; it belongs to the M13 close.
 
 ## Workflow follow-up
 
