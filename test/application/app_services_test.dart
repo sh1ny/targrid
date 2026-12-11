@@ -86,6 +86,43 @@ void main() {
   // Install Flutter's Listenable error handler, as app startup does.
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test(
+    'release checks start only after the Settings writer commits consent',
+    () async {
+      final db = GatedDatabase(NativeDatabase.memory());
+      final requested = Completer<void>();
+      final released = Completer<void>();
+      final services = AppServices(
+        database: db,
+        client: MockClient((_) async => http.Response('', 503)),
+        releaseAppVersion: '0.12.0+500',
+        clock: () => DateTime.utc(2026, 12, 11),
+        checkLatestRelease: (cancelled) async {
+          requested.complete();
+          await cancelled;
+          released.complete();
+          return 'v0.13.0';
+        },
+      );
+      addTearDown(services.dispose);
+      await services.initialize();
+      expect(requested.isCompleted, isFalse);
+      db.saveGate = Completer<void>();
+      final edit = services.settings.setCheckForUpdates(true);
+      await db.saveEntered.future;
+      expect(requested.isCompleted, isFalse);
+      db.saveGate!.completeError(StateError('fixture write refusal'));
+      expect(await edit, isFalse);
+      expect(services.settings.settings.checkForUpdates, isFalse);
+      expect(requested.isCompleted, isFalse);
+      db.saveGate = null;
+      expect(await services.settings.setCheckForUpdates(true), isTrue);
+      await requested.future;
+      await services.dispose();
+      await released.future;
+    },
+  );
+
   test('screenshot cleanup skips recent startup replay, handles live endings and cancels before its sources close', () async {
     final root = await Directory.systemTemp.createTemp(
       'blackgrid-cleanup-services-',

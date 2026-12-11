@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'git.dart';
 import 'push_identity.dart';
-import 'semver.dart';
+import '../../../lib/domain/semver.dart';
 
 final _releaseSubject = RegExp(r'^chore\(release\): v(.+)$');
 final _squashSubject = RegExp(r'^chore\(release\): v(.+) \(#(\d+)\)$');

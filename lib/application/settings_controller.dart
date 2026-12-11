@@ -165,7 +165,7 @@ class SettingsController extends ChangeNotifier
 
   /// Writes [value] with every start max-merged with the stored and pending
   /// ones, so no caller can move a cooldown start back.
-  Future<bool> _write(AppSettings value) async {
+  Future<bool> _write(AppSettings value, {bool? updateConsent}) async {
     final sent = _pendingStarts.isEmpty
         ? const <GameMode, DateTime>{}
         : Map.of(_pendingStarts);
@@ -184,8 +184,10 @@ class SettingsController extends ChangeNotifier
             ),
           );
     try {
-      await database.saveSettings(merged);
-      _settings = merged;
+      _settings = await database.saveSettings(
+        merged,
+        updateConsent: updateConsent,
+      );
       _settingsUnreadable = false;
       for (final MapEntry(:key, :value) in sent.entries) {
         final pending = _pendingStarts[key];
@@ -208,6 +210,10 @@ class SettingsController extends ChangeNotifier
   /// submission. Each call completes with its own save result.
   Future<bool> save(AppSettings Function(AppSettings) edit) =>
       _admitPreference(() => _write(edit(_settings)), false);
+
+  /// Saves the update choice through the same queue as other settings.
+  Future<bool> setCheckForUpdates(bool enabled) =>
+      _admitPreference(() => _write(_settings, updateConsent: enabled), false);
 
   Future<T> _admitPreference<T>(Future<T> Function() edit, T failure) async {
     if (_closing) return failure;

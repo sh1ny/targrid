@@ -9,6 +9,7 @@ import '../data/catalog_client.dart';
 import '../data/channel_audio_port.dart';
 import '../data/channel_recycle_port.dart';
 import '../data/database.dart';
+import '../data/github_release_client.dart';
 import '../data/legacy_import.dart';
 import '../data/local_paths.dart';
 import '../data/retired_tokens.dart';
@@ -18,6 +19,7 @@ import '../data/quest_corrections.dart';
 import '../data/live_map_cache.dart';
 import '../data/live_map_refresh.dart';
 import '../data/raid_panel_ocr.dart';
+import '../data/release_awareness_store.dart';
 import '../data/scan_frame_recorder.dart';
 import '../data/scan_timing_log.dart';
 import '../data/session_log_reader.dart';
@@ -31,6 +33,7 @@ import '../maps/runtime_artwork_plan.dart';
 import '../maps/runtime_artwork_store.dart';
 import 'alerts_controller.dart';
 import 'audio_port.dart';
+import 'app_version.dart';
 import 'catalog_controller.dart';
 import 'history_controller.dart';
 import 'live_map_data_controller.dart';
@@ -43,6 +46,7 @@ import 'progress_authority.dart';
 import 'quest_tree_controller.dart';
 import 'raid_lifecycle_controller.dart';
 import 'raid_timers_controller.dart';
+import 'release_awareness.dart';
 import 'recycle_port.dart';
 import 'screenshot_cleanup_controller.dart';
 import 'task_log_progress_controller.dart';
@@ -85,6 +89,8 @@ class AppServices {
     ScanPlatformFactory? scanPlatformFactory,
     ScanWaiter? scanWaiter,
     Future<QuestCorrectionFile> Function()? loadQuestCorrections,
+    String releaseAppVersion = appVersion,
+    Future<String?> Function(Future<void>)? checkLatestRelease,
     Duration scanSettleDelay = const Duration(milliseconds: 50),
     Duration scanFallbackDelay = const Duration(milliseconds: 200),
   }) : _client = client,
@@ -110,6 +116,14 @@ class AppServices {
           canDrawArtwork: local?.canDraw,
         );
     settings = SettingsController(database);
+    releaseAwareness = ReleaseAwareness(
+      store: SqliteReleaseAwarenessStore(database),
+      consentChanges: settings,
+      optedIn: () => settings.settings.checkForUpdates,
+      appVersion: releaseAppVersion,
+      clock: this.clock,
+      latestTag: checkLatestRelease ?? GitHubReleaseClient().latestTag,
+    );
     history = HistoryController(database);
     catalog = CatalogController(
       store: database,
@@ -314,6 +328,9 @@ class AppServices {
   late final HistoryController history;
   late final CatalogController catalog;
 
+  /// Owns the optional daily release check for this app run.
+  late final ReleaseAwareness releaseAwareness;
+
   /// Publishes the applied mode's local progress facts to advice and timers.
   late final ProgressAuthority progress;
   late final SelectionController selection;
@@ -391,6 +408,7 @@ class AppServices {
     // Cosmetic and never throws: start-up does not wait for the badge glyphs.
     unawaited(markerIcons.open());
     await settings.load();
+    releaseAwareness.start();
     if (!_mapsInitialized) {
       await maps.initialize(
         selectedMapId: mapSession.effectiveMapId,
@@ -529,6 +547,7 @@ class AppServices {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    await releaseAwareness.close();
     screenshotCleanup.dispose();
     questTree.dispose();
     manualProgress.dispose();

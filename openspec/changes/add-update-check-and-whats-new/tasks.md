@@ -4,17 +4,17 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| Release checks require consent and a daily slot | Opt in and reach the next eligible time | `test/application/release_awareness_test.dart` | A committed opt-in admits one attempt and schedules the next daily slot | red |
-| Release checks require consent and a daily slot | No consent or no release identity | `test/application/release_awareness_test.dart` | Default, saved off, refused on and unstamped builds never contact GitHub | red |
-| Release checks require consent and a daily slot | Concurrent attempts and restart | `test/data/release_awareness_store_test.dart` | Two SQLite connections and a restart share the same daily reservation | red |
-| Release checks require consent and a daily slot | The reservation cannot be saved | `test/application/release_awareness_test.dart` | A failed reservation never sends a request | red |
-| Release checks require consent and a daily slot | Consent is withdrawn | `test/application/release_awareness_test.dart` | Turning off aborts an owned request and preserves its slot | red |
-| Release checks require consent and a daily slot | The app closes during a check | `test/application/release_awareness_test.dart` | Close drains an admitted write and never publishes a late result | red |
-| Release checks require consent and a daily slot | The clock was set far ahead | `test/data/release_awareness_store_test.dart` | A far-future reservation rebases without admitting a request | red |
-| The check reads stable metadata only | A newer stable release | `test/application/release_awareness_test.dart` | The same final version outranks its installed beta | red |
-| The check reads stable metadata only | No newer stable release | `test/application/release_awareness_test.dart` | Equal and older stable results replace a previously verified newer tag | red |
-| The check reads stable metadata only | Source is unavailable or untrusted | `test/data/github_release_client_test.dart`, `test/application/release_awareness_test.dart` | Rejects bad responses without another request; Failed checks retain only the last verified tag | red |
-| The check reads stable metadata only | The exact request | `test/data/github_release_client_test.dart` | Sends only the fixed credential-free metadata GET | red |
+| Release checks require consent and a daily slot | Opt in and reach the next eligible time | `test/application/release_awareness_test.dart` | A committed opt-in admits one attempt and schedules the next daily slot | green |
+| Release checks require consent and a daily slot | No consent or no release identity | `test/application/release_awareness_test.dart`, `test/application/app_services_test.dart` | Default, saved off, refused on and unstamped builds never contact GitHub; release checks start only after the Settings writer commits consent | green |
+| Release checks require consent and a daily slot | Concurrent attempts and restart | `test/data/release_awareness_store_test.dart` | Two SQLite connections and a restart share the same daily reservation | green |
+| Release checks require consent and a daily slot | The reservation cannot be saved | `test/application/release_awareness_test.dart` | A failed reservation never sends a request | green |
+| Release checks require consent and a daily slot | Consent is withdrawn | `test/application/release_awareness_test.dart` | Turning off aborts an owned request and preserves its slot | green |
+| Release checks require consent and a daily slot | The app closes during a check | `test/application/release_awareness_test.dart` | Close drains an admitted write and never publishes a late result | green |
+| Release checks require consent and a daily slot | The clock was set far ahead | `test/data/release_awareness_store_test.dart` | A far-future reservation rebases without admitting a request | green |
+| The check reads stable metadata only | A newer stable release | `test/application/release_awareness_test.dart` | The same final version outranks its installed beta | green |
+| The check reads stable metadata only | No newer stable release | `test/application/release_awareness_test.dart` | Equal and older stable results replace a previously verified newer tag | green |
+| The check reads stable metadata only | Source is unavailable or untrusted | `test/data/github_release_client_test.dart`, `test/application/release_awareness_test.dart` | Rejects bad responses without another request; The whole-request deadline aborts a pending body; Failed checks retain only the last verified tag | green |
+| The check reads stable metadata only | The exact request | `test/data/github_release_client_test.dart` | Sends only the fixed credential-free metadata GET | green |
 | What's New separates installed notes from an available release | Offline installed notes | `test/ui/whats_new_test.dart` | New shows installed notes while checks are off | red |
 | What's New separates installed notes from an available release | Available release and explicit navigation | `test/ui/whats_new_test.dart`, `test/data/release_page_port_test.dart` | Only Open release page launches; Windows receives the validated stable version as three integers | red |
 | What's New separates installed notes from an available release | The result cannot name a different browser target | `test/data/github_release_client_test.dart`, `test/data/release_page_port_test.dart` | Remote URLs are ignored and noncanonical tags are rejected; No remote URL crosses the Windows channel | red |
@@ -34,7 +34,7 @@
 | General, Live scan and Map sections | Game mode | `test/ui/settings_page_test.dart` | settings-page: Game mode | green |
 | General, Live scan and Map sections | General shows version and update consent | `test/ui/settings_page_test.dart` | General shows the stamped version and update consent off by default | red |
 | General, Live scan and Map sections | Saving update consent fails | `test/ui/settings_page_test.dart` | A failed update preference save keeps the committed choice | red |
-| General, Live scan and Map sections | Another instance saves an unrelated setting | `test/data/release_awareness_store_test.dart`, `test/application/release_awareness_test.dart` | A stale theme edit cannot restore withdrawn consent; Reconciled consent stops an in-memory scheduler | red |
+| General, Live scan and Map sections | Another instance saves an unrelated setting | `test/data/release_awareness_store_test.dart`, `test/application/release_awareness_test.dart` | A stale theme edit cannot restore withdrawn consent; Turning off aborts an owned request and preserves its slot | green |
 | General, Live scan and Map sections | Scan key refused | `test/ui/settings_page_test.dart` | settings-page: Scan key refused | green |
 | General, Live scan and Map sections | Live scan unavailable | `test/ui/settings_page_test.dart` | settings-page: Live scan unavailable | green |
 | The Windows release includes its own notes | Release notes match the tag | `test/tool/release/build_test.dart`, `test/tool/release/verify_tag_test.dart` | Build and publication use the same exact version section | red |
@@ -46,8 +46,8 @@
 
 ## 2. Consent and the daily release check
 
-- [ ] 2.1 Write failing SQLite, application and HTTP tests first for C1, C2 and C6. Use two connections to one fixture database and compare committed state on restart. Hold reservation and response completion with signals. Use fake time for the deadline, 24-hour boundary and backwards clock. Verify a stale Settings save and import cannot overwrite a withdrawn choice or release metadata, and a bad Settings save cannot start HTTP.
-- [ ] 2.2 Implement the committed Settings edit, field-only profile record, app-scoped controller, abortable GitHub adapter and shutdown order. Use the existing strict version rules for numeric precedence and reject malformed or out-of-range remote versions. Run the tests in 2.1 and Settings writer regressions; turn their test map rows green after they pass. Prove that the production composition defaults to no GitHub request and that closing does not touch the database after it has closed.
+- [x] 2.1 Write failing SQLite, application and HTTP tests first for C1, C2 and C6. Use two connections to one fixture database and compare committed state on restart. Hold reservation and response completion with signals. Use fake time for the deadline, 24-hour boundary and backwards clock. Verify a stale Settings save and import cannot overwrite a withdrawn choice or release metadata, and a bad Settings save cannot start HTTP.
+- [x] 2.2 Implement the committed Settings edit, field-only profile record, app-scoped controller, abortable GitHub adapter and shutdown order. Use the existing strict version rules for numeric precedence and reject malformed or out-of-range remote versions. Run the tests in 2.1 and Settings writer regressions; turn their test map rows green after they pass. Prove that the production composition defaults to no GitHub request and that closing does not touch the database after it has closed.
 
 ## 3. Installed release notes
 

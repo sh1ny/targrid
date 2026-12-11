@@ -8,7 +8,7 @@ library;
 import 'dart:io';
 
 import 'git.dart';
-import 'semver.dart';
+import '../../../lib/domain/semver.dart';
 
 /// Longest summary, in characters, after whitespace collapses.
 const int maxSummary = 600;

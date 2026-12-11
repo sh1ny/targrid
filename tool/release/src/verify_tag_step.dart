@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'git.dart';
-import 'semver.dart';
+import '../../../lib/domain/semver.dart';
 
 /// Runs the `verify-tag` flow (design D3) inside the tag's checkout.
 ///
@@ -133,8 +133,10 @@ List<String>? _section(String changelog, String tag) {
 bool _outranked(SemVer version, Iterable<String> tags) {
   for (final t in tags) {
     if (!releaseTagPattern.hasMatch(t)) continue;
-    final other = SemVer.tryParse(t.substring(1))!;
-    if (other.build.isNotEmpty || other.preRelease.isNotEmpty) continue;
+    final other = SemVer.tryParse(t.substring(1));
+    if (other == null || other.build.isNotEmpty || other.preRelease.isNotEmpty) {
+      continue;
+    }
     if (other.compareTo(version) > 0) return true;
   }
   return false;

@@ -645,14 +645,39 @@ class BlackgridDatabase extends _$BlackgridDatabase
     }
   }
 
-  Future<void> saveSettings(AppSettings settings) => transaction(() async {
-    await into(preferences).insertOnConflictUpdate(
-      PreferencesCompanion.insert(
-        id: const Value(1),
-        payload: jsonEncode(settings.toJson()),
-      ),
+  /// Saves settings while preserving current on-disk consent unless edited.
+  ///
+  /// Returns the settings actually committed, including another instance's
+  /// latest consent if [updateConsent] is omitted.
+  Future<AppSettings> saveSettings(
+    AppSettings settings, {
+    bool? updateConsent,
+  }) async {
+    final payload = jsonEncode(
+      settings.copyWith(checkForUpdates: updateConsent ?? false).toJson(),
     );
-  });
+    final rows = await customWriteReturning(
+      '''
+      INSERT INTO preferences (id, payload) VALUES (1, ?1)
+      ON CONFLICT(id) DO UPDATE SET payload = CASE
+        WHEN ?2 THEN excluded.payload
+        ELSE json_set(excluded.payload, '\$.checkForUpdates', json(
+          CASE WHEN json_valid(preferences.payload) THEN
+            CASE WHEN json_type(preferences.payload, '\$.checkForUpdates') = 'true'
+              THEN 'true' ELSE 'false' END
+          ELSE 'false' END
+        ))
+      END
+      RETURNING payload ->> '\$.checkForUpdates' AS consent
+      ''',
+      variables: [Variable(payload), Variable(updateConsent != null)],
+      updates: {preferences},
+      updateKind: UpdateKind.insert,
+    );
+    return settings.copyWith(
+      checkForUpdates: rows.single.read<int>('consent') == 1,
+    );
+  }
 
   /// Reads every stored pin that can be decoded and passes
   /// [CustomPin.validate].

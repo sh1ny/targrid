@@ -31,9 +31,33 @@ class SemVer implements Comparable<SemVer> {
   final List<String> preRelease;
   final List<String> build;
 
+  /// Parses a whole version with core components representable as Dart ints.
   static SemVer? tryParse(String text) {
     final m = _semver.firstMatch(text);
-    return m == null ? null : _fromMatch(m);
+    if (m == null || m.end != text.length) return null;
+    final major = int.tryParse(m[1]!);
+    final minor = int.tryParse(m[2]!);
+    final patch = int.tryParse(m[3]!);
+    if (major == null || minor == null || patch == null) return null;
+    return SemVer._(
+      major,
+      minor,
+      patch,
+      m[4]?.split('.') ?? const [],
+      m[5]?.split('.') ?? const [],
+    );
+  }
+
+  /// Parses only a canonical `vMAJOR.MINOR.PATCH` tag.
+  static SemVer? tryParseStableTag(String tag) {
+    if (!tag.startsWith('v') || tag.length > 60) return null;
+    final version = tryParse(tag.substring(1));
+    if (version == null ||
+        version.preRelease.isNotEmpty ||
+        version.build.isNotEmpty) {
+      return null;
+    }
+    return version;
   }
 
   /// Parses a release version: strict SemVer without build metadata and
@@ -49,14 +73,6 @@ class SemVer implements Comparable<SemVer> {
     }
     return v;
   }
-
-  static SemVer _fromMatch(RegExpMatch m) => SemVer._(
-    int.parse(m[1]!),
-    int.parse(m[2]!),
-    int.parse(m[3]!),
-    m[4]?.split('.') ?? const [],
-    m[5]?.split('.') ?? const [],
-  );
 
   @override
   int compareTo(SemVer other) {
@@ -109,7 +125,8 @@ SemVer? latestReleaseTag(Iterable<String> tags) {
   SemVer? latest;
   for (final tag in tags) {
     if (!releaseTagPattern.hasMatch(tag)) continue;
-    final v = SemVer.tryParse(tag.substring(1))!;
+    final v = SemVer.tryParse(tag.substring(1));
+    if (v == null) continue;
     if (latest == null || v.compareTo(latest) > 0) latest = v;
   }
   return latest;

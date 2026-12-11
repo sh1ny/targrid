@@ -17,13 +17,20 @@ class GatedDatabase extends BlackgridDatabase {
   final saved = <AppSettings>[];
 
   @override
-  Future<void> saveSettings(AppSettings settings) async {
+  Future<AppSettings> saveSettings(
+    AppSettings settings, {
+    bool? updateConsent,
+  }) async {
     final gate = saveGate;
     if (gate != null) {
       if (!saveEntered.isCompleted) saveEntered.complete();
       await gate.future;
     }
-    await super.saveSettings(settings);
-    saved.add(settings);
+    final value = await super.saveSettings(
+      settings,
+      updateConsent: updateConsent,
+    );
+    saved.add(value);
+    return value;
   }
 }

@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'git.dart';
 import 'release_notes.dart';
-import 'semver.dart';
+import '../../../lib/domain/semver.dart';
 
 const releaseGates = ['analyze', 'format:check', 'test:all'];
 
