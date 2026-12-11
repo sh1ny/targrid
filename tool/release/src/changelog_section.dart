@@ -21,7 +21,8 @@ String releaseChangelogSection(String changelog, String tag) {
     if (empty && line.trim().isNotEmpty) empty = false;
     body.writeln(line);
   }
-  if (empty)
+  if (empty) {
     throw ReleaseException('The "## $tag" section of CHANGELOG.md is empty.');
+  }
   return body.toString();
 }

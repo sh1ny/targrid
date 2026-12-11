@@ -308,6 +308,8 @@ class _SettingsPageState extends State<SettingsPage> {
             version: widget.version,
             setTheme: settings.setThemeChoice,
             setMode: settings.setMode,
+            checkForUpdates: settings.settings.checkForUpdates,
+            setCheckForUpdates: settings.setCheckForUpdates,
           ),
         ),
         _section(

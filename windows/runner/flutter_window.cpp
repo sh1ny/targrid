@@ -1,8 +1,65 @@
 #include "flutter_window.h"
 
+#include <flutter/standard_method_codec.h>
+#include <shellapi.h>
+
+#include <cstdint>
 #include <optional>
+#include <string>
 
 #include "flutter/generated_plugin_registrant.h"
+
+namespace {
+
+std::optional<int64_t> VersionComponent(const flutter::EncodableValue& value) {
+  if (const auto* n = std::get_if<int32_t>(&value); n && *n >= 0) {
+    return *n;
+  }
+  if (const auto* n = std::get_if<int64_t>(&value); n && *n >= 0) {
+    return *n;
+  }
+  return std::nullopt;
+}
+
+auto RegisterReleasePageChannel(flutter::BinaryMessenger* messenger,
+                                HWND window) {
+  auto channel = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      messenger, "blackgrid/release_page",
+      &flutter::StandardMethodCodec::GetInstance());
+  channel->SetMethodCallHandler(
+      [window](const auto& call, auto result) {
+        if (call.method_name() != "openReleasePage") {
+          result->NotImplemented();
+          return;
+        }
+        const auto* components =
+            std::get_if<flutter::EncodableList>(call.arguments());
+        if (!components || components->size() != 3) {
+          result->Error("invalid_version");
+          return;
+        }
+        std::wstring url = L"https://github.com/sh1ny/targrid/releases/tag/v";
+        for (size_t i = 0; i < components->size(); ++i) {
+          const auto component = VersionComponent((*components)[i]);
+          if (!component) {
+            result->Error("invalid_version");
+            return;
+          }
+          if (i != 0) url += L'.';
+          url += std::to_wstring(*component);
+        }
+        const auto handle = ShellExecuteW(window, L"open", url.c_str(),
+                                          nullptr, nullptr, SW_SHOWNORMAL);
+        if (reinterpret_cast<INT_PTR>(handle) <= 32) {
+          result->Error("launch_failed");
+          return;
+        }
+        result->Success();
+      });
+  return channel;
+}
+
+}  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
@@ -31,6 +88,8 @@ bool FlutterWindow::OnCreate() {
       flutter_controller_->engine()->messenger(), GetHandle());
   recycle_channel_ = RegisterRecycleChannel(
       flutter_controller_->engine()->messenger(), GetHandle());
+  release_page_channel_ = RegisterReleasePageChannel(
+      flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -46,6 +105,7 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  release_page_channel_.reset();
   recycle_channel_.reset();
   audio_channel_.reset();
   local_data_channel_.reset();

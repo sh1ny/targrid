@@ -186,8 +186,9 @@ final class ReleaseAwareness extends ChangeNotifier {
       ]);
       if (!_isCurrent(epoch) ||
           tag == null ||
-          SemVer.tryParseStableTag(tag) == null)
+          SemVer.tryParseStableTag(tag) == null) {
         return next;
+      }
       final committed = await _store.saveVerifiedTag(now, tag);
       if (committed && _isCurrent(epoch)) _publishTag(tag);
     } catch (_) {

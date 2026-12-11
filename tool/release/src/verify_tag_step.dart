@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'git.dart';
-import '../../../lib/domain/semver.dart';
+import 'package:targrid/domain/semver.dart';
+
 import 'changelog_section.dart';
+import 'git.dart';
 
 /// Runs the `verify-tag` flow (design D3) inside the tag's checkout.
 ///

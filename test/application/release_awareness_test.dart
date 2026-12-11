@@ -29,8 +29,9 @@ class _Store implements ReleaseAwarenessStore {
     if (refuse) throw const FormatException('unreadable reservation');
     if (!consent()) return (claimed: false, nextAt: null);
     final next = lastAttempt?.add(_day);
-    if (next != null && now.isBefore(next))
+    if (next != null && now.isBefore(next)) {
       return (claimed: false, nextAt: next);
+    }
     lastAttempt = now;
     return (claimed: true, nextAt: now.add(_day));
   }

@@ -8,13 +8,15 @@ import '../ember/theme_access.dart';
 import 'preference_control.dart';
 import 'settings_row.dart';
 
-/// The theme, fallback mode and version rows in Settings.
+/// The theme, fallback mode, version and update choice in Settings.
 class GeneralSettings extends StatelessWidget {
   const GeneralSettings({
     super.key,
     required this.theme,
     required this.mode,
     required this.version,
+    required this.checkForUpdates,
+    required this.setCheckForUpdates,
     required this.setTheme,
     required this.setMode,
   });
@@ -22,6 +24,12 @@ class GeneralSettings extends StatelessWidget {
   final ThemeChoice theme;
   final GameMode mode;
   final String version;
+
+  /// Whether this profile has opted in to update checks.
+  final bool checkForUpdates;
+
+  /// Saves the update-check preference.
+  final Future<bool> Function(bool) setCheckForUpdates;
   final Future<bool> Function(ThemeChoice) setTheme;
   final Future<bool> Function(GameMode) setMode;
 
@@ -85,6 +93,14 @@ class GeneralSettings extends StatelessWidget {
           version,
           style: EmberType.body.copyWith(color: context.ember.ink),
         ),
+      ),
+      PreferenceToggle(
+        key: const Key('check-for-updates-switch'),
+        name: 'Check for updates',
+        explanation:
+            'Checks GitHub daily but never downloads or installs updates.',
+        saved: checkForUpdates,
+        onSave: setCheckForUpdates,
       ),
     ],
   );

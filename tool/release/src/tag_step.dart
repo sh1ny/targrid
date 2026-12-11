@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:targrid/domain/semver.dart';
+
 import 'git.dart';
 import 'push_identity.dart';
-import '../../../lib/domain/semver.dart';
 
 final _releaseSubject = RegExp(r'^chore\(release\): v(.+)$');
 final _squashSubject = RegExp(r'^chore\(release\): v(.+) \(#(\d+)\)$');

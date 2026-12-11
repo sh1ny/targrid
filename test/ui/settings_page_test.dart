@@ -986,6 +986,65 @@ void main() {
       );
     });
 
+    testWidgets(
+      'General shows the stamped version and update consent off by default',
+      (tester) async {
+        await _pumpHarness(tester, version: '0.12.0-beta.2+500');
+        expect(find.text('0.12.0-beta.2+500'), findsOneWidget);
+        final control = find.byKey(const Key('check-for-updates-switch'));
+        expect(control.hitTestable(), findsOneWidget);
+        expect(
+          tester
+              .widget<EmberToggleSwitch>(
+                find.descendant(
+                  of: control,
+                  matching: find.byType(EmberToggleSwitch),
+                ),
+              )
+              .on,
+          isFalse,
+        );
+        expect(find.text('Check for updates'), findsOneWidget);
+        expect(
+          find.descendant(of: control, matching: find.textContaining('GitHub')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: control,
+            matching: find.textContaining('never downloads or installs'),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets('A failed update preference save keeps the committed choice', (
+      tester,
+    ) async {
+      final h = await _pumpHarness(tester);
+      await _breakSettingsSaves(tester, h);
+      final control = find.byKey(const Key('check-for-updates-switch'));
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Check for updates'));
+        await h.services.settings.writesSettled;
+      });
+      await tester.pumpAndSettle();
+      expect(_settings(h).checkForUpdates, isFalse);
+      expect(
+        tester
+            .widget<EmberToggleSwitch>(
+              find.descendant(
+                of: control,
+                matching: find.byType(EmberToggleSwitch),
+              ),
+            )
+            .on,
+        isFalse,
+      );
+      expect(find.text(notSavedMessage), findsOneWidget);
+    });
+
     testWidgets('release-versioning: Development build', (tester) async {
       await _pumpHarness(tester);
       expect(find.text('dev'), findsOneWidget);

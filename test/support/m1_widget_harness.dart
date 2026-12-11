@@ -20,6 +20,9 @@ Future<M1Harness> pumpM1(
   BlackgridDatabase? database,
   ItemIconCache? itemIcons,
   DateTime Function()? clock,
+  String releaseAppVersion = 'dev',
+  Future<String?> Function(Future<void>)? checkLatestRelease,
+  Future<String?> Function(String)? loadReleaseNotes,
   void Function(Map<String, dynamic> wire)? shapeWire,
 }) async {
   tester.view.physicalSize = size;
@@ -37,6 +40,9 @@ Future<M1Harness> pumpM1(
       database: database,
       itemIcons: itemIcons,
       clock: clock,
+      releaseAppVersion: releaseAppVersion,
+      checkLatestRelease: checkLatestRelease,
+      loadReleaseNotes: loadReleaseNotes,
       shapeWire: shapeWire,
     );
     await result.initialize(mode: mode);

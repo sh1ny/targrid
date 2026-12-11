@@ -1,7 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
-import '../../../lib/data/bundled_release_notes.dart';
+import 'package:targrid/data/bundled_release_notes.dart';
+
 import 'changelog_section.dart';
 import 'git.dart';
 import 'stamp.dart';

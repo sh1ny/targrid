@@ -11,7 +11,7 @@ enum _RailItem {
   loadout('Loadout', Icons.backpack_outlined, 'Loadout, coming later'),
   stats('Stats', Icons.bar_chart, 'Stats'),
   import('Import', Icons.file_open_outlined, 'Import'),
-  whatsNew('New', Icons.new_releases_outlined, "What's new, coming later"),
+  whatsNew('New', Icons.new_releases_outlined, "What's new"),
   settings('Settings', Icons.settings_outlined, 'Settings (,)');
 
   const _RailItem(this.label, this.icon, this.tooltip);
@@ -20,16 +20,21 @@ enum _RailItem {
   final String tooltip;
 
   bool get comingLater => switch (this) {
-    market || hideout || loadout || whatsNew => true,
+    market || hideout || loadout => true,
     _ => false,
   };
 }
 
 class _ShellRail extends StatefulWidget {
-  const _ShellRail({required this.current, required this.activate});
+  const _ShellRail({
+    required this.current,
+    required this.activate,
+    required this.unreadNews,
+  });
 
   final _RailItem current;
   final void Function(_RailItem, FocusNode) activate;
+  final bool unreadNews;
 
   @override
   State<_ShellRail> createState() => _ShellRailState();
@@ -137,6 +142,7 @@ class _ShellRailState extends State<_ShellRail> {
       item: item,
       selected: item == widget.current,
       node: _nodes[item.index],
+      unread: item == _RailItem.whatsNew && widget.unreadNews,
       onTap: () => _activate(item),
     ),
   );
@@ -147,18 +153,43 @@ class _RailButton extends StatelessWidget {
     required this.item,
     required this.selected,
     required this.node,
+    required this.unread,
     required this.onTap,
   });
 
   final _RailItem item;
   final bool selected;
   final FocusNode node;
+  final bool unread;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final ember = context.ember;
     const shape = BorderRadius.all(Radius.circular(EmberRadius.m));
+    final label = Padding(
+      padding: const EdgeInsets.only(top: 7, bottom: 5),
+      child: Column(
+        children: [
+          Icon(
+            item.icon,
+            size: 18,
+            color: selected ? ember.accentText : ember.inkSecondary,
+          ),
+          const SizedBox(height: 3),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              item.label,
+              maxLines: 1,
+              style: EmberType.label.copyWith(
+                color: selected ? ember.accentText : ember.inkSecondary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
     return Tooltip(
       message: item.tooltip,
       excludeFromSemantics: true,
@@ -177,6 +208,7 @@ class _RailButton extends StatelessWidget {
             focused: node.hasFocus,
             onTap: item.comingLater ? null : onTap,
             label: item.tooltip,
+            value: unread ? 'Unread release notes' : null,
             excludeSemantics: true,
             child: DecoratedBox(
               position: DecorationPosition.foreground,
@@ -207,29 +239,28 @@ class _RailButton extends StatelessWidget {
           ),
           child: SizedBox(
             width: 56,
-            child: Padding(
-              padding: const EdgeInsets.only(top: 7, bottom: 5),
-              child: Column(
-                children: [
-                  Icon(
-                    item.icon,
-                    size: 18,
-                    color: selected ? ember.accentText : ember.inkSecondary,
-                  ),
-                  const SizedBox(height: 3),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      item.label,
-                      maxLines: 1,
-                      style: EmberType.label.copyWith(
-                        color: selected ? ember.accentText : ember.inkSecondary,
+            child: unread
+                ? Stack(
+                    fit: StackFit.passthrough,
+                    children: [
+                      label,
+                      Positioned(
+                        top: 3,
+                        right: 4,
+                        child: SizedBox.square(
+                          dimension: 6,
+                          child: DecoratedBox(
+                            key: const Key('whats-new-unread'),
+                            decoration: BoxDecoration(
+                              color: ember.ink,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+                    ],
+                  )
+                : label,
           ),
         ),
       ),
