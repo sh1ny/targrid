@@ -14,6 +14,7 @@ class _Store implements ReleaseAwarenessStore {
   String? readVersion;
   DateTime? lastAttempt;
   bool refuse = false;
+  bool refuseAcknowledgement = false;
   Completer<void>? holdReservation;
   bool Function() consent = () => true;
   int resultWrites = 0;
@@ -43,12 +44,21 @@ class _Store implements ReleaseAwarenessStore {
   }
 
   @override
-  Future<String> markNotesRead(String version) async => readVersion = version;
+  Future<String> markNotesRead(String version) async {
+    if (refuseAcknowledgement) throw StateError('read marker not saved');
+    return readVersion = version;
+  }
 }
 
 class _Rig {
-  _Rig(this.clock, {String version = '0.12.0+500', bool enabled = false})
-    : enabled = ValueNotifier(enabled) {
+  _Rig(
+    this.clock, {
+    String version = '0.12.0+500',
+    bool enabled = false,
+    _Store? persisted,
+    String? notes = 'Installed notes.',
+  }) : enabled = ValueNotifier(enabled),
+       store = persisted ?? _Store() {
     store.consent = () => this.enabled.value;
     release = ReleaseAwareness(
       store: store,
@@ -56,6 +66,7 @@ class _Rig {
       optedIn: () => this.enabled.value,
       appVersion: version,
       clock: () => _epoch.add(clock.elapsed),
+      loadNotes: (_) async => notes,
       latestTag: (abort) {
         final result = Completer<String?>();
         results.add(result);
@@ -71,7 +82,7 @@ class _Rig {
 
   final FakeAsync clock;
   final ValueNotifier<bool> enabled;
-  final store = _Store();
+  final _Store store;
   final results = <Completer<String?>>[];
   int aborted = 0;
   late final ReleaseAwareness release;
@@ -227,6 +238,79 @@ void main() {
       clock.elapse(const Duration(hours: 23));
       expect(rig.results, hasLength(1));
       unawaited(rig.release.close());
+      clock.flushMicrotasks();
+    });
+  });
+
+  test('Successful display acknowledges only this installed release across restart', () {
+    fakeAsync((clock) {
+      final store = _Store()..readVersion = '0.11.0';
+      final rig = _Rig(clock, persisted: store)..start();
+      expect(rig.release.notes, 'Installed notes.');
+      expect(rig.release.hasUnreadNotes, isTrue);
+      expect(store.readVersion, '0.11.0');
+      rig.release.notesShown();
+      clock.flushMicrotasks();
+      expect(rig.release.hasUnreadNotes, isFalse);
+      expect(store.readVersion, '0.12.0');
+      unawaited(rig.release.close());
+      clock.flushMicrotasks();
+      final restarted = _Rig(clock, persisted: store)..start();
+      expect(restarted.release.hasUnreadNotes, isFalse);
+      unawaited(restarted.release.close());
+      clock.flushMicrotasks();
+    });
+  });
+
+  test('First install, older builds, build count and remote releases do not add a dot', () {
+    fakeAsync((clock) {
+      final store = _Store();
+      for (final (version, notes) in [
+        ('0.12.0+500', 'Initial notes.'),
+        ('0.12.0+501', 'New build, same release.'),
+        ('0.11.0+100', 'Older notes.'),
+        ('0.13.0+504', null),
+        ('dev', 'Not stamped.'),
+      ]) {
+        final rig = _Rig(
+          clock,
+          version: version,
+          persisted: store,
+          notes: notes,
+        )..start();
+        expect(rig.release.hasUnreadNotes, isFalse, reason: version);
+        expect(store.readVersion, '0.12.0');
+        unawaited(rig.release.close());
+        clock.flushMicrotasks();
+      }
+      final rig = _Rig(clock, persisted: store, enabled: true)..start();
+      rig.settle('v0.13.0');
+      expect(rig.release.availableTag, 'v0.13.0');
+      expect(rig.release.notes, 'Installed notes.');
+      expect(rig.release.hasUnreadNotes, isFalse);
+      unawaited(rig.release.close());
+      clock.flushMicrotasks();
+    });
+  });
+
+  test('A failed acknowledgement remains unread after restart', () {
+    fakeAsync((clock) {
+      final store = _Store()
+        ..readVersion = '0.11.0'
+        ..refuseAcknowledgement = true;
+      final rig = _Rig(clock, persisted: store)..start();
+      rig.release.notesShown();
+      clock.flushMicrotasks();
+      expect(rig.release.hasUnreadNotes, isTrue);
+      unawaited(rig.release.close());
+      clock.flushMicrotasks();
+      store.refuseAcknowledgement = false;
+      final restarted = _Rig(clock, persisted: store)..start();
+      expect(restarted.release.hasUnreadNotes, isTrue);
+      restarted.release.notesShown();
+      clock.flushMicrotasks();
+      expect(restarted.release.hasUnreadNotes, isFalse);
+      unawaited(restarted.release.close());
       clock.flushMicrotasks();
     });
   });

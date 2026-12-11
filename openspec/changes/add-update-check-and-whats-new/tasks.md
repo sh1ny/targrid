@@ -20,7 +20,7 @@
 | What's New separates installed notes from an available release | The result cannot name a different browser target | `test/data/github_release_client_test.dart`, `test/data/release_page_port_test.dart` | Remote URLs are ignored and noncanonical tags are rejected; No remote URL crosses the Windows channel | red |
 | What's New separates installed notes from an available release | Missing installed notes or browser launch failure | `test/ui/whats_new_test.dart` | Missing notes and a refused browser launch keep Close available | red |
 | Unread notes belong to an installed release | Read a newly installed release | `test/application/release_awareness_test.dart`, `test/ui/whats_new_test.dart` | Successful display acknowledges only this installed release across restart; Only visible installed notes clear the Ink dot | red |
-| Unread notes belong to an installed release | No new installed notes | `test/application/release_awareness_test.dart` | First install, older builds, build count and remote releases do not add a dot | red |
+| Unread notes belong to an installed release | No new installed notes | `test/application/release_awareness_test.dart`, `test/data/bundled_release_notes_test.dart` | First install, older builds, build count and remote releases do not add a dot; Reads only bounded nonempty notes for the exact installed version | green |
 | Unread notes belong to an installed release | Notes close early or the read version cannot be saved | `test/application/release_awareness_test.dart`, `test/ui/whats_new_test.dart` | A failed acknowledgement remains unread after restart; Dismissing before notes load does not mark them read | red |
 | The labelled rail opens areas and dialogs | Active area and keyboard navigation | `test/ui/app_frame_test.dart` | The rail keeps one Tab stop, arrow and Home/End navigation | red |
 | The labelled rail opens areas and dialogs | Future areas do not open | `test/ui/app_frame_test.dart` | Market, Hideout and Loadout still show their coming-later treatment | red |
@@ -37,8 +37,8 @@
 | General, Live scan and Map sections | Another instance saves an unrelated setting | `test/data/release_awareness_store_test.dart`, `test/application/release_awareness_test.dart` | A stale theme edit cannot restore withdrawn consent; Turning off aborts an owned request and preserves its slot | green |
 | General, Live scan and Map sections | Scan key refused | `test/ui/settings_page_test.dart` | settings-page: Scan key refused | green |
 | General, Live scan and Map sections | Live scan unavailable | `test/ui/settings_page_test.dart` | settings-page: Live scan unavailable | green |
-| The Windows release includes its own notes | Release notes match the tag | `test/tool/release/build_test.dart`, `test/tool/release/verify_tag_test.dart` | Build and publication use the same exact version section | red |
-| The Windows release includes its own notes | Missing, empty or changed notes | `test/tool/release/build_test.dart`, `test/tool/vision/check_bundle_test.dart` | Build rejects missing and empty notes; Bundle check rejects absent, changed and wrong-version notes | red |
+| The Windows release includes its own notes | Release notes match the tag | `test/tool/release/build_test.dart` | Build and publication use the same exact version section | green |
+| The Windows release includes its own notes | Missing, empty or changed notes | `test/tool/release/build_test.dart`, `test/tool/vision/check_bundle_test.dart` | Build rejects missing and empty notes; Bundle check rejects absent, changed and wrong-version notes | green |
 
 ## 1. Decisions and architecture
 
@@ -51,8 +51,8 @@
 
 ## 3. Installed release notes
 
-- [ ] 3.1 Write failing build, publish, bundle and app-note tests for C3 and C4. Use synthetic changelog sections in test fixtures, including beta beside final, and a malformed or wrong-version bundled file. Assert exact notes match without reading repository prose as a test input. Verify the read marker cases at the application layer with a persisted baseline and controlled failures.
-- [ ] 3.2 Implement shared section extraction, version-tagged notes packaging and offline bundle validation. Load only the running build's notes. Bind the read version to actual display; keep independent of consent and remote state. Run the tests in 3.1, the release package regressions and strict version tests. Turn their test map rows green after they pass.
+- [x] 3.1 Write failing build, publish, bundle and app-note tests for C3 and C4. Use synthetic changelog sections in test fixtures, including beta beside final, and a malformed or wrong-version bundled file. Assert exact notes match without reading repository prose as a test input. Verify the read marker cases at the application layer with a persisted baseline and controlled failures.
+- [x] 3.2 Implement shared section extraction, version-tagged notes packaging and offline bundle validation. Load only the running build's notes. Bind the read version to actual display; keep independent of consent and remote state. Run the tests in 3.1, the release package regressions and strict version tests. Turn their test map rows green after they pass.
 
 ## 4. Settings and What's New in the frame
 

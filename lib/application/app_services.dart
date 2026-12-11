@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:http/http.dart' as http;
 
+import '../data/bundled_release_notes.dart';
 import '../data/bundled_quest_corrections.dart';
 import '../data/catalog_client.dart';
 import '../data/channel_audio_port.dart';
@@ -91,6 +92,7 @@ class AppServices {
     Future<QuestCorrectionFile> Function()? loadQuestCorrections,
     String releaseAppVersion = appVersion,
     Future<String?> Function(Future<void>)? checkLatestRelease,
+    Future<String?> Function(String)? loadReleaseNotes,
     Duration scanSettleDelay = const Duration(milliseconds: 50),
     Duration scanFallbackDelay = const Duration(milliseconds: 200),
   }) : _client = client,
@@ -123,6 +125,7 @@ class AppServices {
       appVersion: releaseAppVersion,
       clock: this.clock,
       latestTag: checkLatestRelease ?? GitHubReleaseClient().latestTag,
+      loadNotes: loadReleaseNotes ?? loadInstalledReleaseNotes,
     );
     history = HistoryController(database);
     catalog = CatalogController(

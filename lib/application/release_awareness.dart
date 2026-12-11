@@ -15,6 +15,7 @@ final class ReleaseAwareness extends ChangeNotifier {
     required String appVersion,
     required this._clock,
     required this._latestTag,
+    required this._loadNotes,
   }) : _installed = _stampedVersion(appVersion);
 
   static const _day = Duration(days: 1);
@@ -24,11 +25,16 @@ final class ReleaseAwareness extends ChangeNotifier {
   final SemVer? _installed;
   final DateTime Function() _clock;
   final Future<String?> Function(Future<void>) _latestTag;
+  final Future<String?> Function(String version) _loadNotes;
   bool _enabled = false;
   bool _ready = false;
   bool _closed = false;
   int _consentEpoch = 0;
   String? _available;
+  String? _notes;
+  SemVer? _readVersion;
+  bool _notesLoaded = false;
+  Future<void>? _acknowledging;
   Timer? _timer;
   Future<void>? _opening;
   Future<void>? _checking;
@@ -48,6 +54,26 @@ final class ReleaseAwareness extends ChangeNotifier {
   /// The verified newer stable tag, visible only with consent.
   String? get availableTag => _enabled ? _available : null;
 
+  /// Whether this build has finished looking for its installed notes.
+  bool get notesLoaded => _installed == null || _notesLoaded;
+
+  /// The release notes shipped with this build, if readable.
+  String? get notes => _notes;
+
+  /// Whether the installed notes are newer than the profile's read version.
+  bool get hasUnreadNotes {
+    final read = _readVersion;
+    return _notes != null && read != null && _installed!.compareTo(read) > 0;
+  }
+
+  /// Acknowledges notes after the current dialog has displayed them.
+  void notesShown() {
+    if (_closed || _notes == null || _acknowledging != null) return;
+    final read = _readVersion;
+    if (read != null && _installed!.compareTo(read) <= 0) return;
+    _acknowledging = _acknowledge();
+  }
+
   /// Starts after Settings loads, without delaying startup for I/O.
   void start() {
     if (_closed || _opening != null || _installed == null) return;
@@ -57,15 +83,46 @@ final class ReleaseAwareness extends ChangeNotifier {
   }
 
   Future<void> _open() async {
+    var readableProfile = false;
     try {
       final saved = await _store.read();
-      if (!_closed) _publishTag(saved.verifiedTag);
-    } catch (error) {
+      if (_closed) return;
+      final readVersion = saved.readVersion;
+      _readVersion = readVersion == null ? null : SemVer.tryParse(readVersion);
+      readableProfile = true;
+      _publishTag(saved.verifiedTag);
+    } catch (_) {
       debugPrint('Release profile was not readable.');
     }
     if (_closed) return;
     _ready = true;
     _schedule();
+    unawaited(_openNotes(establishBaseline: readableProfile));
+  }
+
+  String get _installedRelease => _installed.toString().split('+').first;
+
+  Future<void> _openNotes({required bool establishBaseline}) async {
+    final body = await _loadNotes(_installedRelease);
+    if (_closed) return;
+    _notes = body;
+    _notesLoaded = true;
+    if (establishBaseline && _readVersion == null) notesShown();
+    notifyListeners();
+  }
+
+  Future<void> _acknowledge() async {
+    try {
+      final saved = await _store.markNotesRead(_installedRelease);
+      if (_closed) return;
+      final wasUnread = hasUnreadNotes;
+      _readVersion = SemVer.tryParse(saved);
+      if (wasUnread != hasUnreadNotes) notifyListeners();
+    } catch (_) {
+      debugPrint('Could not save the read release version.');
+    } finally {
+      _acknowledging = null;
+    }
   }
 
   void _consentChanged() {
@@ -151,6 +208,7 @@ final class ReleaseAwareness extends ChangeNotifier {
     _cancelRequest();
     await _opening;
     await _checking;
+    await _acknowledging;
     dispose();
   }
 }

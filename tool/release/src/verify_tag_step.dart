@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'git.dart';
 import '../../../lib/domain/semver.dart';
+import 'changelog_section.dart';
 
 /// Runs the `verify-tag` flow (design D3) inside the tag's checkout.
 ///
@@ -80,15 +81,7 @@ Future<void> verifyTag({
     'show',
     '$commit:CHANGELOG.md',
   ], failure: 'Cannot read CHANGELOG.md at $tag');
-  final body = _section(changelog, tag);
-  if (body == null) {
-    throw ReleaseException(
-      'CHANGELOG.md has no "## $tag" section (missing section).',
-    );
-  }
-  if (body.every((line) => line.trim().isEmpty)) {
-    throw ReleaseException('The "## $tag" section of CHANGELOG.md is empty.');
-  }
+  final body = releaseChangelogSection(changelog, tag);
 
   // Prerelease versions are never latest; a final version is latest only when
   // no final release tag outranks it.
@@ -100,10 +93,7 @@ Future<void> verifyTag({
   final latest = version.preRelease.isEmpty && !_outranked(version, tags);
 
   outDir.createSync(recursive: true);
-  _writeAtomically(
-    File('${outDir.path}/notes.md'),
-    body.map((l) => '$l\n').join(),
-  );
+  _writeAtomically(File('${outDir.path}/notes.md'), body);
   _writeAtomically(
     File('${outDir.path}/release.json'),
     '${jsonEncode({'tag': tag, 'version': versionText, 'prerelease': version.preRelease.isNotEmpty, 'latest': latest})}\n',
@@ -114,27 +104,14 @@ Future<void> verifyTag({
   );
 }
 
-/// The lines between the `## <tag>` heading and the next `## ` heading (or the
-/// end of the file), or null when the heading is absent. The heading may carry
-/// a suffix after a space, such as ` - 2026-11-10`, but `## v0.6.0-beta.1` is
-/// not the heading of `v0.6.0`.
-List<String>? _section(String changelog, String tag) {
-  final lines = changelog.split(RegExp(r'\r?\n'));
-  // A trailing newline yields one phantom empty element.
-  if (lines.isNotEmpty && lines.last.isEmpty) lines.removeLast();
-  final heading = RegExp('^## ${RegExp.escape(tag)}(?:[ \\t].*)?\$');
-  final start = lines.indexWhere(heading.hasMatch);
-  if (start < 0) return null;
-  final end = lines.indexWhere((l) => l.startsWith('## '), start + 1);
-  return lines.sublist(start + 1, end < 0 ? lines.length : end);
-}
-
 /// Whether a final `v*` tag in [tags] has higher precedence than [version].
 bool _outranked(SemVer version, Iterable<String> tags) {
   for (final t in tags) {
     if (!releaseTagPattern.hasMatch(t)) continue;
     final other = SemVer.tryParse(t.substring(1));
-    if (other == null || other.build.isNotEmpty || other.preRelease.isNotEmpty) {
+    if (other == null ||
+        other.build.isNotEmpty ||
+        other.preRelease.isNotEmpty) {
       continue;
     }
     if (other.compareTo(version) > 0) return true;

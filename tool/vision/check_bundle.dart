@@ -10,11 +10,15 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 
 import 'package:targrid/application/output_path_guard.dart';
+import 'package:targrid/data/bundled_release_notes.dart';
 import 'package:targrid/data/vision/marker_template.dart'
     show markerMetadataPath, firMetadataPath;
 
 import '../markers/icon_set.dart';
 import '../app_icon/ico.dart';
+import '../release/src/build_step.dart' show readPubspecVersion;
+import '../release/src/changelog_section.dart';
+import '../release/src/git.dart' show ReleaseException;
 import 'check_bundle_maps.dart';
 import 'make_marker_template.dart' show footprintFor;
 import 'pe.dart';
@@ -56,7 +60,7 @@ Options:
   --app-logo <path>   compiled header logo, default $defaultAppLogoPath
 
 Steps: inventory, bindings, pins, imports, runtimeVersions, notices,
-map-marker-icons, app-icon, downloaded-map-artwork.
+map-marker-icons, app-icon, downloaded-map-artwork, release-notes.
 Exit codes: 0 all steps passed, 1 a step failed, 2 usage or input error.
 ''';
 
@@ -139,6 +143,7 @@ BundleReport checkBundle({
   String appIconPath = defaultAppIconPath,
   String appLogoPath = defaultAppLogoPath,
   Directory? mapPacks,
+  Directory? releaseSource,
 }) {
   final inventory = _readJson(inventoryPath, 'inventory')! as Map;
   if (inventory['format'] != 1) {
@@ -446,6 +451,12 @@ BundleReport checkBundle({
       ),
     ),
   );
+  steps.add(
+    _releaseNotesStep(
+      fileOf(bundledReleaseNotesPath),
+      releaseSource ?? Directory.current,
+    ),
+  );
 
   final files = <Map<String, Object?>>[
     for (final e in entries)
@@ -460,6 +471,40 @@ BundleReport checkBundle({
         },
   ];
   return BundleReport(root, steps, files);
+}
+
+StepResult _releaseNotesStep(File file, Directory source) {
+  const step = 'release-notes';
+  if (!file.existsSync()) {
+    return StepResult(step, ['$bundledReleaseNotesPath is missing']);
+  }
+  try {
+    final version = readPubspecVersion(source);
+    final reader = file.openSync();
+    final String? bundled;
+    try {
+      final length = reader.lengthSync();
+      bundled = length > maxBundledReleaseNotesBytes
+          ? null
+          : decodeBundledReleaseNotes(reader.readSync(length + 1), version);
+    } finally {
+      reader.closeSync();
+    }
+    final expected = releaseChangelogSection(
+      File('${source.path}/CHANGELOG.md').readAsStringSync(),
+      'v$version',
+    );
+    return StepResult(step, [
+      if (bundled != expected)
+        '$bundledReleaseNotesPath does not match the CHANGELOG.md section for v$version',
+    ]);
+  } on ReleaseException catch (error) {
+    return StepResult(step, [error.message]);
+  } on FileSystemException catch (error) {
+    return StepResult(step, ['Cannot read release notes: ${error.path}']);
+  } on FormatException catch (error) {
+    return StepResult(step, ['Cannot read release notes: ${error.message}']);
+  }
 }
 
 /// An icon image key: width, height and bit depth.
@@ -937,6 +982,7 @@ Future<int> runCli(
   StringSink? out,
   StringSink? err,
   Directory? mapPacks,
+  Directory? releaseSource,
 }) async {
   final stdoutSink = out ?? stdout;
   final stderrSink = err ?? stderr;
@@ -1009,6 +1055,7 @@ Future<int> runCli(
       appIconPath: appIcon,
       appLogoPath: appLogo,
       mapPacks: mapPacks,
+      releaseSource: releaseSource,
     );
   } on FormatException catch (e) {
     stderrSink.writeln('error: ${e.message}');
@@ -1038,6 +1085,8 @@ Future<int> runCli(
         markerIcons,
         appIcon,
         appLogo,
+        '${(releaseSource ?? Directory.current).path}/CHANGELOG.md',
+        '${(releaseSource ?? Directory.current).path}/pubspec.yaml',
       ],
       protectedDirectories: [dir.path, mapPacks?.path ?? 'assets/maps'],
     );

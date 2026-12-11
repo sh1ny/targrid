@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../../tool/release/src/build_step.dart';
 import '../../../tool/release/src/git.dart';
 import '../../../tool/release/src/stamp.dart';
+import '../../../tool/release/src/verify_tag_step.dart';
 
 const _identity = {
   'GIT_AUTHOR_NAME': 'Test Author',
@@ -58,7 +59,11 @@ class FakeRunner implements CommandRunner {
         environment: environment,
       );
     }
-    if (executable == 'flutter') return const CommandResult(0, '', '');
+    if (executable == 'flutter') {
+      Directory('$workingDirectory/$bundleDir/data')
+          .createSync(recursive: true);
+      return const CommandResult(0, '', '');
+    }
     if (executable == 'mise') {
       if (arguments.join(' ').startsWith('run bundle:check')) {
         return CommandResult(bundleCheckExit, '', '');
@@ -115,6 +120,10 @@ void main() {
     work = Directory('${root.path}/work')..createSync();
     _git(work, ['init', '-b', 'main']);
     File('${work.path}/.gitignore').writeAsStringSync('/build/\n');
+    File('${work.path}/CHANGELOG.md').writeAsStringSync(
+      '# Changelog\n\n## v0.2.0\n\nThe installed notes.\n\n'
+      'Added:\n- One change.\n\n## v0.2.0-beta.1\n\nBeta notes.\n',
+    );
     commitFile('pubspec.yaml', 'name: demo\nversion: 0.2.0\n', 'feat: first');
     commitFile('a.txt', 'a\n', 'feat: second');
     commitFile('b.txt', 'b\n', 'feat: third');
@@ -138,6 +147,50 @@ void main() {
       'mise run bundle:check -- build/windows/x64/runner/Release',
     ]);
     expect(calls.every((c) => c.stream), isTrue);
+  });
+
+  test('Build and publication use the same exact version section', () async {
+    for (final (version, expected) in [
+      ('0.2.0', '\nThe installed notes.\n\nAdded:\n- One change.\n\n'),
+      ('0.2.0-beta.1', '\nBeta notes.\n'),
+    ]) {
+      if (version.contains('beta')) {
+        commitFile(
+          'pubspec.yaml',
+          'name: targrid\nversion: $version\n',
+          'beta',
+        );
+      }
+      _git(work, ['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+      _git(work, ['tag', '-a', 'v$version', '-m', version]);
+      final meta = Directory('${root.path}/meta');
+      await verifyTag(
+        tag: 'v$version',
+        outDir: meta,
+        repoDir: work,
+        runner: runner,
+        out: StringBuffer(),
+      );
+      await runBuild();
+      final published = File('${meta.path}/notes.md').readAsStringSync();
+      final bundled = jsonDecode(
+        File('${work.path}/$bundleDir/data/targrid-release-notes.json')
+            .readAsStringSync(),
+      );
+      expect(published, expected);
+      expect(bundled, {'version': version, 'body': expected});
+    }
+  });
+
+  test('Build rejects missing and empty notes', () async {
+    for (final source in ['## v0.1.0\n\nOld only.\n', '## v0.2.0\n\n \n']) {
+      commitFile('CHANGELOG.md', source, 'notes fixture');
+      final error = await refusal();
+      expect(error.message, contains('CHANGELOG.md'));
+      expect(error.message, contains('v0.2.0'));
+      expect(external(), isEmpty);
+      expect(File('${work.path}/$stampPath').existsSync(), isFalse);
+    }
   });
 
   test('dirty tree refuses before building naming files', () async {
