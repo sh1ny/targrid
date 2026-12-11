@@ -14,40 +14,13 @@ A change that names a GitHub issue resolves it through its PR: the PR descriptio
 - The desktop app needs no server and no account. Features use only the game's log files, the screenshot folder, the player's own input and public data from two hosts: tarkov.dev, and GitHub for the pinned map sources (M12) and the opt-in update check (M13).
 - No webview. Every screen is Flutter, and the Ember theme stays.
 
-## Now: M13 - one frame
-
-The whole app gets one frame, following the UI pass design the owner approved on 2026-12-01: a labelled rail on the left for every area, the area's views as tabs in the top bar, a right-hand inspector with tabs, and a status bar that says whether the screenshots folder is being watched. The answer strip becomes a card that appears when there is a current item and stays first on the Scanner. Ember stays; amber marks only the selection and the one primary action. Areas still to come show dimmed in the rail, so the frame doesn't change shape later.
-
-Promoted to Now at the M12 close on 2026-12-05. The owner confirmed the exit criteria as written the same day and added change 2 from the weekly architecture review.
-
-**Exit criteria**:
-- Layout tests with the real fonts show the rail, top bar, inspector and status bar at 960 px and full width, with no overflow, in both Ember rooms. (agent)
-- Widget tests prove the answer card appears on Map only with a current item and stays first on the Scanner. (agent)
-- Every price and count in the player-facing text specs uses thousands separators; no input, picker or list uses the serif. (agent)
-- Settings tests prove that a second edit during a save is queued and applied. (agent)
-- Palette tests find items, quests, maps and commands; key tests prove the keys do nothing while another window has focus. (agent)
-- The update check makes no request when its switch is off, and never downloads or installs. (agent)
-- CI is green on main. (agent)
-- The owner uses every area in the new frame between raids and in a raid, on a second monitor and alt-tabbed, and signs it off against the mockups. (user)
-
-**Changes** (in order):
-1. `refactor-settings-write-path` (S) - from old M13: give Settings one write path and put each section behind its own interface. Queue a second edit while a save is running instead of refusing it; update the refusal test in `test/application/app_services_test.dart`. The owner first chose this for `add-screenshot-cleanup` on 2026-11-21, but it did not land there; added again by the owner on 2026-11-28 from the weekly architecture review. First, because the new frame moves Settings into the rail and adds sections.
-2. `refactor-map-artwork-ownership` (M) - one pure module gives each map's exact output closure: the paths with their expected hashes, canonical substitutions included. The runtime plan, the candidate and receipt checks, the loader and the map pack tool's validator all use it; the tool imports the same module, and the Pillow pixel check stays independent. One artwork module owns resolved generations, their leases, reads in the local-map-art namespace and per-map availability, and publishes one status per map. `MapController` asks it instead of inferring `unavailable`, and the Settings Maps section reads it. Behaviour stays the same. From the weekly architecture review, chosen by the owner on 2026-12-05.
-3. `design-ui-pass-foundation` (S, docs) - DESIGN.md entries for the labelled rail, data table, answer card, guide card, raid clock, spot styles, command palette and empty states; amended X10 (answer strip) and X11 (top bar); a new ADR for the app frame.
-4. `fix-number-and-text-styles` (S) - thousands separators on every price and count, tabular figures, and the serif kept for titles only (not inputs, pickers or lists). Depends on 3.
-5. `redesign-app-shell` (M) - the labelled rail, area tabs, the labelled inspector toggle, the status bar items, and the answer card in place of the strip. Keys 1 to 5 and "," switch areas while Targrid has focus. Stats, Import and Settings move to the rail. Depends on 1, 2 and 3.
-6. `add-empty-and-error-states` (S) - every empty, loading, error and offline state says what is going on and what to do, in the player's words; a map with no visible markers says why. Depends on 2 and 5.
-7. `redesign-map-inspector` (M) - Raid, Plan, Markers and Pins tabs; marker group chips and detail switches stay in the inspector (owner decision C2); quests show only this map's objectives. The Plan tab stays empty until M16. Depends on 5.
-8. `add-command-palette` (M) - Ctrl K searches items, quests, maps and commands; item rows carry the price and the verdict; ? opens the shortcuts sheet. Keys are set in Settings, including old M13's "jump to player" and "fit map" keys, and work only while Targrid has focus. Depends on 5.
-9. `add-update-check-and-whats-new` (M) - an opt-in daily check for a new release that never installs on its own, with its own switch in Settings and an ADR on what the request sends; a What's New dialog built from the release notes; Settings shows the real version. Depends on 5.
-
-## Next: M14 - quests in the new frame
+## Now: M14 - quests in the new frame
 
 The Quests area answers "what can I do now, and where". A list comes first, the tree is the second view, and progress is the third. Quest rows carry trader portraits and quest pictures.
 
-Confirm M14's draft exit criteria with the owner at the M13 close.
+Promoted to Now at the M13 close on 2026-12-11; the owner confirmed the exit criteria as written the same day.
 
-**Exit criteria** (draft):
+**Exit criteria**:
 - Picture cache tests prove the host check per picture kind, the size cap, the shared backoff after a connection failure, and the cache budget. (agent)
 - List fixtures prove every quest lands in exactly one of Available now, Active, Locked and Done, and every locked quest names its reason. (agent)
 - Layout tests with the real fonts cover the list, tree and progress views at 960 px and full width. (agent)
@@ -62,15 +35,11 @@ Confirm M14's draft exit criteria with the owner at the M13 close.
 5. `redesign-quest-tree` (S) - clearer done, open and locked states, the selected path drawn stronger, a minimap, and the shared quest inspector. Depends on 3 and 4.
 6. `restyle-quest-progress` (S) - M11's progress view in the new frame's data table and progress bars. Depends on M13.
 
-## Later
-
-The milestones below follow M14. See [Renumbering](#renumbering-on-2026-12-01) for the order the owner approved.
-
-Confirm the draft exit criteria for M15 and M16 with the owner when each becomes Now. From M17 on, draft them when the milestone becomes Next.
-
-### M15 - scanning from screenshots
+## Next: M15 - scanning from screenshots
 
 The Scanner reads only the screenshots the player takes in game. The mouse hook, the scan hotkey and Targrid's own window captures go away, and every other screen capture moves to the same model. Taking a screenshot to scan is a slower step; the owner accepts that to keep Targrid far from anything that could look like a cheat tool. The same milestone fixes the OCR misses since game patch 1.3.5. Placed after the quests view by the owner on 2026-12-01; it moves up if the example screenshots arrive early and the misses hurt play.
+
+Confirm M15's draft exit criteria with the owner at the M14 close.
 
 **Prerequisite:** the owner's example screenshots of the 1.3.5 misses. They become the test cases for the OCR pass, and change 2 cannot start without them.
 
@@ -89,6 +58,12 @@ The Scanner reads only the screenshots the player takes in game. The mouse hook,
 3. `redesign-scanner-workspace` (M) - a three-step strip (open the inspect window, take a screenshot, read the answer); verdict and reason first; four price cells; compact "Needed for" rows; the 7-day price line; a screenshot feed with reading, read, "Is it one of these?" and "No item in this screenshot" states. Depends on 1, 2 and M13.
 4. `add-first-run` (M) - first run checks the game folders live, runs M12's map download, tests the Scanner with one screenshot and reads progress from the logs. It carries old M13's setup and troubleshooting guide, in the app and the README: the screenshot key (Steam players should avoid F12), the logs folder, OneDrive moving screenshots, the launcher's "Clear Cache" deleting old logs, and the Windows "unknown publisher" warning. Depends on 2 and M12.
 
+## Later
+
+The milestones below follow M15. See [Renumbering](#renumbering-on-2026-12-01) for the order the owner approved.
+
+Confirm the draft exit criteria for M16 with the owner when it becomes Now. From M17 on, draft them when the milestone becomes Next.
+
 ### M16 - in-raid guidance
 
 The map guides the player in a raid: a raid clock, distance and direction to any target, a raid plan with its stops in order, and markers that say what they are before a click. Old M13's marker preferences and temporary markers land here.
@@ -105,7 +80,7 @@ The map guides the player in a raid: a raid clock, distance and direction to any
 1. `add-raid-clock` (M) - a top-bar chip with a popover. In a raid: time left, end time, time in raid, the run-through mark and Tarkov time. Between raids: Tarkov time for both sides, the scav cooldown, the map's bosses and their chances, raid length, the armored train and the last raid. Time left is the map's raid length minus time in raid (ADR-0031). The train row ships later if no schedule source exists.
 2. `add-objective-glyphs-and-spot-styles` (M) - one glyph per objective type (go to, find, hand over, stash, mark, eliminate, use, extract), in Targrid's own icon set; quest spots drawn as exact, area, or one of several, with the count; floor choice uses the bottom of a zone's height band. Amends ADR-0023.
 3. `add-guide-to-target` (M) - distance, turn and height to any selected extract, transit, pin or quest marker, from the position, facing and height in the newest screenshot's file name; "turn around" near 180 degrees; the player marker drawn above all others; the card says how old the reading is and which screenshot it used. Extract lists show distances.
-4. `add-raid-plan` (L) - the player picks quests for this raid; Targrid orders the stops by distance, counting floors and height, lists what to bring, shows the next stop on the Raid tab, and lists quests ready to hand in after the raid. Plans are stored locally with progress; an ADR decides whether a plan is a progress event or its own table. Depends on 2, 3, M13 change 7 and M11's `add-quest-suggestions`.
+4. `add-raid-plan` (L) - the player picks quests for this raid; Targrid orders the stops by distance, counting floors and height, lists what to bring, shows the next stop on the Raid tab, and lists quests ready to hand in after the raid. Plans are stored locally with progress; an ADR decides whether a plan is a progress event or its own table. Depends on 2, 3, M13's `redesign-map-inspector` and M11's `add-quest-suggestions`.
 5. `add-map-hover-hints` (S) - hovering a marker shows what it is, which quest, the distance and the floor before any click; one-of-several spots say "1 of 3". Depends on 2 and 3.
 6. `add-per-map-marker-preferences` (S) - from old M13: each map keeps its own marker filters and sizes, restored when it opens, with a reset; the player and quest markers get their own sizes. Lives in the inspector's Markers tab.
 7. `add-temporary-markers` (S) - from old M13: a few one-click markers that clear at raid end.
@@ -272,3 +247,16 @@ M6 moved the builds to CI: a pushed `v` tag publishes a GitHub Release with a zi
   - [x] The purge followed the plan. One push rewrote all 51 branches and tags. No art path or blob remains, every commit and tag keeps its old files minus the art, and the release tags were kept. A fresh clone dropped from about 82 MiB to 26 MiB, and CI is green on the rewritten `main`. The note for existing clones is pinned as [#210](https://github.com/sh1ny/targrid/issues/210). The old release zips and installers from v0.6.0-beta.1 to v0.11.0 were removed, and their release notes kept. (user, 2026-12-05)
 
   Learned: with the artwork downloaded separately, data that waited for it broke. Marker data stayed unavailable until the artwork was installed, and the release candidate caught it ([#205](https://github.com/sh1ny/targrid/pull/205)). A fresh worktree also needs `maps:check` to fill the artwork cache before `release:prepare` passes ([#207](https://github.com/sh1ny/targrid/issues/207)).
+- M13 - one frame - 2026-12-11. Targrid queues a Settings edit made during a save instead of refusing it, and gives each Settings section its own inputs ([#213](https://github.com/sh1ny/targrid/pull/213)). One module now decides which artwork files and hashes belong to each map, for the app and the map pack tool alike, and tells Map and Settings which maps are available ([#216](https://github.com/sh1ny/targrid/pull/216)). DESIGN.md and ADR-0066 record the frame the owner approved on 2026-12-01 ([#217](https://github.com/sh1ny/targrid/pull/217)). Prices and counts use thousands separators and even digit widths, and fields, pickers and lists use Geist ([#218](https://github.com/sh1ny/targrid/pull/218)). The app has one frame: a labelled rail, a top bar, a status bar, and an answer card on Map in place of the strip ([#221](https://github.com/sh1ny/targrid/pull/221)). Every empty, loading and error state says what is going on and what to do, and an empty map says why ([#222](https://github.com/sh1ny/targrid/pull/222)). The Map inspector has Raid, Plan, Markers and Pins tabs ([#223](https://github.com/sh1ny/targrid/pull/223)). Ctrl K searches items, quests, maps and commands, `?` opens the shortcuts sheet, and the Map keys can be changed in Settings ([#224](https://github.com/sh1ny/targrid/pull/224)). What's New shows the installed release notes offline, and an off-by-default switch checks daily for a newer release without downloading or installing it ([#226](https://github.com/sh1ny/targrid/pull/226)).
+
+  The owner used every area in the new frame between raids and in a raid, on a second monitor and alt-tabbed, and signed it off against the mockups on 2026-12-11. Four follow-ups were filed for later: [#219](https://github.com/sh1ny/targrid/issues/219), [#220](https://github.com/sh1ny/targrid/issues/220), [#225](https://github.com/sh1ny/targrid/issues/225) and [#227](https://github.com/sh1ny/targrid/issues/227).
+
+  **Exit criteria**:
+  - [x] Layout tests with the real fonts show the rail, top bar, inspector and status bar at 960 px and full width, with no overflow, in both Ember rooms. (agent)
+  - [x] Widget tests prove the answer card appears on Map only with a current item and stays first on the Scanner. (agent)
+  - [x] Every price and count in the player-facing text specs uses thousands separators; no input, picker or list uses the serif. (agent)
+  - [x] Settings tests prove that a second edit during a save is queued and applied. (agent)
+  - [x] Palette tests find items, quests, maps and commands; key tests prove the keys do nothing while another window has focus. (agent)
+  - [x] The update check makes no request when its switch is off, and never downloads or installs. (agent)
+  - [x] [CI on `main` at `41f1b67f`](https://github.com/sh1ny/targrid/actions/runs/48866820179) passed analysis, the offline suite, the build and qualification. (agent)
+  - [x] The owner used every area in the new frame between raids and in a raid, on a second monitor and alt-tabbed, and signed it off against the mockups. (user, 2026-12-11)
