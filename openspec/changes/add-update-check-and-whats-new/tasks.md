@@ -42,7 +42,7 @@
 
 ## 1. Decisions and architecture
 
-- [ ] 1.1 Write ADR-0067 and update the network, Windows runner and ADR index entries in `openspec/architecture.md`. Carry C1, C2 and C6. Name the exact headers and request, source IP and ordinary DNS/TLS/connection metadata, data not sent, the two writable row keys and the rule that no other path rewrites or deletes either row. The browser action is separate and receives no Targrid credentials. Verify the decision, index link and transport contract agree with D1, D2 and D4.
+- [x] 1.1 Write ADR-0067 and update the network, Windows runner and ADR index entries in `openspec/architecture.md`. Carry C1, C2 and C6. Name the exact headers and request, source IP and ordinary DNS/TLS/connection metadata, data not sent, the two writable row keys and the rule that no other path rewrites or deletes either row. The browser action is separate and receives no Targrid credentials. Verify the decision, index link and transport contract agree with D1, D2 and D4.
 
 ## 2. Consent and the daily release check
 
