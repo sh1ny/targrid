@@ -24,6 +24,7 @@ extension _PaletteFrame on _BlackgridShellState {
     return [
       for (final item in _RailItem.values)
         if (!item.comingLater &&
+            item != _RailItem.whatsNew &&
             !(item == _RailItem.settings && _settings != null))
           (
             id: item.name,

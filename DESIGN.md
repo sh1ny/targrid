@@ -664,7 +664,7 @@ Direction B's answer strip (approved 2026-11-06), one full-width strip under the
 
 | Section | Settings |
 |---|---|
-| General | Theme (System, Dark, Light; X8), game mode (PvP, PvE, Seasonal; also in the top bar) |
+| General | Theme (System, Dark, Light; X8), game mode (PvP, PvE, Seasonal; also in the top bar), the full installed Version, and Check for updates (off by default) |
 | Live scan | Live scan on/off (also in the status bar), scan key, record scan frames. A click scans whenever live scan is on, as today; there is no separate setting for it |
 | Item and map data | Refresh item data, with its freshness |
 | Local progress | As the `settings-page` spec describes |
@@ -738,9 +738,10 @@ Two controls stay on the work screens because they belong to what is in front of
 - **Rail.** `rail-labelled` is a Targrid component beside Ember's 52px `rail`, whose value does not change. It is 64px wide on Canvas with a Hairline right edge and 8px top and bottom padding.
 - **Rail items.** Each item is 56px wide with an 8px radius, 7px top and 5px bottom padding: an 18px one-stroke icon, a 3px gap and a one-line label in the Label role, sentence case, never wrapped or truncated. Items sit 2px apart. States: rest Ink Secondary; hover the Hover fill with Ink; current (`aria-current`) Ember Glow fill with Ember Text icon and label; dimmed at 45% opacity.
 - **Order.** Top group: Map, Scanner, Market, Quests, Hideout, Loadout; a 28 × 1px Hairline divider with 6px above and below; Stats and Import. Bottom group, pinned to the bottom: What's New (label "New", tooltip "What's new") and Settings. If the window is too short for every item, the top group scrolls and the bottom group stays pinned.
-- **Areas still to come.** In M13, Market, Hideout and Loadout are dimmed (owner answer, 2026-12-08). They keep their label and stay reachable by keyboard so their tooltip can say "Market, coming later"; pressing them or their number key does nothing. Until `add-update-check-and-whats-new`, "New" is dimmed the same way ("What's new, coming later").
+- **Areas still to come.** In M13, Market, Hideout and Loadout are dimmed (owner answer, 2026-12-08). They keep their label and stay reachable by keyboard so their tooltip can say "Market, coming later"; pressing them or their number key does nothing.
 - **What the items open.** Stats, Import and What's New open dialogs and never take the current state. Settings is current while its page is open. Every item has a tooltip naming the area and its key ("Map (1)").
-- **Count and unread dot.** A count, when an area's entry asks for one, is a 15px read-only tag with 4px corners at the item's top right, on Press with Ink text, Geist 600 at 11px; no area asks for one in M13. An unread dot (What's New after an update) is a 6px Ink dot. Neither is amber.
+- **What's New.** New opens a standard Ember dialog with scrollable notes for the installed version and a Close button. With checks on and a newer stable release known, the dialog also shows "Version X is available" and "Open release page" separately from the installed notes. Only that button opens the release in the default browser. New has no shortcut or palette command (owner answer, 2026-12-10).
+- **Count and unread dot.** A count, when an area's entry asks for one, is a 15px read-only tag with 4px corners at the item's top right, on Press with Ink text, Geist 600 at 11px; no area asks for one in M13. New shows a 6px Ink dot for unread installed notes, not for an available release. Neither is amber.
 - **Keys.** 1 to 5 open Map, Scanner, Market, Quests and Hideout, and "," opens Settings; 6 is Loadout's key, reserved now so no binding can take it, and opens Loadout when it ships. They act only while Targrid's window has focus and no text field has it.
 - **Keyboard.** The rail is one Tab stop. Up and Down move focus, Home and End jump, Enter or Space activates. Focus is the 2px Focus outline at 2px offset, inside the 64px column.
 

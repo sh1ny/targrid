@@ -47,6 +47,7 @@ void main() {
           'map-marker-icons',
           'app-icon',
           'downloaded-map-artwork',
+          'release-notes',
         ],
       );
       for (final step in steps) {

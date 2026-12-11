@@ -33,6 +33,7 @@ import 'settings/settings_page.dart';
 import 'settings/settings_section.dart';
 import 'stats_dialog.dart';
 import 'shortcuts_sheet.dart';
+import 'whats_new_dialog.dart';
 import 'ember/theme_access.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/key_cap.dart';
@@ -498,6 +499,16 @@ class _BlackgridShellState extends State<BlackgridShell>
             opener,
           ),
         );
+      case _RailItem.whatsNew:
+        if (_canOpenFloat) {
+          unawaited(
+            _openUtility(
+              () => showWhatsNew(context, widget.services.releaseAwareness),
+              opener,
+              restoreInSettings: true,
+            ),
+          );
+        }
       case _RailItem.settings:
         _openSettings(opener: opener);
       default:
@@ -507,8 +518,9 @@ class _BlackgridShellState extends State<BlackgridShell>
 
   Future<void> _openUtility(
     Future<void> Function() show,
-    FocusNode opener,
-  ) async {
+    FocusNode opener, {
+    bool restoreInSettings = false,
+  }) async {
     ++_navigationRevision;
     setState(() => _utilityDialogOpen = true);
     try {
@@ -516,7 +528,7 @@ class _BlackgridShellState extends State<BlackgridShell>
     } finally {
       if (mounted) {
         setState(() => _utilityDialogOpen = false);
-        _restoreFocus(opener);
+        _restoreFocus(opener, inSettings: restoreInSettings);
       }
     }
   }
@@ -558,7 +570,15 @@ class _BlackgridShellState extends State<BlackgridShell>
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _ShellRail(current: _currentRail, activate: _railAction),
+                  ListenableBuilder(
+                    listenable: widget.services.releaseAwareness,
+                    builder: (context, _) => _ShellRail(
+                      current: _currentRail,
+                      activate: _railAction,
+                      unreadNews:
+                          widget.services.releaseAwareness.hasUnreadNotes,
+                    ),
+                  ),
                   Expanded(
                     child: Stack(
                       children: [

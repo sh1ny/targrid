@@ -22,7 +22,10 @@ class _ControlledDatabase extends BlackgridDatabase {
   Completer<void>? gateEntered;
 
   @override
-  Future<void> saveSettings(AppSettings settings) async {
+  Future<AppSettings> saveSettings(
+    AppSettings settings, {
+    bool? updateConsent,
+  }) async {
     attempts++;
     final held = gate;
     gate = null;
@@ -32,7 +35,7 @@ class _ControlledDatabase extends BlackgridDatabase {
       await held.future;
     }
     if (failSaves) throw StateError('synthetic save failure');
-    await super.saveSettings(settings);
+    return super.saveSettings(settings, updateConsent: updateConsent);
   }
 }
 

@@ -1,5 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:targrid/data/bundled_release_notes.dart';
+
+import 'changelog_section.dart';
 import 'git.dart';
 import 'stamp.dart';
 
@@ -47,26 +51,20 @@ Future<void> build({
     );
   }
 
+  final changelog = await git.output([
+    'show',
+    '$head:CHANGELOG.md',
+  ], failure: 'Cannot read CHANGELOG.md at $head');
+  final body = releaseChangelogSection(changelog, 'v$version');
+  final notes = utf8.encode(jsonEncode({'version': version, 'body': body}));
+  if (notes.length > maxBundledReleaseNotesBytes) {
+    throw ReleaseException(
+      'The CHANGELOG.md section for v$version is too large to bundle.',
+    );
+  }
+
   sink.writeln('Building $version+$count');
-  final stages = <(String, String, List<String>)>[
-    ('vision:fetch', 'mise', ['run', 'vision:fetch']),
-    (
-      'flutter build',
-      'flutter',
-      [
-        'build',
-        'windows',
-        '--release',
-        '--build-name',
-        version,
-        '--build-number',
-        '$count',
-        '--dart-define=BLACKGRID_VERSION=$version+$count',
-      ],
-    ),
-    ('bundle:check', 'mise', ['run', 'bundle:check', '--', bundleDir]),
-  ];
-  for (final (name, exe, args) in stages) {
+  Future<void> runStage(String name, String exe, List<String> args) async {
     final r = await runner.run(
       exe,
       args,
@@ -81,6 +79,32 @@ Future<void> build({
       );
     }
   }
+
+  await runStage('vision:fetch', 'mise', ['run', 'vision:fetch']);
+  await runStage('flutter build', 'flutter', [
+    'build',
+    'windows',
+    '--release',
+    '--build-name',
+    version,
+    '--build-number',
+    '$count',
+    '--dart-define=BLACKGRID_VERSION=$version+$count',
+  ]);
+  final notesFile = File('${repoDir.path}/$bundleDir/$bundledReleaseNotesPath');
+  try {
+    await notesFile.writeAsBytes(notes, flush: true);
+  } on FileSystemException {
+    throw ReleaseException(
+      'Cannot write the bundled release notes for v$version.',
+    );
+  }
+  await runStage('bundle:check', 'mise', [
+    'run',
+    'bundle:check',
+    '--',
+    bundleDir,
+  ]);
   writeStamp(
     stamp,
     BuildStamp(version: version, buildNumber: count, commit: head),

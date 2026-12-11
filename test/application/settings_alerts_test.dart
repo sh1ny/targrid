@@ -12,9 +12,12 @@ class _AlertsDatabase extends BlackgridDatabase {
   bool failSaves = false;
 
   @override
-  Future<void> saveSettings(AppSettings settings) async {
+  Future<AppSettings> saveSettings(
+    AppSettings settings, {
+    bool? updateConsent,
+  }) async {
     if (failSaves) throw StateError('synthetic save failure');
-    await super.saveSettings(settings);
+    return super.saveSettings(settings, updateConsent: updateConsent);
   }
 }
 

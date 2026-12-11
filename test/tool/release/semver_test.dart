@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-
-import '../../../tool/release/src/semver.dart';
+import 'package:targrid/domain/semver.dart';
 
 void main() {
   test('0.2.0 after v0.1.0 is accepted', () {

@@ -79,6 +79,10 @@ String _sha(List<int> bytes) => sha256.convert(bytes).toString();
 class _Fixture {
   _Fixture() : root = Directory.systemTemp.createTempSync('bundle_check_') {
     bundle = Directory('${root.path}/bundle')..createSync();
+    File('${root.path}/pubspec.yaml').writeAsStringSync('version: 0.2.0\n');
+    File('${root.path}/CHANGELOG.md')
+        .writeAsStringSync('## v0.2.0\n\nFixture release notes.\n');
+    writeReleaseNotes();
     final vcVersion = [14, 51, 36247, 0];
     iconPath = '${root.path}/app_icon.ico';
     File(iconPath).writeAsBytesSync(_tenSizeIco());
@@ -400,6 +404,14 @@ class _Fixture {
 ''');
   }
 
+  void writeReleaseNotes({
+    String version = '0.2.0',
+    String body = '\nFixture release notes.\n',
+  }) => write(
+    'data/targrid-release-notes.json',
+    utf8.encode(jsonEncode({'version': version, 'body': body})),
+  );
+
   List<String> get args => [
     bundle.path,
     '--report',
@@ -424,6 +436,7 @@ class _Fixture {
       out: out,
       err: err,
       mapPacks: mapPacks,
+      releaseSource: root,
     );
     final f = File(reportPath);
     return (
@@ -466,6 +479,7 @@ void main() {
       _markerStep,
       _iconStep,
       _mapStep,
+      'release-notes',
     ]);
     expect(_step(report, 'inventory')['ok'], isTrue);
     final files = (report['files']! as List).cast<Map<String, Object?>>();
@@ -474,6 +488,25 @@ void main() {
     final vc = files.firstWhere((f) => f['path'] == 'vcruntime140.dll');
     expect(vc['version'], '14.51.36247.0');
   });
+
+  test(
+    'Bundle check rejects absent, changed and wrong-version notes',
+    () async {
+      File('${fx.bundle.path}/data/targrid-release-notes.json').deleteSync();
+      final missing = await fx.run();
+      expect(missing.code, 1);
+      expect(_failures(missing.report!, 'release-notes'), contains('missing'));
+      for (final (version, body) in [
+        ('0.2.0', 'Edited notes.'),
+        ('0.2.0-beta.1', '\nFixture release notes.\n'),
+      ]) {
+        fx.writeReleaseNotes(version: version, body: body);
+        final wrong = await fx.run();
+        expect(wrong.code, 1);
+        expect(_failures(wrong.report!, 'release-notes'), contains('0.2.0'));
+      }
+    },
+  );
 
   test('bundle gate rejects every map drawing format, renamed files and stale paths', () async {
     final injected = {
@@ -753,6 +786,7 @@ void main() {
       ],
       out: out,
       err: err,
+      releaseSource: fx.root,
     );
     expect(code, isNot(0));
     expect(err.toString(), contains('no_such_bundle'));
@@ -775,6 +809,7 @@ void main() {
       ],
       out: out,
       err: err,
+      releaseSource: fx.root,
     );
     return (code: code, err: err.toString());
   }
@@ -944,6 +979,7 @@ void main() {
           ],
           out: out,
           err: err,
+          releaseSource: fx.root,
         );
         expect(code, 2);
         expect(err.toString(), contains('refusing report path'));
@@ -1016,6 +1052,7 @@ void main() {
         [...fx.args, '--report', fx.logoPath],
         out: out,
         err: err,
+        releaseSource: fx.root,
       );
       expect(code, 2);
       expect(err.toString(), contains('refusing report path'));

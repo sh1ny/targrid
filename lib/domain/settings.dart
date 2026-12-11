@@ -237,6 +237,7 @@ class AppSettings {
     this.gameLogDirectory = '',
     this.screenshotDirectory = '',
     this.cleanUpRaidScreenshots = false,
+    this.checkForUpdates = false,
     this.followGameLogs = true,
     this.liveScan = false,
     this.scanHotkey = ScanHotkey.f9,
@@ -257,6 +258,9 @@ class AppSettings {
 
   /// Whether a raid's screenshots are recycled after it ends.
   final bool cleanUpRaidScreenshots;
+
+  /// Whether Targrid can make its daily GitHub release check.
+  final bool checkForUpdates;
   final bool followGameLogs;
 
   /// Whether the live scanner starts with the application. Off by default.
@@ -289,6 +293,7 @@ class AppSettings {
     String? gameLogDirectory,
     String? screenshotDirectory,
     bool? cleanUpRaidScreenshots,
+    bool? checkForUpdates,
     bool? followGameLogs,
     bool? liveScan,
     ScanHotkey? scanHotkey,
@@ -306,6 +311,7 @@ class AppSettings {
     screenshotDirectory: screenshotDirectory ?? this.screenshotDirectory,
     cleanUpRaidScreenshots:
         cleanUpRaidScreenshots ?? this.cleanUpRaidScreenshots,
+    checkForUpdates: checkForUpdates ?? this.checkForUpdates,
     followGameLogs: followGameLogs ?? this.followGameLogs,
     liveScan: liveScan ?? this.liveScan,
     scanHotkey: scanHotkey ?? this.scanHotkey,
@@ -323,6 +329,7 @@ class AppSettings {
     'gameLogDirectory': gameLogDirectory,
     'screenshotDirectory': screenshotDirectory,
     'cleanUpRaidScreenshots': cleanUpRaidScreenshots,
+    'checkForUpdates': checkForUpdates,
     'followGameLogs': followGameLogs,
     'liveScan': liveScan,
     'scanHotkey': scanHotkey.stored,
@@ -379,6 +386,7 @@ class AppSettings {
       gameLogDirectory: json['gameLogDirectory'] as String? ?? '',
       screenshotDirectory: json['screenshotDirectory'] as String? ?? '',
       cleanUpRaidScreenshots: json['cleanUpRaidScreenshots'] == true,
+      checkForUpdates: json['checkForUpdates'] == true,
       followGameLogs: json['followGameLogs'] as bool? ?? true,
       liveScan: json['liveScan'] as bool? ?? false,
       scanHotkey: scanHotkey,

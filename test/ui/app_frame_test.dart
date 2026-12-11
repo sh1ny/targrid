@@ -410,6 +410,11 @@ void main() {
       await pumpM1(tester, size: const Size(960, 720));
       await tester.tap(key('nav-map'));
       await tester.pumpAndSettle();
+      await press(tester, LogicalKeyboardKey.end);
+      await press(tester, LogicalKeyboardKey.home);
+      expect(FocusManager.instance.primaryFocus?.debugLabel, 'Map');
+      await press(tester, LogicalKeyboardKey.space);
+      expect(find.byType(MapScreen), findsOneWidget);
       await press(tester, LogicalKeyboardKey.arrowDown);
       await press(tester, LogicalKeyboardKey.arrowDown);
       await press(tester, LogicalKeyboardKey.enter);
@@ -432,6 +437,34 @@ void main() {
             ?.axisDirection,
         isNot(AxisDirection.down),
       );
+    },
+  );
+
+  testWidgets(
+    'Market, Hideout and Loadout still show their coming-later treatment',
+    (tester) async {
+      await pumpM1(tester, size: const Size(960, 720));
+      for (final (name, label) in [
+        ('market', 'Market'),
+        ('hideout', 'Hideout'),
+        ('loadout', 'Loadout'),
+      ]) {
+        final item = key('nav-$name');
+        final tooltip = find.ancestor(of: item, matching: find.byType(Tooltip));
+        expect(tester.widget<Tooltip>(tooltip).message, '$label, coming later');
+        expect(
+          tester
+              .widget<Opacity>(
+                find.descendant(of: item, matching: find.byType(Opacity)),
+              )
+              .opacity,
+          .45,
+        );
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+        expect(find.byType(MapScreen), findsOneWidget);
+        expect(find.byType(AlertDialog), findsNothing);
+      }
     },
   );
 
@@ -475,6 +508,7 @@ void main() {
   for (final (action, layer) in [
     ('nav-stats', find.text('PvP stats')),
     ('nav-import', find.byType(AlertDialog)),
+    ('nav-whatsNew', find.text("What's New")),
     ('top-game-mode', find.byType(PopupMenuItem<GameMode>)),
   ]) {
     testWidgets('$action owns shortcuts until it closes', (tester) async {

@@ -24,6 +24,9 @@ class M1Harness {
     ItemIconCache? itemIcons,
     ScanFrameRecorder? scanFrameRecorder,
     DateTime Function()? clock,
+    String releaseAppVersion = 'dev',
+    Future<String?> Function(Future<void>)? checkLatestRelease,
+    Future<String?> Function(String)? loadReleaseNotes,
     void Function(Map<String, dynamic> wire)? shapeWire,
   }) {
     final wire = wireFixture();
@@ -47,6 +50,9 @@ class M1Harness {
       }),
       itemIcons: itemIcons,
       scanFrameRecorder: scanFrameRecorder,
+      releaseAppVersion: releaseAppVersion,
+      checkLatestRelease: checkLatestRelease,
+      loadReleaseNotes: loadReleaseNotes,
       scanLogDirectory: scanLogs,
       scanRuntimeDirectory: scanPorts == null ? null : r'C:\fake\bundle',
       scanTemplatesLoader: scanPorts?.loader,

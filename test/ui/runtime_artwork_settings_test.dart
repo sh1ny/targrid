@@ -17,6 +17,7 @@ import 'package:targrid/maps/runtime_artwork_plan.dart';
 import 'package:targrid/maps/runtime_artwork_store.dart';
 import 'package:targrid/ui/app.dart';
 import 'package:targrid/ui/marker_popup.dart';
+import 'package:targrid/ui/settings/map_artwork_settings.dart';
 import 'package:targrid/ui/settings/settings_page.dart';
 import 'package:targrid/ui/settings/settings_section.dart';
 
@@ -233,8 +234,12 @@ void main() {
         },
       );
       expect(dialog, findsOneWidget);
-      expect(find.textContaining('tarkov.dev'), findsOneWidget);
-      expect(find.textContaining('GitHub'), findsOneWidget);
+      for (final host in ['tarkov.dev', 'GitHub']) {
+        expect(
+          find.descendant(of: dialog, matching: find.textContaining(host)),
+          findsOneWidget,
+        );
+      }
       expect(artworkGets, isEmpty);
       await pumpUntilComplete(
         tester,
@@ -382,8 +387,13 @@ void main() {
         find.descendant(of: sidebar, matching: find.text('Maps')),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('tarkov.dev'), findsOneWidget);
-      expect(find.textContaining('GitHub'), findsOneWidget);
+      final mapDownload = find.byType(MapArtworkSettings);
+      for (final host in ['tarkov.dev', 'GitHub']) {
+        expect(
+          find.descendant(of: mapDownload, matching: find.textContaining(host)),
+          findsOneWidget,
+        );
+      }
       await tester.tap(find.widgetWithText(FilledButton, 'Download maps'));
       await pumpUntilComplete(tester, () => requestedLabyrinth.future);
       await pumpUntilComplete(tester, services.artwork!.install);

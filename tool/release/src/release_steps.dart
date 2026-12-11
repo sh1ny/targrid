@@ -1,8 +1,9 @@
 import 'dart:io';
 
+import 'package:targrid/domain/semver.dart';
+
 import 'git.dart';
 import 'release_notes.dart';
-import 'semver.dart';
 
 const releaseGates = ['analyze', 'format:check', 'test:all'];
 
