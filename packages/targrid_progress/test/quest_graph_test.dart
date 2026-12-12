@@ -201,27 +201,48 @@ void main() {
     }
   });
 
-  test('rejects duplicate and dangling quest IDs', () {
-    for (final (tasks, badId) in [
-      ([_task('duplicate'), _task('duplicate')], 'duplicate'),
-      (
-        [
-          _task('a', prerequisites: [_requires('missing')]),
-        ],
-        'missing',
-      ),
-    ]) {
-      expect(
-        () => _graph(tasks),
-        throwsA(
+  test('reports the duplicate quest ID in a typed format failure', () {
+    expect(
+      () => _graph([_task('duplicate'), _task('duplicate')]),
+      throwsA(
+        allOf(
+          isA<QuestGraphDuplicateId>().having(
+            (error) => error.questId,
+            'quest ID',
+            'duplicate',
+          ),
           isA<FormatException>().having(
             (error) => error.message,
             'message',
-            contains(badId),
+            'Duplicate quest ID: duplicate',
           ),
         ),
-      );
-    }
+      ),
+    );
+  });
+
+  test('reports the missing prerequisite and its dependent quest', () {
+    expect(
+      () => _graph([
+        _task('a', prerequisites: [_requires('missing')]),
+      ]),
+      throwsA(
+        allOf(
+          isA<QuestGraphUnresolvedPrerequisite>()
+              .having((error) => error.questId, 'quest ID', 'a')
+              .having(
+                (error) => error.prerequisiteId,
+                'prerequisite ID',
+                'missing',
+              ),
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            'Unresolved prerequisite missing for quest a',
+          ),
+        ),
+      ),
+    );
   });
 
   test('rejects disconnected cycles and self prerequisites', () {
@@ -235,7 +256,19 @@ void main() {
         _task('b', prerequisites: [_requires('a')]),
       ],
     ]) {
-      expect(() => _graph(tasks), throwsFormatException);
+      expect(
+        () => _graph(tasks),
+        throwsA(
+          allOf(
+            isA<QuestGraphCycle>(),
+            isA<FormatException>().having(
+              (error) => error.message,
+              'message',
+              'Quest prerequisites contain a cycle',
+            ),
+          ),
+        ),
+      );
     }
   });
 

@@ -6,10 +6,10 @@ import 'package:flutter/foundation.dart';
 import '../domain/catalog.dart';
 import '../domain/local_progress.dart';
 import '../domain/number_text.dart';
-import '../ui/quests/quest_tree_layout.dart';
 import 'catalog_controller.dart';
 import 'local_progress_access.dart';
 import 'manual_progress_controller.dart';
+import 'quest_view_input.dart';
 
 /// Whether the Quests area has a graph to display.
 sealed class QuestAreaState {
@@ -540,14 +540,12 @@ final class QuestTreeController extends ChangeNotifier {
     final QuestGraph graph;
     try {
       graph = QuestGraph(source);
-    } on FormatException catch (error) {
-      _graphError = switch (error.message) {
-        final String reason when reason.startsWith('Duplicate quest ID:') =>
-          'Two quests share one ID.',
-        final String reason
-            when reason.startsWith('Unresolved prerequisite ') =>
+    } on QuestGraphFailure catch (error) {
+      _graphError = switch (error) {
+        QuestGraphDuplicateId() => 'Two quests share one ID.',
+        QuestGraphUnresolvedPrerequisite() =>
           "A quest needs a quest that isn't in this data.",
-        _ => 'The prerequisite list loops back on itself.',
+        QuestGraphCycle() => 'The prerequisite list loops back on itself.',
       };
       return;
     }

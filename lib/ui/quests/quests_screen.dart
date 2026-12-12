@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../application/quest_tree_controller.dart';
+import '../../application/quest_view_input.dart';
 import '../../domain/number_text.dart';
 import '../ember/blackgrid_tokens.dart';
 import '../ember/ember_tokens.dart';

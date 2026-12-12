@@ -7,18 +7,69 @@ import 'progress_catalog.dart';
 import 'task_availability.dart';
 import 'task_rules.dart';
 
+/// Invalid prerequisite data that prevents a catalog's quest graph from building.
+sealed class QuestGraphFailure implements FormatException {
+  const QuestGraphFailure();
+
+  @override
+  Object? get source => null;
+
+  @override
+  int? get offset => null;
+
+  @override
+  String toString() => 'FormatException: $message';
+}
+
+/// Two catalog quests use the same ID.
+final class QuestGraphDuplicateId extends QuestGraphFailure {
+  /// Identifies the repeated quest ID.
+  const QuestGraphDuplicateId(this.questId);
+
+  /// The ID that appears more than once.
+  final String questId;
+
+  @override
+  String get message => 'Duplicate quest ID: $questId';
+}
+
+/// A quest's prerequisite refers to an ID absent from the catalog.
+final class QuestGraphUnresolvedPrerequisite extends QuestGraphFailure {
+  /// Identifies the dependent quest and its missing prerequisite.
+  const QuestGraphUnresolvedPrerequisite(this.questId, this.prerequisiteId);
+
+  /// The quest that needs the prerequisite.
+  final String questId;
+
+  /// The absent prerequisite quest.
+  final String prerequisiteId;
+
+  @override
+  String get message =>
+      'Unresolved prerequisite $prerequisiteId for quest $questId';
+}
+
+/// One or more prerequisite links form a cycle.
+final class QuestGraphCycle extends QuestGraphFailure {
+  /// Creates a failure for a cycle in the graph.
+  const QuestGraphCycle();
+
+  @override
+  String get message => 'Quest prerequisites contain a cycle';
+}
+
 /// A mode catalog's prerequisite graph, independent of player progress.
 final class QuestGraph {
   /// Builds a graph without changing the supplied [catalog].
   ///
-  /// Throws a [FormatException] for duplicate quest IDs, unresolved
+  /// Throws a [QuestGraphFailure] for duplicate quest IDs, unresolved
   /// prerequisite IDs or cycles. Catalog parsing does not build this graph.
   factory QuestGraph(ProgressCatalog catalog) {
     if (catalog.tasks.length != catalog.tasksById.length) {
       final seen = <String>{};
       for (final task in catalog.tasks) {
         if (!seen.add(task.id)) {
-          throw FormatException('Duplicate quest ID: ${task.id}');
+          throw QuestGraphDuplicateId(task.id);
         }
       }
     }
@@ -39,9 +90,7 @@ final class QuestGraph {
       for (final requirement in requirements) {
         final parent = catalog.tasksById[requirement.taskId];
         if (parent == null) {
-          throw FormatException(
-            'Unresolved prerequisite ${requirement.taskId} for quest ${task.id}',
-          );
+          throw QuestGraphUnresolvedPrerequisite(task.id, requirement.taskId);
         }
         final edge = QuestDependency._(task.id, requirement);
         view.edges.add(edge);
@@ -63,7 +112,7 @@ final class QuestGraph {
       }
     }
     if (ready.length != catalog.tasks.length) {
-      throw const FormatException('Quest prerequisites contain a cycle');
+      throw const QuestGraphCycle();
     }
 
     unlocks.updateAll((_, edges) => UnmodifiableListView(edges));

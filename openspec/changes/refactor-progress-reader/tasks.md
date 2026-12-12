@@ -28,8 +28,8 @@
 
 ## 4. Move quest interfaces below the UI
 
-- [ ] 4.1 Add failing cases for typed duplicate-ID, unresolved-prerequisite and cycle errors. Assert that the affected IDs and the `FormatException` interface remain available. Existing tree and Progress tests must still show the same recovery text and usable goal and loyalty data.
-- [ ] 4.2 Move `QuestViewInput` and its data-only helpers, and handle typed graph failures in Quests. Update all callers and tests. Run the focused graph, quest tree and Progress tests, including layout at the specified widths with bundled fonts.
+- [x] 4.1 Add failing cases for typed duplicate-ID, unresolved-prerequisite and cycle errors. Assert that the affected IDs and the `FormatException` interface remain available. Existing tree and Progress tests must still show the same recovery text and usable goal and loyalty data.
+- [x] 4.2 Move `QuestViewInput` and its data-only helpers, and handle typed graph failures in Quests. Update all callers and tests. Run the focused graph, quest tree and Progress tests, including layout at the specified widths with bundled fonts.
 
 ## Workflow follow-up
 
