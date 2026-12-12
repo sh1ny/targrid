@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | Only accepted catalog pictures can start a request | The asset host is allowed for each picture kind | `test/application/item_icon_cache_test.dart` | each picture kind sends only its catalog asset request | red |
 | Only accepted catalog pictures can start a request | Unapproved links send no request for any picture kind | `test/application/item_icon_cache_test.dart` | each picture kind rejects unapproved links without a request | red |
-| Only accepted catalog pictures can start a request | A picture redirect is not followed | `test/data/item_icon_client_test.dart` | a 302 is IconFailed and not followed | red |
+| Only accepted catalog pictures can start a request | A picture redirect is not followed | `test/data/item_icon_client_test.dart` | a 302 is IconFailed and not followed | green |
 | Portraits and quest pictures are fetched only while shown | Two shown copies share one download | `test/application/item_icon_cache_test.dart` | portrait and quest holds share only their own request | red |
 | Portraits and quest pictures are fetched only while shown | Refresh and hidden pictures send nothing | `test/application/app_services_item_icons_test.dart` | refreshing catalogs with picture links downloads no pictures | green |
 | Portraits and quest pictures are fetched only while shown | Releasing the last hold cancels a download | `test/application/item_icon_cache_test.dart` | only the last portrait or quest release cancels its request | red |
@@ -55,8 +55,8 @@
 
 ## 3. Distinguish picture connection failures
 
-- [ ] 3.1 Write fake-HTTP tests for transport error and timeout before and after headers. Drive deadlines with a fake clock. Prove the existing client cannot distinguish the two stages.
-- [ ] 3.2 Classify pre-header connection failures without changing redirects, validators, user agent, cancellation or limits. Check declared length, streamed length and exact-boundary acceptance. Run the client test file.
+- [x] 3.1 Write fake-HTTP tests for transport error and timeout before and after headers. Drive deadlines with a fake clock. Prove the existing client cannot distinguish the two stages.
+- [x] 3.2 Classify pre-header connection failures without changing redirects, validators, user agent, cancellation or limits. Check declared length, streamed length and exact-boundary acceptance. Run the client test file.
 
 ## 4. Extend the picture cache and preserve old files
 

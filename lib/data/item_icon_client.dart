@@ -80,8 +80,11 @@ final class IconNotModified extends ItemIconFetchResult {
 
 /// The request failed for [kind]; the caller applies its retry backoff.
 final class IconFailed extends ItemIconFetchResult {
-  const IconFailed(this.kind);
+  const IconFailed(this.kind, {this.connectionFailure = false});
   final IconFailureKind kind;
+
+  /// Whether transport failed or timed out before response headers arrived.
+  final bool connectionFailure;
 }
 
 /// The caller's cancel signal fired. This is never a failure.
@@ -105,14 +108,17 @@ class ItemIconClient {
   /// Fetches [link] once. Never throws: every outcome is a result.
   ///
   /// Completing [cancel] aborts the request and yields [IconCancelled].
+  /// A response body larger than [maxBytes] is rejected.
   Future<ItemIconFetchResult> fetch(
     Uri link, {
     String? etag,
     Future<void>? cancel,
+    int maxBytes = itemIconMaxBytes,
   }) async {
     final abort = Completer<void>();
     var cancelled = false;
     var timedOut = false;
+    var receivedHeaders = false;
     var finished = false;
     void abortNow() {
       if (!abort.isCompleted) abort.complete();
@@ -137,14 +143,24 @@ class ItemIconClient {
       )..followRedirects = false;
       request.headers.addAll({'User-Agent': userAgent, 'If-None-Match': ?etag});
       final response = await _client.send(request);
-      final result = await _read(response, abortNow);
+      if (cancelled) return const IconCancelled();
+      if (timedOut) {
+        return const IconFailed(
+          IconFailureKind.timeout,
+          connectionFailure: true,
+        );
+      }
+      receivedHeaders = true;
+      final result = await _read(response, maxBytes, abortNow);
       if (cancelled) return const IconCancelled();
       if (timedOut) return const IconFailed(IconFailureKind.timeout);
       return result;
     } on Object {
       if (cancelled) return const IconCancelled();
-      if (timedOut) return const IconFailed(IconFailureKind.timeout);
-      return const IconFailed(IconFailureKind.transport);
+      return IconFailed(
+        timedOut ? IconFailureKind.timeout : IconFailureKind.transport,
+        connectionFailure: !receivedHeaders,
+      );
     } finally {
       finished = true;
       timer.cancel();
@@ -154,6 +170,7 @@ class ItemIconClient {
 
   Future<ItemIconFetchResult> _read(
     http.StreamedResponse response,
+    int maxBytes,
     void Function() abortNow,
   ) async {
     final status = response.statusCode;
@@ -166,17 +183,17 @@ class ItemIconClient {
       abortNow();
       return const IconFailed(IconFailureKind.status);
     }
-    if ((response.contentLength ?? 0) > itemIconMaxBytes) {
+    if ((response.contentLength ?? 0) > maxBytes) {
       abortNow();
       return const IconFailed(IconFailureKind.oversize);
     }
     final body = BytesBuilder(copy: false);
     await for (final chunk in response.stream) {
-      body.add(chunk);
-      if (body.length > itemIconMaxBytes) {
+      if (chunk.length > maxBytes - body.length) {
         abortNow();
         return const IconFailed(IconFailureKind.oversize);
       }
+      body.add(chunk);
     }
     final bytes = body.takeBytes();
     final format = IconFormat.sniff(bytes);

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:targrid/data/item_icon_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -123,7 +124,9 @@ void main() {
       );
       final result = await ItemIconClient(client: seen).fetch(_link);
       expect(result, isA<IconFailed>());
-      expect((result as IconFailed).kind, IconFailureKind.redirect);
+      final failure = result as IconFailed;
+      expect(failure.kind, IconFailureKind.redirect);
+      expect(failure.connectionFailure, isFalse);
       expect(seen.requests, hasLength(1));
       expect(seen.requests.single.followRedirects, isFalse);
     });
@@ -136,13 +139,21 @@ void main() {
       expect((result as IconFailed).kind, IconFailureKind.status);
     });
 
-    test('a transport error is IconFailed', () async {
-      final client = ItemIconClient(
-        client: MockClient((_) async => throw http.ClientException('down')),
-      );
-      final result = await client.fetch(_link);
-      expect((result as IconFailed).kind, IconFailureKind.transport);
-    });
+    test(
+      'only transport errors before headers count as connection failures',
+      () async {
+        final error = http.ClientException('fixture disconnect');
+        for (final (client, beforeHeaders) in [
+          (MockClient((_) async => throw error), true),
+          (_RecordingClient((_) => _streamed(Stream.error(error), 200)), false),
+        ]) {
+          final result =
+              await ItemIconClient(client: client).fetch(_link) as IconFailed;
+          expect(result.kind, IconFailureKind.transport);
+          expect(result.connectionFailure, beforeHeaders);
+        }
+      },
+    );
 
     group('a body over 256 KiB aborts as IconFailed', () {
       test('by Content-Length', () async {
@@ -247,20 +258,23 @@ void main() {
       for (final body in [false, true]) {
         test(
           body ? 'while streaming the body' : 'before the response',
-          () async {
+          () => fakeAsync((clock) {
             final stalling = StallingHttpClient(
               stallPath: 'abc-icon.webp',
               body: body,
               responses: const {},
             );
-            final client = ItemIconClient(
-              client: stalling,
-              timeout: const Duration(milliseconds: 20),
-            );
-            final result = await client.fetch(_link);
-            expect((result as IconFailed).kind, IconFailureKind.timeout);
+            const timeout = Duration(seconds: 15);
+            final client = ItemIconClient(client: stalling, timeout: timeout);
+            ItemIconFetchResult? result;
+            unawaited(client.fetch(_link).then((value) => result = value));
+            clock.flushMicrotasks();
+            clock.elapse(timeout);
+            final failure = result as IconFailed;
+            expect(failure.kind, IconFailureKind.timeout);
+            expect(failure.connectionFailure, !body);
             expect(stalling.aborts, 1);
-          },
+          }),
         );
       }
     });

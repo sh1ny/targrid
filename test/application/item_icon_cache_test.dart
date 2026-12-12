@@ -51,6 +51,7 @@ class FakeItemIconClient implements ItemIconClient {
     Uri link, {
     String? etag,
     Future<void>? cancel,
+    int maxBytes = itemIconMaxBytes,
   }) {
     final call = FakeCall(link, etag);
     calls.add(call);
