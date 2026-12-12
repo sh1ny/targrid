@@ -630,7 +630,8 @@ void main() {
       ('UPDATE progress_events SET format_version = ?', [2]),
       ('UPDATE progress_events SET device_id = ?', ['wrong-device']),
       ('UPDATE progress_events SET occurred_at_ms = ?', [12345]),
-      ('UPDATE progress_events SET source_rank = ?', [1]),
+      ('UPDATE progress_events SET source_rank = ?', ['log']),
+      ('UPDATE progress_events SET source_rank = ?', ['unknown']),
       ('UPDATE progress_events SET undo_of = ?', ['wrong-link']),
       ('UPDATE progress_events SET entity_id = ?', ['wrong-target']),
       (

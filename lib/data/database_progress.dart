@@ -303,7 +303,7 @@ mixin _LocalProgressOperations on _$BlackgridDatabase
           row.read<String>('mode') != event.scope.mode.name ||
           row.read<String>('cycle_id') != event.scope.cycleId ||
           row.read<int>('occurred_at_ms') != event.occurredAtMs ||
-          row.read<int>('source_rank') != event.source.index ||
+          row.read<String>('source_rank') != event.source.name ||
           row.read<String>('device_id') != event.deviceId ||
           row.read<String>('entity_kind') != event.target.kind.name ||
           row.read<String>('entity_id') != event.target.id ||
@@ -425,7 +425,7 @@ mixin _LocalProgressOperations on _$BlackgridDatabase
           scope.mode.name,
           scope.cycleId,
           event.occurredAtMs,
-          event.source.index,
+          event.source.name,
           event.deviceId,
           event.target.kind.name,
           event.target.id,

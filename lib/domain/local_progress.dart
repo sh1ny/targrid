@@ -495,13 +495,19 @@ T _enumValue<T extends Enum>(List<T> values, Object? value) {
   throw const FormatException('Unknown enum tag');
 }
 
+int _sourcePrecedence(ProgressSource source) => switch (source) {
+  ProgressSource.manual => 0,
+  ProgressSource.log => 1,
+};
+
 /// Compares events by time, source rank, ordinal device ID and ordinal event ID.
 ///
 /// Log wins a source tie; a later occurrence always wins regardless of source.
 int compareProgressEvents(ProgressEvent a, ProgressEvent b) {
   final time = a.occurredAtMs.compareTo(b.occurredAtMs);
   if (time != 0) return time;
-  final source = a.source.index.compareTo(b.source.index);
+  final source = _sourcePrecedence(a.source)
+      .compareTo(_sourcePrecedence(b.source));
   if (source != 0) return source;
   final device = a.deviceId.compareTo(b.deviceId);
   if (device != 0) return device;

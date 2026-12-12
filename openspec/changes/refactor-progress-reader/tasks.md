@@ -4,10 +4,10 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| Named source migration preserves existing progress | Upgrade and reopen an existing ledger | `test/data/progress_rank_migration_test.dart` | v12 upgrade preserves history, winners, references and the next sequence | red |
-| Named source migration preserves existing progress | Unknown or inconsistent stored rank | `test/data/progress_rank_migration_test.dart` | v12 damaged ranks stay unavailable without blocking a healthy cycle | red |
-| Named source migration preserves existing progress | Old rank decodes to a known source | `test/data/progress_rank_migration_test.dart` | v12 accepted text and real ranks keep their winners | red |
-| Named source migration preserves existing progress | Interrupted migration | `test/data/progress_rank_migration_test.dart` | interruption before version commit keeps schema 12 and every event | red |
+| Named source migration preserves existing progress | Upgrade and reopen an existing ledger | `test/data/progress_rank_migration_test.dart` | v12 upgrade preserves history, winners, references and the next sequence | green |
+| Named source migration preserves existing progress | Unknown or inconsistent stored rank | `test/data/progress_rank_migration_test.dart` | v12 damaged ranks stay unavailable without blocking a healthy cycle | green |
+| Named source migration preserves existing progress | Old rank decodes to a known source | `test/data/progress_rank_migration_test.dart` | v12 accepted text and real ranks keep their winners | green |
+| Named source migration preserves existing progress | Interrupted migration | `test/data/progress_rank_migration_test.dart` | interruption before version commit keeps schema 12 and every event | green |
 | Database upgrade preserves existing application behavior | Upgrade and reopen | `test/data/migration_test.dart` | schema 7 upgrades to the current schema with empty progress storage | green |
 | Database upgrade preserves existing application behavior | Upgrade with recorded progress | `test/data/migration_test.dart` | schema 8 upgrades preserving progress ledger and user records | green |
 | Database upgrade preserves existing application behavior | Newer database | `test/data/migration_test.dart` | newer schema refuses without downgrade reset deletion or byte mutation | green |
@@ -23,8 +23,8 @@
 
 ## 3. Migrate stored source names
 
-- [ ] 3.1 Verify A1 with a fixture from generated schema 12 in a temporary directory, including a connection with foreign keys on and an injected failure after the copy but before the version commit. Write and run the four failing migration tests in the test map. Compare the old and new histories, winner IDs, revisions, wipe and receipt links, and next sequence. Include both real source names, equal-time precedence, device and event ID ties, clear, multiple modes and cycles, unknown and mismatched ranks, accepted legacy text and real values, non-finite REAL and malformed UTF-8. Never open the player profile database.
-- [ ] 3.2 Implement D3 and preserve C3 in the store and delta spec. Generate the current Drift model and v13 fixture. Use a valid mismatching name in the ledger corruption test. Run the migration and ledger tests, including earlier schemas, newer-schema refusal, reopen, append and scoped Undo. Mark the verified migration rows green.
+- [x] 3.1 Verify A1 with a fixture from generated schema 12 in a temporary directory, including a connection with foreign keys on and an injected failure after the copy but before the version commit. Write and run the four failing migration tests in the test map. Compare the old and new histories, winner IDs, revisions, wipe and receipt links, and next sequence. Include both real source names, equal-time precedence, device and event ID ties, clear, multiple modes and cycles, unknown and mismatched ranks, accepted legacy text and real values, non-finite REAL and malformed UTF-8. Never open the player profile database.
+- [x] 3.2 Implement D3 and preserve C3 in the store and delta spec. Generate the current Drift model and v13 fixture. Use a valid mismatching name in the ledger corruption test. Run the migration and ledger tests, including earlier schemas, newer-schema refusal, reopen, append and scoped Undo. Mark the verified migration rows green.
 
 ## 4. Move quest interfaces below the UI
 

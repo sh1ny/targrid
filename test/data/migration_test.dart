@@ -164,7 +164,12 @@ void main() {
           final rows = await db.customSelect('SELECT * FROM $table').get();
           expect(
             rows.map((row) => row.data).toList(),
-            retained[table],
+            table == 'progress_events'
+                ? [
+                    for (final row in retained[table]!)
+                      {...row, 'source_rank': 'log'},
+                  ]
+                : retained[table],
             reason: table,
           );
         }
@@ -366,7 +371,7 @@ void main() {
       'pve',
       'cycle-7',
       123,
-      0,
+      'manual',
       'device-7',
       'task',
       'task-7',
@@ -380,7 +385,7 @@ void main() {
         'pvp',
         'cycle-7',
         123,
-        0,
+        'manual',
         'device-7',
         'task',
         'task-7',
