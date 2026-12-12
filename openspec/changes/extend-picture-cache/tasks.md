@@ -46,7 +46,7 @@
 
 ## 1. Amend the picture architecture decision
 
-- [ ] 1.1 Write ADR-0069 and update the architecture index and affected cache descriptions. Record C1, C2, C4, C5 and C6. Leave ADR-0022 intact. Preserve C3 in the reviewed delta.
+- [x] 1.1 Write ADR-0069 and update the architecture index and affected cache descriptions. Record C1, C2, C4, C5 and C6. Leave ADR-0022 intact. Preserve C3 in the reviewed delta.
 
 ## 2. Retain the optional links
 
