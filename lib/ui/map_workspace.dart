@@ -194,8 +194,6 @@ class MapWorkspaceState extends State<MapWorkspace> {
 
   /// Where the mouse last hovered over the map, or `null` once it left.
   ViewportPoint? _hoverPoint;
-  String? _selectedPin;
-  String? _selectedPinMapId;
   FocusNode? _ownedCanvasFocus;
   FocusNode get _focus =>
       widget.canvasFocus ??
@@ -221,7 +219,6 @@ class MapWorkspaceState extends State<MapWorkspace> {
   void initState() {
     super.initState();
     maps.addListener(_rehover);
-    maps.addListener(_dropPinForMarker);
     maps.addListener(_syncFloorRail);
     final services = widget.services;
     services.manualProgress.addListener(_syncQuestFilter);
@@ -235,7 +232,6 @@ class MapWorkspaceState extends State<MapWorkspace> {
   @override
   void dispose() {
     maps.removeListener(_rehover);
-    maps.removeListener(_dropPinForMarker);
     maps.removeListener(_syncFloorRail);
     final services = widget.services;
     services.manualProgress.removeListener(_syncQuestFilter);
@@ -262,14 +258,6 @@ class MapWorkspaceState extends State<MapWorkspace> {
     );
   }
 
-  List<CustomPin> get pins => widget.services.settings.pins
-      .where((pin) => pin.mapId == maps.selectedMapId)
-      .toList();
-
-  bool _isVisiblePin(CustomPin pin) =>
-      pin.mapId == maps.selectedMapId &&
-      widget.services.settings.settings.markerFilters['CustomPins'] != false;
-
   bool get _canvasAvailable => maps.preparedMap != null && !maps.unavailable;
 
   /// Whether the Map picker currently owns the keyboard.
@@ -286,7 +274,7 @@ class MapWorkspaceState extends State<MapWorkspace> {
       MapCanvasCommand.addPin => !widget.services.settings.busy,
       MapCanvasCommand.browse =>
         maps.visibleMarkers().isNotEmpty ||
-            widget.services.settings.pins.any(_isVisiblePin),
+            (maps.showSavedPins && maps.savedPinsOnMap.isNotEmpty),
       MapCanvasCommand.floorUp => _canStep(1),
       MapCanvasCommand.floorDown => _canStep(-1),
       MapCanvasCommand.autoFloor =>
@@ -334,32 +322,9 @@ class MapWorkspaceState extends State<MapWorkspace> {
   ViewportPoint get _viewportCenter =>
       ViewportPoint(maps.viewportSize.width / 2, maps.viewportSize.height / 2);
 
-  /// Clears the selected pin once a marker is selected from outside the
-  /// workspace, such as a Raid row, so only one thing is selected.
-  ///
-  /// The workspace's own pin selections clear the marker first, so they never
-  /// reach this with a marker selected.
-  void _dropPinForMarker() {
-    if (_selectedPin == null || !mounted) return;
-    if (maps.selectedMarkerProjection == null) return;
-    setState(() {
-      _selectedPin = null;
-      _selectedPinMapId = null;
-    });
-  }
-
-  void _selectMarker(String? id) {
+  void _closeSelection() {
     _focus.requestFocus();
-    maps.setSelectedMarker(id);
-    setState(() {
-      _selectedPin = null;
-      _selectedPinMapId = null;
-    });
-  }
-
-  void _closeMarker() {
-    _focus.requestFocus();
-    maps.setSelectedMarker(null);
+    maps.clearSelection();
   }
 
   void _dismissFloat(MapAnswerFloat target) {
@@ -374,12 +339,8 @@ class MapWorkspaceState extends State<MapWorkspace> {
       return KeyEventResult.ignored;
     }
     if (event is KeyRepeatEvent) return KeyEventResult.handled;
-    if (maps.selectedMarkerProjection != null) {
-      _closeMarker();
-      return KeyEventResult.handled;
-    }
-    if (_selectedPin != null) {
-      _closePin();
+    if (maps.dismissCanvasSelection()) {
+      _focus.requestFocus();
       return KeyEventResult.handled;
     }
     if (!widget.showAnswer) return KeyEventResult.ignored;
@@ -567,42 +528,19 @@ class MapWorkspaceState extends State<MapWorkspace> {
 
   void _select(ViewportPoint point) {
     _focus.requestFocus();
-    final marker = maps.hitTestMarker(
-      point,
-      radius: 22,
-      hoveredMarkerId: _liveHover,
-    );
-    String? pinId;
-    if (widget.services.settings.settings.markerFilters['CustomPins'] !=
-        false) {
-      var distance = 22.0 * 22;
-      for (final pin in pins) {
-        final anchor = maps.projectPin(pin);
-        if (anchor == null) continue;
-        final dx = anchor.x - point.x, dy = anchor.y - point.y;
-        final next = dx * dx + dy * dy;
-        if (next <= distance) {
-          distance = next;
-          pinId = pin.id;
-        }
-      }
-    }
-    maps.setSelectedMarker(pinId == null ? marker?.marker.id : null);
-    setState(() {
-      _selectedPin = pinId;
-      _selectedPinMapId = pinId == null ? null : maps.selectedMapId;
-    });
+    maps.selectAt(point, hoveredMarkerId: _liveHover);
   }
 
   Future<void> _browse() async {
-    final visible = maps.visibleMarkers();
-    final visiblePins = widget.services.settings.pins
-        .where(_isVisiblePin)
-        .toList();
-    if (visible.isEmpty && visiblePins.isEmpty) return;
     final mapId = maps.selectedMapId;
+    if (mapId == null) return;
+    final visible = maps.visibleMarkers();
+    final visiblePins = maps.showSavedPins
+        ? maps.savedPinsOnMap.toList()
+        : const <CustomPin>[];
+    if (visible.isEmpty && visiblePins.isEmpty) return;
     final generation = maps.contentGeneration;
-    final id = await showModalBottomSheet<String>(
+    final target = await showModalBottomSheet<MapSelection>(
       context: context,
       showDragHandle: true,
       builder: (context) => SizedBox(
@@ -626,15 +564,17 @@ class MapWorkspaceState extends State<MapWorkspace> {
                     return MarkerBrowserRow(
                       title: marker.name,
                       subtitle: markerCategoryLabel(marker.filterKey),
-                      onTap: () =>
-                          Navigator.pop(context, 'marker:${marker.id}'),
+                      onTap: () => Navigator.pop(
+                        context,
+                        MapMarkerSelection(mapId, marker.id),
+                      ),
                     );
                   }
-                  final pin = visiblePins[index - visible.length.toInt()];
+                  final pin = visiblePins[index - visible.length];
                   return MarkerBrowserRow(
                     title: pin.label,
                     subtitle: 'Saved pin',
-                    onTap: () => Navigator.pop(context, 'pin:${pin.id}'),
+                    onTap: () => Navigator.pop(context, MapPinSelection(pin)),
                   );
                 },
               ),
@@ -643,29 +583,11 @@ class MapWorkspaceState extends State<MapWorkspace> {
         ),
       ),
     );
-    if (!mounted ||
-        !_canvasAvailable ||
-        mapId != maps.selectedMapId ||
-        generation != maps.contentGeneration ||
-        id == null) {
-      return;
+    if (mounted &&
+        target != null &&
+        maps.selectBrowserTarget(target, generation)) {
+      _focus.requestFocus();
     }
-    if (id.startsWith('marker:') &&
-        !maps.visibleMarkers().any(
-          (marker) => marker.marker.id == id.substring(7),
-        )) {
-      return;
-    }
-    if (id.startsWith('pin:') &&
-        !pins.any((pin) => pin.id == id.substring(4) && _isVisiblePin(pin))) {
-      return;
-    }
-    _focus.requestFocus();
-    maps.setSelectedMarker(id.startsWith('marker:') ? id.substring(7) : null);
-    setState(() {
-      _selectedPin = id.startsWith('pin:') ? id.substring(4) : null;
-      _selectedPinMapId = _selectedPin == null ? null : mapId;
-    });
   }
 
   MapShortcuts get _bindings => widget.services.settings.settings.mapShortcuts;
@@ -724,15 +646,8 @@ class MapWorkspaceState extends State<MapWorkspace> {
     } else if (key == LogicalKeyboardKey.enter) {
       _browse();
     } else if (key == LogicalKeyboardKey.delete) {
-      if (_selectedPinMapId == maps.selectedMapId &&
-          !widget.services.settings.busy) {
-        for (final pin in pins) {
-          if (pin.id == _selectedPin && _isVisiblePin(pin)) {
-            _removePin(pin);
-            break;
-          }
-        }
-      }
+      final pin = maps.selectedPin;
+      if (pin != null && !widget.services.settings.busy) _removePin(pin);
     } else {
       return KeyEventResult.ignored;
     }
@@ -851,14 +766,6 @@ class MapWorkspaceState extends State<MapWorkspace> {
     );
     _floorToastTimer = Timer(const Duration(milliseconds: 2600), () {
       setState(() => _floorToast = null);
-    });
-  }
-
-  void _closePin() {
-    _focus.requestFocus();
-    setState(() {
-      _selectedPin = null;
-      _selectedPinMapId = null;
     });
   }
 
@@ -1019,7 +926,7 @@ class MapWorkspaceState extends State<MapWorkspace> {
             TextButton.icon(
               key: const Key('map-pin-close'),
               style: style,
-              onPressed: _closePin,
+              onPressed: _closeSelection,
               icon: const Icon(Icons.close, size: 16),
               label: const Text('Close'),
             ),
@@ -1056,7 +963,7 @@ class MapWorkspaceState extends State<MapWorkspace> {
     ).build('map-artwork-state');
   }
 
-  _MapStateNote? _markerNote(List<CustomPin> mapPins, bool showPins) {
+  _MapStateNote? _markerNote(Iterable<CustomPin> mapPins, bool showPins) {
     final (reason: initial, :offKeys) = maps.markerAvailability;
     if (initial == MapMarkerAvailability.matches) return null;
     var reason = initial;
@@ -1122,10 +1029,9 @@ class MapWorkspaceState extends State<MapWorkspace> {
       final checkingArtwork =
           selectedId != null &&
           widget.services.artwork?.statusFor(selectedId).checkingSaved == true;
-      final mapPins = pins;
-      final showPins =
-          widget.services.settings.settings.markerFilters['CustomPins'] !=
-          false;
+      final mapPins = maps.savedPinsOnMap;
+      final showPins = maps.showSavedPins;
+      final generation = maps.contentGeneration;
       final hasScene = canvasAvailable && maps.scene != null;
       final openArtwork = widget.services.artwork == null
           ? null
@@ -1145,14 +1051,7 @@ class MapWorkspaceState extends State<MapWorkspace> {
           ? maps.selectedMarkerProjection
           : null;
       final selected = selectedProjection?.marker;
-      CustomPin? selectedPin;
-      if (canvasAvailable &&
-          _selectedPinMapId == maps.selectedMapId &&
-          showPins) {
-        for (final pin in mapPins) {
-          if (pin.id == _selectedPin) selectedPin = pin;
-        }
-      }
+      final selectedPin = canvasAvailable ? maps.selectedPin : null;
       return LayoutBuilder(
         builder: (context, constraints) {
           final size = Size(constraints.maxWidth, constraints.maxHeight);
@@ -1328,7 +1227,7 @@ class MapWorkspaceState extends State<MapWorkspace> {
                                     key: ValueKey(selected!.id),
                                     presentation: marker,
                                     anchor: anchor!,
-                                    onClose: _closeMarker,
+                                    onClose: _closeSelection,
                                   ),
                                 ),
                               ),
@@ -1421,15 +1320,19 @@ class MapWorkspaceState extends State<MapWorkspace> {
                                       selectedMarker: selected?.id,
                                       hoveredMarker: _liveHover,
                                       selectedPin: selectedPin?.id,
-                                      selectMarker: _selectMarker,
+                                      selectMarker: (id) {
+                                        if (generation ==
+                                                maps.contentGeneration &&
+                                            maps.setSelectedMarker(id)) {
+                                          _focus.requestFocus();
+                                        }
+                                      },
                                       selectPin: (id) {
-                                        _focus.requestFocus();
-                                        maps.setSelectedMarker(null);
-                                        setState(() {
-                                          _selectedPin = id;
-                                          _selectedPinMapId =
-                                              maps.selectedMapId;
-                                        });
+                                        if (generation ==
+                                                maps.contentGeneration &&
+                                            maps.selectPin(id)) {
+                                          _focus.requestFocus();
+                                        }
                                       },
                                     ),
                                   ),
@@ -1513,7 +1416,7 @@ class _MapPainter extends CustomPainter {
   }) : super(repaint: Listenable.merge([maps, markerIcons]));
   final MapController maps;
   final MapMarkerIcons markerIcons;
-  final List<CustomPin> pins;
+  final Iterable<CustomPin> pins;
   final bool showPins;
   final String? selectedMarker;
   final String? hoveredMarker;
