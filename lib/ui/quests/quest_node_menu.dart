@@ -3,11 +3,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../application/local_progress_access.dart';
 import '../../application/quest_tree_controller.dart';
+import '../../application/quest_view_input.dart';
 import '../../domain/local_progress.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import 'quest_edit_feedback.dart';
-import 'quest_tree_layout.dart';
 import 'quest_visuals.dart';
 
 typedef _OpenQuestMenu = ({

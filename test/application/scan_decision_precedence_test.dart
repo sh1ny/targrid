@@ -1,6 +1,7 @@
 import 'package:targrid/application/catalog_controller.dart';
 import 'package:targrid/application/history_controller.dart';
 import 'package:targrid/application/progress_authority.dart';
+import 'package:targrid/application/progress_reader.dart';
 import 'package:targrid/application/scan_correction.dart';
 import 'package:targrid/application/scan_decision_feed.dart';
 import 'package:targrid/application/session_scan_state.dart';
@@ -203,11 +204,10 @@ void main() {
           ..snapshot = snapshot
           ..status = CatalogStatus.current;
     access = FakeProgressAccess(winners: _progressWinners());
-    progress = ProgressAuthority(
-      access: access,
-      modeChanges: catalog,
-      mode: () => catalog.mode,
-    );
+    final reader = ProgressReader(access: access, catalog: catalog);
+    addTearDown(access.dispose);
+    addTearDown(reader.dispose);
+    progress = ProgressAuthority(reader);
     await progressPublished(progress);
     history = HistoryController(database);
     selection = SelectionController(

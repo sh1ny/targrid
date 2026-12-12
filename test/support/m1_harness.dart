@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:targrid/application/app_services.dart';
 import 'package:targrid/application/item_icon_cache.dart';
-import 'package:targrid/application/progress_authority.dart';
+import 'package:targrid/application/progress_reader.dart';
 import 'package:targrid/data/database.dart';
 import 'package:targrid/data/scan_frame_recorder.dart';
 import 'package:targrid/domain/catalog.dart';

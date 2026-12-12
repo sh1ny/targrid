@@ -1,5 +1,6 @@
 import 'dart:ui';
 
+import 'package:targrid/application/quest_view_input.dart';
 import 'package:targrid/ui/quests/quest_tree_layout.dart';
 import 'package:targrid_progress/targrid_progress.dart';
 import 'package:flutter_test/flutter_test.dart';

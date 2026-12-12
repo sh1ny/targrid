@@ -1,6 +1,6 @@
 import 'dart:ui';
 
-import 'quest_tree_layout.dart';
+import '../../application/quest_view_input.dart';
 
 /// A key move within the graph's single tab stop.
 enum QuestMove { up, down, left, right, home, end }

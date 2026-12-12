@@ -6,10 +6,10 @@ import 'package:flutter/foundation.dart';
 import '../domain/catalog.dart';
 import '../domain/local_progress.dart';
 import '../domain/number_text.dart';
-import '../ui/quests/quest_tree_layout.dart';
 import 'catalog_controller.dart';
 import 'local_progress_access.dart';
 import 'manual_progress_controller.dart';
+import 'quest_view_input.dart';
 
 /// Whether the Quests area has a graph to display.
 sealed class QuestAreaState {
@@ -138,16 +138,10 @@ final class QuestEditNotice {
 /// [ManualProgressController].
 final class QuestTreeController extends ChangeNotifier {
   /// Observes the effective catalog and recorded progress.
-  QuestTreeController({
-    required CatalogController catalog,
-    required this.progress,
-  }) : _catalog = catalog {
-    progress.addListener(_progressChanged);
-    catalog.addListener(_catalogChanged);
+  QuestTreeController({required this.progress}) {
+    progress.addListener(_sync);
     _sync();
   }
-
-  final CatalogController _catalog;
 
   /// The single authority for displayed progress and quest state edits.
   final ManualProgressController progress;
@@ -495,22 +489,13 @@ final class QuestTreeController extends ChangeNotifier {
     field: ProgressField.state,
   );
 
-  void _catalogChanged() {
-    if (identical(_snapshot, _catalog.snapshot) && _status == _catalog.status) {
-      return;
-    }
-    _sync();
-  }
-
-  void _progressChanged() => _sync();
-
   void _sync() {
     final mode = progress.mode;
     final source = progress.progressCatalog;
     final rebuild = mode != _mode || !identical(_source, source);
     _mode = mode;
-    _snapshot = _catalog.snapshot;
-    _status = _catalog.status;
+    _snapshot = progress.catalog.snapshot;
+    _status = progress.catalog.status;
     _projectionCurrent = progress.projectionCurrent;
     final scope = progress.writeScope;
     if (_failed.isNotEmpty && _writeScope != scope) _failed.clear();
@@ -555,14 +540,12 @@ final class QuestTreeController extends ChangeNotifier {
     final QuestGraph graph;
     try {
       graph = QuestGraph(source);
-    } on FormatException catch (error) {
-      _graphError = switch (error.message) {
-        final String reason when reason.startsWith('Duplicate quest ID:') =>
-          'Two quests share one ID.',
-        final String reason
-            when reason.startsWith('Unresolved prerequisite ') =>
+    } on QuestGraphFailure catch (error) {
+      _graphError = switch (error) {
+        QuestGraphDuplicateId() => 'Two quests share one ID.',
+        QuestGraphUnresolvedPrerequisite() =>
           "A quest needs a quest that isn't in this data.",
-        _ => 'The prerequisite list loops back on itself.',
+        QuestGraphCycle() => 'The prerequisite list loops back on itself.',
       };
       return;
     }
@@ -687,8 +670,7 @@ final class QuestTreeController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    progress.removeListener(_progressChanged);
-    _catalog.removeListener(_catalogChanged);
+    progress.removeListener(_sync);
     super.dispose();
   }
 }

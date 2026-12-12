@@ -217,8 +217,8 @@ void main() {
     await services.settings.setMode(GameMode.pvp);
     await services.mapSession.initialize();
     await services.localProgress.ready;
+    await services.database.commitCatalog(fixtureCatalog());
     await services.catalog.setMode(GameMode.pvp);
-    services.catalog.snapshot = fixtureCatalog();
     services.manualProgress.attach();
     addTearDown(services.manualProgress.detach);
     return services;

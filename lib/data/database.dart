@@ -203,7 +203,7 @@ class ProgressEvents extends Table {
   TextColumn get mode => text()();
   TextColumn get cycleId => text()();
   IntColumn get occurredAtMs => integer()();
-  IntColumn get sourceRank => integer()();
+  TextColumn get sourceRank => text()();
   TextColumn get deviceId => text()();
   TextColumn get entityKind => text()();
   TextColumn get entityId => text()();
@@ -335,16 +335,27 @@ class BlackgridDatabase extends _$BlackgridDatabase
   factory BlackgridDatabase.open(File file) =>
       BlackgridDatabase(NativeDatabase.createInBackground(file));
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
     onUpgrade: (m, from, to) async {
       if (from > to) throw NewerDatabaseException(onDisk: from, supported: to);
-      if (from < 1 || to != 12 || from >= to) {
+      if (from < 1 || to != 13 || from >= to) {
         throw StateError('Unsupported database upgrade.');
       }
+      // The event table is referenced by heads and task receipts. SQLite
+      // ignores attempts to change this pragma inside the transaction.
+      if (from >= 8) await customStatement('PRAGMA foreign_keys = OFF');
       await transaction(() async {
+        final version = (await customSelect(
+          'PRAGMA user_version',
+        ).getSingle()).read<int>('user_version');
+        // Another connection can finish migrating before this one takes the lock.
+        if (version == to) return;
+        if (version > to) {
+          throw NewerDatabaseException(onDisk: version, supported: to);
+        }
         if (from < 2) await m.createTable(importRecords);
         if (from < 3) await m.createTable(itemIconRecords);
         if (from < 4) {
@@ -380,12 +391,115 @@ class BlackgridDatabase extends _$BlackgridDatabase
         if (from < 12) {
           await m.addColumn(catalogRecords, catalogRecords.sourceCache);
         }
+        if (from >= 8) await _migrateProgressSourceRanks(m);
+        // Keep version and data in the same commit, rather than relying on
+        // Drift's later version write after the upgrade callback returns.
+        await customStatement('PRAGMA user_version = $to');
       });
     },
     beforeOpen: (details) async {
       await customStatement('PRAGMA foreign_keys = ON');
     },
   );
+
+  Future<void> _migrateProgressSourceRanks(Migrator m) async {
+    final oldSequence = await customSelect(
+      "SELECT seq FROM sqlite_sequence WHERE name = 'progress_events'",
+    ).getSingleOrNull();
+    await customStatement('''
+      CREATE TEMP TABLE progress_rank_v12 (
+        sequence INTEGER PRIMARY KEY,
+        source_name TEXT NOT NULL
+      )
+    ''');
+    int? after;
+    while (true) {
+      final rows = await customSelect(
+        '''
+        SELECT sequence,
+          CASE typeof(source_rank) WHEN 'text' THEN CAST(source_rank AS BLOB) END AS text_bytes,
+          CASE typeof(source_rank) WHEN 'real' THEN source_rank END AS real_rank
+        FROM progress_events
+        WHERE ${after == null ? '' : 'sequence > ? AND '}typeof(source_rank) IN ('text', 'real')
+        ORDER BY sequence LIMIT ?
+        ''',
+        variables: [
+          if (after != null) Variable(after),
+          const Variable(progressPageLimit),
+        ],
+      ).get();
+      for (final row in rows) {
+        after = row.read<int>('sequence');
+        final name = _legacyProgressSourceName(row);
+        if (name != null) {
+          await customStatement('INSERT INTO progress_rank_v12 VALUES (?, ?)', [
+            after,
+            name,
+          ]);
+        }
+      }
+      if (rows.length < progressPageLimit) break;
+    }
+    await m.alterTable(
+      TableMigration(
+        progressEvents,
+        columnTransformer: {
+          progressEvents.sourceRank: const CustomExpression<String>('''
+            CASE
+              WHEN typeof(source_rank) = 'integer' AND source_rank = 0 THEN 'manual'
+              WHEN typeof(source_rank) = 'integer' AND source_rank = 1 THEN 'log'
+              ELSE coalesce(
+                (SELECT source_name FROM progress_rank_v12 AS legacy
+                 WHERE legacy.sequence = progress_events.sequence),
+                'invalid-v12:' || typeof(source_rank) || ':' ||
+                  CASE typeof(source_rank)
+                    WHEN 'real' THEN printf('%!.26g', source_rank)
+                    WHEN 'integer' THEN CAST(source_rank AS TEXT)
+                    ELSE hex(CAST(source_rank AS BLOB))
+                  END
+              )
+            END
+            '''),
+        },
+      ),
+    );
+    await customStatement('DROP TABLE temp.progress_rank_v12');
+    if (oldSequence != null) {
+      final highWater = oldSequence.read<int>('seq');
+      final updated = await customUpdate(
+        "UPDATE sqlite_sequence SET seq = max(seq, ?) WHERE name = 'progress_events'",
+        variables: [Variable(highWater)],
+      );
+      if (updated == 0) {
+        await customStatement(
+          "INSERT INTO sqlite_sequence (name, seq) VALUES ('progress_events', ?)",
+          [highWater],
+        );
+      }
+    }
+  }
+
+  static String? _legacyProgressSourceName(QueryRow row) {
+    final int? ordinal;
+    try {
+      final text = row.readNullable<Uint8List>('text_bytes');
+      // Schema 12 used Drift's integer decoder, including its real-number
+      // truncation and Dart integer parsing for text. Invalid text must not
+      // make the SELECT itself fail, so SQLite returns its bytes instead.
+      ordinal = text == null
+          ? row.read<int>('real_rank')
+          : int.tryParse(utf8.decode(text));
+    } on FormatException {
+      return null;
+    } on UnsupportedError {
+      return null; // SQLite REAL can hold infinity, which has no integer form.
+    }
+    return switch (ordinal) {
+      0 => 'manual',
+      1 => 'log',
+      _ => null,
+    };
+  }
 
   /// Durably claims the original raid start [id] before moving screenshots.
   ///

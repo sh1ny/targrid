@@ -1,6 +1,7 @@
 import 'package:targrid/application/catalog_controller.dart';
 import 'package:targrid/application/history_controller.dart';
 import 'package:targrid/application/progress_authority.dart';
+import 'package:targrid/application/progress_reader.dart';
 import 'package:targrid/application/scan_coordinator.dart';
 import 'package:targrid/application/scan_decision_feed.dart';
 import 'package:targrid/application/scan_epoch.dart';
@@ -112,11 +113,11 @@ void main() {
           ..mode = GameMode.pvp
           ..snapshot = _snapshot()
           ..status = CatalogStatus.current;
-    progress = ProgressAuthority(
-      access: FakeProgressAccess(winners: localWinners()),
-      modeChanges: catalog,
-      mode: () => catalog.mode,
-    );
+    final access = FakeProgressAccess(winners: localWinners());
+    final reader = ProgressReader(access: access, catalog: catalog);
+    addTearDown(access.dispose);
+    addTearDown(reader.dispose);
+    progress = ProgressAuthority(reader);
     await progressPublished(progress);
     history = HistoryController(database);
     epoch = FakeScanEpochReader(e0);

@@ -1,6 +1,8 @@
+import 'package:targrid/application/catalog_controller.dart';
 import 'package:targrid/application/local_progress_access.dart';
 import 'package:targrid/application/manual_progress_controller.dart';
-import 'package:targrid/application/raid_timers_controller.dart';
+import 'package:targrid/application/progress_reader.dart';
+import 'package:targrid/data/quest_corrections.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/local_progress.dart';
 import 'package:targrid/domain/local_progress_store.dart';
@@ -42,17 +44,7 @@ const _task = ProgressTarget(
   field: ProgressField.state,
 );
 
-class _Mode extends ChangeNotifier {
-  _Mode(this.value);
-  GameMode value;
-
-  void set(GameMode next) {
-    value = next;
-    notifyListeners();
-  }
-}
-
-class _Catalog extends ChangeNotifier implements RaidTimerCatalogSource {
+class _Catalog extends ChangeNotifier implements ProgressCatalogSource {
   _Catalog(this.mode, {List<CatalogTraderLevels>? traders}) {
     snapshot = CatalogSnapshot(
       mode: mode,
@@ -86,6 +78,15 @@ class _Catalog extends ChangeNotifier implements RaidTimerCatalogSource {
   GameMode mode;
   @override
   CatalogSnapshot? snapshot;
+  @override
+  CatalogStatus get status => CatalogStatus.current;
+  @override
+  QuestCatalogView? get questView => null;
+
+  void setMode(GameMode next) {
+    mode = next;
+    notifyListeners();
+  }
 }
 
 class _Access extends ChangeNotifier implements LocalProgressAccess {
@@ -115,6 +116,7 @@ class _Access extends ChangeNotifier implements LocalProgressAccess {
       lastFolder: null,
       updatedAtMs: 0,
     );
+    notifyListeners();
   }
 
   ProgressEvent seed(
@@ -211,26 +213,20 @@ class _Access extends ChangeNotifier implements LocalProgressAccess {
 
 class _Rig {
   _Rig(GameMode initialMode, {List<CatalogTraderLevels>? traders})
-    : mode = _Mode(initialMode),
-      catalog = _Catalog(initialMode, traders: traders) {
-    controller = ManualProgressController(
-      access: access,
-      catalog: catalog,
-      modeChanges: mode,
-      effectiveMode: () => mode.value,
-    );
+    : catalog = _Catalog(initialMode, traders: traders) {
+    controller = ManualProgressController(access: access, reader: reader);
   }
 
   final _Access access = _Access();
-  final _Mode mode;
   final _Catalog catalog;
+  late final reader = ProgressReader(access: access, catalog: catalog);
   late final ManualProgressController controller;
 
   void dispose() {
     controller.dispose();
+    reader.dispose();
     access.dispose();
     catalog.dispose();
-    mode.dispose();
   }
 }
 
@@ -310,7 +306,7 @@ void main() {
       '17',
     );
 
-    rig.mode.set(GameMode.pvp);
+    rig.catalog.setMode(GameMode.pvp);
     await tester.pumpAndSettle();
     expect(find.textContaining('PvP'), findsOneWidget);
     expect(

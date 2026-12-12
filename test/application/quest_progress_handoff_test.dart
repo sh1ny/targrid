@@ -205,11 +205,7 @@ class _HeldQueue {
 }
 
 ProgressAuthority _rawAuthority(QuestTestRig rig) {
-  final authority = ProgressAuthority(
-    access: rig.log,
-    modeChanges: rig.catalog,
-    mode: () => rig.catalog.mode,
-  );
+  final authority = ProgressAuthority(rig.reader);
   addTearDown(authority.dispose);
   return authority;
 }
@@ -535,15 +531,9 @@ void main() {
   test(
     'quest handoff leaves the keep-sell result based on raw state',
     () async {
-      final rig = await _rig();
-      await _append(rig, [
-        _state(
-          rig,
-          'provisional-done',
-          _local,
-          const ProgressTaskState(ProgressTaskStatus.finished),
-        ),
-      ]);
+      final rig = await _rig(official: false);
+      await rig.manual.setTaskState(_local, ProgressTaskStatus.finished);
+      await rig.refresh(_source());
       await _waitFor(rig, ProgressTaskStatus.finished);
       final authority = _rawAuthority(rig);
       await _waitUntilPublished(
@@ -576,15 +566,9 @@ void main() {
   test(
     'a provisional started state does not emit a spoken quest reminder',
     () async {
-      final rig = await _rig();
-      await _append(rig, [
-        _state(
-          rig,
-          'provisional-start',
-          _local,
-          const ProgressTaskState(ProgressTaskStatus.started),
-        ),
-      ]);
+      final rig = await _rig(official: false);
+      await rig.manual.setTaskState(_local, ProgressTaskStatus.started);
+      await rig.refresh(_source());
       await _waitFor(rig, ProgressTaskStatus.started);
       final authority = _rawAuthority(rig);
       await _waitUntilPublished(

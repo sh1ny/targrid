@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:targrid/application/progress_authority.dart';
+import 'package:targrid/application/progress_reader.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/ui/evidence_panels.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';

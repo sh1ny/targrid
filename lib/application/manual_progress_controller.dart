@@ -1,17 +1,14 @@
-import 'dart:async';
-
 import 'package:targrid_progress/targrid_progress.dart';
 import 'package:flutter/foundation.dart';
 
-import '../data/quest_corrections.dart';
 import '../domain/catalog.dart';
 import '../domain/local_progress.dart';
 import '../domain/local_progress_store.dart';
 import '../domain/objective_progress.dart';
 import '../domain/quest_state_aliases.dart';
 import 'local_progress_access.dart';
+import 'progress_reader.dart';
 import 'quest_checklist.dart';
-import 'raid_timers_controller.dart';
 
 /// The player level register.
 const playerLevelTarget = ProgressTarget(
@@ -119,66 +116,31 @@ String _failureMessage(ProgressStoreFailure failure) => switch (failure) {
   ProgressScopeChanged() => 'The active progress scope has changed.',
 };
 
-/// Projects the effective mode's local progress and validates manual entries.
-///
-/// Reads are limited to one in flight while attached. Changes arriving during
-/// that read are coalesced into one further read of the current mode.
+/// Validates manual edits and presents the shared progress reader's results.
 class ManualProgressController extends ChangeNotifier {
-  /// Creates a controller over the shared progress queue and effective mode.
-  ///
-  /// [questView] reads the optional derived catalog and task-state identities.
-  ManualProgressController({
-    required LocalProgressAccess access,
-    required RaidTimerCatalogSource catalog,
-    required this._modeChanges,
-    required GameMode Function() effectiveMode,
-    this._questView,
-  }) : _access = access,
-       _catalog = catalog,
-       _effectiveMode = effectiveMode,
-       _mode = effectiveMode(),
-       _revision = access.progressRevision,
-       _loaded = access.loaded,
-       _loadError = access.loadError,
-       _catalogMode = catalog.mode,
-       _catalogSnapshot = catalog.snapshot {
-    _unavailable = access.unavailableModes.contains(_mode);
-    _access.addListener(_onAccess);
-    _catalog.addListener(_onCatalog);
-    _modeChanges.addListener(_onMode);
+  /// Uses [access] for writes and [reader] for their queued readback.
+  ManualProgressController({required this._access, required this._reader}) {
+    _reader.addListener(_onReader);
   }
 
   final LocalProgressAccess _access;
-  final RaidTimerCatalogSource _catalog;
-  final Listenable _modeChanges;
-  final GameMode Function() _effectiveMode;
-  final QuestCatalogView? Function()? _questView;
-  GameMode _mode;
-  int _modeEpoch = 0;
-  int _revision;
-  bool _loaded;
-  String? _loadError;
-  late bool _unavailable;
-  GameMode _catalogMode;
-  CatalogSnapshot? _catalogSnapshot;
+  final ProgressReader _reader;
   int _attachments = 0;
-  int _generation = 0;
-  int? _projectedGeneration;
   bool _disposed = false;
-  bool _reading = false;
-  bool _dirty = false;
-  bool _loading = false;
-  String? _readError;
-  ProgressScope? _scope;
-  Map<ProgressTarget, ProgressEvent> _rawWinners = const {};
-  Map<ProgressTarget, ProgressEvent> _winners = const {};
+  int _handledRead = 0;
   final Set<(GameMode, ProgressTarget)> _pending = {};
   // Registers that stay pending until a read begun after their write lands.
   final Map<(GameMode, ProgressTarget), int> _held = {};
-  int _readsStarted = 0;
   ProgressCatalog? _indexedCatalog;
   Map<String, TaskObjective> _objectiveIndex = const {};
   final Map<(GameMode, ProgressTarget), _RowFailure> _failures = {};
+
+  ProgressReadState get _read => _reader.state;
+  GameMode get _mode => _read.mode;
+  ProgressScope? get _scope =>
+      _read.manualHasProjection ? _read.raw?.scope : null;
+  Map<ProgressTarget, ProgressEvent> get _winners =>
+      _read.manualHasProjection ? _read.joined : const {};
 
   /// The current effective game mode.
   GameMode get mode => _mode;
@@ -187,19 +149,14 @@ class ManualProgressController extends ChangeNotifier {
   ProgressScope? get scope => _scope;
 
   /// The ID of the wipe a write would use now, if there is one.
-  String? get activeCycleId => _access.wipes[_mode]?.cycleId;
+  String? get activeCycleId => _read.activeCycleId;
 
   /// Whether the shown winners were read for the current mode and active wipe.
-  bool get projectionCurrent =>
-      _projectedGeneration == _generation &&
-      _loaded &&
-      !_unavailable &&
-      _readError == null &&
-      _scope?.cycleId == activeCycleId;
+  bool get projectionCurrent => _read.manualCurrent;
 
   /// The effective mode, active wipe and epoch used for new writes.
   WriteScope get writeScope =>
-      (mode: _mode, cycleId: activeCycleId, modeEpoch: _modeEpoch);
+      (mode: _mode, cycleId: activeCycleId, modeEpoch: _read.modeEpoch);
 
   /// Captures a new fence, or rebuilds one for a retry of [scope].
   ProgressWriteFence writeFence([WriteScope? scope]) {
@@ -209,23 +166,23 @@ class ManualProgressController extends ChangeNotifier {
       modeIsEffective: () =>
           !_disposed &&
           _mode == captured.mode &&
-          _modeEpoch == captured.modeEpoch,
+          _read.modeEpoch == captured.modeEpoch,
     );
   }
 
   /// The most recently read winners, joined across accepted quest identities.
   Map<ProgressTarget, ProgressEvent> get winners => _winners;
 
-  /// Whether a projection read is in progress for the visible part.
-  bool get loading => _loading;
+  /// Whether the visible view has a queued or in-flight projection read.
+  bool get loading => _read.manualLoading;
 
   /// Whether the effective mode has an active wipe.
-  bool get hasWipe => _access.wipes.containsKey(_mode);
+  bool get hasWipe => activeCycleId != null;
 
   /// Why entries cannot currently be made, or `null` when they can.
   String? get disabledReason {
     if (_mode == GameMode.unknown) return 'Choose a game mode.';
-    if (!_access.loaded && _access.loadError == null) {
+    if (!_read.loaded && !_read.loadFailed) {
       return 'Local progress is not loaded yet.';
     }
     return progressUnavailableReason;
@@ -234,31 +191,22 @@ class ManualProgressController extends ChangeNotifier {
   /// Why progress cannot be read, excluding unknown mode and initial loading.
   String? get progressUnavailableReason {
     if (_mode == GameMode.unknown) return null;
-    if (!_access.loaded) {
-      final error = _access.loadError;
-      return error == null ? null : 'Local progress could not be loaded.';
+    if (!_read.loaded) {
+      return _read.loadFailed ? 'Local progress could not be loaded.' : null;
     }
-    if (_access.unavailableModes.contains(_mode)) {
-      return 'This wipe cannot be read.';
-    }
-    return _readError;
+    if (_read.wipeUnavailable) return 'This wipe cannot be read.';
+    return _read.manualReadFailed ? 'Progress could not be read.' : null;
   }
 
-  /// The progress catalog when its snapshot belongs to the effective mode.
-  ProgressCatalog? get progressCatalog {
-    final snapshot = _catalog.snapshot;
-    if (_mode == GameMode.unknown ||
-        _catalog.mode != _mode ||
-        snapshot?.mode != _mode) {
-      return null;
-    }
-    return _questView?.call()?.catalog ?? snapshot?.progressCatalog;
-  }
+  /// The applied mode's catalog publication, including its quest corrections.
+  ProgressCatalogBundle get catalog => _read.catalog;
+
+  /// The effective quest catalog, if the applied mode has one.
+  ProgressCatalog? get progressCatalog =>
+      catalog.quests?.catalog ?? catalog.snapshot?.progressCatalog;
 
   QuestStateAliases get _activeQuestAliases =>
-      _catalog.mode == _mode && _catalog.snapshot?.mode == _mode
-      ? _questView?.call()?.aliases ?? const QuestStateAliases.empty()
-      : const QuestStateAliases.empty();
+      catalog.quests?.aliases ?? const QuestStateAliases.empty();
 
   /// The accepted identity pair a task-state control would display now.
   QuestStateAlias? questAliasForTarget(ProgressTarget target) =>
@@ -281,23 +229,14 @@ class ManualProgressController extends ChangeNotifier {
   /// Begins observing the current projection while a view is mounted.
   void attach() {
     if (_disposed) return;
-    _attachments++;
-    if (_attachments != 1) return;
-    _generation++;
-    _requestRead();
+    if (++_attachments == 1) _reader.setManualAttached(true);
   }
 
   /// Stops projection reads when the last attached view is removed.
   void detach() {
     if (_attachments == 0) return;
-    _attachments--;
-    if (_attachments != 0) return;
-    _generation++;
-    _dirty = false;
-    _loading = false;
-    _scope = null;
-    _rawWinners = const {};
-    _winners = const {};
+    if (--_attachments != 0) return;
+    _reader.setManualAttached(false);
     _releaseHeld();
   }
 
@@ -657,7 +596,7 @@ class ManualProgressController extends ChangeNotifier {
 
   void _invalid(ProgressTarget target, String message) {
     if (_disposed || disabledReason != null || pending(target)) return;
-    _failures[(_mode, target)] = _RowFailure(message);
+    _failures[(_mode, target)] = _RowFailure(message, _reader.readsStarted);
     notifyListeners();
   }
 
@@ -702,9 +641,9 @@ class ManualProgressController extends ChangeNotifier {
                 target == playerLightkeeperAccessTarget) &&
             _mode == submittingMode &&
             _attachments > 0) {
-          _held[key] = _readsStarted + 1;
+          _held[key] = _reader.readsStarted + 1;
         }
-        if (_mode == submittingMode) _requestRead();
+        if (_mode == submittingMode) _reader.refreshManual();
       case ProgressFailure<ProgressEvent>(failure: ProgressScopeChanged()):
         outcome = const ProgressWriteDropped();
       case ProgressFailure<ProgressEvent>(:final failure, :final createdScope):
@@ -724,13 +663,15 @@ class ManualProgressController extends ChangeNotifier {
         );
         if (_disposed) return outcome;
         if (fence == null || operationScope == writeScope) {
-          final rowFailure = _RowFailure(message);
-          if (refreshOnConflict && conflict && _mode == submittingMode) {
-            // Preserve the conflict through the refresh that it triggers.
-            rowFailure.preserveForRefresh = _reading;
-            _requestRead();
-          }
-          _failures[key] = rowFailure;
+          final refresh =
+              refreshOnConflict && conflict && _mode == submittingMode;
+          final preserve = refresh && _reader.reading;
+          if (refresh) _reader.refreshManual();
+          _failures[key] = _RowFailure(
+            message,
+            _reader.readsStarted,
+            preserveForRefresh: preserve,
+          );
         }
     }
     if (!_held.containsKey(key)) _pending.remove(key);
@@ -746,138 +687,41 @@ class ManualProgressController extends ChangeNotifier {
     });
   }
 
-  void _onAccess() {
-    final revision = _access.progressRevision;
-    final loaded = _access.loaded;
-    final loadError = _access.loadError;
-    final unavailable = _access.unavailableModes.contains(_mode);
-    final changed =
-        revision != _revision ||
-        loaded != _loaded ||
-        loadError != _loadError ||
-        unavailable != _unavailable;
-    if (!changed) return;
-    if ((!loaded && _loaded) || (unavailable && !_unavailable)) {
-      _generation++;
-    }
-    final shouldRead =
-        revision != _revision ||
-        loaded != _loaded ||
-        unavailable != _unavailable;
-    _revision = revision;
-    _loaded = loaded;
-    _loadError = loadError;
-    _unavailable = unavailable;
-    if (shouldRead) _requestRead();
-    if (!_disposed) notifyListeners();
-  }
-
-  void _onCatalog() {
-    final mode = _catalog.mode;
-    final snapshot = _catalog.snapshot;
-    if (mode == _catalogMode && identical(snapshot, _catalogSnapshot)) return;
-    _catalogMode = mode;
-    _catalogSnapshot = snapshot;
-    _winners = _activeQuestAliases.project(_rawWinners);
-    _requestRead();
-    if (!_disposed) notifyListeners();
-  }
-
-  void _onMode() {
-    final next = _effectiveMode();
-    if (next == _mode) return;
-    _mode = next;
-    _modeEpoch++;
-    _unavailable = _access.unavailableModes.contains(next);
-    _generation++;
-    _scope = null;
-    _rawWinners = const {};
-    _winners = const {};
-    _readError = null;
-    _loading = false;
-    _requestRead();
-    if (!_disposed) notifyListeners();
-  }
-
-  void _requestRead() {
-    if (_disposed || _attachments == 0) return;
-    if (_mode == GameMode.unknown ||
-        !_access.loaded ||
-        _access.unavailableModes.contains(_mode)) {
-      _dirty = false;
-      _loading = false;
-      _releaseHeld();
-      return;
-    }
-    if (_reading) {
-      _dirty = true;
-      return;
-    }
-    _reading = true;
-    _dirty = false;
-    _loading = true;
-    final sequence = ++_readsStarted;
-    final readMode = _mode;
-    final generation = _generation;
-    final oldFailures = <(GameMode, ProgressTarget), _RowFailure>{
-      for (final entry in _failures.entries)
-        if (entry.key.$1 == readMode) entry.key: entry.value,
-    };
-    unawaited(_read(readMode, generation, sequence, oldFailures));
-  }
-
-  Future<void> _read(
-    GameMode readMode,
-    int generation,
-    int sequence,
-    Map<(GameMode, ProgressTarget), _RowFailure> oldFailures,
-  ) async {
-    final result = await _access.readCurrent(readMode);
-    _reading = false;
-    if (_disposed) return;
-    final heldBefore = _held.length;
-    final current =
-        _attachments > 0 && generation == _generation && readMode == _mode;
-    if (current) {
-      switch (result) {
-        case ProgressSuccess<LocalProgressSnapshot>(:final value):
-          _scope = value.scope;
-          _rawWinners = value.winners;
-          _winners = _activeQuestAliases.project(_rawWinners);
-          _projectedGeneration = generation;
-          _readError = null;
-          for (final entry in oldFailures.entries) {
-            if (identical(_failures[entry.key], entry.value)) {
-              if (entry.value.preserveForRefresh) {
-                entry.value.preserveForRefresh = false;
-              } else {
-                _failures.remove(entry.key);
-              }
-            }
+  void _onReader() {
+    final completion = _read.completion;
+    if (completion != null && completion.number > _handledRead) {
+      _handledRead = completion.number;
+      if (completion.manualSuccess) {
+        _failures.removeWhere((key, failure) {
+          if (key.$1 != completion.mode ||
+              failure.afterRead >= completion.number) {
+            return false;
           }
-        case ProgressFailure<LocalProgressSnapshot>():
-          _readError = 'Progress could not be read.';
+          if (failure.preserveForRefresh) {
+            failure.preserveForRefresh = false;
+            return false;
+          }
+          return true;
+        });
       }
-      _loading = false;
+      _releaseHeld(completion.number);
     }
-    _releaseHeld(sequence);
-    if (_dirty) _requestRead();
-    if (current || _held.length != heldBefore) notifyListeners();
+    if (!_reader.canRead) _releaseHeld();
+    notifyListeners();
   }
 
   @override
   void dispose() {
     _disposed = true;
-    _generation++;
-    _access.removeListener(_onAccess);
-    _catalog.removeListener(_onCatalog);
-    _modeChanges.removeListener(_onMode);
+    _reader.removeListener(_onReader);
+    if (_attachments > 0) _reader.setManualAttached(false);
     super.dispose();
   }
 }
 
 class _RowFailure {
-  _RowFailure(this.message);
+  _RowFailure(this.message, this.afterRead, {this.preserveForRefresh = false});
   final String message;
-  bool preserveForRefresh = false;
+  final int afterRead;
+  bool preserveForRefresh;
 }

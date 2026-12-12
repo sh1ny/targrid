@@ -1,5 +1,5 @@
 import 'package:targrid/application/catalog_controller.dart';
-import 'package:targrid/application/progress_authority.dart';
+import 'package:targrid/application/progress_reader.dart';
 import 'package:targrid/application/scan_coordinator.dart';
 import 'package:targrid/domain/inspection_context.dart';
 import 'package:targrid/domain/map_session.dart';

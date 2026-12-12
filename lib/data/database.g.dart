@@ -4672,11 +4672,11 @@ class $ProgressEventsTable extends ProgressEvents
     'sourceRank',
   );
   @override
-  late final GeneratedColumn<int> sourceRank = GeneratedColumn<int>(
+  late final GeneratedColumn<String> sourceRank = GeneratedColumn<String>(
     'source_rank',
     aliasedName,
     false,
-    type: DriftSqlType.int,
+    type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
   static const VerificationMeta _deviceIdMeta = const VerificationMeta(
@@ -4919,7 +4919,7 @@ class $ProgressEventsTable extends ProgressEvents
         data['${effectivePrefix}occurred_at_ms'],
       )!,
       sourceRank: attachedDatabase.typeMapping.read(
-        DriftSqlType.int,
+        DriftSqlType.string,
         data['${effectivePrefix}source_rank'],
       )!,
       deviceId: attachedDatabase.typeMapping.read(
@@ -4966,7 +4966,7 @@ class ProgressEventRecord extends DataClass
   final String mode;
   final String cycleId;
   final int occurredAtMs;
-  final int sourceRank;
+  final String sourceRank;
   final String deviceId;
   final String entityKind;
   final String entityId;
@@ -4997,7 +4997,7 @@ class ProgressEventRecord extends DataClass
     map['mode'] = Variable<String>(mode);
     map['cycle_id'] = Variable<String>(cycleId);
     map['occurred_at_ms'] = Variable<int>(occurredAtMs);
-    map['source_rank'] = Variable<int>(sourceRank);
+    map['source_rank'] = Variable<String>(sourceRank);
     map['device_id'] = Variable<String>(deviceId);
     map['entity_kind'] = Variable<String>(entityKind);
     map['entity_id'] = Variable<String>(entityId);
@@ -5041,7 +5041,7 @@ class ProgressEventRecord extends DataClass
       mode: serializer.fromJson<String>(json['mode']),
       cycleId: serializer.fromJson<String>(json['cycleId']),
       occurredAtMs: serializer.fromJson<int>(json['occurredAtMs']),
-      sourceRank: serializer.fromJson<int>(json['sourceRank']),
+      sourceRank: serializer.fromJson<String>(json['sourceRank']),
       deviceId: serializer.fromJson<String>(json['deviceId']),
       entityKind: serializer.fromJson<String>(json['entityKind']),
       entityId: serializer.fromJson<String>(json['entityId']),
@@ -5060,7 +5060,7 @@ class ProgressEventRecord extends DataClass
       'mode': serializer.toJson<String>(mode),
       'cycleId': serializer.toJson<String>(cycleId),
       'occurredAtMs': serializer.toJson<int>(occurredAtMs),
-      'sourceRank': serializer.toJson<int>(sourceRank),
+      'sourceRank': serializer.toJson<String>(sourceRank),
       'deviceId': serializer.toJson<String>(deviceId),
       'entityKind': serializer.toJson<String>(entityKind),
       'entityId': serializer.toJson<String>(entityId),
@@ -5077,7 +5077,7 @@ class ProgressEventRecord extends DataClass
     String? mode,
     String? cycleId,
     int? occurredAtMs,
-    int? sourceRank,
+    String? sourceRank,
     String? deviceId,
     String? entityKind,
     String? entityId,
@@ -5189,7 +5189,7 @@ class ProgressEventsCompanion extends UpdateCompanion<ProgressEventRecord> {
   final Value<String> mode;
   final Value<String> cycleId;
   final Value<int> occurredAtMs;
-  final Value<int> sourceRank;
+  final Value<String> sourceRank;
   final Value<String> deviceId;
   final Value<String> entityKind;
   final Value<String> entityId;
@@ -5218,7 +5218,7 @@ class ProgressEventsCompanion extends UpdateCompanion<ProgressEventRecord> {
     required String mode,
     required String cycleId,
     required int occurredAtMs,
-    required int sourceRank,
+    required String sourceRank,
     required String deviceId,
     required String entityKind,
     required String entityId,
@@ -5243,7 +5243,7 @@ class ProgressEventsCompanion extends UpdateCompanion<ProgressEventRecord> {
     Expression<String>? mode,
     Expression<String>? cycleId,
     Expression<int>? occurredAtMs,
-    Expression<int>? sourceRank,
+    Expression<String>? sourceRank,
     Expression<String>? deviceId,
     Expression<String>? entityKind,
     Expression<String>? entityId,
@@ -5275,7 +5275,7 @@ class ProgressEventsCompanion extends UpdateCompanion<ProgressEventRecord> {
     Value<String>? mode,
     Value<String>? cycleId,
     Value<int>? occurredAtMs,
-    Value<int>? sourceRank,
+    Value<String>? sourceRank,
     Value<String>? deviceId,
     Value<String>? entityKind,
     Value<String>? entityId,
@@ -5320,7 +5320,7 @@ class ProgressEventsCompanion extends UpdateCompanion<ProgressEventRecord> {
       map['occurred_at_ms'] = Variable<int>(occurredAtMs.value);
     }
     if (sourceRank.present) {
-      map['source_rank'] = Variable<int>(sourceRank.value);
+      map['source_rank'] = Variable<String>(sourceRank.value);
     }
     if (deviceId.present) {
       map['device_id'] = Variable<String>(deviceId.value);
@@ -10126,7 +10126,7 @@ typedef $$ProgressEventsTableCreateCompanionBuilder =
       required String mode,
       required String cycleId,
       required int occurredAtMs,
-      required int sourceRank,
+      required String sourceRank,
       required String deviceId,
       required String entityKind,
       required String entityId,
@@ -10142,7 +10142,7 @@ typedef $$ProgressEventsTableUpdateCompanionBuilder =
       Value<String> mode,
       Value<String> cycleId,
       Value<int> occurredAtMs,
-      Value<int> sourceRank,
+      Value<String> sourceRank,
       Value<String> deviceId,
       Value<String> entityKind,
       Value<String> entityId,
@@ -10250,7 +10250,7 @@ class $$ProgressEventsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<int> get sourceRank => $composableBuilder(
+  ColumnFilters<String> get sourceRank => $composableBuilder(
     column: $table.sourceRank,
     builder: (column) => ColumnFilters(column),
   );
@@ -10375,7 +10375,7 @@ class $$ProgressEventsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<int> get sourceRank => $composableBuilder(
+  ColumnOrderings<String> get sourceRank => $composableBuilder(
     column: $table.sourceRank,
     builder: (column) => ColumnOrderings(column),
   );
@@ -10442,7 +10442,7 @@ class $$ProgressEventsTableAnnotationComposer
     builder: (column) => column,
   );
 
-  GeneratedColumn<int> get sourceRank => $composableBuilder(
+  GeneratedColumn<String> get sourceRank => $composableBuilder(
     column: $table.sourceRank,
     builder: (column) => column,
   );
@@ -10564,7 +10564,7 @@ class $$ProgressEventsTableTableManager
                 Value<String> mode = const Value.absent(),
                 Value<String> cycleId = const Value.absent(),
                 Value<int> occurredAtMs = const Value.absent(),
-                Value<int> sourceRank = const Value.absent(),
+                Value<String> sourceRank = const Value.absent(),
                 Value<String> deviceId = const Value.absent(),
                 Value<String> entityKind = const Value.absent(),
                 Value<String> entityId = const Value.absent(),
@@ -10594,7 +10594,7 @@ class $$ProgressEventsTableTableManager
                 required String mode,
                 required String cycleId,
                 required int occurredAtMs,
-                required int sourceRank,
+                required String sourceRank,
                 required String deviceId,
                 required String entityKind,
                 required String entityId,
