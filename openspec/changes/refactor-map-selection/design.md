@@ -65,9 +65,6 @@ None.
 - C1: There is at most one selection. Removing, hiding or leaving a pin's map clears it without later restoring it. Kind: invariant. Destination: spec: specs/map-controls/spec.md → Requirement: A selected pin has an action bar on the map.
 - C2: The selection is a read-only identity independent of viewport and float placement. The controller clears an invalid selection before notifying listeners. Kind: invariant. Destination: doc comment: lib/application/map_controller.dart MapController.selection.
 - C3: The canvas reads committed preferences. While Markers is open, its controls share the latest pending choice. Each action fixes its target values when activated and writes only its own fields. Kind: invariant. Destination: spec: specs/marker-preferences/spec.md → Requirement: Markers controls accept edits while saving.
-- C4: Escape handles only the top focus layer. Kind: invariant. Destination: ADR 0066.
-- C5: The writer alone publishes saved preferences, and pin actions keep their busy rules. Kind: invariant. Destination: ADR 0064.
-- C6: A dimmed or offscreen marker can stay selected; a marker made ineligible by a floor, category or quest filter cannot. Kind: invariant. Destination: spec: specs/map-marker-popups/spec.md → Requirement: Offscreen and ineligible selections differ.
 
 ## Diagrams
 
@@ -137,6 +134,7 @@ sequenceDiagram
 - Recheck pin membership and category on committed updates. A failed hide or removal cannot clear an otherwise valid selected pin. Unhide or reinsert the same ID does not select it again.
 - Map changes clear before binding the next prepared map, whether the change came from the picker or the saved-log map choice. A same-map pan, zoom or search does not clear a target. Preserve existing behavior when another area or inspector covers Map without changing its selected map.
 - Keep the browser's existing map, content and visibility fences. A stale browser or Raid action cannot clear a newer selection. A fresh Escape operates at its existing focus layer, never on a hidden stale pin.
+- Keep the canonical `map-marker-popups` requirement "Offscreen and ineligible selections differ." A dimmed or offscreen marker can stay selected; a floor, category or quest filter that makes it ineligible clears it.
 - An early completion must not undo newer pending intent, even if the operations overlap on only some categories. Pre-existing save failures retain their Map notice. On restart only committed preferences and pins survive, and there is no selection.
 
 ## Mechanism ledger

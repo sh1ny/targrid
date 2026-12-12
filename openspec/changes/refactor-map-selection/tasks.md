@@ -26,12 +26,12 @@
 ## 1. Map selection
 
 - [x] 1.1 Capture the red Escape fixture result and verify the pin lifecycle cases against the old behavior. Cover committed startup pins without reading the real profile. Use the existing marker/pin tests for unchanged selection paths.
-- [x] 1.2 Move ownership and pin eligibility into `MapController` and publish both Maps settings inputs from `AppServices`. Remove independent workspace selection, keep marker behavior and focus order, and clear the pin before notifying on invalidation (C1, C2, C4, C6). Verify the controller, marker popup, viewport, Map inspector, answer card, pin paint and controls tests, including failed writes and no selection resurrection.
+- [x] 1.2 Move ownership and pin eligibility into `MapController` and publish both Maps settings inputs from `AppServices`. Remove independent workspace selection, keep marker behavior and focus order, and clear the pin before notifying on invalidation (C1, C2). Verify the controller, marker popup, viewport, Map inspector, answer card, pin paint and controls tests, including failed writes and no selection resurrection.
 
 ## 2. Markers edits during saves
 
 - [x] 2.1 Update pinned busy assertions and add held-write tests for a repeated row, a chip and detail row touching the same key, bulk plus Show all quests, reopening Markers, and independent results on failure. Confirm the new queue behavior is red before editing the controls.
-- [x] 2.2 Show shared pending values in Markers and submit only the affected fields to the existing writer (C3, C5); update DESIGN.md X13. Verify Markers tests and the Map integration that a failed Saved pins write keeps the pin selected.
+- [x] 2.2 Show shared pending values in Markers and submit only the affected fields to the existing writer (C3); update DESIGN.md X13. Verify Markers tests and the Map integration that a failed Saved pins write keeps the pin selected.
 
 ## Workflow follow-up
 
