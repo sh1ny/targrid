@@ -14,7 +14,7 @@
 
 ## 1. Record read and storage ownership
 
-- [ ] 1.1 Record the ADR and update the related architecture sections and index. Carry C2 by preserving ADR-0057's raw-advice and joined-quest rule in the new ADR. Verify the index notes the limited supersession of ADR-0046 D1 and leaves ADR-0041's winner order intact.
+- [x] 1.1 Record the ADR and update the related architecture sections and index. Carry C2 by preserving ADR-0057's raw-advice and joined-quest rule in the new ADR. Verify the index notes the limited supersession of ADR-0046 D1 and leaves ADR-0041's winner order intact.
 
 ## 2. Share the progress reader
 
