@@ -115,6 +115,41 @@ class _PictureHttp extends http.BaseClient {
   }
 }
 
+final class _HoldTemporaryWrite extends IOOverrides {
+  final opening = Completer<void>();
+  final resume = Completer<void>();
+
+  @override
+  File createFile(String path) {
+    final file = super.createFile(path);
+    return path.endsWith('.tmp') ? _PausedWriteFile(file, this) : file;
+  }
+}
+
+class _PausedWriteFile implements File {
+  _PausedWriteFile(this._file, this._hold);
+
+  final File _file;
+  final _HoldTemporaryWrite _hold;
+
+  @override
+  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) async {
+    _hold.opening.complete();
+    await _hold.resume.future;
+    return _file.open(mode: mode);
+  }
+
+  @override
+  Future<File> rename(String path) => _file.rename(path);
+
+  @override
+  Future<FileSystemEntity> delete({bool recursive = false}) =>
+      _file.delete(recursive: recursive);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 enum _ShownKind { item, trader, quest }
 
 String _shownLink(_ShownKind kind, String id) => '$_base/${kind.name}-$id.webp';
@@ -866,52 +901,98 @@ void main() {
       );
     }
 
-    test(
-      'acquisition during storage never shows an about-to-be-evicted file',
-      () async {
-        final cache = await openCache(budget: 17);
-        final victim = await showAndStore(cache, _ShownKind.quest, 'victim');
-        final entering = Completer<void>();
-        final unblock = Completer<void>();
-        db.beforeEviction = (_) {
-          entering.complete();
-          return unblock.future;
-        };
+    for (final commits in [true, false]) {
+      test(
+        commits
+            ? 'acquisition during storage never shows an about-to-be-evicted file'
+            : 'failed eviction restores the file and keeps a concurrent wait',
+        () async {
+          final cache = await openCache(budget: 17);
+          final victim = await showAndStore(cache, _ShownKind.quest, 'victim');
+          now = now.add(const Duration(days: 30));
+          final entering = Completer<void>();
+          final unblock = Completer<void>();
+          db.beforeEviction = (_) {
+            entering.complete();
+            return unblock.future;
+          };
+          final added = _show(cache, _ShownKind.trader, 'new');
+          client.calls.last.complete(fetched(webp(7)));
+          late PictureLease duringCommit;
+          try {
+            await entering.future;
+            duringCommit = _show(cache, _ShownKind.quest, 'victim');
+            expect(duringCommit.value, const MissingPicture());
+            final refetch = client.calls.last;
+            expect(
+              refetch.link.toString(),
+              _shownLink(_ShownKind.quest, 'victim'),
+            );
+            expect(refetch.etag, isNull);
+            refetch.complete(const IconFailed(IconFailureKind.status));
+            await refetch.result;
+          } finally {
+            if (commits) {
+              unblock.complete();
+            } else {
+              unblock.completeError(StateError('fixture commit failed'));
+            }
+            db.beforeEviction = null;
+          }
+
+          await pictureCacheIdle(cache);
+          final expectedVictim = commits
+              ? const MissingPicture()
+              : ReadyPicture(victim);
+          expect(duringCommit.value, expectedVictim);
+          expect(victim.existsSync(), !commits);
+          if (commits) {
+            expect(added.value, isA<ReadyPicture>());
+          } else {
+            expect(added.value, const MissingPicture());
+            expect(folderNames(), [victim.uri.pathSegments.last]);
+          }
+          await cache.dispose();
+
+          final reopened = await openCache(budget: 17);
+          expect(
+            _show(reopened, _ShownKind.quest, 'victim').value,
+            expectedVictim,
+          );
+          expect(
+            client.calls,
+            hasLength(3),
+            reason: 'the new wait survives the transaction',
+          );
+        },
+      );
+    }
+
+    test('a new hold during the file write prevents eviction', () async {
+      final cache = await openCache(budget: 17);
+      final victim = await showAndStore(cache, _ShownKind.quest, 'victim');
+      final hold = _HoldTemporaryWrite();
+      await IOOverrides.runWithIOOverrides(() async {
         final added = _show(cache, _ShownKind.trader, 'new');
         client.calls.last.complete(fetched(webp(7)));
+        late PictureLease showing;
         try {
-          await entering.future;
-          final duringCommit = _show(cache, _ShownKind.quest, 'victim');
-          expect(duringCommit.value, const MissingPicture());
-          final refetch = client.calls.last;
-          expect(
-            refetch.link.toString(),
-            _shownLink(_ShownKind.quest, 'victim'),
-          );
-          expect(refetch.etag, isNull);
-          refetch.complete(const IconFailed(IconFailureKind.status));
-          await refetch.result;
+          await hold.opening.future;
+          showing = _show(cache, _ShownKind.quest, 'victim');
+          expect(showing.value, ReadyPicture(victim));
         } finally {
-          unblock.complete();
-          db.beforeEviction = null;
+          hold.resume.complete();
         }
-        await pictureCacheIdle(cache);
-        expect(added.value, isA<ReadyPicture>());
-        expect(victim.existsSync(), isFalse);
-        await cache.dispose();
+        await Future.any([pictureCacheIdle(cache), client.waitForCalls(3)]);
+        expect(added.value, const MissingPicture());
+        expect(showing.value, ReadyPicture(victim));
+        expect(folderNames(), [victim.uri.pathSegments.last]);
 
-        final reopened = await openCache(budget: 17);
-        expect(
-          _show(reopened, _ShownKind.quest, 'victim').value,
-          const MissingPicture(),
-        );
-        expect(
-          client.calls,
-          hasLength(3),
-          reason: 'the new wait survives the eviction',
-        );
-      },
-    );
+        now = now.add(const Duration(hours: 23));
+        _show(cache, _ShownKind.trader, 'new');
+        expect(client.calls, hasLength(2));
+      }, hold);
+    });
 
     test('an evicted non-item failure survives eviction and reopen', () async {
       final cache = await openCache(budget: 17);
