@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
-import 'package:targrid/data/item_icon_client.dart';
+import 'package:targrid/data/picture_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -59,14 +59,14 @@ http.StreamedResponse _streamed(
 );
 
 void main() {
-  group('ItemIconClient', () {
+  group('PictureClient', () {
     test('a 200 WebP, PNG and JPEG are IconFetched with the etag', () async {
       for (final (body, format) in [
         (_webp, IconFormat.webp),
         (_png, IconFormat.png),
         (_jpeg, IconFormat.jpg),
       ]) {
-        final client = ItemIconClient(
+        final client = PictureClient(
           client: MockClient(
             (_) async => http.Response.bytes(
               body,
@@ -94,7 +94,7 @@ void main() {
       final seen = _RecordingClient(
         (_) => _streamed(const Stream.empty(), 304),
       );
-      final client = ItemIconClient(client: seen);
+      final client = PictureClient(client: seen);
       final result = await client.fetch(_link, etag: '"v1"');
       expect(result, isA<IconNotModified>());
       final request = seen.requests.single;
@@ -107,7 +107,7 @@ void main() {
       final seen = _RecordingClient(
         (_) => _streamed(const Stream.empty(), 304),
       );
-      await ItemIconClient(
+      await PictureClient(
         client: seen,
         userAgent: 'fixture/9.9.9',
       ).fetch(_link);
@@ -122,7 +122,7 @@ void main() {
           headers: {'location': 'https://elsewhere.example/icon.webp'},
         ),
       );
-      final result = await ItemIconClient(client: seen).fetch(_link);
+      final result = await PictureClient(client: seen).fetch(_link);
       expect(result, isA<IconFailed>());
       final failure = result as IconFailed;
       expect(failure.kind, IconFailureKind.redirect);
@@ -132,7 +132,7 @@ void main() {
     });
 
     test('a non-200 status is IconFailed', () async {
-      final client = ItemIconClient(
+      final client = PictureClient(
         client: MockClient((_) async => http.Response('', 404)),
       );
       final result = await client.fetch(_link);
@@ -148,7 +148,7 @@ void main() {
           (_RecordingClient((_) => _streamed(Stream.error(error), 200)), false),
         ]) {
           final result =
-              await ItemIconClient(client: client).fetch(_link) as IconFailed;
+              await PictureClient(client: client).fetch(_link) as IconFailed;
           expect(result.kind, IconFailureKind.transport);
           expect(result.connectionFailure, beforeHeaders);
         }
@@ -168,7 +168,7 @@ void main() {
             length: _cap + 1,
           ),
         );
-        final result = await ItemIconClient(client: seen).fetch(_link);
+        final result = await PictureClient(client: seen).fetch(_link);
         expect((result as IconFailed).kind, IconFailureKind.oversize);
         expect(pulled, isFalse);
         expect(seen.aborts, 1);
@@ -184,7 +184,7 @@ void main() {
             200,
           ),
         );
-        final result = await ItemIconClient(client: seen).fetch(_link);
+        final result = await PictureClient(client: seen).fetch(_link);
         expect((result as IconFailed).kind, IconFailureKind.oversize);
         expect(seen.aborts, 1);
       });
@@ -199,13 +199,13 @@ void main() {
             length: 10,
           ),
         );
-        final result = await ItemIconClient(client: seen).fetch(_link);
+        final result = await PictureClient(client: seen).fetch(_link);
         expect((result as IconFailed).kind, IconFailureKind.oversize);
       });
 
       test('a body of exactly 256 KiB is accepted', () async {
         final bytes = _webpOf(_cap);
-        final client = ItemIconClient(
+        final client = PictureClient(
           client: MockClient((_) async => http.Response.bytes(bytes, 200)),
         );
         expect(await client.fetch(_link), isA<IconFetched>());
@@ -213,7 +213,7 @@ void main() {
     });
 
     test('a 200 HTML body is IconFailed', () async {
-      final client = ItemIconClient(
+      final client = PictureClient(
         client: MockClient(
           (_) async => http.Response(
             '<html></html>',
@@ -232,7 +232,7 @@ void main() {
         _png.sublist(0, _png.length - 4),
         _jpeg.sublist(0, _jpeg.length - 2),
       ]) {
-        final client = ItemIconClient(
+        final client = PictureClient(
           client: MockClient((_) async => http.Response.bytes(bytes, 200)),
         );
         final result = await client.fetch(_link);
@@ -246,7 +246,7 @@ void main() {
         [0xFF, 0xD8],
         [...'RIFF'.codeUnits, 1, 2, 3, 4, ...'WAVE'.codeUnits],
       ]) {
-        final client = ItemIconClient(
+        final client = PictureClient(
           client: MockClient((_) async => http.Response.bytes(bytes, 200)),
         );
         final result = await client.fetch(_link);
@@ -265,8 +265,8 @@ void main() {
               responses: const {},
             );
             const timeout = Duration(seconds: 15);
-            final client = ItemIconClient(client: stalling, timeout: timeout);
-            ItemIconFetchResult? result;
+            final client = PictureClient(client: stalling, timeout: timeout);
+            PictureFetchResult? result;
             unawaited(client.fetch(_link).then((value) => result = value));
             clock.flushMicrotasks();
             clock.elapse(timeout);
@@ -292,7 +292,7 @@ void main() {
               responses: const {},
             );
             final cancel = Completer<void>();
-            final client = ItemIconClient(client: stalling);
+            final client = PictureClient(client: stalling);
             final pending = client.fetch(_link, cancel: cancel.future);
             cancel.complete();
             expect(await pending, isA<IconCancelled>());
@@ -307,7 +307,7 @@ void main() {
           body: false,
           responses: const {},
         );
-        final result = await ItemIconClient(client: stalling)
+        final result = await PictureClient(client: stalling)
             .fetch(_link, cancel: Future<void>.value());
         expect(result, isA<IconCancelled>());
       });

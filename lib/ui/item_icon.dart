@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 
-import '../application/item_icon_cache.dart';
+import '../application/picture_cache.dart';
 
 /// Key of the generic placeholder icon, for tests.
 const genericItemIconKey = Key('item-icon-generic');
@@ -30,7 +30,7 @@ class ItemIcon extends StatefulWidget {
   });
 
   /// Where icons come from.
-  final ItemIconCache cache;
+  final PictureCache cache;
 
   /// The item whose icon is shown.
   final String itemId;
@@ -51,7 +51,7 @@ class ItemIcon extends StatefulWidget {
 class _ItemIconState extends State<ItemIcon> {
   /// The held lease, or null while the icon is hidden, such as on a tab an
   /// [IndexedStack] does not show.
-  ItemIconLease? _lease;
+  PictureLease? _lease;
 
   @override
   void didChangeDependencies() {
@@ -122,9 +122,9 @@ class _ItemIconState extends State<ItemIcon> {
     final size = widget.size;
     return SizedBox.square(
       dimension: size,
-      child: switch (_lease?.value ?? const GenericItemIcon()) {
-        GenericItemIcon() => _generic(),
-        ReadyItemIcon(:final file) => Image.file(
+      child: switch (_lease?.value ?? const MissingPicture()) {
+        MissingPicture() => _generic(),
+        ReadyPicture(:final file) => Image.file(
           file,
           key: ValueKey(file.path),
           width: size,

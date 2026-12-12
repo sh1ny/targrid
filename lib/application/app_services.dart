@@ -15,7 +15,7 @@ import '../data/legacy_import.dart';
 import '../data/local_paths.dart';
 import '../data/retired_tokens.dart';
 import '../data/game_paths.dart';
-import '../data/item_icon_client.dart';
+import '../data/picture_client.dart';
 import '../data/quest_corrections.dart';
 import '../data/live_map_cache.dart';
 import '../data/live_map_refresh.dart';
@@ -38,7 +38,7 @@ import 'app_version.dart';
 import 'catalog_controller.dart';
 import 'history_controller.dart';
 import 'live_map_data_controller.dart';
-import 'item_icon_cache.dart';
+import 'picture_cache.dart';
 import 'local_stats_controller.dart';
 import 'map_controller.dart';
 import 'map_session_controller.dart';
@@ -80,7 +80,7 @@ class AppServices {
     Directory? scanLogDirectory,
     Directory? scanFramesDirectory,
     ScanFrameRecorder? scanFrameRecorder,
-    ItemIconCache? itemIcons,
+    PictureCache? pictures,
     MapMarkerIcons? markerIcons,
     AudioPort? audioPort,
     RecyclePort? recyclePort,
@@ -98,7 +98,7 @@ class AppServices {
     Duration scanFallbackDelay = const Duration(milliseconds: 200),
   }) : _client = client,
        clock = clock ?? DateTime.now,
-       itemIcons = itemIcons ?? ItemIconCache.disabled(),
+       pictures = pictures ?? PictureCache.disabled(),
        markerIcons = markerIcons ?? MapMarkerIcons.disabled() {
     final local = artworkStore == null
         ? null
@@ -263,8 +263,8 @@ class AppServices {
   /// The profile's map installer and retained local asset reader, when enabled.
   late final RuntimeMapArtworkController? artwork;
 
-  /// Downloads and stores item icons; disabled unless one is passed in.
-  final ItemIconCache itemIcons;
+  /// Profile picture cache, disabled unless supplied.
+  final PictureCache pictures;
 
   /// Loads the map marker badge icons; disabled unless one is passed in.
   final MapMarkerIcons markerIcons;
@@ -364,7 +364,7 @@ class AppServices {
     final result = AppServices(
       database: database,
       client: client,
-      itemIcons: await _openItemIcons(paths, database, client),
+      pictures: await _openPictures(paths, database, client),
       markerIcons: MapMarkerIcons(),
       artworkStore: RuntimeArtworkStore(paths.root),
       loadQuestCorrections: loadBundledQuestCorrections,
@@ -381,9 +381,9 @@ class AppServices {
     }
   }
 
-  /// Builds the real icon cache, or the disabled one when the folder cannot
+  /// Builds the picture cache, or the disabled one when the folder cannot
   /// be created, so a cosmetic feature never fails start-up.
-  static Future<ItemIconCache> _openItemIcons(
+  static Future<PictureCache> _openPictures(
     LocalPaths paths,
     BlackgridDatabase database,
     http.Client client,
@@ -391,18 +391,18 @@ class AppServices {
     try {
       await paths.itemIcons.create(recursive: true);
     } on FileSystemException catch (error) {
-      debugPrint('Item icons disabled: cannot create folder ($error)');
-      return ItemIconCache.disabled();
+      debugPrint('Pictures disabled: cannot create folder ($error)');
+      return PictureCache.disabled();
     }
-    return ItemIconCache(
+    return PictureCache(
       database: database,
-      client: ItemIconClient(client: client),
+      client: PictureClient(client: client),
       directory: paths.itemIcons,
     );
   }
 
   Future<void> initialize() async {
-    await itemIcons.open();
+    await pictures.open();
     // Cosmetic and never throws: start-up does not wait for the badge glyphs.
     unawaited(markerIcons.open());
     await settings.load();
@@ -588,7 +588,7 @@ class AppServices {
       settings.dispose();
       history.dispose();
       try {
-        await itemIcons.dispose();
+        await pictures.dispose();
       } finally {
         _client.close();
         await database.close();

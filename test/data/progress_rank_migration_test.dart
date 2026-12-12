@@ -143,10 +143,7 @@ class _FailBeforeVersionCommit extends BlackgridDatabase {
 
   @override
   Future<void> customStatement(String statement, [List<Object?>? args]) async {
-    if (RegExp(
-      r'^PRAGMA user_version\s*=\s*13\b',
-      caseSensitive: false,
-    ).hasMatch(statement)) {
+    if (statement == 'PRAGMA user_version = $schemaVersion') {
       final migrated = await customSelect(
         'SELECT source_rank FROM progress_events',
       ).getSingle();
@@ -212,7 +209,7 @@ void main() {
       final before = _retained(file);
       var db = BlackgridDatabase(_openWithForeignKeys(file));
       try {
-        expect(await _version(db), 13);
+        expect(await _version(db), db.schemaVersion);
         expect(_retained(file), before);
         final names = await db
             .customSelect('SELECT DISTINCT source_rank FROM progress_events')
@@ -234,7 +231,7 @@ void main() {
         );
         await db.close();
         db = BlackgridDatabase(_openWithForeignKeys(file));
-        expect(await _version(db), 13);
+        expect(await _version(db), db.schemaVersion);
         expect(_retained(file), before);
         for (final scope in byScope.keys) {
           final current = _success(await db.readProgressCurrent(scope));
@@ -312,7 +309,7 @@ void main() {
       final before = _retained(file);
       final db = BlackgridDatabase(_openWithForeignKeys(file));
       addTearDown(db.close);
-      expect(await _version(db), 13);
+      expect(await _version(db), db.schemaVersion);
       expect(_retained(file), before);
       expect(
         _success(await db.readProgressCurrent(_pve)).events.single.eventId,
@@ -384,7 +381,7 @@ void main() {
     final before = _retained(file);
     final db = BlackgridDatabase(_openWithForeignKeys(file));
     addTearDown(db.close);
-    expect(await _version(db), 13);
+    expect(await _version(db), db.schemaVersion);
     expect(_retained(file), before);
     final read = _success(await db.readProgressCurrent(_pvp));
     expect(read.events.map(ProgressEventCodec.encode).toSet(), {
@@ -441,7 +438,7 @@ void main() {
       expect(_retained(file), before);
       final resumed = BlackgridDatabase(_openWithForeignKeys(file));
       addTearDown(resumed.close);
-      expect(await _version(resumed), 13);
+      expect(await _version(resumed), resumed.schemaVersion);
       expect(_retained(file), before);
       expect(
         _success(await resumed.readProgressCurrent(_pvp)).events.single.eventId,

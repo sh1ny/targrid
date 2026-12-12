@@ -264,7 +264,7 @@ class _MapItemCard extends StatelessWidget {
           ),
           child: ItemIcon(
             key: ValueKey(data.item.id),
-            cache: services.itemIcons,
+            cache: services.pictures,
             itemId: data.item.id,
             iconLink: data.item.iconLink,
             size: _pictureSize,

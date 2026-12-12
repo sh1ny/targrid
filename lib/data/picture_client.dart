@@ -58,13 +58,13 @@ enum IconFailureKind {
   notImage,
 }
 
-/// Outcome of one [ItemIconClient.fetch] call.
-sealed class ItemIconFetchResult {
-  const ItemIconFetchResult();
+/// Outcome of one [PictureClient.fetch] call.
+sealed class PictureFetchResult {
+  const PictureFetchResult();
 }
 
 /// A complete, signature-checked image body.
-final class IconFetched extends ItemIconFetchResult {
+final class IconFetched extends PictureFetchResult {
   const IconFetched(this.bytes, this.format, {this.etag});
   final Uint8List bytes;
   final IconFormat format;
@@ -74,12 +74,12 @@ final class IconFetched extends ItemIconFetchResult {
 }
 
 /// The server answered 304 to a conditional request.
-final class IconNotModified extends ItemIconFetchResult {
+final class IconNotModified extends PictureFetchResult {
   const IconNotModified();
 }
 
 /// The request failed for [kind]; the caller applies its retry backoff.
-final class IconFailed extends ItemIconFetchResult {
+final class IconFailed extends PictureFetchResult {
   const IconFailed(this.kind, {this.connectionFailure = false});
   final IconFailureKind kind;
 
@@ -88,13 +88,14 @@ final class IconFailed extends ItemIconFetchResult {
 }
 
 /// The caller's cancel signal fired. This is never a failure.
-final class IconCancelled extends ItemIconFetchResult {
+final class IconCancelled extends PictureFetchResult {
   const IconCancelled();
 }
 
-/// Downloads one item icon with a bounded, redirect-free GET.
-class ItemIconClient {
-  ItemIconClient({
+/// Downloads one catalog picture with a bounded, redirect-free GET.
+class PictureClient {
+  /// Creates a client with [timeout] for the entire GET.
+  PictureClient({
     required this._client,
     this.timeout = const Duration(seconds: 15),
     this.userAgent = 'Targrid/0.1.0',
@@ -109,7 +110,7 @@ class ItemIconClient {
   ///
   /// Completing [cancel] aborts the request and yields [IconCancelled].
   /// A response body larger than [maxBytes] is rejected.
-  Future<ItemIconFetchResult> fetch(
+  Future<PictureFetchResult> fetch(
     Uri link, {
     String? etag,
     Future<void>? cancel,
@@ -168,7 +169,7 @@ class ItemIconClient {
     }
   }
 
-  Future<ItemIconFetchResult> _read(
+  Future<PictureFetchResult> _read(
     http.StreamedResponse response,
     int maxBytes,
     void Function() abortNow,

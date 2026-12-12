@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:targrid/application/item_icon_cache.dart';
+import 'package:targrid/application/picture_cache.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/ui/evidence_panels.dart';
 import 'package:targrid/ui/item_icon.dart';
@@ -72,7 +72,7 @@ void main() {
       final live = within == null
           ? leases.last
           : leases.lastWhere((lease) => !lease.released);
-      live.value = ReadyItemIcon(iconFile);
+      live.value = ReadyPicture(iconFile);
       await tester.pump();
       final image = tester.widget<Image>(images);
       final done = Completer<void>();

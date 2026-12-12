@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:targrid/application/item_icon_cache.dart';
+import 'package:targrid/application/picture_cache.dart';
 import 'package:flutter/foundation.dart';
 
 /// A 1x1 lossless WebP.
@@ -15,22 +15,22 @@ final Uint8List tinyPng = base64Decode(
 );
 
 /// A lease the test drives by hand.
-class FakeLease extends ChangeNotifier implements ItemIconLease {
-  /// Creates a generic lease for [itemId].
-  FakeLease(this.itemId);
+class FakeLease extends ChangeNotifier implements PictureLease {
+  /// Creates a generic lease for [pictureId].
+  FakeLease(this.pictureId);
 
   @override
-  final String itemId;
+  final String pictureId;
 
-  ItemIconView _view = const GenericItemIcon();
+  PictureView _view = const MissingPicture();
 
   /// Whether [release] was called.
   bool released = false;
 
   @override
-  ItemIconView get value => _view;
+  PictureView get value => _view;
 
-  set value(ItemIconView view) {
+  set value(PictureView view) {
     _view = view;
     notifyListeners();
   }
@@ -39,8 +39,8 @@ class FakeLease extends ChangeNotifier implements ItemIconLease {
   void release() => released = true;
 }
 
-/// An [ItemIconCache] that records every acquire and hands out [FakeLease]s.
-class FakeItemIconCache implements ItemIconCache {
+/// An [PictureCache] that records every acquire and hands out [FakeLease]s.
+class FakeItemIconCache implements PictureCache {
   /// Every lease handed out, in order.
   final List<FakeLease> leases = [];
 
@@ -48,11 +48,11 @@ class FakeItemIconCache implements ItemIconCache {
   final List<(String, String?)> acquires = [];
 
   /// Stored views returned without holding a lease.
-  final cached = <(String, String?), ItemIconView>{};
+  final cached = <(String, String?), PictureView>{};
 
   @override
-  ItemIconView peek(String itemId, String? iconLink) =>
-      cached[(itemId, iconLink)] ?? const GenericItemIcon();
+  PictureView peek(String itemId, String? iconLink) =>
+      cached[(itemId, iconLink)] ?? const MissingPicture();
 
   /// Runs inside [acquire], before the new lease is returned, like the real
   /// cache publishing to the item's other leases.
@@ -60,10 +60,10 @@ class FakeItemIconCache implements ItemIconCache {
 
   /// The leases handed out for [itemId].
   List<FakeLease> leasesFor(String itemId) =>
-      leases.where((l) => l.itemId == itemId).toList();
+      leases.where((l) => l.pictureId == itemId).toList();
 
   @override
-  ItemIconLease acquire(String itemId, String? iconLink) {
+  PictureLease acquire(String itemId, String? iconLink) {
     acquires.add((itemId, iconLink));
     onAcquire?.call(itemId);
     final lease = FakeLease(itemId);

@@ -6,46 +6,47 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/foundation.dart';
+import 'package:targrid_progress/targrid_progress.dart';
 
 import '../data/database.dart';
-import '../data/item_icon_client.dart';
+import '../data/picture_client.dart';
+import '../domain/picture_kind.dart';
 
 /// What a lease shows.
-sealed class ItemIconView {
-  const ItemIconView();
+sealed class PictureView {
+  const PictureView();
 }
 
-/// The generic placeholder: no icon is available for the item.
-final class GenericItemIcon extends ItemIconView {
-  const GenericItemIcon();
+/// No cached picture is available for the current link.
+final class MissingPicture extends PictureView {
+  const MissingPicture();
 
   @override
-  bool operator ==(Object other) => other is GenericItemIcon;
+  bool operator ==(Object other) => other is MissingPicture;
 
   @override
   int get hashCode => 0;
 }
 
-/// A complete icon file inside the cache folder.
-final class ReadyItemIcon extends ItemIconView {
-  const ReadyItemIcon(this.file);
+/// A complete picture file inside the cache folder.
+final class ReadyPicture extends PictureView {
+  const ReadyPicture(this.file);
 
-  /// The stored icon. It is always a direct child of the cache folder.
+  /// The stored picture, a direct child of the cache folder.
   final File file;
 
   @override
   bool operator ==(Object other) =>
-      other is ReadyItemIcon && other.file.path == file.path;
+      other is ReadyPicture && other.file.path == file.path;
 
   @override
   int get hashCode => file.path.hashCode;
 }
 
-/// A hold on one item's icon. Release it when the item is no longer shown.
-abstract interface class ItemIconLease
-    implements ValueListenable<ItemIconView> {
-  /// The item this lease holds.
-  String get itemId;
+/// A hold on one picture. Release it when the picture is no longer shown.
+abstract interface class PictureLease implements ValueListenable<PictureView> {
+  /// The catalog record ID for the held picture.
+  String get pictureId;
 
   /// Gives the hold back. Calling it again does nothing.
   void release();
@@ -54,30 +55,39 @@ abstract interface class ItemIconLease
 /// How long after a revalidation a shown icon is revalidated again.
 const _revalidateAfter = Duration(days: 30);
 
-/// How long a failed item and link are left alone.
+/// How long a failed picture and link are left alone.
 const _failureWait = Duration(hours: 24);
+
+const _offlineWait = Duration(seconds: 60);
 
 /// A stored `lastShownAt` older than this is refreshed on the next show.
 const _touchAfter = Duration(hours: 1);
 
-final _storedName = RegExp(r'^[0-9a-f]{16}-[0-9a-f]{16}\.(webp|png|jpg)$');
+final _storedName = RegExp(r'[0-9a-f]{16}-[0-9a-f]{16}\.(webp|png|jpg)$');
 
-/// Downloads item icons for the items being shown and keeps them on disk.
+PictureKey _keyOf(PictureRecord row) => (kind: row.kind, id: row.pictureId);
+
+PictureRecord _withoutFile(PictureRecord row) => row.copyWith(
+  fileName: const Value(null),
+  byteSize: 0,
+  etag: const Value(null),
+  validatedAt: const Value(null),
+);
+
+/// Downloads shown catalog pictures and keeps them within one disk budget.
 ///
-/// The cache is the only writer of its folder and of the `ItemIconRecords`
-/// table, and the only caller of the icon client. Consumers call [acquire]
-/// and read the returned lease; the cache shares one request per item,
-/// cancels it when nothing holds the item, waits 24 hours after a failure,
-/// revalidates shown icons every 30 days and stays within its byte budget.
-class ItemIconCache {
-  /// Creates a cache that stores icons in [directory].
+/// The cache owns the folder, picture records and request queue. The lease
+/// methods share work by picture kind and record ID, and supply a file only
+/// for the exact link held by the consumer.
+class PictureCache {
+  /// Creates a cache that stores pictures in [directory].
   ///
   /// [clock] defaults to [DateTime.now]. The cache evicts the least recently
   /// shown icons when the stored bytes exceed [budgetBytes], and runs at most
   /// [maxConcurrent] requests at once.
-  ItemIconCache({
+  PictureCache({
     required BlackgridDatabase this._database,
-    required ItemIconClient this._client,
+    required PictureClient this._client,
     required Directory this._directory,
     DateTime Function()? clock,
     this._budgetBytes = 64 * 1024 * 1024,
@@ -88,7 +98,7 @@ class ItemIconCache {
   /// Creates a cache that always shows the generic icon and sends nothing.
   ///
   /// [open] and [dispose] do nothing.
-  ItemIconCache.disabled()
+  PictureCache.disabled()
     : _database = null,
       _client = null,
       _directory = null,
@@ -98,21 +108,22 @@ class ItemIconCache {
       _enabled = false;
 
   final BlackgridDatabase? _database;
-  final ItemIconClient? _client;
+  final PictureClient? _client;
   final Directory? _directory;
   final DateTime Function() _clock;
   final int _budgetBytes;
   final int _maxConcurrent;
   final bool _enabled;
 
-  final Map<String, ItemIconRecord> _rows = {};
-  final Map<String, _Item> _items = {};
+  final Map<PictureKey, PictureRecord> _rows = {};
+  final Map<PictureKey, _Item> _items = {};
   final Queue<_Op> _queue = Queue();
   final List<Completer<void>> _idleWaiters = [];
   final Set<Future<void>> _fetches = {};
   Future<void> _writes = Future.value();
   int _running = 0;
   int _pendingWrites = 0;
+  DateTime? _offlineUntil;
   bool _opened = false;
   bool _disposed = false;
 
@@ -126,7 +137,7 @@ class ItemIconCache {
     try {
       await _load();
     } on Object catch (error) {
-      debugPrint('Item icons disabled: cannot open the cache ($error)');
+      debugPrint('Pictures disabled: cannot open the cache ($error)');
       _rows.clear();
       return;
     }
@@ -137,20 +148,23 @@ class ItemIconCache {
   Future<void> _load() async {
     final database = _database!;
     final directory = _directory!;
-    final stored = await database.readItemIcons();
+    final stored = await database.readPictures();
     await directory.create(recursive: true);
     final named = <String>{};
     for (final row in stored) {
       final name = row.fileName;
-      if (name != null && !_storedName.hasMatch(name)) {
-        _rows[row.itemId] = row.copyWith(
-          fileName: const Value(null),
-          byteSize: 0,
-        );
-        continue;
+      final prefix = row.kind.filePrefix;
+      final key = _keyOf(row);
+      if (name != null) {
+        if (!name.startsWith(prefix) ||
+            _storedName.matchAsPrefix(name, prefix.length)?.end !=
+                name.length) {
+          _rows[key] = _withoutFile(row);
+          continue;
+        }
+        named.add(name);
       }
-      if (name != null) named.add(name);
-      _rows[row.itemId] = row;
+      _rows[key] = row;
     }
     await for (final entity in directory.list(followLinks: false)) {
       if (entity is! File) continue;
@@ -164,14 +178,20 @@ class ItemIconCache {
   /// Reads a stored icon for exactly [iconLink] without a lease or cache write.
   ///
   /// A missing file, or a cache not open for use, shows the generic icon.
-  ItemIconView peek(String itemId, String? iconLink) {
-    if (!_enabled || !_opened || _disposed || iconLink == null) {
-      return const GenericItemIcon();
+  PictureView peek(String itemId, String? iconLink) {
+    if (!_enabled ||
+        !_opened ||
+        _disposed ||
+        acceptedCatalogPictureLink(iconLink) == null) {
+      return const MissingPicture();
     }
-    final view = _viewFor(_rows[itemId], iconLink);
+    final view = _viewFor(
+      _rows[(kind: PictureKind.itemIcon, id: itemId)],
+      iconLink!,
+    );
     return switch (view) {
-      ReadyItemIcon(:final file) when !file.existsSync() =>
-        const GenericItemIcon(),
+      ReadyPicture(:final file) when !file.existsSync() =>
+        const MissingPicture(),
       _ => view,
     };
   }
@@ -181,23 +201,32 @@ class ItemIconCache {
   /// The lease shows the generic icon until a stored file exists for exactly
   /// this link. A null or unusable [iconLink], a cache that is not open, and a
   /// disposed or disabled cache all give a lease that stays generic.
-  ItemIconLease acquire(String itemId, String? iconLink) {
-    final uri = iconLink == null ? null : Uri.tryParse(iconLink);
-    if (!_enabled ||
-        !_opened ||
-        _disposed ||
-        iconLink == null ||
-        uri == null ||
-        !uri.isScheme('https') ||
-        uri.host.isEmpty) {
-      return _InertLease(itemId);
-    }
-    final item = _items.putIfAbsent(itemId, () => _Item(itemId));
-    final lease = _Lease(this, item, iconLink);
+  PictureLease acquire(String itemId, String? iconLink) =>
+      _acquire((kind: PictureKind.itemIcon, id: itemId), iconLink);
+
+  /// Holds the catalog portrait until its visible consumer releases it.
+  PictureLease acquireTrader(CatalogTraderLevels trader) => _acquire((
+    kind: PictureKind.traderPortrait,
+    id: trader.id,
+  ), trader.portraitLink);
+
+  /// Holds the catalog quest picture until its visible consumer releases it.
+  PictureLease acquireQuest(CatalogTask quest) => _acquire((
+    kind: PictureKind.questPicture,
+    id: quest.id,
+  ), quest.pictureLink);
+
+  PictureLease _acquire(PictureKey key, String? candidate) {
+    if (!_enabled || !_opened || _disposed) return _InertLease(key.id);
+    final link = acceptedCatalogPictureLink(candidate);
+    if (link == null) return _InertLease(key.id);
+    final item = _items.putIfAbsent(key, () => _Item(key));
+    final lease = _Lease(this, item, link);
     item.leases.add(lease);
-    item.lastLink = iconLink;
-    _checkFile(itemId, iconLink);
-    _touch(itemId);
+    item.lastLink = link;
+    item.needsNewShow = false;
+    _checkFile(key, link);
+    _touch(key);
     _drive(item);
     return lease;
   }
@@ -226,29 +255,34 @@ class ItemIconCache {
   String _currentLink(_Item item) =>
       item.leases.isEmpty ? item.lastLink : item.leases.last.link;
 
-  bool _waiting(ItemIconRecord? row, String link) =>
+  bool _waiting(PictureRecord? row, String link) =>
       row != null &&
       row.failedLink == link &&
       row.failedUntil != null &&
       _clock().isBefore(row.failedUntil!);
 
-  bool _revalidationDue(ItemIconRecord row) {
+  bool get _offline {
+    final until = _offlineUntil;
+    return until != null && _clock().isBefore(until);
+  }
+
+  bool _revalidationDue(PictureRecord row) {
     final validated = row.validatedAt;
     return validated == null ||
         _clock().difference(validated) >= _revalidateAfter;
   }
 
-  ItemIconView _viewFor(ItemIconRecord? row, String link) {
+  PictureView _viewFor(PictureRecord? row, String link) {
     final name = row?.fileName;
-    if (row == null || name == null || row.iconLink != link) {
-      return const GenericItemIcon();
+    if (row == null || name == null || row.link != link) {
+      return const MissingPicture();
     }
-    return ReadyItemIcon(_fileFor(name));
+    return ReadyPicture(_fileFor(name));
   }
 
   void _publish(_Item item) {
     if (_disposed) return;
-    final row = _rows[item.id];
+    final row = _rows[item.key];
     for (final lease in List.of(item.leases)) {
       lease._set(_viewFor(row, lease.link));
     }
@@ -272,37 +306,34 @@ class ItemIconCache {
       // A running op is still unwinding; its result drives the item again.
       if (item.op != null) return;
     }
-    final row = _rows[item.id];
-    if (_waiting(row, link)) return;
-    if (row == null || row.fileName == null || row.iconLink != link) {
-      _startOp(item, link, null);
-    } else if (_revalidationDue(row)) {
-      _startOp(item, link, row.etag);
+    final row = _rows[item.key];
+    if (item.needsNewShow || _waiting(row, link)) return;
+    final missing = row == null || row.fileName == null || row.link != link;
+    if (!missing && !_revalidationDue(row)) return;
+    if (_offline) {
+      item.needsNewShow = true;
+      return;
     }
+    _startOp(item, link, missing ? null : row.etag);
   }
 
   void _forget(_Item item) {
     if (item.leases.isEmpty &&
         item.op == null &&
-        identical(_items[item.id], item)) {
-      _items.remove(item.id);
+        identical(_items[item.key], item)) {
+      _items.remove(item.key);
     }
   }
 
   /// Resets a row whose file has vanished or cannot be read, so the item
   /// downloads again.
-  void _checkFile(String itemId, String link) {
-    final row = _rows[itemId];
+  void _checkFile(PictureKey key, String link) {
+    final row = _rows[key];
     final name = row?.fileName;
-    if (row == null || name == null || row.iconLink != link) return;
+    if (row == null || name == null || row.link != link) return;
     if (_readable(_fileFor(name))) return;
-    _rows[itemId] = row.copyWith(
-      fileName: const Value(null),
-      byteSize: 0,
-      etag: const Value(null),
-      validatedAt: const Value(null),
-    );
-    _enqueue(() => _persist(itemId));
+    _rows[key] = _withoutFile(row);
+    _enqueue(() => _persist(key));
   }
 
   /// Whether [file] exists and its first byte can be read.
@@ -324,13 +355,13 @@ class ItemIconCache {
   }
 
   /// Refreshes `lastShownAt` at most once an hour per item.
-  void _touch(String itemId) {
-    final row = _rows[itemId];
+  void _touch(PictureKey key) {
+    final row = _rows[key];
     if (row == null || row.fileName == null) return;
     final now = _clock();
     if (now.difference(row.lastShownAt) <= _touchAfter) return;
-    _rows[itemId] = row.copyWith(lastShownAt: now);
-    _enqueue(() => _database!.touchItemIcon(itemId, now));
+    _rows[key] = row.copyWith(lastShownAt: now);
+    _enqueue(() => _database!.touchPicture(key, now));
   }
 
   // ---- network operations ----
@@ -342,7 +373,17 @@ class ItemIconCache {
     _pump();
   }
 
+  void _pauseNewRequests() {
+    if (!_offline) _offlineUntil = _clock().add(_offlineWait);
+    for (final op in _queue) {
+      op.item.needsNewShow = true;
+      op.item.op = null;
+    }
+    _queue.clear();
+  }
+
   void _pump() {
+    if (_queue.isEmpty || _offline) return;
     while (!_disposed && _running < _maxConcurrent && _queue.isNotEmpty) {
       final op = _queue.removeFirst();
       op.running = true;
@@ -354,12 +395,13 @@ class ItemIconCache {
   }
 
   Future<void> _run(_Op op) async {
-    ItemIconFetchResult result;
+    PictureFetchResult result;
     try {
       result = await _client!.fetch(
         Uri.parse(op.link),
         etag: op.etag,
         cancel: op.cancel.future,
+        maxBytes: op.item.key.kind.maxBytes,
       );
     } on Object {
       result = const IconFailed(IconFailureKind.transport);
@@ -369,10 +411,15 @@ class ItemIconCache {
 
   /// Frees the op's slot and its item, which a cancelled op holds until its
   /// fetch returns.
-  void _onResult(_Op op, ItemIconFetchResult result) {
+  void _onResult(_Op op, PictureFetchResult result) {
     op.running = false;
-    _running--;
     final item = op.item;
+    final holdsSlot =
+        !op.cancelled &&
+        !_disposed &&
+        item.key.kind != PictureKind.itemIcon &&
+        result is IconFetched;
+    if (!holdsSlot) _running--;
     if (op.cancelled) {
       if (identical(item.op, op)) item.op = null;
       if (!_disposed) _drive(item);
@@ -387,17 +434,18 @@ class ItemIconCache {
       return;
     }
     switch (result) {
-      case IconFailed():
+      case IconFailed(:final connectionFailure):
+        if (connectionFailure) _pauseNewRequests();
         item.op = null;
-        _recordFailure(item.id, op.link);
-        _enqueue(() => _persist(item.id));
+        _recordFailure(item.key, op.link);
+        _enqueue(() => _persist(item.key));
         _drive(item);
       case IconCancelled():
         item.op = null;
         _drive(item);
       case IconFetched() || IconNotModified():
         op.settling = true;
-        _enqueue(() => _settle(op, result));
+        _enqueue(() => _settle(op, result, holdsSlot: holdsSlot));
     }
     _pump();
     _notifyIdle();
@@ -457,46 +505,53 @@ class ItemIconCache {
     return waiter.future;
   }
 
-  /// Persists the in-memory row of [itemId] as it is when the write runs.
-  Future<void> _persist(String itemId) async {
-    final row = _rows[itemId];
+  /// Persists the in-memory row for [key] as it is when the write runs.
+  Future<void> _persist(PictureKey key) async {
+    final row = _rows[key];
     if (row == null) return;
-    await _database!.upsertItemIcon(row.toCompanion(false));
+    await _database!.upsertPicture(row.toCompanion(false));
   }
 
   /// Records the failure wait in memory first, before any database write.
-  void _recordFailure(String itemId, String link) {
+  void _recordFailure(PictureKey key, String link) {
     final now = _clock();
     final base =
-        _rows[itemId] ??
-        ItemIconRecord(
-          itemId: itemId,
-          iconLink: link,
+        _rows[key] ??
+        PictureRecord(
+          kind: key.kind,
+          pictureId: key.id,
+          link: link,
           byteSize: 0,
           lastShownAt: now,
         );
-    _rows[itemId] = base.copyWith(
+    _rows[key] = base.copyWith(
       failedUntil: Value(now.add(_failureWait)),
       failedLink: Value(link),
     );
   }
 
-  Future<void> _settle(_Op op, ItemIconFetchResult result) async {
+  Future<void> _settle(
+    _Op op,
+    PictureFetchResult result, {
+    required bool holdsSlot,
+  }) async {
     final item = op.item;
     try {
       if (op.cancelled || op.link != _currentLink(item)) return;
       switch (result) {
         case IconFetched():
-          await _store(item.id, op.link, result);
+          await _store(item.key, op.link, result);
         case IconNotModified():
-          await _validated(item.id, op.link);
+          await _validated(item.key, op.link);
         default:
           break;
       }
     } finally {
+      if (holdsSlot) _running--;
       if (identical(item.op, op)) item.op = null;
       if (!_disposed) _drive(item);
       _forget(item);
+      if (holdsSlot) _pump();
     }
   }
 
@@ -506,96 +561,181 @@ class ItemIconCache {
   /// this resets the row, and the caller's drive sends a plain GET.
   /// A failed write keeps the new time in memory, so the item is not
   /// revalidated again until the next session.
-  Future<void> _validated(String itemId, String link) async {
-    _checkFile(itemId, link);
-    final row = _rows[itemId];
-    if (row == null || row.fileName == null || row.iconLink != link) return;
+  Future<void> _validated(PictureKey key, String link) async {
+    _checkFile(key, link);
+    final row = _rows[key];
+    if (row == null || row.fileName == null || row.link != link) return;
     final updated = row.copyWith(
       validatedAt: Value(_clock()),
       failedUntil: const Value(null),
       failedLink: const Value(null),
     );
-    _rows[itemId] = updated;
+    _rows[key] = updated;
     try {
-      await _database!.upsertItemIcon(updated.toCompanion(false));
+      await _database!.upsertPicture(updated.toCompanion(false));
     } on Object {
       // Icons are cosmetic: the stored row is only older than memory.
     }
   }
 
-  Future<void> _store(String itemId, String link, IconFetched fetched) async {
-    final now = _clock();
-    final old = _rows[itemId];
-    final name = _nameFor(itemId, fetched.bytes, fetched.format);
-    final keep = old?.fileName == name && await _fileFor(name).exists();
+  Future<void> _store(PictureKey key, String link, IconFetched fetched) async {
+    final bytes = fetched.bytes;
+    if (!_canFit(key, bytes.length)) {
+      await _storeFailed(key, link);
+      return;
+    }
+    final old = _rows[key];
+    final name = _nameFor(key, bytes, fetched.format);
+    final existing = old?.fileName == name && await _fileFor(name).exists();
+    var hidden = const <PictureKey, PictureRecord>{};
+    var victims = const <PictureRecord>[];
+    var evictions = const <PictureKey, PictureRecord?>{};
     var wrote = false;
     try {
-      if (!keep) {
-        await _writeFile(name, fetched.bytes);
+      if (!existing) {
+        await _writeFile(name, bytes);
         wrote = true;
       }
-      final row = ItemIconRecord(
-        itemId: itemId,
-        iconLink: link,
+      final plan = _evictions(key, bytes.length);
+      if (plan == null) {
+        if (wrote) await _delete(_fileFor(name));
+        await _storeFailed(key, link);
+        return;
+      }
+      victims = plan;
+      final now = _clock();
+      final row = PictureRecord(
+        kind: key.kind,
+        pictureId: key.id,
+        link: link,
         fileName: name,
-        byteSize: fetched.bytes.length,
+        byteSize: bytes.length,
         etag: fetched.etag,
         validatedAt: now,
         lastShownAt: now,
       );
-      await _database!.upsertItemIcon(row.toCompanion(false));
-      _rows[itemId] = row;
-    } on Object {
-      if (wrote) await _delete(_fileFor(name));
-      _recordFailure(itemId, link);
-      try {
-        await _persist(itemId);
-      } on Object {
-        // The wait stays in memory for this process.
+      if (victims.isNotEmpty) {
+        hidden = {};
+        evictions = {};
       }
+      for (final victim in victims) {
+        final victimKey = _keyOf(victim);
+        if (victim.kind == PictureKind.itemIcon) {
+          evictions[victimKey] = null;
+        } else {
+          // A hold arriving during the commit must see a miss, not a file
+          // already selected for eviction. Preserve any active failure wait.
+          final withoutFile = _withoutFile(victim);
+          _rows[victimKey] = hidden[victimKey] = withoutFile;
+          final failedUntil = victim.failedUntil;
+          evictions[victimKey] =
+              failedUntil != null && now.isBefore(failedUntil)
+              ? withoutFile
+              : null;
+        }
+      }
+      await _database!.upsertPicture(
+        row.toCompanion(false),
+        evictions: evictions,
+      );
+      _rows[key] = row;
+
+      for (final victim in victims) {
+        final victimKey = _keyOf(victim);
+        if (victim.kind == PictureKind.itemIcon ||
+            (evictions[victimKey] == null &&
+                identical(_rows[victimKey], hidden[victimKey]))) {
+          _rows.remove(victimKey);
+        }
+      }
+    } on Object {
+      for (final previous in victims) {
+        final victimKey = _keyOf(previous);
+        if (!hidden.containsKey(victimKey)) continue;
+        final current = _rows[victimKey]!;
+        _rows[victimKey] = previous.copyWith(
+          failedUntil: Value(current.failedUntil),
+          failedLink: Value(current.failedLink),
+        );
+        final item = _items[victimKey];
+        if (item != null) _publish(item);
+      }
+      if (wrote) await _delete(_fileFor(name));
+      await _storeFailed(key, link);
       return;
     }
     final superseded = old?.fileName;
     if (superseded != null && superseded != name) {
       await _delete(_fileFor(superseded));
     }
-    await _evict(itemId);
-  }
-
-  /// Removes the least recently shown icons until the budget holds.
-  ///
-  /// Never removes [keepId]. Items with a live lease go last.
-  Future<void> _evict(String keepId) async {
-    final stored = _rows.values.where((r) => r.fileName != null).toList();
-    var total = stored.fold<int>(0, (sum, r) => sum + r.byteSize);
-    if (total <= _budgetBytes) return;
-    bool leased(ItemIconRecord r) =>
-        _items[r.itemId]?.leases.isNotEmpty ?? false;
-    final candidates = stored.where((r) => r.itemId != keepId).toList()
-      ..sort((a, b) {
-        final byLease = (leased(a) ? 1 : 0).compareTo(leased(b) ? 1 : 0);
-        if (byLease != 0) return byLease;
-        final byShown = a.lastShownAt.compareTo(b.lastShownAt);
-        return byShown != 0 ? byShown : a.itemId.compareTo(b.itemId);
-      });
-    final victims = <ItemIconRecord>[];
-    for (final row in candidates) {
-      if (total <= _budgetBytes) break;
-      victims.add(row);
-      total -= row.byteSize;
-    }
-    if (victims.isEmpty) return;
-    try {
-      await _database!.deleteItemIcons(victims.map((r) => r.itemId));
-    } on Object {
-      return;
-    }
-    for (final row in victims) {
-      _rows.remove(row.itemId);
-      await _delete(_fileFor(row.fileName!));
-      final item = _items[row.itemId];
+    for (final victim in victims) {
+      await _delete(_fileFor(victim.fileName!));
+      final item = _items[_keyOf(victim)];
       if (item != null) _publish(item);
     }
+  }
+
+  Future<void> _storeFailed(PictureKey key, String link) async {
+    _recordFailure(key, link);
+    try {
+      await _persist(key);
+    } on Object {
+      // The wait stays in memory for this process.
+    }
+  }
+
+  bool _isHeld(PictureKey key) => _items[key]?.leases.isNotEmpty ?? false;
+
+  bool _evictable(PictureKey incoming, PictureKey victim) =>
+      incoming.kind == PictureKind.itemIcon ||
+      (victim.kind != PictureKind.itemIcon && !_isHeld(victim));
+
+  bool _canFit(PictureKey key, int bytes) {
+    var remaining = _budgetBytes - bytes;
+    if (key.kind != PictureKind.itemIcon) {
+      for (final MapEntry(key: victim, value: row) in _rows.entries) {
+        if (victim != key && row.fileName != null && !_evictable(key, victim)) {
+          remaining -= row.byteSize;
+          if (remaining < 0) return false;
+        }
+      }
+    }
+    return remaining >= 0;
+  }
+
+  /// Selects victims after the file write, using the holds that exist now.
+  List<PictureRecord>? _evictions(PictureKey key, int bytes) {
+    var needed = bytes - _budgetBytes;
+    for (final MapEntry(key: candidate, value: row) in _rows.entries) {
+      if (candidate != key && row.fileName != null) needed += row.byteSize;
+    }
+    if (needed <= 0) return const [];
+    final candidates =
+        [
+          for (final MapEntry(key: candidate, value: row) in _rows.entries)
+            if (candidate != key &&
+                row.fileName != null &&
+                _evictable(key, candidate))
+              row,
+        ]..sort((a, b) {
+          final byGroup = (a.kind == PictureKind.itemIcon ? 1 : 0).compareTo(
+            b.kind == PictureKind.itemIcon ? 1 : 0,
+          );
+          if (byGroup != 0) return byGroup;
+          final byLease = (_isHeld(_keyOf(a)) ? 1 : 0).compareTo(
+            _isHeld(_keyOf(b)) ? 1 : 0,
+          );
+          if (byLease != 0) return byLease;
+          final byShown = a.lastShownAt.compareTo(b.lastShownAt);
+          if (byShown != 0) return byShown;
+          final byId = a.pictureId.compareTo(b.pictureId);
+          return byId != 0 ? byId : a.kind.index.compareTo(b.kind.index);
+        });
+    for (var i = 0; i < candidates.length; i++) {
+      needed -= candidates[i].byteSize;
+      if (needed <= 0) return candidates..length = i + 1;
+    }
+    return null;
   }
 
   // ---- files ----
@@ -603,10 +743,10 @@ class ItemIconCache {
   File _fileFor(String name) =>
       File('${_directory!.path}${Platform.pathSeparator}$name');
 
-  String _nameFor(String itemId, Uint8List bytes, IconFormat format) {
+  String _nameFor(PictureKey key, Uint8List bytes, IconFormat format) {
     String short(List<int> data) =>
         sha256.convert(data).toString().substring(0, 16);
-    return '${short(utf8.encode(itemId))}-${short(bytes)}.${format.extension}';
+    return '${key.kind.filePrefix}${short(utf8.encode(key.id))}-${short(bytes)}.${format.extension}';
   }
 
   /// Writes through a temporary file: write, flush, then rename.
@@ -639,14 +779,15 @@ class ItemIconCache {
 
 /// Completes when the cache has no running fetch and no queued write.
 @visibleForTesting
-Future<void> itemIconCacheIdle(ItemIconCache cache) => cache._idle();
+Future<void> pictureCacheIdle(PictureCache cache) => cache._idle();
 
-/// The cache's state for one item.
+/// The cache's state for one picture.
 class _Item {
-  _Item(this.id);
-  final String id;
+  _Item(this.key);
+  final PictureKey key;
   final LinkedHashSet<_Lease> leases = LinkedHashSet();
-  String lastLink = '';
+  late String lastLink;
+  bool needsNewShow = false;
   _Op? op;
 }
 
@@ -663,21 +804,21 @@ class _Op {
 }
 
 /// A listenable that never asserts, so a release during a notification is safe.
-class _Lease implements ItemIconLease {
+class _Lease implements PictureLease {
   _Lease(this._cache, this.item, this.link);
 
-  final ItemIconCache _cache;
+  final PictureCache _cache;
   final _Item item;
   final String link;
   final List<VoidCallback> _listeners = [];
-  ItemIconView _view = const GenericItemIcon();
+  PictureView _view = const MissingPicture();
   bool _released = false;
 
   @override
-  String get itemId => item.id;
+  String get pictureId => item.key.id;
 
   @override
-  ItemIconView get value => _view;
+  PictureView get value => _view;
 
   @override
   void addListener(VoidCallback listener) => _listeners.add(listener);
@@ -692,7 +833,7 @@ class _Lease implements ItemIconLease {
     _cache._release(this);
   }
 
-  void _set(ItemIconView view) {
+  void _set(PictureView view) {
     if (_released || view == _view) return;
     _view = view;
     for (final listener in List.of(_listeners)) {
@@ -702,14 +843,14 @@ class _Lease implements ItemIconLease {
 }
 
 /// A lease that stays generic and holds nothing.
-class _InertLease implements ItemIconLease {
-  _InertLease(this.itemId);
+class _InertLease implements PictureLease {
+  _InertLease(this.pictureId);
 
   @override
-  final String itemId;
+  final String pictureId;
 
   @override
-  ItemIconView get value => const GenericItemIcon();
+  PictureView get value => const MissingPicture();
 
   @override
   void addListener(VoidCallback listener) {}

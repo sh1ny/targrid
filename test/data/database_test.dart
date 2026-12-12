@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:targrid/data/database.dart';
 import 'package:targrid/domain/catalog.dart';
+import 'package:targrid/domain/picture_kind.dart';
 import 'package:targrid/domain/import_preview.dart';
 import 'package:targrid/domain/settings.dart';
 import 'package:drift/drift.dart' show Value;
@@ -323,73 +324,75 @@ void main() {
       await db.close();
     },
   );
-  test('item icon rows round-trip upsert touch and delete', () async {
-    final db = BlackgridDatabase(NativeDatabase.memory());
-    addTearDown(db.close);
-    final shown = DateTime.utc(2026, 10, 1, 12);
-    final validated = DateTime.utc(2026, 10, 2, 8);
-    expect(await db.readItemIcons(), isEmpty);
-    await db.upsertItemIcon(
-      ItemIconRecordsCompanion.insert(
-        itemId: 'item-a',
-        iconLink: 'https://example.invalid/a.webp',
-        lastShownAt: shown,
-        fileName: const Value('a.webp'),
-        byteSize: const Value(42),
-        etag: const Value('"e1"'),
-        validatedAt: Value(validated),
-      ),
-    );
-    await db.upsertItemIcon(
-      ItemIconRecordsCompanion.insert(
-        itemId: 'item-b',
-        iconLink: 'https://example.invalid/b.webp',
-        lastShownAt: shown,
-        failedUntil: Value(validated),
-        failedLink: const Value('https://example.invalid/b.webp'),
-      ),
-    );
-    var rows = {for (final r in await db.readItemIcons()) r.itemId: r};
-    expect(rows.keys, unorderedEquals(['item-a', 'item-b']));
-    final a = rows['item-a']!;
-    expect(a.iconLink, 'https://example.invalid/a.webp');
-    expect(a.fileName, 'a.webp');
-    expect(a.byteSize, 42);
-    expect(a.etag, '"e1"');
-    expect(a.validatedAt?.toUtc(), validated);
-    expect(a.lastShownAt.toUtc(), shown);
-    expect(a.failedUntil, isNull);
-    expect(a.failedLink, isNull);
-    final b = rows['item-b']!;
-    expect(b.fileName, isNull);
-    expect(b.byteSize, 0);
-    expect(b.failedUntil?.toUtc(), validated);
-    expect(b.failedLink, 'https://example.invalid/b.webp');
+  test(
+    'picture rows keep same-ID kinds distinct through updates and eviction',
+    () async {
+      final db = BlackgridDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final shown = DateTime.utc(2026, 10, 1, 12);
+      final validated = DateTime.utc(2026, 10, 2, 8);
+      const id = 'shared-id';
+      const item = (kind: PictureKind.itemIcon, id: id);
+      const trader = (kind: PictureKind.traderPortrait, id: id);
+      const firstLink = 'https://assets.tarkov.dev/a.webp';
+      const secondLink = 'https://assets.tarkov.dev/b.webp';
 
-    await db.upsertItemIcon(
-      ItemIconRecordsCompanion.insert(
-        itemId: 'item-a',
-        iconLink: 'https://example.invalid/a2.webp',
-        lastShownAt: shown,
-      ),
-    );
-    final replaced = (await db.readItemIcons()).singleWhere(
-      (r) => r.itemId == 'item-a',
-    );
-    expect(replaced.iconLink, 'https://example.invalid/a2.webp');
-    expect(replaced.fileName, isNull);
+      await db.upsertPicture(
+        PictureRecordsCompanion.insert(
+          kind: item.kind,
+          pictureId: id,
+          link: firstLink,
+          lastShownAt: shown,
+          fileName: const Value('a.webp'),
+          byteSize: const Value(42),
+          etag: const Value('"e1"'),
+          validatedAt: Value(validated),
+        ),
+      );
+      await db.upsertPicture(
+        PictureRecordsCompanion.insert(
+          kind: trader.kind,
+          pictureId: id,
+          link: secondLink,
+          lastShownAt: shown,
+          failedUntil: Value(validated),
+          failedLink: const Value(secondLink),
+        ),
+      );
+      final rows = {for (final row in await db.readPictures()) row.kind: row};
+      final savedItem = rows[item.kind]!;
+      expect(savedItem.link, firstLink);
+      expect(savedItem.fileName, 'a.webp');
+      expect(savedItem.byteSize, 42);
+      expect(savedItem.etag, '"e1"');
+      expect(savedItem.validatedAt?.toUtc(), validated);
+      expect(savedItem.lastShownAt.toUtc(), shown);
+      expect(savedItem.failedUntil, isNull);
+      expect(rows[trader.kind]!.fileName, isNull);
+      expect(rows[trader.kind]!.failedUntil?.toUtc(), validated);
 
-    final later = shown.add(const Duration(days: 1));
-    await db.touchItemIcon('item-b', later);
-    await db.touchItemIcon('missing', later);
-    rows = {for (final r in await db.readItemIcons()) r.itemId: r};
-    expect(rows['item-b']!.lastShownAt.toUtc(), later);
-    expect(rows['item-a']!.lastShownAt.toUtc(), shown);
-    expect(rows, hasLength(2));
+      final nextShow = shown.add(const Duration(hours: 1));
+      await db.touchPicture(trader, nextShow);
+      final touched = {
+        for (final row in await db.readPictures()) row.kind: row,
+      };
+      expect(touched[trader.kind]!.lastShownAt.toUtc(), nextShow);
+      expect(touched[item.kind]!.lastShownAt.toUtc(), shown);
 
-    await db.deleteItemIcons(['item-a', 'missing']);
-    expect((await db.readItemIcons()).single.itemId, 'item-b');
-    await db.deleteItemIcons(const []);
-    expect(await db.readItemIcons(), hasLength(1));
-  });
+      await db.upsertPicture(
+        PictureRecordsCompanion.insert(
+          kind: item.kind,
+          pictureId: id,
+          link: secondLink,
+          lastShownAt: shown,
+        ),
+        evictions: {trader: null},
+      );
+      final replacement = (await db.readPictures()).single;
+      expect(replacement.kind, item.kind);
+      expect(replacement.link, secondLink);
+      expect(replacement.fileName, isNull);
+      expect(replacement.etag, isNull);
+    },
+  );
 }

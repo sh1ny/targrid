@@ -21,7 +21,93 @@ import 'package:test/test.dart';
 import '../fixtures/m1/catalog/fixture.dart';
 import 'generated/schema.dart';
 
+class _InterruptPictureUpgrade extends BlackgridDatabase {
+  _InterruptPictureUpgrade(super.executor);
+
+  @override
+  Future<void> customStatement(String statement, [List<Object?>? args]) async {
+    if (statement == 'PRAGMA user_version = $schemaVersion') {
+      final copied = await customSelect(
+        'SELECT picture_id FROM picture_records',
+      ).getSingle();
+      expect(copied.read<String>('picture_id'), 'id');
+      throw StateError('interrupted picture upgrade');
+    }
+    await super.customStatement(statement, args);
+  }
+}
+
 void main() {
+  test(
+    'an interrupted picture migration rolls back and can be reopened',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'targrid-picture-upgrade-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File('${directory.path}/profile.sqlite');
+      final icon = await File('${directory.path}/synthetic.webp')
+          .writeAsBytes([1, 2, 3]);
+      final verifier = SchemaVerifier(GeneratedHelper());
+      final old = await verifier.schemaAt(13);
+      const insert =
+          'INSERT INTO item_icon_records (item_id, icon_link, file_name, byte_size, last_shown_at) '
+          'VALUES (?, ?, ?, ?, ?)';
+      final raw = old.rawDatabase;
+      raw.execute(insert, [
+        'id',
+        'https://assets.tarkov.dev/item.webp',
+        'synthetic.webp',
+        3,
+        10,
+      ]);
+      final rows = raw.select('SELECT * FROM item_icon_records');
+      raw.execute('PRAGMA user_version = 13');
+      raw.execute('VACUUM INTO ?', [file.path]);
+      old.close();
+
+      final interrupted = _InterruptPictureUpgrade(NativeDatabase(file));
+      try {
+        await expectLater(
+          interrupted.readSettings(),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              'interrupted picture upgrade',
+            ),
+          ),
+        );
+      } finally {
+        await interrupted.close();
+      }
+
+      final check = sqlite3.open(file.path);
+      try {
+        expect(check.userVersion, 13);
+        expect(check.select('SELECT * FROM item_icon_records'), rows);
+        expect(
+          check.select(
+            "SELECT name FROM sqlite_master WHERE name = 'picture_records'",
+          ),
+          isEmpty,
+        );
+        expect(await icon.readAsBytes(), [1, 2, 3]);
+      } finally {
+        check.close();
+      }
+
+      final reopened = BlackgridDatabase(NativeDatabase(file));
+      addTearDown(reopened.close);
+      final copied = await reopened
+          .customSelect('SELECT * FROM picture_records')
+          .getSingle();
+      expect(copied.read<String>('picture_id'), 'id');
+      expect(copied.read<String>('file_name'), 'synthetic.webp');
+      expect(await icon.readAsBytes(), [1, 2, 3]);
+    },
+  );
+
   test(
     'v11 catalog stays usable and revalidates only after a new tagged download',
     () async {
@@ -314,15 +400,35 @@ void main() {
 
     Future<void> expectRetained(BlackgridDatabase db) async {
       for (final table in retainedTables) {
-        final rows = await db.customSelect('SELECT * FROM $table').get();
         final expected = retained[table]!;
+        final (target, values) = switch (table) {
+          'catalog_records' => (
+            table,
+            [
+              for (final row in expected) {...row, 'source_cache': null},
+            ],
+          ),
+          'item_icon_records' => (
+            'picture_records',
+            [
+              for (final row in expected)
+                {
+                  for (final MapEntry(:key, :value) in row.entries)
+                    (switch (key) {
+                      'item_id' => 'picture_id',
+                      'icon_link' => 'link',
+                      _ => key,
+                    }): value,
+                  'kind': 'itemIcon',
+                },
+            ],
+          ),
+          _ => (table, expected),
+        };
+        final rows = await db.customSelect('SELECT * FROM $target').get();
         expect(
           rows.map((row) => row.data).toList(),
-          table == 'catalog_records'
-              ? [
-                  for (final row in expected) {...row, 'source_cache': null},
-                ]
-              : expected,
+          values,
           reason: '$table must retain every value.',
         );
       }
@@ -586,7 +692,7 @@ void main() {
   });
   for (final from in [1, 2]) {
     test(
-      'committed v$from schema migrates to v3 keeping data and creating item_icon_records',
+      'committed v$from schema keeps data and creates an empty picture cache',
       () async {
         final verifier = SchemaVerifier(GeneratedHelper());
         final schema = await verifier.schemaAt(from);
@@ -618,7 +724,7 @@ void main() {
         expect(
           await db
               .customSelect(
-                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'item_icon_records'",
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'picture_records'",
               )
               .get(),
           hasLength(1),
@@ -631,10 +737,7 @@ void main() {
         expect(loaded, isNotNull);
         expect(loaded!.revision, catalog.revision);
         expect(loaded.items.keys, catalog.items.keys);
-        expect(
-          await db.customSelect('SELECT 1 FROM item_icon_records').get(),
-          isEmpty,
-        );
+        expect(await db.readPictures(), isEmpty);
       },
     );
   }
@@ -740,7 +843,7 @@ void main() {
     raw.close();
     final before = await file.readAsBytes();
     final db = BlackgridDatabase.open(file);
-    // The first query fails and is ignored, as itemIcons.open() does.
+    // The first query fails and is ignored, as the picture cache does.
     try {
       await db.readSettings();
       fail('The first query must fail.');

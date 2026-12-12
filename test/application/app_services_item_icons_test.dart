@@ -4,10 +4,10 @@ import 'dart:io';
 
 import 'package:targrid/application/app_services.dart';
 import 'package:targrid/application/catalog_controller.dart';
-import 'package:targrid/application/item_icon_cache.dart';
+import 'package:targrid/application/picture_cache.dart';
 import 'package:targrid/data/catalog_normalizer.dart';
 import 'package:targrid/data/database.dart';
-import 'package:targrid/data/item_icon_client.dart';
+import 'package:targrid/data/picture_client.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -93,9 +93,9 @@ void main() {
         database: database,
         clock: () => fixtureNow,
         client: client,
-        itemIcons: ItemIconCache(
+        pictures: PictureCache(
           database: database,
-          client: ItemIconClient(client: client),
+          client: PictureClient(client: client),
           directory: Directory('${root.path}/item-icons'),
         ),
       );
@@ -129,7 +129,7 @@ void main() {
     },
   );
 
-  test('AppServices without itemIcons uses the disabled cache', () async {
+  test('AppServices without pictures uses the disabled cache', () async {
     final client = _RecordingClient();
     final services = AppServices(
       database: BlackgridDatabase(NativeDatabase.memory()),
@@ -139,10 +139,10 @@ void main() {
     addTearDown(services.dispose);
     await services.initialize();
 
-    final lease = services.itemIcons.acquire('item-a', _iconLink);
+    final lease = services.pictures.acquire('item-a', _iconLink);
     addTearDown(lease.release);
 
-    expect(lease.value, const GenericItemIcon());
+    expect(lease.value, const MissingPicture());
     expect(client.sentIconRequest, isFalse);
   });
 
@@ -155,9 +155,9 @@ void main() {
       database: database,
       clock: () => fixtureNow,
       client: client,
-      itemIcons: ItemIconCache(
+      pictures: PictureCache(
         database: database,
-        client: ItemIconClient(client: client),
+        client: PictureClient(client: client),
         directory: Directory(blocked.path),
       ),
     );
@@ -165,9 +165,9 @@ void main() {
 
     await services.initialize();
 
-    final lease = services.itemIcons.acquire('item-a', _iconLink);
+    final lease = services.pictures.acquire('item-a', _iconLink);
     addTearDown(lease.release);
-    expect(lease.value, const GenericItemIcon());
+    expect(lease.value, const MissingPicture());
     expect(client.sentIconRequest, isFalse);
   });
 
@@ -180,14 +180,14 @@ void main() {
         database: database,
         clock: () => fixtureNow,
         client: client,
-        itemIcons: ItemIconCache(
+        pictures: PictureCache(
           database: database,
-          client: ItemIconClient(client: client),
+          client: PictureClient(client: client),
           directory: Directory('${root.path}/item-icons'),
         ),
       );
       await services.initialize();
-      services.itemIcons.acquire('item-a', _iconLink);
+      services.pictures.acquire('item-a', _iconLink);
       await client.iconRequestSent.future;
 
       await services.dispose();

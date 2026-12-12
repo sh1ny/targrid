@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../application/app_services.dart';
 import '../application/command_palette_results.dart';
 import '../application/command_palette_sources.dart';
-import '../application/item_icon_cache.dart';
+import '../application/picture_cache.dart';
 import '../domain/compact_item_quote.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/key_cap.dart';
@@ -442,7 +442,7 @@ class _CommandPaletteState extends State<CommandPalette> {
                     row,
                     item == null
                         ? null
-                        : services.itemIcons.peek(item.id, item.iconLink),
+                        : services.pictures.peek(item.id, item.iconLink),
                   ),
                 Expanded(child: _label(row)),
                 if (row.secondary case final text?)
@@ -515,7 +515,7 @@ class _CommandPaletteState extends State<CommandPalette> {
     );
   }
 
-  Widget _badge(PaletteRow row, ItemIconView? view) {
+  Widget _badge(PaletteRow row, PictureView? view) {
     final ember = context.ember;
     if (row.id.group == PaletteGroup.items &&
         row.id.role == PaletteRowRole.match) {
@@ -533,7 +533,7 @@ class _CommandPaletteState extends State<CommandPalette> {
           borderRadius: BorderRadius.circular(6),
         ),
         child: switch (view) {
-          ReadyItemIcon(:final file) => Image.file(
+          ReadyPicture(:final file) => Image.file(
             file,
             fit: BoxFit.contain,
             cacheWidth: (30 * MediaQuery.devicePixelRatioOf(context)).round(),

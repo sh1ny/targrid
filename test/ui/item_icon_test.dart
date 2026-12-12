@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:targrid/application/item_icon_cache.dart';
+import 'package:targrid/application/picture_cache.dart';
 import 'package:targrid/ui/item_icon.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,7 +43,7 @@ void main() {
   /// completes on the real event loop.
   Future<void> showFile(WidgetTester tester, String itemId, File file) async {
     await tester.runAsync(() async {
-      cache.leasesFor(itemId).last.value = ReadyItemIcon(file);
+      cache.leasesFor(itemId).last.value = ReadyPicture(file);
       await tester.pump();
       final image = tester.widget<Image>(find.byType(Image));
       final done = Completer<void>();
@@ -73,7 +73,7 @@ void main() {
     expect(find.byType(Image), findsNothing);
 
     // A failed or absent download leaves the lease generic.
-    cache.leasesFor('a').single.value = const GenericItemIcon();
+    cache.leasesFor('a').single.value = const MissingPicture();
     await tester.pump();
     expect(generic(), findsOneWidget);
     expect(find.byType(Image), findsNothing);
@@ -141,7 +141,7 @@ void main() {
     await tester.pumpWidget(host('b'));
     final oldLease = cache.leasesFor('a').single;
 
-    oldLease.value = ReadyItemIcon(fileA);
+    oldLease.value = ReadyPicture(fileA);
     await tester.pump();
 
     expect(generic(), findsOneWidget);
@@ -234,13 +234,13 @@ void main() {
       final shown = cache.leasesFor('a').single;
       final file = write('a.webp', tinyWebp);
       await tester.runAsync(() async {
-        shown.value = ReadyItemIcon(file);
+        shown.value = ReadyPicture(file);
         await tester.pump();
       });
 
       // The real cache publishes to the item's other leases from inside
       // acquire, which the second icon calls while it is being built.
-      cache.onAcquire = (_) => shown.value = const GenericItemIcon();
+      cache.onAcquire = (_) => shown.value = const MissingPicture();
       await tester.pumpWidget(icons(2));
       expect(tester.takeException(), isNull);
 
