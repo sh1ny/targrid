@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:targrid/application/app_services.dart';
 import 'package:targrid/application/catalog_controller.dart';
 import 'package:targrid/application/item_icon_cache.dart';
+import 'package:targrid/data/catalog_normalizer.dart';
 import 'package:targrid/data/database.dart';
 import 'package:targrid/data/item_icon_client.dart';
 import 'package:targrid/domain/catalog.dart';
@@ -16,10 +17,16 @@ import '../fixtures/m1/catalog/fixture.dart';
 
 const _iconHost = 'assets.tarkov.dev';
 const _iconLink = 'https://assets.tarkov.dev/item-a-icon.webp';
+const _portraitLink = 'https://assets.tarkov.dev/trader-a.webp';
+const _pictureLink = 'https://assets.tarkov.dev/task-a.webp';
 
 /// Serves the catalog fixture and records every request.
 class _RecordingClient extends http.BaseClient {
-  _RecordingClient() : _wire = wireFixture();
+  _RecordingClient() : _wire = wireFixture() {
+    (_wire['traders']['data']['trader-a'] as Map)['imageLink'] = _portraitLink;
+    (_wire['tasks']['data']['tasks']['task-a'] as Map)['taskImageLink'] =
+        _pictureLink;
+  }
 
   final Map<String, dynamic> _wire;
   final requests = <Uri>[];
@@ -77,32 +84,50 @@ void main() {
 
   tearDown(() => root.delete(recursive: true));
 
-  test('committing a catalog with icon links sends no icon request', () async {
-    final client = _RecordingClient();
-    final database = BlackgridDatabase(NativeDatabase.memory());
-    final services = AppServices(
-      database: database,
-      clock: () => fixtureNow,
-      client: client,
-      itemIcons: ItemIconCache(
+  test(
+    'refreshing catalogs with picture links downloads no pictures',
+    () async {
+      final client = _RecordingClient();
+      final database = BlackgridDatabase(NativeDatabase.memory());
+      final services = AppServices(
         database: database,
-        client: ItemIconClient(client: client),
-        directory: Directory('${root.path}/item-icons'),
-      ),
-    );
-    addTearDown(services.dispose);
-    await services.settings.save(
-      (current) => current.copyWith(mode: GameMode.pvp, selectedMap: 'woods'),
-    );
+        clock: () => fixtureNow,
+        client: client,
+        itemIcons: ItemIconCache(
+          database: database,
+          client: ItemIconClient(client: client),
+          directory: Directory('${root.path}/item-icons'),
+        ),
+      );
+      addTearDown(services.dispose);
+      await services.settings.save(
+        (current) => current.copyWith(mode: GameMode.pvp, selectedMap: 'woods'),
+      );
 
-    await services.initialize();
-    await services.automaticRefreshes;
+      await services.initialize();
+      await services.automaticRefreshes;
 
-    expect(services.catalog.status, CatalogStatus.current);
-    expect(services.catalog.snapshot?.items['item-a']?.iconLink, _iconLink);
-    expect(client.requests, isNotEmpty);
-    expect(client.sentIconRequest, isFalse);
-  });
+      expect(services.catalog.status, CatalogStatus.current);
+      final snapshot = services.catalog.snapshot!;
+      expect(snapshot.items['item-a']?.iconLink, _iconLink);
+      final facts = snapshot.progressCatalog!;
+      expect(facts.tasksById['task-a']!.pictureLink, _pictureLink);
+      expect(
+        facts.traders!
+            .singleWhere((trader) => trader.id == 'trader-a')
+            .portraitLink,
+        _portraitLink,
+      );
+      expect(
+        client.requests.map((url) => url.pathSegments.last),
+        unorderedEquals([
+          ...catalogDatasets,
+          for (final key in catalogTranslations) '${key}_en',
+        ]),
+      );
+      expect(client.sentIconRequest, isFalse);
+    },
+  );
 
   test('AppServices without itemIcons uses the disabled cache', () async {
     final client = _RecordingClient();

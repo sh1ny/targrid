@@ -8,7 +8,7 @@
 | Only accepted catalog pictures can start a request | Unapproved links send no request for any picture kind | `test/application/item_icon_cache_test.dart` | each picture kind rejects unapproved links without a request | red |
 | Only accepted catalog pictures can start a request | A picture redirect is not followed | `test/data/item_icon_client_test.dart` | a 302 is IconFailed and not followed | red |
 | Portraits and quest pictures are fetched only while shown | Two shown copies share one download | `test/application/item_icon_cache_test.dart` | portrait and quest holds share only their own request | red |
-| Portraits and quest pictures are fetched only while shown | Refresh and hidden pictures send nothing | `test/application/app_services_item_icons_test.dart` | refreshing catalogs with picture links downloads no pictures | red |
+| Portraits and quest pictures are fetched only while shown | Refresh and hidden pictures send nothing | `test/application/app_services_item_icons_test.dart` | refreshing catalogs with picture links downloads no pictures | green |
 | Portraits and quest pictures are fetched only while shown | Releasing the last hold cancels a download | `test/application/item_icon_cache_test.dart` | only the last portrait or quest release cancels its request | red |
 | Portraits and quest pictures are fetched only while shown | Identical IDs and changed links do not mix pictures | `test/application/item_icon_cache_test.dart` | equal IDs in different kinds and late old links never share files | red |
 | All pictures use the same download limits | Each kind can use the full size allowance | `test/application/item_icon_cache_test.dart` | exact-size bodies are admitted for all picture kinds | red |
@@ -38,11 +38,11 @@
 | The icon cache stays within 64 MB | A picture shown during another picture's write is not lost | `test/application/item_icon_cache_test.dart` | acquisition during storage never shows an about-to-be-evicted file | red |
 | The icon cache stays within 64 MB | Eviction keeps a non-item picture's failure wait | `test/application/item_icon_cache_test.dart` | an evicted non-item failure survives eviction and reopen | red |
 | The icon cache stays within 64 MB | A larger replacement that cannot fit leaves the old file | `test/application/item_icon_cache_test.dart` | rejected replacements keep their old file and wait | red |
-| The catalog retains trader and quest picture links | An existing refresh supplies pictures | `test/application/app_services_item_icons_test.dart` | refreshing catalogs with picture links downloads no pictures | red |
-| The catalog retains trader and quest picture links | Missing and invalid links do not reject the catalog | `test/data/catalog_normalizer_test.dart` | missing or invalid trader and task pictures do not reject a catalog | red |
-| Stored and corrected catalogs retain only accepted picture links | A valid picture survives offline load and a correction | `test/data/quest_corrections_test.dart` | restored catalog pictures survive an official quest correction | red |
-| Stored and corrected catalogs retain only accepted picture links | An older or tampered snapshot still loads | `test/data/catalog_normalizer_test.dart` | old and tampered picture fields leave stored catalog facts usable | red |
-| Stored and corrected catalogs retain only accepted picture links | A provisional quest cannot supply its own picture | `test/data/quest_corrections_test.dart` | only upstream official quests can contribute picture links | red |
+| The catalog retains trader and quest picture links | An existing refresh supplies pictures | `test/application/app_services_item_icons_test.dart` | refreshing catalogs with picture links downloads no pictures | green |
+| The catalog retains trader and quest picture links | Missing and invalid links do not reject the catalog | `test/data/catalog_normalizer_test.dart` | missing or invalid trader and task pictures do not reject a catalog | green |
+| Stored and corrected catalogs retain only accepted picture links | A valid picture survives offline load and a correction | `test/data/quest_corrections_test.dart` | restored catalog pictures survive an official quest correction | green |
+| Stored and corrected catalogs retain only accepted picture links | An older or tampered snapshot still loads | `test/data/catalog_normalizer_test.dart` | old and tampered picture fields leave stored catalog facts usable | green |
+| Stored and corrected catalogs retain only accepted picture links | A provisional quest cannot supply its own picture | `test/data/quest_corrections_test.dart` | only upstream official quests can contribute picture links | green |
 
 ## 1. Amend the picture architecture decision
 
@@ -50,8 +50,8 @@
 
 ## 2. Retain the optional links
 
-- [ ] 2.1 Write the normalization, restore, correction and fake-refresh tests first. Prove the tests fail for missing or unvalidated picture links. Cover a task copied for a shared objective and a correction without an upstream match.
-- [ ] 2.2 Use the same pure Dart URL check for all three kinds and keep optional fields on the existing trader and task models. Preserve item URL, snapshot format and refresh request behavior. Run the tests from 2.1 and the existing item link cases.
+- [x] 2.1 Write the normalization, restore, correction and fake-refresh tests first. Prove the tests fail for missing or unvalidated picture links. Cover a task copied for a shared objective and a correction without an upstream match.
+- [x] 2.2 Use the same pure Dart URL check for all three kinds and keep optional fields on the existing trader and task models. Preserve item URL, snapshot format and refresh request behavior. Run the tests from 2.1 and the existing item link cases.
 
 ## 3. Distinguish picture connection failures
 

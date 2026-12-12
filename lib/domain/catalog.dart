@@ -70,7 +70,7 @@ class CatalogItem {
 
   /// The item's picture URL on `assets.tarkov.dev`, or null for no picture.
   ///
-  /// Only values accepted by [acceptedIconLink] are stored here.
+  /// The catalog accepts only links allowed by [acceptedCatalogPictureLink].
   final String? iconLink;
   final num? width, height, fleaPrice;
   final bool? noFlea;
@@ -117,39 +117,11 @@ class CatalogItem {
     fleaPrice: j['fleaPrice'] as num?,
     quoteAt: _date(j['quoteAt']),
     updatedAt: _date(j['updatedAt']),
-    iconLink: acceptedIconLink(j['iconLink']),
+    iconLink: acceptedCatalogPictureLink(j['iconLink']),
     sellOffers: (j['sellOffers'] as List).map(
       (v) => CashOffer.fromJson(Map<String, dynamic>.from(v as Map)),
     ),
   );
-}
-
-/// Returns [value] when it is an acceptable item-icon link, otherwise null.
-///
-/// A link is acceptable when it is a string that parses as an absolute
-/// `https` URL on `assets.tarkov.dev`, with no user info, explicit port, query
-/// or fragment (even an empty `?` or `#`), and is not the
-/// `/unknown-item-icon.jpg` placeholder, which means the item has no picture.
-/// A value of any other type, or one that does not parse, yields null; it
-/// never throws.
-String? acceptedIconLink(Object? value) {
-  // Uri drops a default port (`:443`), so the raw text is checked as well to
-  // reject any explicit port or user info.
-  if (value is! String || !value.startsWith('https://assets.tarkov.dev/')) {
-    return null;
-  }
-  final uri = Uri.tryParse(value);
-  if (uri == null ||
-      uri.scheme != 'https' ||
-      uri.host != 'assets.tarkov.dev' ||
-      uri.hasPort ||
-      uri.userInfo.isNotEmpty ||
-      uri.hasQuery ||
-      uri.hasFragment ||
-      uri.path == '/unknown-item-icon.jpg') {
-    return null;
-  }
-  return value;
 }
 
 class CatalogTrader {

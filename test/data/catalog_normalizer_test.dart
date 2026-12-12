@@ -10,6 +10,68 @@ import 'package:targrid/domain/inspection_context.dart';
 import '../fixtures/m1/catalog/fixture.dart';
 
 void main() {
+  const portrait = 'https://assets.tarkov.dev/trader-a.webp';
+  const picture = 'https://assets.tarkov.dev/task-a.webp';
+
+  test(
+    'missing or invalid trader and task pictures do not reject a catalog',
+    () {
+      final wire = sharedObjectiveWireFixture();
+      final tasks = wire['tasks']['data']['tasks'] as Map;
+      final traders = wire['traders']['data'] as Map;
+      (tasks['task-a'] as Map)['taskImageLink'] = picture;
+      (tasks['task-b'] as Map)['taskImageLink'] =
+          'https://other.invalid/b.webp';
+      (traders['trader-a'] as Map)['imageLink'] = portrait;
+      (traders['trader-b'] as Map)['imageLink'] = 7;
+
+      final catalog = fixtureCatalog(wire: wire).progressCatalog!;
+      expect(catalog.tasksById['task-a']!.objectives.first.isShared, isTrue);
+      expect(catalog.tasksById['task-a']!.pictureLink, picture);
+      expect(catalog.tasksById['task-b']!.pictureLink, isNull);
+      expect(catalog.tasksById['task-c']!.pictureLink, isNull);
+      expect({
+        for (final trader in catalog.traders!) trader.id: trader.portraitLink,
+      }, containsPair('trader-a', portrait));
+      expect(
+        catalog.traders!
+            .singleWhere((trader) => trader.id == 'trader-b')
+            .portraitLink,
+        isNull,
+      );
+    },
+  );
+
+  test('old and tampered picture fields leave stored catalog facts usable', () {
+    final catalog = fixtureCatalog();
+    Map<String, dynamic> stored() =>
+        jsonDecode(jsonEncode(catalog.toJson())) as Map<String, dynamic>;
+
+    final legacy = stored();
+    final tampered = stored();
+    final taskRows = tampered['progressCatalog']['tasks'] as List;
+    final traderRows = tampered['progressCatalog']['traders'] as List;
+    (taskRows.first as Map)['pictureLink'] = 'https://assets.tarkov.dev/a?v=1';
+    (traderRows.first as Map)['portraitLink'] = 42;
+    final secondTrader = traderRows[1] as Map;
+    secondTrader['portraitLink'] = portrait;
+    for (final (source, kept) in [(legacy, null), (tampered, portrait)]) {
+      final restored = CatalogSnapshot.fromJson(source);
+      final progress = restored.progressCatalog!;
+      expect(progress.tasksById.keys, catalog.progressCatalog!.tasksById.keys);
+      expect(progress.tasks.first.pictureLink, isNull);
+      expect(progress.traders!.first.portraitLink, isNull);
+      expect(
+        progress.traders!
+            .singleWhere((trader) => trader.id == secondTrader['id'])
+            .portraitLink,
+        kept,
+      );
+      expect(restored.schemaVersion, 1);
+      expect(restored.normalizerVersion, 1);
+    }
+  });
+
   for (final field in [
     'stationLevelRequirements',
     'traderRequirements',
