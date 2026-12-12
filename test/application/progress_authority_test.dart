@@ -399,6 +399,31 @@ void main() {
     expect(authority.facts!.taskState('shortage'), ProgressTaskStatus.finished);
   });
 
+  test('Manual shows loading when it attaches during an advice read', () async {
+    access.holdReads = true;
+    final event = _finished(GameMode.pvp);
+    access.heads[GameMode.pvp]![_shortage] = event;
+    authority = build();
+    final manual = ManualProgressController(access: access, reader: reader);
+    addTearDown(manual.dispose);
+
+    manual.attach();
+    expect(manual.loading, isTrue);
+    expect(manual.projectionCurrent, isFalse);
+    expect(access.reads, [GameMode.pvp]);
+
+    access.release();
+    await _settle();
+    expect(manual.loading, isTrue);
+    expect(access.reads, [GameMode.pvp, GameMode.pvp]);
+    expect(authority.facts!.taskState('shortage'), ProgressTaskStatus.finished);
+
+    access.release();
+    await _settle();
+    expect(manual.loading, isFalse);
+    expect(manual.winners[_shortage], same(event));
+  });
+
   test('a Manual-only read failure does not invalidate advice', () async {
     access.heads[GameMode.pvp]![_shortage] = _finished(GameMode.pvp);
     authority = build();

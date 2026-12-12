@@ -173,7 +173,7 @@ class ManualProgressController extends ChangeNotifier {
   /// The most recently read winners, joined across accepted quest identities.
   Map<ProgressTarget, ProgressEvent> get winners => _winners;
 
-  /// Whether a projection read is in progress for the visible part.
+  /// Whether the visible view has a queued or in-flight projection read.
   bool get loading => _read.manualLoading;
 
   /// Whether the effective mode has an active wipe.

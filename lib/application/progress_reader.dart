@@ -341,7 +341,7 @@ final class ProgressReader extends ChangeNotifier {
       loaded: _loaded,
       loadFailed: _loadError != null,
       wipeUnavailable: _wipeUnavailable,
-      manualLoading: _manualLoading,
+      manualLoading: _manualLoading || _pendingManual,
       manualHasProjection: _manualHasProjection,
       manualCurrent:
           _manualHasProjection &&

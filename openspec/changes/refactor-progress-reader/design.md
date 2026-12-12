@@ -84,7 +84,7 @@ Schema 12 stores `source_rank` as an integer, checks it against the decoded payl
 ## Carried constraints
 
 - **C1:** Read only `catalog.mode`; old mode or wipe results cannot become current. Kind: invariant. Destination: `doc comment: lib/application/progress_reader.dart ProgressReader`.
-- **C2:** Advice uses raw facts. A confirmed quest alias joins task-state winners for quest consumers only. Kind: invariant. Destination: ADR 0057.
+- **C2:** Advice uses raw facts. A confirmed quest alias joins task-state winners for quest consumers only. Kind: invariant. Destination: `docs/adr/0068-one-progress-reader-for-the-applied-mode.md`, which retains the join rule in ADR 0057.
 - **C3:** Success, retries and failure handling may not rewrite progress events or repair damaged ranks in the upgrade. Kind: invariant. Destination: `spec: specs/local-progress/spec.md → Requirement: Named source migration preserves existing progress`.
 - **C4:** This reader does not classify quests or calculate goal or loyalty summaries. Kind: deliberate gap. Destination: `doc comment: lib/application/progress_reader.dart ProgressReader`.
 
