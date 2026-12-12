@@ -13,15 +13,15 @@
 | map-controls: A selected pin has an action bar on the map | A failed hide or removal keeps the pin selected | `test/ui/map_workspace_controls_test.dart` | a failed pin write keeps the selected pin (hide, removal) | green |
 | map-controls: A selected pin has an action bar on the map | Search dims a selected pin | `test/ui/map_answer_card_test.dart`, `test/ui/map_marker_painting_test.dart` | answer, notice and Map tools fit at 1081.0 × 720.0 with scale 1.0; a pin not matching the search paints at 0.22 alpha | green |
 | marker-preferences: Clicking a row shows or hides its category | Hide one category | `test/ui/marker_preferences_test.dart` | marker-preferences: Hide one category | green |
-| marker-preferences: Clicking a row shows or hides its category | Click while saving | `test/ui/marker_preferences_test.dart` | a second tap on the same row reverses its pending edit | red |
+| marker-preferences: Clicking a row shows or hides its category | Click while saving | `test/ui/marker_preferences_test.dart` | a second tap on the same row reverses its pending edit | green |
 | marker-preferences: Markers groups can be switched together | All-on group turns off together | `test/ui/marker_preferences_test.dart` | a group toggles all and only its current categories in one save | green |
-| marker-preferences: Markers groups can be switched together | Mixed group turns on together | `test/ui/marker_preferences_test.dart` | a chip reverses a pending detail edit for a mixed group | red |
+| marker-preferences: Markers groups can be switched together | Mixed group turns on together | `test/ui/marker_preferences_test.dart` | a chip reverses a pending detail edit for a mixed group | green |
 | marker-preferences: Markers groups can be switched together | Writes leave inapplicable categories alone | `test/ui/marker_preferences_test.dart` | a group toggles all and only its current categories in one save | green |
-| marker-preferences: Markers groups can be switched together | Write is pending or fails | `test/ui/marker_preferences_test.dart` | a failed group save restores committed choices without disabling controls | red |
+| marker-preferences: Markers groups can be switched together | Write is pending or fails | `test/ui/marker_preferences_test.dart` | a failed group save restores committed choices without disabling controls | green |
 | marker-preferences: Markers groups can be switched together | Group and detail states agree after bulk actions | `test/ui/marker_preferences_test.dart` | bulk actions update chips and detail switches together | green |
-| marker-preferences: Markers controls accept edits while saving | Markers reopens during a save | `test/ui/marker_preferences_test.dart` | reopening Markers shows committed values without canceling the save | red |
-| marker-preferences: Markers controls accept edits while saving | Bulk and quest choices queue independently | `test/ui/marker_preferences_test.dart` | bulk and quest choices queue without changing the map before save | red |
-| marker-preferences: Markers controls accept edits while saving | A failed edit leaves other edits queued | `test/ui/marker_preferences_test.dart` | a failed group edit leaves later choices queued | red |
+| marker-preferences: Markers controls accept edits while saving | Markers reopens during a save | `test/ui/marker_preferences_test.dart` | reopening Markers shows committed values without canceling the save | green |
+| marker-preferences: Markers controls accept edits while saving | Bulk and quest choices queue independently | `test/ui/marker_preferences_test.dart` | bulk and quest choices queue without changing the map before save | green |
+| marker-preferences: Markers controls accept edits while saving | A failed edit leaves other edits queued | `test/ui/marker_preferences_test.dart` | a failed group edit leaves later choices queued | green |
 
 ## 1. Map selection
 
@@ -30,8 +30,8 @@
 
 ## 2. Markers edits during saves
 
-- [ ] 2.1 Update pinned busy assertions and add held-write tests for a repeated row, a chip and detail row touching the same key, bulk plus Show all quests, reopening Markers, and independent results on failure. Confirm the new queue behavior is red before editing the controls.
-- [ ] 2.2 Show shared pending values in Markers and submit only the affected fields to the existing writer (C3, C5); update DESIGN.md X13. Verify Markers tests and the Map integration that a failed Saved pins write keeps the pin selected.
+- [x] 2.1 Update pinned busy assertions and add held-write tests for a repeated row, a chip and detail row touching the same key, bulk plus Show all quests, reopening Markers, and independent results on failure. Confirm the new queue behavior is red before editing the controls.
+- [x] 2.2 Show shared pending values in Markers and submit only the affected fields to the existing writer (C3, C5); update DESIGN.md X13. Verify Markers tests and the Map integration that a failed Saved pins write keeps the pin selected.
 
 ## Workflow follow-up
 
