@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:targrid/application/catalog_controller.dart';
 import 'package:targrid/application/local_progress_access.dart';
 import 'package:targrid/application/manual_progress_controller.dart';
-import 'package:targrid/application/raid_timers_controller.dart';
+import 'package:targrid/application/progress_reader.dart';
+import 'package:targrid/data/quest_corrections.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/local_progress.dart';
 import 'package:targrid/domain/local_progress_store.dart';
@@ -21,11 +23,7 @@ ProgressTarget _taskState(String id) => ProgressTarget(
   field: ProgressField.state,
 );
 
-class _Mode extends ChangeNotifier {
-  GameMode value = _mode;
-}
-
-class _Catalog extends ChangeNotifier implements RaidTimerCatalogSource {
+class _Catalog extends ChangeNotifier implements ProgressCatalogSource {
   _Catalog(List<CatalogTask> tasks, {required bool available}) {
     if (available) {
       snapshot = CatalogSnapshot(
@@ -51,6 +49,12 @@ class _Catalog extends ChangeNotifier implements RaidTimerCatalogSource {
   GameMode mode = _mode;
   @override
   CatalogSnapshot? snapshot;
+  @override
+  CatalogStatus get status => CatalogStatus.current;
+  @override
+  QuestCatalogView? get questView => null;
+
+  void changed() => notifyListeners();
 }
 
 /// A hand-written progress store that records what the controller asks of it.
@@ -83,6 +87,7 @@ class _Access extends ChangeNotifier implements LocalProgressAccess {
       lastFolder: null,
       updatedAtMs: 0,
     );
+    notifyListeners();
   }
 
   ProgressEvent seed(
@@ -107,6 +112,11 @@ class _Access extends ChangeNotifier implements LocalProgressAccess {
     heads[target] = event;
     events[event.eventId] = event;
     return event;
+  }
+
+  void makeUnavailable(GameMode mode) {
+    unavailableModes.add(mode);
+    _changed();
   }
 
   void _changed() {
@@ -179,17 +189,12 @@ class _Access extends ChangeNotifier implements LocalProgressAccess {
 class _Rig {
   _Rig({List<CatalogTask>? tasks, bool catalog = true})
     : catalog = _Catalog(tasks ?? _tasks(), available: catalog) {
-    controller = ManualProgressController(
-      access: access,
-      catalog: this.catalog,
-      modeChanges: mode,
-      effectiveMode: () => mode.value,
-    );
+    controller = ManualProgressController(access: access, reader: reader);
   }
 
   final _Access access = _Access();
-  final _Mode mode = _Mode();
   final _Catalog catalog;
+  late final reader = ProgressReader(access: access, catalog: catalog);
   late final ManualProgressController controller;
 
   void start(String taskId) => access.seed(
@@ -199,9 +204,9 @@ class _Rig {
 
   void dispose() {
     controller.dispose();
+    reader.dispose();
     access.dispose();
     catalog.dispose();
-    mode.dispose();
   }
 }
 
@@ -402,9 +407,7 @@ void main() {
       progressCatalog: saved.progressCatalog,
     );
     rig.access.nextRead = release.future;
-    rig.mode
-      ..value = GameMode.pve
-      ..notifyListeners();
+    rig.catalog.changed();
     await tester.pump();
     expect(_anyControl, findsNothing);
     release.complete();
@@ -455,7 +458,7 @@ void main() {
     tester,
   ) async {
     final rig = _Rig()..start('alpha');
-    rig.access.unavailableModes.add(_mode);
+    rig.access.makeUnavailable(_mode);
     await _pump(tester, rig);
 
     expect(find.text(rig.controller.disabledReason!), findsOneWidget);

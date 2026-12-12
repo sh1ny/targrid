@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:targrid/application/local_progress_access.dart';
 import 'package:targrid/application/progress_authority.dart';
+import 'package:targrid/application/progress_reader.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/local_progress.dart';
 import 'package:targrid/domain/local_progress_store.dart';
@@ -26,7 +27,17 @@ class FakeProgressAccess extends ChangeNotifier implements LocalProgressAccess {
   @override
   int progressRevision = 0;
   @override
-  final Map<GameMode, ProgressWipe> wipes = {};
+  final Map<GameMode, ProgressWipe> wipes = {
+    for (final mode in GameMode.values)
+      if (mode != GameMode.unknown)
+        mode: ProgressWipe(
+          mode: mode,
+          cycleId: '${mode.name}-cycle',
+          startDate: DateTime(2026, 1, 1),
+          lastFolder: null,
+          updatedAtMs: 1,
+        ),
+  };
   @override
   final Set<GameMode> unavailableModes = {};
 
@@ -40,10 +51,7 @@ class FakeProgressAccess extends ChangeNotifier implements LocalProgressAccess {
   Future<ProgressResult<LocalProgressSnapshot>> readCurrent(
     GameMode mode,
   ) async => ProgressSuccess(
-    LocalProgressSnapshot(
-      scope: ProgressScope(mode: mode, cycleId: '${mode.name}-cycle'),
-      winners: winners,
-    ),
+    LocalProgressSnapshot(scope: wipes[mode]?.scope, winners: winners),
   );
 
   @override

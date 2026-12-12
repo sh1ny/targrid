@@ -1,9 +1,11 @@
 import 'dart:async';
 
+import 'package:targrid/application/catalog_controller.dart';
 import 'package:targrid/application/local_progress_access.dart';
 import 'package:targrid/application/manual_progress_controller.dart';
 import 'package:targrid/application/raid_lifecycle_controller.dart';
-import 'package:targrid/application/raid_timers_controller.dart';
+import 'package:targrid/application/progress_reader.dart';
+import 'package:targrid/data/quest_corrections.dart';
 import 'package:targrid/application/task_log_progress_controller.dart';
 import 'package:targrid/data/database.dart';
 import 'package:targrid/domain/catalog.dart';
@@ -121,23 +123,23 @@ CatalogSnapshot _snapshot(GameMode mode, ProgressCatalog? catalog) =>
       progressCatalog: catalog,
     );
 
-class _Catalog extends ChangeNotifier implements RaidTimerCatalogSource {
+class _Catalog extends ChangeNotifier implements ProgressCatalogSource {
   @override
   GameMode mode = _pve;
   @override
   CatalogSnapshot? snapshot = _snapshot(_pve, _catalog());
 
-  void changed() => notifyListeners();
-}
+  @override
+  CatalogStatus get status => CatalogStatus.current;
+  @override
+  QuestCatalogView? get questView => null;
 
-class _Mode extends ChangeNotifier {
-  GameMode value = _pve;
-  void change(GameMode mode) {
-    value = mode;
+  void changed() => notifyListeners();
+
+  void change(GameMode next) {
+    mode = next;
     notifyListeners();
   }
-
-  void unchanged() => notifyListeners();
 }
 
 class _Access extends ChangeNotifier implements LocalProgressAccess {
@@ -235,17 +237,19 @@ class _Access extends ChangeNotifier implements LocalProgressAccess {
     final failure = nextWriteFailure;
     nextWriteFailure = null;
     if (failure != null) return ProgressFailure(failure);
-    wipes.putIfAbsent(
-      mode,
-      () => ProgressWipe(
+    final created = !wipes.containsKey(mode);
+    if (created) {
+      wipes[mode] = ProgressWipe(
         mode: mode,
         cycleId: '${mode.name}-new',
         startDate: DateTime(2026, 1, 1),
         lastFolder: null,
         updatedAtMs: 0,
-      ),
-    );
-    return ProgressSuccess(seed(mode, target, value));
+      );
+    }
+    final event = seed(mode, target, value);
+    if (created) signal(revision: true);
+    return ProgressSuccess(event);
   }
 
   @override
@@ -303,20 +307,15 @@ Future<void> _until(Listenable source, bool Function() condition) async {
 class _Harness {
   final access = _Access();
   final catalog = _Catalog();
-  final mode = _Mode();
+  late final reader = ProgressReader(access: access, catalog: catalog);
   late final ManualProgressController controller = ManualProgressController(
     access: access,
-    catalog: catalog,
-    modeChanges: mode,
-    effectiveMode: () => mode.value,
+    reader: reader,
   );
 
   Future<void> attach() async {
     controller.attach();
-    await _until(
-      controller,
-      () => controller.scope == access.wipes[mode.value]?.scope,
-    );
+    await _until(controller, () => controller.projectionCurrent);
   }
 
   Future<void> shown(ProgressTarget target, ProgressValue value) =>
@@ -324,9 +323,9 @@ class _Harness {
 
   void dispose() {
     controller.dispose();
+    reader.dispose();
     access.dispose();
     catalog.dispose();
-    mode.dispose();
   }
 }
 
@@ -416,7 +415,6 @@ void main() {
     await h.controller.setEdition('standard');
     expect(h.access.writes.map((w) => w.$2), [_level, _faction, _edition]);
     h.catalog.snapshot = _snapshot(_pvp, _catalog());
-    h.catalog.mode = _pvp;
     h.catalog.changed();
     expect(h.controller.progressCatalog, isNull);
     expect(h.controller.traders, isEmpty);
@@ -665,6 +663,10 @@ void main() {
   test(
     'a read failure disables entry and a later successful read recovers',
     () async {
+      await _until(
+        h.reader,
+        () => h.reader.state.adviceStatus == ProgressAuthorityStatus.local,
+      );
       h.access.nextReadFailure = const ProgressStorageFailure('read failed');
       h.controller.attach();
       await _until(h.controller, () => h.controller.disabledReason != null);
@@ -710,7 +712,7 @@ void main() {
     h.controller.attach();
     expect(h.controller.disabledReason, isNotNull);
     await h.controller.setLevel('34');
-    h.mode.change(_pvp);
+    h.catalog.change(_pvp);
     expect(h.controller.disabledReason, isNotNull);
     await h.controller.setLevel('35');
     expect(h.access.writes, isEmpty);
@@ -721,7 +723,6 @@ void main() {
     final count = h.access.reads.length;
     h.access.signal();
     h.catalog.changed();
-    h.mode.unchanged();
     expect(h.access.reads, hasLength(count));
     h.access.seed(
       _pve,
@@ -740,7 +741,10 @@ void main() {
     expect(h.controller.winners, isEmpty);
     expect(h.controller.scope, isNull);
     h.access.signal(revision: true);
-    expect(h.access.reads, hasLength(count + 1));
+    await _until(h.reader, () => !h.reader.reading);
+    expect(h.access.reads, hasLength(count + 2));
+    expect(h.controller.winners, isEmpty);
+    expect(h.controller.projectionCurrent, isFalse);
   });
 
   test(
@@ -809,7 +813,7 @@ void main() {
 
     h.controller.addListener(record);
     h.controller.attach();
-    h.mode.change(_pvp);
+    h.catalog.change(_pvp);
     final gate = h.access.holdRead!;
     h.access.holdRead = null;
     gate.complete();
@@ -851,7 +855,7 @@ void main() {
     h.access.holdWrite = Completer<void>();
     final write = h.controller.setLevel('34');
     expect(h.controller.pending(_level), isTrue);
-    h.mode.change(_pvp);
+    h.catalog.change(_pvp);
     await h.shown(_level, const ProgressInteger(20));
     expect(h.controller.mode, _pvp);
     expect(h.controller.pending(_level), isFalse);
@@ -861,7 +865,7 @@ void main() {
     expect(h.access.heads[_pve]![_level]!.value, const ProgressInteger(34));
     expect(h.access.heads[_pvp]![_level]!.value, const ProgressInteger(20));
     expect(h.controller.value(_level), const ProgressInteger(20));
-    h.mode.change(_pve);
+    h.catalog.change(_pve);
     await h.shown(_level, const ProgressInteger(34));
   });
 
@@ -1012,7 +1016,7 @@ void main() {
         h.controller.value(_objectiveCount('counter')),
         const ProgressInteger(2),
       );
-      h.mode.change(_pvp);
+      h.catalog.change(_pvp);
       await h.shown(_objectiveCount('counter'), const ProgressInteger(4));
       expect(h.access.reads.last, _pvp);
     });
@@ -1552,7 +1556,6 @@ class _WipeLifecycle extends ChangeNotifier implements TaskLogLifecycleSource {
 
 class _WriteRace {
   final catalog = _Catalog();
-  final mode = _Mode();
   final lifecycle = _WipeLifecycle();
   var _now = DateTime.utc(2026, 11, 13, 12).millisecondsSinceEpoch;
   var _id = 0;
@@ -1569,12 +1572,8 @@ class _WriteRace {
     clock: clock,
     newId: () => 'write-${++_id}',
   );
-  late final manual = ManualProgressController(
-    access: log,
-    catalog: catalog,
-    modeChanges: mode,
-    effectiveMode: () => mode.value,
-  );
+  late final reader = ProgressReader(access: log, catalog: catalog);
+  late final manual = ManualProgressController(access: log, reader: reader);
 
   Future<void> start({GameMode mode = _pvp, bool createWipe = true}) async {
     changeMode(mode);
@@ -1585,12 +1584,11 @@ class _WriteRace {
   }
 
   Future<void> newWipe() =>
-      log.startNewWipe(mode.value, DateTime(2026, 11, 13));
+      log.startNewWipe(catalog.mode, DateTime(2026, 11, 13));
 
   void changeMode(GameMode next) {
     catalog.mode = next;
     catalog.snapshot = _snapshot(next, _catalog());
-    mode.change(next);
     catalog.changed();
   }
 
@@ -1652,11 +1650,11 @@ class _WriteRace {
   Future<void> close() async {
     store.releaseGates();
     manual.dispose();
+    reader.dispose();
     await log.close();
     log.dispose();
     lifecycle.dispose();
     catalog.dispose();
-    mode.dispose();
     await store.close();
   }
 }

@@ -44,6 +44,7 @@ import 'map_controller.dart';
 import 'map_session_controller.dart';
 import 'manual_progress_controller.dart';
 import 'progress_authority.dart';
+import 'progress_reader.dart';
 import 'quest_tree_controller.dart';
 import 'raid_lifecycle_controller.dart';
 import 'raid_timers_controller.dart';
@@ -155,12 +156,8 @@ class AppServices {
       clock: clock,
       questAliases: catalog.questAliasesForMode,
     );
-    // Before selection and the timers, which read its facts.
-    progress = ProgressAuthority(
-      access: localProgress,
-      modeChanges: catalog,
-      mode: () => catalog.mode,
-    );
+    _progressReader = ProgressReader(access: localProgress, catalog: catalog);
+    progress = ProgressAuthority(_progressReader);
     selection = SelectionController(
       database: database,
       catalog: catalog,
@@ -213,12 +210,9 @@ class AppServices {
     );
     manualProgress = ManualProgressController(
       access: localProgress,
-      catalog: catalog,
-      modeChanges: mapSession,
-      effectiveMode: () => mapSession.effectiveMode,
-      questView: () => catalog.questView,
+      reader: _progressReader,
     );
-    questTree = QuestTreeController(catalog: catalog, progress: manualProgress);
+    questTree = QuestTreeController(progress: manualProgress);
     scanTimingLog = ScanTimingLog(
       scanLogDirectory ??
           Directory('${Directory.systemTemp.path}/blackgrid-scan-logs'),
@@ -336,6 +330,7 @@ class AppServices {
 
   /// Publishes the applied mode's local progress facts to advice and timers.
   late final ProgressAuthority progress;
+  late final ProgressReader _progressReader;
   late final SelectionController selection;
   late final LegacyImport importer;
   final scans = SessionScanState();
@@ -582,6 +577,7 @@ class AppServices {
       await settings.closeWrites();
       selection.dispose();
       progress.dispose();
+      _progressReader.dispose();
       await localProgress.close();
       localProgress.dispose();
       localStats.dispose();

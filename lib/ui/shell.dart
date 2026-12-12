@@ -10,7 +10,7 @@ import '../application/command_palette_results.dart';
 import '../application/command_palette_sources.dart';
 import '../application/live_map_data_controller.dart';
 import '../application/quest_tree_controller.dart' show QuestReady;
-import '../application/progress_authority.dart';
+import '../application/progress_reader.dart';
 import '../application/scan_coordinator.dart';
 import '../domain/catalog.dart';
 import '../domain/map_session.dart';

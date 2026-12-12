@@ -7,7 +7,7 @@ import 'dart:ui' show Size;
 import 'package:targrid/application/app_services.dart';
 import 'package:targrid/application/catalog_controller.dart';
 import 'package:targrid/application/live_map_data_controller.dart';
-import 'package:targrid/application/progress_authority.dart';
+import 'package:targrid/application/progress_reader.dart';
 import 'package:targrid/application/map_controller.dart';
 import 'package:targrid/data/database.dart';
 import 'package:targrid/data/live_map_cache.dart';

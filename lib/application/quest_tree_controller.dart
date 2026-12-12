@@ -138,16 +138,10 @@ final class QuestEditNotice {
 /// [ManualProgressController].
 final class QuestTreeController extends ChangeNotifier {
   /// Observes the effective catalog and recorded progress.
-  QuestTreeController({
-    required CatalogController catalog,
-    required this.progress,
-  }) : _catalog = catalog {
-    progress.addListener(_progressChanged);
-    catalog.addListener(_catalogChanged);
+  QuestTreeController({required this.progress}) {
+    progress.addListener(_sync);
     _sync();
   }
-
-  final CatalogController _catalog;
 
   /// The single authority for displayed progress and quest state edits.
   final ManualProgressController progress;
@@ -495,22 +489,13 @@ final class QuestTreeController extends ChangeNotifier {
     field: ProgressField.state,
   );
 
-  void _catalogChanged() {
-    if (identical(_snapshot, _catalog.snapshot) && _status == _catalog.status) {
-      return;
-    }
-    _sync();
-  }
-
-  void _progressChanged() => _sync();
-
   void _sync() {
     final mode = progress.mode;
     final source = progress.progressCatalog;
     final rebuild = mode != _mode || !identical(_source, source);
     _mode = mode;
-    _snapshot = _catalog.snapshot;
-    _status = _catalog.status;
+    _snapshot = progress.catalog.snapshot;
+    _status = progress.catalog.status;
     _projectionCurrent = progress.projectionCurrent;
     final scope = progress.writeScope;
     if (_failed.isNotEmpty && _writeScope != scope) _failed.clear();
@@ -687,8 +672,7 @@ final class QuestTreeController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    progress.removeListener(_progressChanged);
-    _catalog.removeListener(_catalogChanged);
+    progress.removeListener(_sync);
     super.dispose();
   }
 }

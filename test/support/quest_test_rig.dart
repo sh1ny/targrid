@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:targrid/application/catalog_controller.dart';
 import 'package:targrid/application/manual_progress_controller.dart';
+import 'package:targrid/application/progress_reader.dart';
 import 'package:targrid/application/quest_tree_controller.dart';
 import 'package:targrid/application/raid_lifecycle_controller.dart';
 import 'package:targrid/application/task_log_progress_controller.dart';
@@ -45,14 +46,9 @@ final class QuestTestRig {
     clock: () => now = now.add(const Duration(milliseconds: 1)),
     questAliases: catalog.questAliasesForMode,
   );
-  late final manual = ManualProgressController(
-    access: log,
-    catalog: catalog,
-    modeChanges: modes,
-    effectiveMode: () => modes.value,
-    questView: () => catalog.questView,
-  );
-  late final quests = QuestTreeController(catalog: catalog, progress: manual);
+  late final reader = ProgressReader(access: log, catalog: catalog);
+  late final manual = ManualProgressController(access: log, reader: reader);
+  late final quests = QuestTreeController(progress: manual);
 
   Future<void> use(GameMode mode) {
     modes.value = mode;
@@ -111,6 +107,7 @@ final class QuestTestRig {
   Future<void> close() async {
     quests.dispose();
     manual.dispose();
+    reader.dispose();
     await log.close();
     log.dispose();
     _lifecycle.dispose();

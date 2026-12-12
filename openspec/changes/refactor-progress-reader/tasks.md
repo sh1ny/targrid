@@ -18,8 +18,8 @@
 
 ## 2. Share the progress reader
 
-- [ ] 2.1 Write failing reader and controller tests. Hold reads with completers and check mode round trips, wipe changes, repeated revisions, catalog publication during a read, unavailable and empty progress, and disposal. Check one read at a time, raw advice versus joined quest winners, and a Manual-only refresh failure that does not change advice. Prove attach, detach, log refresh, failed refresh, and absolute-edit holds and failure clearing at the controller interface.
-- [ ] 2.2 Implement `ProgressReader`, with doc comments for C1 and C4. Wire one reader through `AppServices`. Make `ProgressAuthority` a view and keep Manual validation, write scope, pending and feedback rules. Use the same mode-matched catalog bundle in Quests. Run the new tests and existing authority, Manual, quest handoff, AppServices, Scanner decision, Alerts, timers, Map checklist and Settings progress tests affected by the cutover. Use bundled fonts for existing Quests layout checks. No app or game session is required.
+- [x] 2.1 Write failing reader and controller tests. Hold reads with completers and check mode round trips, wipe changes, repeated revisions, catalog publication during a read, unavailable and empty progress, and disposal. Check one read at a time, raw advice versus joined quest winners, and a Manual-only refresh failure that does not change advice. Prove attach, detach, log refresh, failed refresh, and absolute-edit holds and failure clearing at the controller interface.
+- [x] 2.2 Implement `ProgressReader`, with doc comments for C1 and C4. Wire one reader through `AppServices`. Make `ProgressAuthority` a view and keep Manual validation, write scope, pending and feedback rules. Use the same mode-matched catalog bundle in Quests. Run the new tests and existing authority, Manual, quest handoff, AppServices, Scanner decision, Alerts, timers, Map checklist and Settings progress tests affected by the cutover. Use bundled fonts for existing Quests layout checks. No app or game session is required.
 
 ## 3. Migrate stored source names
 

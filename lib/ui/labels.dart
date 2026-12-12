@@ -1,6 +1,6 @@
 import '../application/catalog_controller.dart';
 import '../application/live_map_data_controller.dart';
-import '../application/progress_authority.dart';
+import '../application/progress_reader.dart';
 import '../application/scan_coordinator.dart';
 import '../domain/decision.dart';
 import '../domain/inspection_context.dart';

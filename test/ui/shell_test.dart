@@ -1,4 +1,4 @@
-import 'package:targrid/application/progress_authority.dart';
+import 'package:targrid/application/progress_reader.dart';
 import 'package:targrid/application/scan_correction.dart';
 import 'package:targrid/application/scan_epoch.dart';
 import 'package:targrid/data/capture/capture_failure.dart';

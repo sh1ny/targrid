@@ -32,8 +32,18 @@ String catalogFailureMessage(CatalogFailure kind, {required bool kept}) {
 
 enum CatalogStatus { missing, loading, current, stale, failed }
 
-class CatalogController extends ChangeNotifier
+/// The applied catalog publication used to read and join local progress.
+abstract interface class ProgressCatalogSource
     implements RaidTimerCatalogSource {
+  /// The status of the applied catalog.
+  CatalogStatus get status;
+
+  /// The correction view associated with the published snapshot, if any.
+  QuestCatalogView? get questView;
+}
+
+class CatalogController extends ChangeNotifier
+    implements ProgressCatalogSource {
   /// Publishes an upstream catalog and, when supplied, a local quest view.
   CatalogController({
     required this._store,
@@ -54,6 +64,7 @@ class CatalogController extends ChangeNotifier
   GameMode mode = GameMode.unknown;
   @override
   CatalogSnapshot? snapshot;
+  @override
   CatalogStatus status = CatalogStatus.missing;
   String? error;
   CatalogFailure? _failure;
@@ -73,6 +84,7 @@ class CatalogController extends ChangeNotifier
       _questView?.catalog ?? snapshot?.progressCatalog;
 
   /// The accepted correction view for the selected mode, when one was loaded.
+  @override
   QuestCatalogView? get questView => _questView;
 
   /// The correction diagnostics for the currently published catalog.

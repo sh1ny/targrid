@@ -575,8 +575,7 @@ void main() {
             'Progress file locked.',
           );
           rig.manual.attach();
-          await rig.log.settled;
-          expect(rig.manual.progressUnavailableReason, isNotNull);
+          await rig.when(() => rig.manual.progressUnavailableReason != null);
         });
         await pumpQuests(tester, rig.quests);
         await _progress(tester);
