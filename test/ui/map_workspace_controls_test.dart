@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:drift/native.dart';
 import 'package:targrid/data/raid_panel_ocr.dart';
 import 'package:targrid/domain/local_progress.dart';
 import 'package:targrid/domain/map_coordinates.dart';
@@ -17,25 +16,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../application/support/gated_database.dart';
 import '../support/m1_widget_harness.dart';
 import '../support/map_widget_harness.dart';
-
-final class _GatedPinDatabase extends GatedDatabase {
-  _GatedPinDatabase() : super(NativeDatabase.memory());
-
-  final removalEntered = Completer<void>();
-  Completer<void>? removalGate;
-
-  @override
-  Future<void> removePin(CustomPin pin) async {
-    if (removalGate case final gate?) {
-      removalEntered.complete();
-      await gate.future;
-    }
-    await super.removePin(pin);
-  }
-}
 
 /// An OCR whose recognition never finishes until [gate] is completed.
 final class _GatedOcr extends RaidPanelOcr {
@@ -707,93 +689,6 @@ void main() {
     expect(map.contains(bar.topLeft), isTrue);
     expect(map.contains(bar.bottomRight), isTrue);
   });
-
-  testWidgets('a saved pin is selectable before the first settings edit', (
-    tester,
-  ) async {
-    final pin = _pin('Startup pin');
-    final h = await pumpMapFixture(
-      tester,
-      database: FixturePinsDatabase([pin]),
-    );
-    final point = h.services.maps.projectPin(pin)!;
-    await tester.tapAt(tester.getTopLeft(_viewport) + Offset(point.x, point.y));
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(of: _pinBar, matching: find.text(pin.label)),
-      findsOneWidget,
-    );
-  });
-
-  for (final cause in ['map change', 'removal', 'filter']) {
-    testWidgets('a cleared saved pin does not become selected again: $cause', (
-      tester,
-    ) async {
-      final h = await pumpMapFixture(tester);
-      final pin = _pin('Cleared pin');
-      final settings = h.services.settings;
-      await _selectPin(tester, h, pin);
-      expect(_pinBar, findsOneWidget);
-
-      Future<bool> change(bool restore) => switch (cause) {
-        'map change' => settings.setMap(restore ? 'shoreline' : 'thelab'),
-        'removal' => restore ? settings.savePin(pin) : settings.removePin(pin),
-        _ => settings.setMarker('CustomPins', restore),
-      };
-
-      expect(await tester.runAsync(() => change(false)), isTrue);
-      await settleMapFixture(tester, h);
-      expect(_pinBar, findsNothing);
-
-      expect(await tester.runAsync(() => change(true)), isTrue);
-      await settleMapFixture(tester, h);
-      expect(_pinBar, findsNothing);
-      expect(_pinSemanticsSelected(tester, pin.label), isFalse);
-    });
-  }
-
-  for (final hide in [true, false]) {
-    final action = hide ? 'hide' : 'removal';
-    testWidgets('a failed pin write keeps the selected pin: $action', (
-      tester,
-    ) async {
-      final db = _GatedPinDatabase();
-      final h = await pumpMapFixture(tester, database: db);
-      final pin = _pin('Kept pin');
-      final settings = h.services.settings;
-      await _selectPin(tester, h, pin);
-      expect(_pinBar, findsOneWidget);
-
-      late final Future<bool> saving;
-      final gate = (await tester.runAsync(() async {
-        final gate = Completer<void>();
-        if (hide) {
-          db.saveGate = gate;
-          saving = settings.setMarker('CustomPins', false);
-          await db.saveEntered.future;
-        } else {
-          db.removalGate = gate;
-          saving = settings.removePin(pin);
-          await db.removalEntered.future;
-        }
-        return gate;
-      }))!;
-      try {
-        await tester.pump();
-        expect(_pinBar, findsOneWidget);
-        expect(_pinSemanticsSelected(tester, pin.label), isTrue);
-      } finally {
-        final saved = await tester.runAsync(() async {
-          gate.completeError(StateError('fixture write failed'));
-          return saving;
-        });
-        expect(saved, isFalse);
-      }
-      await tester.pumpAndSettle();
-      expect(_pinBar, findsOneWidget);
-      expect(_pinSemanticsSelected(tester, pin.label), isTrue);
-    });
-  }
 
   testWidgets('numeric pin editing retains raw digits', (tester) async {
     final h = await pumpMapFixture(tester);

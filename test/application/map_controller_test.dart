@@ -6,6 +6,7 @@ import 'package:targrid/application/map_controller.dart';
 import 'package:targrid/application/quest_checklist.dart'
     show QuestMarkerFilter;
 import 'package:targrid/domain/map_coordinates.dart';
+import 'package:targrid/domain/settings.dart';
 import 'package:targrid/maps/native_map_scene.dart';
 import 'package:targrid/maps/prepared_map.dart' show PreparedMarker;
 import 'package:targrid/maps/prepared_map_loader.dart';
@@ -25,6 +26,58 @@ void main() {
     controller.updateViewport(const Size(320, 320));
     await controller.initialize(selectedMapId: 'interchange');
     await _settled(controller);
+  });
+
+  group('saved pin selection', () {
+    final pin = CustomPin(
+      id: 'selection-pin',
+      mapId: 'interchange',
+      x: .5,
+      y: .5,
+      frame: 'legacy-normalized',
+      frameRevision: 0,
+      label: 'Selection pin',
+      updatedAt: DateTime.utc(2026),
+    );
+
+    for (final cause in ['map change', 'removal', 'filter']) {
+      test(
+        'a cleared saved pin does not become selected again: $cause',
+        () async {
+          controller.setCategoryVisibility({}, savedPins: [pin]);
+          expect(controller.selectPin(pin.id), isTrue);
+          expect(controller.selection, isA<MapPinSelection>());
+
+          final observed = <MapSelection?>[];
+          controller.addListener(() => observed.add(controller.selection));
+
+          Future<void> change(bool restore) async {
+            switch (cause) {
+              case 'map change':
+                await controller.selectPersistedMap(
+                  restore ? 'interchange' : 'icebreaker',
+                );
+              case 'removal':
+                controller.setCategoryVisibility(
+                  {},
+                  savedPins: [if (restore) pin],
+                );
+              case 'filter':
+                controller.setCategoryVisibility({'CustomPins': restore});
+            }
+          }
+
+          await change(false);
+          expect(observed, isNotEmpty);
+          expect(controller.selectPin(pin.id), isFalse);
+
+          await change(true);
+          expect(observed, everyElement(isNull));
+          expect(controller.selection, isNull);
+          expect(controller.selectPin(pin.id), isTrue);
+        },
+      );
+    }
   });
 
   List<String> raidIds() => [
