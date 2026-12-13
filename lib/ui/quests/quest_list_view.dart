@@ -11,6 +11,7 @@ import '../../application/quest_tree_controller.dart';
 import '../../domain/number_text.dart';
 import '../../maps/quest_map_lookup.dart';
 import '../ember/ember_tokens.dart';
+import '../ember/progress_bar.dart';
 import '../ember/theme_access.dart';
 import '../ember/view_states.dart';
 import '../trader_badge.dart';
@@ -518,6 +519,7 @@ class _QuestListRowState extends State<_QuestListRow> {
     final trader = widget.plan.projection.traders[row.task.traderId];
     final map = widget.placement.map;
     final lock = questLockReasons(widget.plan.projection, row).firstOrNull;
+    final summary = widget.plan.projection.objectiveSummary(row.task);
     final entryWord =
         questEntryWord(row) ?? (row.displayState == null ? 'Locked' : null);
     final colors = context.ember;
@@ -590,6 +592,7 @@ class _QuestListRowState extends State<_QuestListRow> {
                                 'Lightkeeper required',
                                 style: EmberType.label,
                               ),
+                            if (summary != null) _ObjectiveMeter(summary),
                           ],
                         ),
                         if (lock != null)
@@ -615,6 +618,34 @@ class _QuestListRowState extends State<_QuestListRow> {
       ),
     );
   }
+}
+
+class _ObjectiveMeter extends StatelessWidget {
+  const _ObjectiveMeter(this.summary);
+  final QuestObjectiveSummary summary;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    spacing: 6,
+    children: [
+      SizedBox(
+        width: 48,
+        child: EmberProgressBar(
+          key: const ValueKey('quest-list-objective-progress'),
+          done: summary.done,
+          total: summary.total,
+          label: 'Listed objectives complete',
+        ),
+      ),
+      ExcludeSemantics(
+        child: Text(
+          '${formatCount(summary.done)}/${formatCount(summary.total)}',
+          style: EmberType.label,
+        ),
+      ),
+    ],
+  );
 }
 
 class _NextRaid extends StatelessWidget {

@@ -4,6 +4,7 @@ import 'package:targrid/application/quest_view_input.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/ui/quests/quest_canvas.dart';
 import 'package:targrid/ui/quests/quest_tree_layout.dart';
+import 'package:targrid/ui/quests/quests_screen.dart' show QuestView;
 import 'package:targrid_progress/targrid_progress.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,6 +27,7 @@ const _modes = {
 Future<void> _quests(WidgetTester tester) async {
   await tester.tap(find.byKey(const ValueKey('nav-quests')));
   await tester.pumpAndSettle();
+  await chooseQuestView(tester, QuestView.tree);
 }
 
 void main() {

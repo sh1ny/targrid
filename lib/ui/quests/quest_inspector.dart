@@ -207,12 +207,9 @@ class QuestInspector extends StatelessWidget {
 
   Widget _objectives(CatalogTask task, QuestStateProjection projection) {
     final rows = <Widget>[];
-    var hasEvidence = false;
-    var completed = 0;
+    final summary = projection.objectiveSummary(task);
     for (final objective in task.objectives) {
       final readout = projection.objectiveProgress(objective);
-      hasEvidence = hasEvidence || readout.done != null;
-      if (readout.done == true) completed++;
       rows.add(
         Padding(
           key: ValueKey('quest-inspector-objective-${objective.id}'),
@@ -266,9 +263,9 @@ class QuestInspector extends StatelessWidget {
     }
     return _Section(
       'Objectives',
-      synopsis: hasEvidence
-          ? '${formatCount(completed)} of ${formatCount(task.objectives.length)} listed objectives complete'
-          : null,
+      synopsis: summary == null
+          ? null
+          : '${formatCount(summary.done)} of ${formatCount(summary.total)} listed objectives complete',
       children: rows,
     );
   }

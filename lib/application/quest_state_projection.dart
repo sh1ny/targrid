@@ -86,6 +86,9 @@ final class QuestReadState {
   final TraderLoyaltyProgress? loyalty;
 }
 
+/// Recorded completions out of the quest's listed objectives.
+typedef QuestObjectiveSummary = ({int done, int total});
+
 /// The projected facts and current edit admission for a displayed quest.
 typedef QuestStateDetails = ({
   QuestReadState state,
@@ -210,10 +213,35 @@ final class QuestStateProjection {
   final String? unavailableReason;
 
   final Map<ProgressTarget, ProgressEvent>? _winners;
+  late final _objectiveSummaries = <String, QuestObjectiveSummary?>{};
 
   /// Reads only the objective facts recorded in this projection's current wipe.
   QuestObjectiveReadout objectiveProgress(TaskObjective objective) =>
       readQuestObjective(objective, _winners);
+
+  /// Returns a count only if at least one listed objective has recorded progress.
+  ///
+  /// Quest state does not imply objective completion. The summary is read on
+  /// demand and retained only for this publication.
+  QuestObjectiveSummary? objectiveSummary(CatalogTask task) {
+    if (_winners?.isNotEmpty != true || task.objectives.isEmpty) return null;
+    return _objectiveSummaries.putIfAbsent(task.id, () {
+      var done = 0;
+      var recorded = false;
+      for (final objective in task.objectives) {
+        switch (objectiveProgress(objective).done) {
+          case true:
+            done++;
+            recorded = true;
+          case false:
+            recorded = true;
+          case null:
+            break;
+        }
+      }
+      return recorded ? (done: done, total: task.objectives.length) : null;
+    });
+  }
 }
 
 PlayerProgress _playerProgress(Map<ProgressTarget, ProgressEvent> winners) {

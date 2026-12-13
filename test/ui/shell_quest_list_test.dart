@@ -3,7 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/local_progress.dart';
+import 'package:targrid/ui/quests/quests_screen.dart' show QuestView;
 import 'package:targrid/ui/settings/settings_section.dart';
+import 'package:targrid_progress/targrid_progress.dart';
 
 import '../support/m1_widget_harness.dart';
 import '../support/pump_async.dart';
@@ -105,6 +107,115 @@ void main() {
       tester.widget<TextField>(_key('quest-search')).focusNode!.hasPrimaryFocus,
       isTrue,
     );
+  });
+
+  testWidgets('Open List and return to the mounted Tree', (tester) async {
+    final h = await pumpM1(tester);
+    await installQuestCatalog(
+      tester,
+      h,
+      questSnapshot(
+        traders: traders,
+        tasks: [
+          for (var i = 0; i < 13; i++)
+            listQuest(
+              'chain-$i',
+              prerequisites: [if (i > 0) needs('chain-${i - 1}')],
+            ),
+        ],
+      ),
+    );
+    await _tap(tester, 'nav-quests');
+    expect(_key('quest-list-scroll'), findsOneWidget);
+    expect(_panel(find.text('No quest selected')), findsOneWidget);
+    expect(
+      _panel(find.text('Choose a quest in List to see its details.')),
+      findsOneWidget,
+    );
+    await chooseQuestView(tester, QuestView.tree);
+    expect(
+      _panel(
+        find.text(
+          'Choose a quest on the Tree to see its prerequisites and rewards.',
+        ),
+      ),
+      findsOneWidget,
+    );
+    h.services.questTree.openQuest('chain-12');
+    await tester.pumpAndSettle();
+    final selected = node('chain-12');
+    expect(selected.hitTestable(), findsOneWidget);
+    final position = tester.getTopLeft(selected);
+
+    await chooseQuestView(tester, QuestView.list);
+    expect(selected, findsNothing);
+    expect(_panel(find.text('No quest selected')), findsOneWidget);
+    await chooseQuestView(tester, QuestView.tree);
+    expect(h.services.questTree.selectedId, 'chain-12');
+    expect(tester.getTopLeft(selected), position);
+  });
+
+  testWidgets('Locked quest has the same reason in both views', (tester) async {
+    final h = await pumpM1(tester);
+    await installQuestCatalog(
+      tester,
+      h,
+      questSnapshot(
+        traders: [
+          CatalogTraderLevels(id: 'fence', name: 'Fence', levels: [0, 1, 2]),
+        ],
+        tasks: [
+          listQuest(
+            'locked',
+            name: 'Restricted delivery',
+            trader: 'fence',
+            restartable: true,
+            traderRequirements: const [
+              TraderRequirement(
+                traderId: 'fence',
+                type: TraderRequirementType.level,
+                comparison: Comparison.atLeast,
+                value: 2,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    final quests = h.services.questTree;
+    await tester.runAsync(() async {
+      await quests.setState(
+        'locked',
+        ProgressTaskStatus.failed,
+        fence: quests.progress.writeFence(),
+      );
+      await quests.progress.setLoyalty('fence', 0);
+    });
+    await pumpUntilComplete(tester, () => h.services.localProgress.settled);
+
+    await _tap(tester, 'nav-quests');
+    await _tap(tester, 'quest-list-status-locked');
+    const reason = 'Requires Fence loyalty at least 2. Your loyalty is 0.';
+    const state = 'Failed · Set by hand';
+    final row = _key('quest-list-row-locked');
+    expect(
+      find.descendant(of: row, matching: find.text(reason)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row, matching: find.text(state)),
+      findsOneWidget,
+    );
+    await _tap(tester, 'quest-list-row-locked');
+    expect(_panel(find.text(reason)), findsOneWidget);
+    expect(_panel(find.text(state)), findsOneWidget);
+
+    await chooseQuestView(tester, QuestView.tree);
+    await rightClick(tester, node('locked'));
+    expect(find.byTooltip(reason), findsOneWidget);
+    expect(find.text(state), findsNWidgets(2));
+    expect(_panel(find.text(reason)), findsOneWidget);
+    expect(_panel(find.text(state)), findsOneWidget);
   });
 
   testWidgets('A graph cannot be drawn', (tester) async {

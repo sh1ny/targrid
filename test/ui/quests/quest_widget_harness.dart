@@ -123,6 +123,19 @@ Future<void> pumpQuests(
   );
 }
 
+/// Selects a Quests view through its tab or the compact top-bar menu.
+Future<void> chooseQuestView(WidgetTester tester, QuestView view) async {
+  final tab = find.byKey(ValueKey('quest-view-${view.name}'));
+  if (tab.evaluate().isNotEmpty) {
+    await tester.tap(tab);
+  } else {
+    await tester.tap(find.byKey(const ValueKey('quest-view-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(view.label).hitTestable());
+  }
+  await tester.pumpAndSettle();
+}
+
 Future<void> rightClick(WidgetTester tester, Finder target) async {
   await tester.tap(target, buttons: kSecondaryMouseButton);
   await tester.pumpAndSettle();

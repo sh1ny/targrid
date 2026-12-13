@@ -2,6 +2,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid/ui/trader_badge.dart';
+import 'package:targrid/ui/quests/quests_screen.dart' show QuestView;
 import 'package:targrid_progress/targrid_progress.dart';
 
 import '../../support/fake_item_icon_cache.dart';
@@ -79,9 +80,11 @@ Future<void> _open(
   await tester.tap(find.byKey(const ValueKey('nav-quests')));
   await tester.pumpAndSettle();
   final tab = find.byKey(const ValueKey('quest-view-progress'));
-  expect(tester.getRect(tab).right, lessThan(size.width));
-  await tester.tap(tab);
-  await tester.pumpAndSettle();
+  final control = tab.evaluate().isNotEmpty
+      ? tab
+      : find.byKey(const ValueKey('quest-view-menu'));
+  expect(tester.getRect(control).right, lessThan(size.width));
+  await chooseQuestView(tester, QuestView.progress);
   if (dockInspector && _inspector.evaluate().isEmpty) {
     await tester.tap(_toggle);
     await tester.pumpAndSettle();

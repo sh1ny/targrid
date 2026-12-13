@@ -24,6 +24,58 @@ Future<void> _tap(WidgetTester tester, String key) async {
 }
 
 void main() {
+  testWidgets('List meters show recorded completion and leave unknowns blank', (
+    tester,
+  ) async {
+    final h = await pumpM1(tester);
+    await installQuestCatalog(
+      tester,
+      h,
+      questSnapshot(
+        traders: traders,
+        tasks: [
+          listQuest(
+            'partial',
+            objectives: [
+              TaskObjective(id: 'recorded-done'),
+              TaskObjective(id: 'still-unknown'),
+            ],
+          ),
+          listQuest(
+            'zero',
+            objectives: [TaskObjective(id: 'recorded-zero', count: 3)],
+          ),
+          listQuest('unknown', objectives: [TaskObjective(id: 'not-recorded')]),
+        ],
+      ),
+    );
+    final progress = h.services.questTree.progress;
+    await tester.runAsync(() async {
+      await progress.setObjectiveComplete('recorded-done', true);
+      await progress.setObjectiveCount('recorded-zero', 0);
+      await h.services.questTree.setState(
+        'unknown',
+        ProgressTaskStatus.finished,
+        fence: progress.writeFence(),
+      );
+    });
+    await pumpUntilComplete(tester, () => h.services.localProgress.settled);
+    await _tap(tester, 'nav-quests');
+
+    final bar = _key('quest-list-objective-progress');
+    for (final (id, count) in [('partial', '1/2'), ('zero', '0/1')]) {
+      final meter = _in('quest-list-row-$id', bar);
+      expect(tester.getSize(meter).height, 4);
+      expect(_in('quest-list-row-$id', find.text(count)), findsOneWidget);
+    }
+
+    await _tap(tester, 'quest-list-status-done');
+    expect(_key('quest-list-row-unknown'), findsOneWidget);
+    expect(_in('quest-list-row-unknown', bar), findsNothing);
+    expect(_in('quest-list-row-unknown', find.text('0/1')), findsNothing);
+    expect(_in('quest-list-row-unknown', find.text('1/1')), findsNothing);
+  });
+
   testWidgets('Recorded count and completion show next to unknowns', (
     tester,
   ) async {

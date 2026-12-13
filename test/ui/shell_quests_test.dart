@@ -60,17 +60,8 @@ Future<void> _nav(WidgetTester tester, String area) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _showTree(WidgetTester tester) async {
-  final tree = _key('quest-view-tree');
-  if (tree.evaluate().isNotEmpty) {
-    await tester.tap(tree);
-  } else {
-    await tester.tap(_key('quest-view-menu'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Tree').hitTestable());
-  }
-  await tester.pumpAndSettle();
-}
+Future<void> _showTree(WidgetTester tester) =>
+    chooseQuestView(tester, QuestView.tree);
 
 Future<void> _ctrlF(WidgetTester tester) async {
   await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);

@@ -11,6 +11,8 @@ CatalogTask listQuest(
   String? mapId,
   List<TaskObjective> objectives = const [],
   List<TaskPrerequisite> prerequisites = const [],
+  List<TraderRequirement> traderRequirements = const [],
+  bool? restartable,
   String? pictureLink,
 }) => CatalogTask(
   id: id,
@@ -22,7 +24,8 @@ CatalogTask listQuest(
   mapId: mapId,
   objectives: objectives,
   prerequisites: prerequisites,
-  traderRequirements: const [],
+  traderRequirements: traderRequirements,
+  restartable: restartable,
   otherRequirements: const [],
   alternatives: const [],
   availableDelaySecondsMin: 0,

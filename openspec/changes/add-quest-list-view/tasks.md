@@ -13,7 +13,7 @@
 | quest-list → Traders show local loyalty and available counts | Unreadable roster | `test/ui/quests/quest_list_view_test.dart` | Unreadable roster | green |
 | quest-list → List filters and map groups keep one row per quest | Group and filter a quest with several maps | `test/application/quest_list_plan_test.dart` | Group and filter a quest with several maps | green |
 | quest-list → List filters and map groups keep one row per quest | Grouping without a known map | `test/application/quest_list_plan_test.dart` | Grouping without a known map | green |
-| quest-list → List rows and details stay reachable at both widths | Compact and wide layouts | `test/ui/quests/quest_list_layout_test.dart` | Compact and wide layouts (each size and room) | green |
+| quest-list → List rows and details stay reachable at both widths | Compact and wide layouts | `test/ui/quests/quest_list_layout_test.dart` | Compact and wide layouts (each size and room); Docked List keeps trader and state words intact at 150% | green |
 | quest-list → List rows and details stay reachable at both widths | The inspector becomes an overlay | `test/ui/shell_quest_list_test.dart` | The inspector becomes an overlay | green |
 | quest-list → Quest details show catalog pictures and recorded objectives | Recorded count and completion show next to unknowns | `test/ui/quests/quest_objective_details_test.dart` | Recorded count and completion show next to unknowns | green |
 | quest-list → Quest details show catalog pictures and recorded objectives | Picture missing or rebound | `test/ui/quests/quest_objective_details_test.dart` | Picture missing or rebound | green |
@@ -46,7 +46,7 @@
 | quest-tree → Inspector shows the selected quest | Lightkeeper requirements are unavailable | `test/ui/quests/quest_progress_test.dart` | Seasonal goals explain missing requirements and count only Kappa finishes | green |
 | quest-tree → Inspector shows the selected quest | Reward item missing from item data | `test/ui/quests/quest_inspector_test.dart` | quest-tree: Reward item missing from item data | green |
 | quest-tree → Inspector shows the selected quest | Prerequisite needing a status other than finished | `test/ui/quests/quest_inspector_test.dart` | quest-tree: Prerequisite needing a status other than finished | green |
-| quest-tree → Inspector shows the selected quest | Locked quest has the same reason in both views | `test/ui/shell_quest_list_test.dart` | Locked quest has the same reason in both views | red |
+| quest-tree → Inspector shows the selected quest | Locked quest has the same reason in both views | `test/ui/shell_quest_list_test.dart` | Locked quest has the same reason in both views | green |
 | quest-tree → An invalid graph is an error only in Quests | Cycle in the data | `test/ui/quests/quests_screen_test.dart` | quest-tree: Cycle in the data | green |
 | quest-tree → An invalid graph is an error only in Quests | Data fixed by a refresh | `test/ui/quests/quests_screen_test.dart` | quest-tree: Data fixed by a refresh | green |
 | quest-tree → Quests has a Progress view | Switch views and return | `test/ui/quests/quest_progress_test.dart` | Progress shows goals and loyalty and preserves the Tree selection and scroll | green |
@@ -54,8 +54,8 @@
 | quest-tree → Quests has a Progress view | Unreadable progress with catalog data | `test/ui/quests/quest_progress_test.dart` | read failure leaves catalog counts and names the failure (false) | green |
 | quest-tree → Quests has a Progress view | The graph cannot be drawn | `test/ui/quests/quest_progress_test.dart` | invalid Tree does not hide Progress | green |
 | quest-tree → Quests has a Progress view | Graph error and unreadable progress | `test/ui/quests/quest_progress_test.dart` | read failure leaves catalog counts and names the failure (true) | green |
-| quest-tree → Quests has a Progress view | Open List and return to the mounted Tree | `test/ui/shell_quest_list_test.dart` | Open List and return to the mounted Tree | red |
-| quest-tree → Quest recovery keeps the appropriate view available | No quest selected | `test/ui/quests/quest_inspector_test.dart` | no selection, then reward-only details grouped by trader | red |
+| quest-tree → Quests has a Progress view | Open List and return to the mounted Tree | `test/ui/shell_quest_list_test.dart` | Open List and return to the mounted Tree | green |
+| quest-tree → Quest recovery keeps the appropriate view available | No quest selected | `test/ui/shell_quest_list_test.dart`; `test/ui/quests/quest_inspector_test.dart` | Open List and return to the mounted Tree; no selection, then reward-only details grouped by trader | green |
 | quest-tree → Quest recovery keeps the appropriate view available | Progress cannot be read with quest data present | `test/ui/quests/quest_progress_test.dart` | read failure leaves catalog counts and names the failure (false) | green |
 | quest-tree → Quest recovery keeps the appropriate view available | Graph failure is limited to the Tree | `test/ui/quests/quest_progress_test.dart` | invalid Tree does not hide Progress | green |
 | quest-tree → Area states explain missing data | No quest data | `test/ui/quests/quests_screen_test.dart` | no data routes to Item and map data | green |
@@ -102,8 +102,8 @@ On 2026-12-13 (item 407), the owner chose option A: "Build it" as one change. Th
 
 ## 4. Finish the row summary and verify
 
-- [ ] 4.1 Prove the compact 4 px row summary with recorded, unknown and zero values. Use the shared EmberProgressBar from the Progress change when it is on main. If that change has not merged, ask Ormy before creating a competing bar. Do not edit the existing Progress view or add a shared data table. Re-run the List layout and objective presentation tests.
-- [ ] 4.2 Run targeted checks for all changed callers after the last edit. Before full analysis, tests or a build, run the gaming check. If it reports the owner is playing, use the matching CI checks instead. No agent runs the in-game quest comparison; the owner checks it at M14 close.
+- [x] 4.1 Prove the compact 4 px row summary with recorded, unknown and zero values. Use the shared EmberProgressBar from the Progress change when it is on main. If that change has not merged, ask Ormy before creating a competing bar. Do not edit the existing Progress view or add a shared data table. Re-run the List layout and objective presentation tests.
+- [x] 4.2 Run targeted checks for all changed callers after the last edit. Before full analysis, tests or a build, run the gaming check. If it reports the owner is playing, use the matching CI checks instead. No agent runs the in-game quest comparison; the owner checks it at M14 close.
 
 ## Workflow follow-up
 
