@@ -222,6 +222,7 @@ void main() {
   late FakeItemIconClient client;
   late List<PictureCache> caches;
   var now = fixtureNow;
+  var elapsed = Duration.zero;
 
   setUp(() async {
     db = FlakyDatabase(NativeDatabase.memory());
@@ -230,6 +231,7 @@ void main() {
     client = FakeItemIconClient();
     caches = [];
     now = fixtureNow;
+    elapsed = Duration.zero;
   });
 
   tearDown(() async {
@@ -255,6 +257,7 @@ void main() {
       client: transport ?? client,
       directory: dir,
       clock: () => now,
+      elapsedClock: () => elapsed,
       budgetBytes: budget,
       maxConcurrent: maxConcurrent,
     );
@@ -591,7 +594,7 @@ void main() {
             ),
           );
           await Future<void>.value();
-          now = fixtureNow.add(const Duration(seconds: 59));
+          elapsed = const Duration(seconds: 59);
           client.calls[1].complete(
             const IconFailed(IconFailureKind.timeout, connectionFailure: true),
           );
@@ -602,7 +605,7 @@ void main() {
             _show(cache, kind, 'new');
           }
           expect(client.calls, hasLength(2));
-          now = fixtureNow.add(const Duration(seconds: 60));
+          elapsed = const Duration(seconds: 60);
           for (final kind in _ShownKind.values) {
             _show(cache, kind, 'queued');
           }
@@ -614,6 +617,30 @@ void main() {
       );
     }
 
+    test('wall-clock changes do not change the elapsed pause', () async {
+      final cache = await openCache();
+      await failOnce(
+        cache,
+        'offline',
+        const IconFailed(IconFailureKind.transport, connectionFailure: true),
+      );
+
+      now = fixtureNow.add(const Duration(hours: 2));
+      _show(cache, _ShownKind.trader, 'forward');
+      expect(client.calls, hasLength(1));
+
+      now = fixtureNow.subtract(const Duration(hours: 2));
+      _show(cache, _ShownKind.trader, 'backward');
+      expect(client.calls, hasLength(1));
+
+      elapsed = const Duration(seconds: 60);
+      _show(cache, _ShownKind.trader, 'backward');
+      expect(client.calls.map((call) => call.link.toString()), [
+        linkFor('offline'),
+        _shownLink(_ShownKind.trader, 'backward'),
+      ]);
+    });
+
     test('releasing a hold does not retry a skipped picture', () async {
       final cache = await openCache();
       await failOnce(
@@ -623,7 +650,7 @@ void main() {
       );
       _show(cache, _ShownKind.trader, 'skipped');
       final second = _show(cache, _ShownKind.trader, 'skipped');
-      now = fixtureNow.add(const Duration(seconds: 60));
+      elapsed = const Duration(seconds: 60);
       second.release();
       expect(client.calls, hasLength(1));
       _show(cache, _ShownKind.trader, 'skipped');
@@ -642,7 +669,7 @@ void main() {
       final lease = _show(cache, _ShownKind.trader, 'saved');
       expect(lease.value, ReadyPicture(file));
       expect(client.calls, hasLength(2));
-      now = now.add(const Duration(seconds: 60));
+      elapsed = const Duration(seconds: 60);
       _show(cache, _ShownKind.trader, 'saved');
       expect(client.calls.last.etag, '"original"');
       expect(
@@ -1581,7 +1608,8 @@ void main() {
     test('client failures start the wait', () async {
       final cache = await openCache();
       for (final (i, kind) in IconFailureKind.values.indexed) {
-        now = fixtureNow.add(Duration(minutes: i));
+        elapsed = Duration(minutes: i);
+        now = fixtureNow.add(elapsed);
         await failOnce(
           cache,
           'item$i',

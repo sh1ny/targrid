@@ -60,6 +60,11 @@ const _failureWait = Duration(hours: 24);
 
 const _offlineWait = Duration(seconds: 60);
 
+Duration Function() _startElapsedClock() {
+  final stopwatch = Stopwatch()..start();
+  return () => stopwatch.elapsed;
+}
+
 /// A stored `lastShownAt` older than this is refreshed on the next show.
 const _touchAfter = Duration(hours: 1);
 
@@ -82,17 +87,20 @@ PictureRecord _withoutFile(PictureRecord row) => row.copyWith(
 class PictureCache {
   /// Creates a cache that stores pictures in [directory].
   ///
-  /// [clock] defaults to [DateTime.now]. The cache evicts the least recently
-  /// shown icons when the stored bytes exceed [budgetBytes], and runs at most
-  /// [maxConcurrent] requests at once.
+  /// [clock] defaults to [DateTime.now] and timestamps stored records.
+  /// [elapsedClock] defaults to a [Stopwatch] and measures time for the shared
+  /// connection pause. The cache keeps at most [budgetBytes] of recorded files
+  /// and runs at most [maxConcurrent] requests at once.
   PictureCache({
     required BlackgridDatabase this._database,
     required PictureClient this._client,
     required Directory this._directory,
     DateTime Function()? clock,
+    Duration Function()? elapsedClock,
     this._budgetBytes = 64 * 1024 * 1024,
     this._maxConcurrent = 4,
   }) : _clock = clock ?? DateTime.now,
+       _elapsedClock = elapsedClock ?? _startElapsedClock(),
        _enabled = true;
 
   /// Creates a cache that always shows the generic icon and sends nothing.
@@ -103,6 +111,7 @@ class PictureCache {
       _client = null,
       _directory = null,
       _clock = DateTime.now,
+      _elapsedClock = _noElapsedTime,
       _budgetBytes = 0,
       _maxConcurrent = 0,
       _enabled = false;
@@ -111,6 +120,9 @@ class PictureCache {
   final PictureClient? _client;
   final Directory? _directory;
   final DateTime Function() _clock;
+  final Duration Function() _elapsedClock;
+
+  static Duration _noElapsedTime() => Duration.zero;
   final int _budgetBytes;
   final int _maxConcurrent;
   final bool _enabled;
@@ -123,7 +135,7 @@ class PictureCache {
   Future<void> _writes = Future.value();
   int _running = 0;
   int _pendingWrites = 0;
-  DateTime? _offlineUntil;
+  Duration? _offlineUntil;
   bool _opened = false;
   bool _disposed = false;
 
@@ -263,7 +275,7 @@ class PictureCache {
 
   bool get _offline {
     final until = _offlineUntil;
-    return until != null && _clock().isBefore(until);
+    return until != null && _elapsedClock() < until;
   }
 
   bool _revalidationDue(PictureRecord row) {
@@ -374,7 +386,7 @@ class PictureCache {
   }
 
   void _pauseNewRequests() {
-    if (!_offline) _offlineUntil = _clock().add(_offlineWait);
+    if (!_offline) _offlineUntil = _elapsedClock() + _offlineWait;
     for (final op in _queue) {
       op.item.needsNewShow = true;
       op.item.op = null;
