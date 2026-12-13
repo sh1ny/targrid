@@ -29,8 +29,8 @@
 
 ## 3. App-path verification
 
-- [ ] 3.1 [evidence] Check A1 once through the real app and normal picture path with a temporary profile, only after the gaming check. Record unique traders shown, loaded count and byte sizes, and refused count and observed reasons. No retries, extra host requests, header changes or real profile access. Exit the app. If a body exceeds the cap, stop before changing it and ask the owner → evidence/portrait-download.md
-- [ ] 3.2 Run pinned analyze and affected offline tests; CI runs the full offline and qualification gates. Record which checks ran locally and which ran in CI.
+- [x] 3.1 [evidence] Check A1 once through the real app and normal picture path with a temporary profile, only after the gaming check. Record unique traders shown, loaded count and byte sizes, and refused count and observed reasons. No retries, extra host requests, header changes or real profile access. Exit the app. If a body exceeds the cap, stop before changing it and ask the owner → evidence/portrait-download.md
+- [x] 3.2 Run pinned analyze and affected offline tests; CI runs the full offline and qualification gates. Record which checks ran locally and which ran in CI.
 
 ## Workflow follow-up
 
