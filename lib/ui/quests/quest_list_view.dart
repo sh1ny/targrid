@@ -63,7 +63,19 @@ class QuestListViewState extends State<QuestListView> {
     final context = node?.context;
     if (node != null && context != null && node.canRequestFocus) {
       node.requestFocus();
-      unawaited(Scrollable.ensureVisible(context));
+      // Reveal a clipped edge without moving a row that's already on screen.
+      unawaited(
+        Scrollable.ensureVisible(
+          context,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+        ),
+      );
+      unawaited(
+        Scrollable.ensureVisible(
+          context,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        ),
+      );
     } else {
       _region.requestFocus();
     }
@@ -178,17 +190,16 @@ class QuestListViewState extends State<QuestListView> {
       return [
         SliverToBoxAdapter(
           child: switch ((session.status, plan.raidStatus)) {
-            (QuestStatusGroup.availableNow, QuestRaidStatus.checkingProgress) =>
+            (final status, QuestRaidStatus.checkingProgress)
+                when status != QuestStatusGroup.locked =>
               const EmberEmptyState(
                 panel: true,
                 icon: Icons.checklist_outlined,
-                title: 'Checking quest availability',
+                title: 'Checking quest progress',
                 instruction: 'Waiting for progress in this mode.',
               ),
-            (
-              QuestStatusGroup.availableNow,
-              QuestRaidStatus.progressUnavailable,
-            ) =>
+            (final status, QuestRaidStatus.progressUnavailable)
+                when status != QuestStatusGroup.locked =>
               const EmberEmptyState(
                 panel: true,
                 icon: Icons.checklist_outlined,
@@ -294,7 +305,7 @@ class _ListControls extends StatelessWidget {
               onSelected: (_) => session.selectStatus(status),
               label: Text(
                 '${_statusName(status)} · '
-                '${status == QuestStatusGroup.availableNow && plan.availableTotal == null ? 'Unknown' : formatCount(session.count(status))}',
+                '${status != QuestStatusGroup.locked && plan.availableTotal == null ? 'Unknown' : formatCount(session.count(status))}',
               ),
             ),
         ],

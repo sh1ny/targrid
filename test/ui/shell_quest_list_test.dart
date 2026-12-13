@@ -95,6 +95,38 @@ void main() {
     );
   });
 
+  testWidgets('Closing a compact inspector keeps a visible row in place', (
+    tester,
+  ) async {
+    final h = await pumpM1(tester, size: const Size(960, 720));
+    await installQuestCatalog(
+      tester,
+      h,
+      questSnapshot(
+        traders: traders,
+        tasks: [
+          for (var i = 0; i < 12; i++)
+            listQuest(
+              'row-$i',
+              name: 'Supply run ${i.toString().padLeft(2, '0')}',
+            ),
+        ],
+      ),
+    );
+    await _tap(tester, 'nav-quests');
+    final row = _key('quest-list-row-row-2');
+    final original = tester.getTopLeft(row);
+    await _tap(tester, 'quest-list-row-row-2');
+    expect(_key('inspector-scrim'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(
+      FocusManager.instance.primaryFocus?.debugLabel,
+      'Quest List row row-2',
+    );
+    expect(tester.getTopLeft(row), original);
+  });
+
   testWidgets('Tree destinations work from List', (tester) async {
     final h = await pumpM1(tester);
     await installQuestCatalog(

@@ -179,6 +179,12 @@ void main() {
     expect(find.text('Quest progress is unknown'), findsOneWidget);
     expect(find.text('Progress unavailable'), findsNothing);
     expect(find.text("Progress can't be read for PvP"), findsOneWidget);
+    for (final (status, word) in [('active', 'Active'), ('done', 'Done')]) {
+      await tester.tap(_key('quest-list-status-$status'));
+      await tester.pumpAndSettle();
+      expect(find.text('$word · Unknown'), findsOneWidget);
+      expect(find.text('Quest progress is unknown'), findsOneWidget);
+    }
     await tester.tap(_key('quest-list-status-locked'));
     await tester.pumpAndSettle();
     expect(_key('quest-list-row-available'), findsOneWidget);
@@ -347,6 +353,80 @@ void main() {
       findsOneWidget,
     );
     expect(tester.getSize(status).height, before);
+  });
+
+  testWidgets('A pending wipe read hides prior quest evidence', (tester) async {
+    final store = QuestWidgetDatabase();
+    final h = QuestTestRig(database: store);
+    final list = await _mount(
+      tester,
+      h,
+      lookup: QuestMapLookup(
+        loadSource: (_) async => preparedJsonBytes({
+          'data': {'maps': <String, Object?>{}},
+        }),
+      ),
+    );
+    await tester.runAsync(() async {
+      await list.updateMapInventory(_pack, loading: false);
+      await mark(h, 'available', ProgressTaskStatus.started);
+      await h.manual.setLoyalty('fence', 0);
+      await h.when(
+        () => h.quests.questStates?.loyaltyByTrader['fence']?.currentLevel == 0,
+      );
+    });
+    await tester.pumpAndSettle();
+    await tester.tap(_key('quest-list-status-active'));
+    await tester.pumpAndSettle();
+    expect(
+      _in('quest-list-row-available', find.text('Active · Set by hand')),
+      findsOneWidget,
+    );
+    expect(
+      _in('quest-list-trader-fence', find.text('Loyalty level 0')),
+      findsOneWidget,
+    );
+    expect(
+      _in('quest-list-trader-fence', find.text('1 available')),
+      findsOneWidget,
+    );
+    expect(_in('quest-next-raid', find.text('Woods')), findsOneWidget);
+
+    final gate = QuestIoGate();
+    addTearDown(gate.release);
+    late Future<void> wipe;
+    await tester.runAsync(() async {
+      store.nextRead = gate;
+      wipe = h.newWipe();
+      await gate.entered.timeout(const Duration(seconds: 15));
+    });
+    await tester.pumpAndSettle();
+    expect(_key('quest-list-row-available'), findsNothing);
+    expect(find.text('Active · Set by hand'), findsNothing);
+    expect(find.text('Active · Unknown'), findsOneWidget);
+    expect(find.text('Checking quest progress'), findsOneWidget);
+    expect(
+      _in('quest-list-trader-fence', find.text('Loyalty level unknown')),
+      findsOneWidget,
+    );
+    expect(
+      _in('quest-list-trader-fence', find.text('Available count unknown')),
+      findsOneWidget,
+    );
+    expect(
+      _in('quest-next-raid-status', find.text('Checking progress')),
+      findsOneWidget,
+    );
+    expect(_in('quest-next-raid', find.text('Woods')), findsNothing);
+    await tester.runAsync(() async {
+      gate.release();
+      await wipe;
+      await h.log.settled;
+      await h.when(() => h.manual.projectionCurrent);
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('Active · 0'), findsOneWidget);
+    expect(_key('quest-list-row-available'), findsNothing);
   });
 
   testWidgets('Refresh keeps an eligible result', (tester) async {
