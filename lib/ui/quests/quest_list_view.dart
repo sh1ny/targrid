@@ -175,14 +175,33 @@ class QuestListViewState extends State<QuestListView> {
     final session = widget.session;
     final rows = session.rows;
     if (rows.isEmpty) {
-      return const [
+      return [
         SliverToBoxAdapter(
-          child: EmberEmptyState(
-            panel: true,
-            icon: Icons.checklist_outlined,
-            title: 'No quests match these filters',
-            instruction: 'Choose a different status, trader or map.',
-          ),
+          child: switch ((session.status, plan.raidStatus)) {
+            (QuestStatusGroup.availableNow, QuestRaidStatus.checkingProgress) =>
+              const EmberEmptyState(
+                panel: true,
+                icon: Icons.checklist_outlined,
+                title: 'Checking quest availability',
+                instruction: 'Waiting for progress in this mode.',
+              ),
+            (
+              QuestStatusGroup.availableNow,
+              QuestRaidStatus.progressUnavailable,
+            ) =>
+              const EmberEmptyState(
+                panel: true,
+                icon: Icons.checklist_outlined,
+                title: 'Quest progress is unknown',
+                instruction: 'Choose Locked to see quests without confirmed availability.',
+              ),
+            _ => const EmberEmptyState(
+              panel: true,
+              icon: Icons.checklist_outlined,
+              title: 'No quests match these filters',
+              instruction: 'Choose a different status, trader or map.',
+            ),
+          },
         ),
       ];
     }
@@ -274,7 +293,8 @@ class _ListControls extends StatelessWidget {
               selected: session.status == status,
               onSelected: (_) => session.selectStatus(status),
               label: Text(
-                '${_statusName(status)} · ${formatCount(session.count(status))}',
+                '${_statusName(status)} · '
+                '${status == QuestStatusGroup.availableNow && plan.availableTotal == null ? 'Unknown' : formatCount(session.count(status))}',
               ),
             ),
         ],
@@ -664,7 +684,7 @@ class _NextRaid extends StatelessWidget {
         progressNotice ? null : 'Progress unavailable',
       QuestRaidStatus.checkingMaps => 'Checking map data',
       QuestRaidStatus.mapsUnavailable => 'Map data unavailable',
-      QuestRaidStatus.ready => 'No map with known quest work',
+      QuestRaidStatus.ready => 'No next raid suggestion',
     };
     return DecoratedBox(
       key: const ValueKey('quest-next-raid'),

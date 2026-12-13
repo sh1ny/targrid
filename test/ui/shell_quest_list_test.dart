@@ -446,7 +446,15 @@ void main() {
       await tester.pump();
       expect(_key('quest-list-row-old'), findsNothing);
       expect(_key('quest-list-row-new'), findsNothing);
-      expect(find.text('Checking progress'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: _key('quest-next-raid-status'),
+          matching: find.text('Checking progress'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Available now · Unknown'), findsOneWidget);
+      expect(find.text('No quests match these filters'), findsNothing);
       await _tap(tester, 'quest-list-status-locked');
       expect(_key('quest-list-row-new'), findsOneWidget);
     } finally {

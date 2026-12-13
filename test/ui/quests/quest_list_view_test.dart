@@ -38,6 +38,7 @@ final _catalog = questSnapshot(
         TaskObjective(id: 'o', mapIds: ['woods'], optional: false),
       ],
     ),
+    listQuest('second', name: 'Second Fence pickup', trader: 'fence'),
     listQuest('other', name: 'Unassigned quest', trader: 'unlisted'),
     listQuest('locked', name: 'Locked quest', level: 20),
   ],
@@ -105,17 +106,26 @@ void main() {
       findsOneWidget,
     );
     expect(
-      _in('quest-list-trader-fence', find.text('1 available')),
+      _in('quest-list-trader-fence', find.text('2 available')),
       findsOneWidget,
     );
     expect(
       _in('quest-list-trader-therapist', find.text('0 available')),
       findsOneWidget,
     );
+    expect(
+      _in('quest-list-trader-therapist', find.text('Loyalty level unknown')),
+      findsOneWidget,
+    );
+    expect(find.text('Available now · 3'), findsOneWidget);
+    expect(find.text('Locked · 1'), findsOneWidget);
     await tester.tap(_key('quest-list-trader-fence'));
     await tester.pumpAndSettle();
     expect(_key('quest-list-row-available'), findsOneWidget);
+    expect(_key('quest-list-row-second'), findsOneWidget);
     expect(_key('quest-list-row-other'), findsNothing);
+    expect(find.text('Available now · 2'), findsOneWidget);
+    expect(find.text('Locked · 0'), findsOneWidget);
     await tester.tap(_key('quest-list-status-locked'));
     await tester.pumpAndSettle();
     expect(find.text('No quests match these filters'), findsOneWidget);
@@ -136,6 +146,18 @@ void main() {
     await _mount(tester, h);
     await tester.runAsync(() async {
       await mark(h, 'available', ProgressTaskStatus.started);
+      await h.manual.setLoyalty('fence', 0);
+      await h.when(
+        () => h.quests.questStates?.loyaltyByTrader['fence']?.currentLevel == 0,
+      );
+    });
+    await tester.pumpAndSettle();
+    expect(
+      _in('quest-list-trader-fence', find.text('Loyalty level 0')),
+      findsOneWidget,
+    );
+
+    await tester.runAsync(() async {
       db.readFailure = const ProgressStorageFailure('Progress file locked.');
       h.logState('unrelated', ProgressTaskStatus.started, h.now, 1);
       await h.when(() => h.manual.progressUnavailableReason != null);
@@ -145,6 +167,16 @@ void main() {
       _in('quest-list-trader-fence', find.text('Available count unknown')),
       findsOneWidget,
     );
+    expect(
+      _in('quest-list-trader-fence', find.text('Loyalty level unknown')),
+      findsOneWidget,
+    );
+    expect(
+      _in('quest-list-trader-fence', find.text('Loyalty level 0')),
+      findsNothing,
+    );
+    expect(find.text('Available now · Unknown'), findsOneWidget);
+    expect(find.text('Quest progress is unknown'), findsOneWidget);
     expect(find.text('Progress unavailable'), findsNothing);
     expect(find.text("Progress can't be read for PvP"), findsOneWidget);
     await tester.tap(_key('quest-list-status-locked'));
@@ -250,7 +282,7 @@ void main() {
       findsNothing,
     );
     expect(
-      _in('quest-next-raid-status', find.text('No map with known quest work')),
+      _in('quest-next-raid-status', find.text('No next raid suggestion')),
       findsOneWidget,
     );
 

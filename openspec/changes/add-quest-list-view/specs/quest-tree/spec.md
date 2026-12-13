@@ -72,6 +72,24 @@ Right-click, the Menu key or Shift F10 on a quest SHALL select it and open a men
 - **WHEN** the menu is open and the player presses Escape
 - **THEN** the menu closes, focus returns to the quest's node, and the quest stays selected
 
+### Requirement: Manual states persist and the newest change wins
+A state set in the Quests area SHALL be the same record as one set in Settings' Your progress panel. It SHALL survive a restart. A newer record, manual or from game logs, SHALL replace it.
+
+#### Scenario: Survives a restart
+- **GIVEN** the player marks a quest started in the Quests area
+- **WHEN** the app restarts over the same progress database
+- **THEN** the recorded state is Started, and the menu and inspector show "Active · Set by hand"
+
+#### Scenario: Newer log record wins
+- **GIVEN** a quest was marked finished by hand
+- **WHEN** a later game-log record says it failed
+- **THEN** the recorded state is Failed, and the menu and inspector show "Failed · From game logs"
+
+#### Scenario: Older log record loses
+- **GIVEN** a quest was marked started by hand after a log record said it failed
+- **WHEN** progress is reread
+- **THEN** the recorded state stays Started, and the menu and inspector show "Active · Set by hand"
+
 ### Requirement: Inspector shows the selected quest
 
 The Quests inspector SHALL show the quest selected in List or Tree. It SHALL show its trader, Kappa and Lightkeeper tags, availability and lock reasons, recorded state with source and controls, unlock path, direct unlocks with their required states, and start and finish item rewards. An unknown flag SHALL read "not checked" with a dashed tag. If Lightkeeper requirements are unavailable for the mode, its tag SHALL read "Lightkeeper: not checked" with a dashed border, not "Lightkeeper: not required". With no selection and no reward filter it SHALL say "No quest selected". Goal totals and the full trader loyalty list SHALL stay in Progress. A selected quest can show its trader's known loyalty and next level requirements without claiming standing is met.
