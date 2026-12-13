@@ -33,6 +33,7 @@ Future<void> _open(
   bool dockInspector = false,
   String traderName = _longName,
   int? nextPlayerLevel = 15,
+  double? nextStanding = 0.2,
   FakeItemIconCache? cache,
 }) async {
   await tester.runAsync(loadRealFonts);
@@ -53,7 +54,11 @@ Future<void> _open(
           name: traderName,
           levels: [1, 2, 3, 4],
           levelRequirements: {
-            2: (playerLevel: nextPlayerLevel, standing: 0.2, commerce: null),
+            2: (
+              playerLevel: nextPlayerLevel,
+              standing: nextStanding,
+              commerce: null,
+            ),
           },
           portraitLink: 'https://assets.tarkov.dev/long.png',
         ),
@@ -145,7 +150,7 @@ void main() {
     _checkHorizontalText(tester, _scroll);
   });
 
-  testWidgets('docked Progress keeps a single-word trader name together', (
+  testWidgets('docked Progress keeps both single-word labels together', (
     tester,
   ) async {
     const name = 'Peacekeeper';
@@ -158,24 +163,35 @@ void main() {
     );
     await tester.scrollUntilVisible(_row('long'), 140, scrollable: _scrollable);
     await tester.pumpAndSettle();
-    final paragraph = tester.renderObject<RenderParagraph>(
-      _inRow('long', name),
-    );
-    final boxes = paragraph.getBoxesForSelection(
-      const TextSelection(baseOffset: 0, extentOffset: 11),
-    );
-    expect(boxes.map((box) => box.top).toSet(), hasLength(1));
-    expect(
-      paragraph.getBoxesForSelection(
-        const TextSelection(baseOffset: 10, extentOffset: 11),
-      ),
-      isNotEmpty,
-    );
+    for (final (id, label) in [('long', name), ('trader-0', 'Unknown')]) {
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: _inRow(id, label), matching: find.byType(RichText)),
+      );
+      final boxes = paragraph.getBoxesForSelection(
+        TextSelection(baseOffset: 0, extentOffset: label.length),
+      );
+      expect(boxes.map((box) => box.top).toSet(), hasLength(1), reason: label);
+      expect(
+        paragraph.getBoxesForSelection(
+          TextSelection(
+            baseOffset: label.length - 1,
+            extentOffset: label.length,
+          ),
+        ),
+        isNotEmpty,
+        reason: label,
+      );
+    }
   });
 
-  for (final (scale, threshold) in [(1.0, 15), (1.5, 15), (1.5, null)]) {
+  for (final (scale, threshold, standing) in [
+    (1.0, 15, 0.2),
+    (1.5, 15, 0.2),
+    (1.5, null, 0.2),
+    (1.75, null, null),
+  ]) {
     testWidgets(
-      'docked Progress renders the whole level threshold ($scale, $threshold)',
+      'docked Progress fits both thresholds ($scale, $threshold, $standing)',
       (tester) async {
         await _open(
           tester,
@@ -183,6 +199,7 @@ void main() {
           scale: scale,
           dockInspector: true,
           nextPlayerLevel: threshold,
+          nextStanding: standing,
         );
         await tester.scrollUntilVisible(
           _row('long'),
@@ -190,7 +207,12 @@ void main() {
           scrollable: _scrollable,
         );
         await tester.pumpAndSettle();
-        _checkRequirementsFit(tester, threshold);
+        _checkRequirementsFit(
+          tester,
+          threshold,
+          standing == null ? 'Unknown' : '0.20',
+        );
+        expect(tester.takeException(), isNull);
         expect(_inRow('long', 'LL1').hitTestable(), findsOneWidget);
         if (scale > 1) {
           expect(
@@ -217,7 +239,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         _checkTwoLineName(tester);
-        _checkRequirementsFit(tester, 15);
+        _checkRequirementsFit(tester, 15, '0.20');
         await tester.scrollUntilVisible(
           find.text('Final trader'),
           180,
@@ -299,13 +321,17 @@ void _checkTwoLineName(WidgetTester tester) {
   }
 }
 
-void _checkRequirementsFit(WidgetTester tester, int? threshold) {
+void _checkRequirementsFit(
+  WidgetTester tester,
+  int? threshold,
+  String standingThreshold,
+) {
   final row = tester.getRect(_row('long'));
   final loyalty = tester.getRect(_inRow('long', 'LL2'));
   final playerLevel = _inRow('long', 'Player level: ${threshold ?? 'Unknown'}');
   final standing = find.descendant(
     of: _row('long'),
-    matching: find.textContaining('Standing: 0.20'),
+    matching: find.textContaining('Standing: $standingThreshold'),
   );
   expect(loyalty.overlaps(tester.getRect(playerLevel)), isFalse);
   expect(loyalty.bottom, lessThanOrEqualTo(tester.getRect(standing).top));

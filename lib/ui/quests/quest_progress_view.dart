@@ -513,14 +513,14 @@ class _LoyaltyCells extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     children: [
       Expanded(
-        flex: standingWidth == null ? 4 : 3,
+        flex: standingWidth == null ? 12 : 3,
         child: Padding(
           padding: const EdgeInsets.only(left: 16, right: 8),
           child: trader,
         ),
       ),
       Expanded(
-        flex: 2,
+        flex: standingWidth == null ? 7 : 2,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
           child: level,
@@ -535,7 +535,7 @@ class _LoyaltyCells extends StatelessWidget {
           ),
         ),
       Expanded(
-        flex: standingWidth == null ? 6 : 4,
+        flex: standingWidth == null ? 21 : 4,
         child: Padding(
           padding: const EdgeInsets.only(left: 8, right: 16),
           child: requirements,
