@@ -44,6 +44,7 @@ class _ShellTopBar extends StatelessWidget {
   const _ShellTopBar({
     required this.services,
     required this.area,
+    required this.hasViews,
     required this.questProgress,
     required this.onQuestProgress,
     required this.searchOpener,
@@ -56,6 +57,7 @@ class _ShellTopBar extends StatelessWidget {
 
   final AppServices services;
   final String area;
+  final bool hasViews;
   final bool questProgress;
   final ValueChanged<bool> onQuestProgress;
   final FocusNode searchOpener;
@@ -94,7 +96,7 @@ class _ShellTopBar extends StatelessWidget {
         _railWidth +
         (wordmark ? _barGap + metrics.area('TARGRID') : 0) +
         _barGap +
-        (area != 'Quests'
+        (!hasViews
             ? metrics.area(area)
             : compactQuest
             ? metrics.questMenu(questName)
@@ -120,7 +122,7 @@ class _ShellTopBar extends StatelessWidget {
       searchWidth = _searchIconSize;
       compactSearch = true;
     }
-    if (fixed() + searchWidth > allWidth) compactQuest = area == 'Quests';
+    if (fixed() + searchWidth > allWidth) compactQuest = hasViews;
     if (fixed() + searchWidth > allWidth) timerDensity = _ClockDensity.icon;
     if (fixed() + searchWidth > allWidth) twoRows = true;
 
@@ -155,7 +157,7 @@ class _ShellTopBar extends StatelessWidget {
       cell(const AppLogo(), width: _railWidth),
       if (wordmark)
         cell(_heading(context, 'TARGRID'), width: metrics.area('TARGRID')),
-      if (area == 'Quests')
+      if (hasViews)
         cell(
           QuestViewTabs(
             progress: questProgress,

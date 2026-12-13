@@ -11,8 +11,8 @@ No spec delta: run the existing workspace and Quests behavior assertions and add
 
 ## 2. Share destination descriptions
 
-- [ ] 2.1 Extract numeric area names and keys, carry C2 in `AreaKey`, and consume the definition in Map shortcut validation without changing reservation or restore policy. Run the relevant shortcut tests.
-- [ ] 2.2 Route rail, frame keys, palette areas, shortcut sheet, headings, mounted workspaces, inspectors, menus and area focus through typed descriptions. Remove numeric workspace dispatch and the Map defaults. Keep action, focus and Settings policies intact. Run frame, palette, shortcut and settings caller tests.
+- [x] 2.1 Extract numeric area names and keys, carry C2 in `AreaKey`, and consume the definition in Map shortcut validation without changing reservation or restore policy. Run the relevant shortcut tests.
+- [x] 2.2 Route rail, frame keys, palette areas, shortcut sheet, headings, mounted workspaces, inspectors, menus and area focus through typed descriptions. Remove numeric workspace dispatch and the Map defaults. Keep action, focus and Settings policies intact. Run frame, palette, shortcut and settings caller tests.
 
 ## 3. Share Quests view descriptions
 
