@@ -449,26 +449,44 @@ void main() {
     );
   }
 
-  testWidgets('Map action with no marker on the destination', (tester) async {
-    final h = await pumpM1(tester);
-    await installQuestCatalog(
+  for (final entry in ['row', 'inspector', 'Next raid']) {
+    testWidgets('Map action with no marker on the destination ($entry)', (
       tester,
-      h,
-      questSnapshot(
-        traders: traders,
-        tasks: [listQuest('q', name: 'Unpinned work', mapId: 'woods')],
-      ),
-    );
-    await _openListWithMaps(tester, h);
-    await _tap(tester, 'quest-list-row-q');
-    await tester.runAsync(
-      () => tester.tap(_panel(_key('quest-inspector-map'))),
-    );
-    await tester.pumpAndSettle();
-    expect(h.services.maps.selectedMapId, 'woods');
-    expect(h.services.maps.selection, isNull);
-    expect(_key('quest-list-scroll'), findsNothing);
-  });
+    ) async {
+      final h = await pumpM1(tester);
+      await installQuestCatalog(
+        tester,
+        h,
+        questSnapshot(
+          traders: traders,
+          tasks: [
+            listQuest(
+              'q',
+              name: 'Unpinned work',
+              objectives: [
+                TaskObjective(id: 'work', optional: false, mapIds: ['woods']),
+              ],
+            ),
+          ],
+        ),
+      );
+      await _openListWithMaps(tester, h);
+      if (entry == 'inspector') await _tap(tester, 'quest-list-row-q');
+      final button = entry == 'inspector'
+          ? _panel(_key('quest-inspector-map'))
+          : find.descendant(
+              of: _key(entry == 'row' ? 'quest-list-row-q' : 'quest-next-raid'),
+              matching: find.widgetWithText(TextButton, 'Map'),
+            );
+      expect(h.services.maps.selectedMapId, isNot('woods'));
+      await tester.runAsync(() => tester.tap(button));
+      await pumpUntilComplete(tester, () => h.services.settings.writesSettled);
+      await tester.pumpAndSettle();
+      expect(h.services.maps.selectedMapId, 'woods');
+      expect(h.services.maps.selection, isNull);
+      expect(_key('quest-list-scroll'), findsNothing);
+    });
+  }
 
   testWidgets('Mode switches while catalog or progress reads are pending', (
     tester,
