@@ -513,7 +513,7 @@ class _LoyaltyCells extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     children: [
       Expanded(
-        flex: 3,
+        flex: standingWidth == null ? 4 : 3,
         child: Padding(
           padding: const EdgeInsets.only(left: 16, right: 8),
           child: trader,

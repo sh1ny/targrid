@@ -31,6 +31,7 @@ Future<void> _open(
   Size size, {
   double scale = 1,
   bool dockInspector = false,
+  String traderName = _longName,
   int? nextPlayerLevel = 15,
   FakeItemIconCache? cache,
 }) async {
@@ -49,7 +50,7 @@ Future<void> _open(
       traders: [
         CatalogTraderLevels(
           id: 'long',
-          name: _longName,
+          name: traderName,
           levels: [1, 2, 3, 4],
           levelRequirements: {
             2: (playerLevel: nextPlayerLevel, standing: 0.2, commerce: null),
@@ -142,6 +143,34 @@ void main() {
       expect(_inRow('long', label), findsOneWidget);
     }
     _checkHorizontalText(tester, _scroll);
+  });
+
+  testWidgets('docked Progress keeps a single-word trader name together', (
+    tester,
+  ) async {
+    const name = 'Peacekeeper';
+    await _open(
+      tester,
+      const Size(1081, 720),
+      scale: 1.5,
+      dockInspector: true,
+      traderName: name,
+    );
+    await tester.scrollUntilVisible(_row('long'), 140, scrollable: _scrollable);
+    await tester.pumpAndSettle();
+    final paragraph = tester.renderObject<RenderParagraph>(
+      _inRow('long', name),
+    );
+    final boxes = paragraph.getBoxesForSelection(
+      const TextSelection(baseOffset: 0, extentOffset: 11),
+    );
+    expect(boxes.map((box) => box.top).toSet(), hasLength(1));
+    expect(
+      paragraph.getBoxesForSelection(
+        const TextSelection(baseOffset: 10, extentOffset: 11),
+      ),
+      isNotEmpty,
+    );
   });
 
   for (final (scale, threshold) in [(1.0, 15), (1.5, 15), (1.5, null)]) {
