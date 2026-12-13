@@ -83,6 +83,25 @@ void main() {
     );
   });
 
+  test('area keys cannot become new or restored Map bindings', () {
+    const binding = MapShortcut.fitMap;
+    const defaults = MapShortcuts.defaults();
+    for (final (key, owner) in [
+      ('1', 'Map'),
+      ('2', 'Scanner'),
+      ('3', 'Market'),
+      ('4', 'Quests'),
+      ('5', 'Hideout'),
+      ('6', 'Loadout'),
+    ]) {
+      expect(defaults.conflict(binding, key, scanKey: 'F10'), owner);
+      final restored = MapShortcuts.fromJson({
+        binding.name: key,
+      }, scanKey: 'F10');
+      expect(restored[binding], binding.defaultKey, reason: 'key $key');
+    }
+  });
+
   testWidgets('T and 6 name their future actions but do not run them', (
     tester,
   ) async {

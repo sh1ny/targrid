@@ -6,8 +6,8 @@ No spec delta: run the existing workspace and Quests behavior assertions and add
 
 ## 1. Capture current behavior
 
-- [ ] 1.1 Extend frame widget tests for ordered rail tooltips, icons and reserved keys, and cover compact Quests view selection and remembering Progress across an area round trip and Settings. Use bundled fonts for layout assertions. Run the affected tests against the existing implementation.
-- [ ] 1.2 Cover the shortcuts sheet's ordered area rows and key caps, and Map binding conflict and restore for keys 1 to 6. Run those tests against the existing implementation.
+- [x] 1.1 Extend frame widget tests for ordered rail tooltips, icons and reserved keys, and cover compact Quests view selection and remembering Progress across an area round trip and Settings. Use bundled fonts for layout assertions. Run the affected tests against the existing implementation.
+- [x] 1.2 Cover the shortcuts sheet's ordered area rows and key caps, and Map binding conflict and restore for keys 1 to 6. Run those tests against the existing implementation.
 
 ## 2. Share destination descriptions
 

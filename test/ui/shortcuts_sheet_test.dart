@@ -63,6 +63,22 @@ void main() {
       await _question(tester);
       expect(_sheet, findsOneWidget);
       expect(Focus.of(tester.element(_key('shortcuts-list'))).hasFocus, isTrue);
+      var previousY = 0.0;
+      for (final (label, cap) in [
+        ('Map', '1'),
+        ('Scanner', '2'),
+        ('Quests', '4'),
+        ('Settings', ','),
+      ]) {
+        final row = _key('shortcut-sheet-$label');
+        expect(
+          find.descendant(of: row, matching: find.text(cap)),
+          findsOneWidget,
+        );
+        final y = tester.getTopLeft(row).dy;
+        expect(y, greaterThan(previousY));
+        previousY = y;
+      }
       expect(_key('nav-scanner').hitTestable(), findsNothing);
       await _press(tester, LogicalKeyboardKey.escape);
 
