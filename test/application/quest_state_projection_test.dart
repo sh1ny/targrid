@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:targrid/application/manual_progress_controller.dart'
+    show playerEditionTarget, playerFactionTarget, playerLevelTarget;
 import 'package:targrid/application/quest_state_projection.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/local_progress.dart';
@@ -6,23 +8,27 @@ import 'package:targrid_progress/targrid_progress.dart';
 
 import '../support/quest_tree_fixtures.dart';
 
-CatalogTask _quest(String id, {bool? restartable, int? minimum = 0}) =>
-    CatalogTask(
-      id: id,
-      name: id,
-      minPlayerLevel: minimum,
-      restartable: restartable,
-      faction: TaskFaction.any,
-      traderId: 'fence',
-      kappaRequired: true,
-      lightkeeperRequired: false,
-      availableDelaySecondsMin: 0,
-      availableDelaySecondsMax: 0,
-      traderRequirements: const [],
-      prerequisites: const [],
-      alternatives: const [],
-      otherRequirements: const [],
-    );
+CatalogTask _quest(
+  String id, {
+  bool? restartable,
+  int? minimum = 0,
+  TaskFaction faction = TaskFaction.any,
+}) => CatalogTask(
+  id: id,
+  name: id,
+  minPlayerLevel: minimum,
+  restartable: restartable,
+  faction: faction,
+  traderId: 'fence',
+  kappaRequired: true,
+  lightkeeperRequired: false,
+  availableDelaySecondsMin: 0,
+  availableDelaySecondsMax: 0,
+  traderRequirements: const [],
+  prerequisites: const [],
+  alternatives: const [],
+  otherRequirements: const [],
+);
 
 const _fence = ProgressTarget(
   kind: ProgressEntityKind.trader,
@@ -35,7 +41,7 @@ ProgressEvent _event(
   ProgressValue value, {
   ProgressSource source = ProgressSource.manual,
 }) => ProgressEvent(
-  eventId: target.id,
+  eventId: '${target.id}:${target.field.name}',
   deviceId: 'test',
   occurredAtMs: 1,
   scope: const ProgressScope(mode: GameMode.pvp, cycleId: 'test'),
@@ -139,6 +145,39 @@ void main() {
       }
     },
   );
+
+  test('Recorded level, faction and edition determine availability', () {
+    const editionGatedId = '666314b4d7f171c4c20226c3';
+    final catalog = _catalog([
+      _quest(editionGatedId, minimum: 10, faction: TaskFaction.bear),
+    ]);
+    QuestReadState project(int level, String faction, String edition) =>
+        _project(
+          catalog,
+          events: [
+            _event(playerLevelTarget, ProgressInteger(level)),
+            _event(playerFactionTarget, ProgressText(faction)),
+            _event(playerEditionTarget, ProgressText(edition)),
+          ],
+        ).byId[editionGatedId]!;
+
+    final allowed = project(10, 'bear', 'unheard');
+    expect(allowed.group, QuestStatusGroup.availableNow);
+    expect(allowed.availability!.checked, isEmpty);
+    expect(allowed.availability!.unchecked, isEmpty);
+
+    final blocked = project(9, 'usec', 'standard');
+    expect(blocked.group, QuestStatusGroup.locked);
+    expect(
+      blocked.availability!.checked,
+      unorderedEquals([
+        const LevelTooLow(required: 10, actual: 9),
+        const WrongFaction(required: TaskFaction.bear),
+        const EditionNotPermitted(edition: 'standard'),
+      ]),
+    );
+    expect(blocked.availability!.unchecked, isEmpty);
+  });
 
   test('Recorded failures keep their state', () {
     final tasks = [
