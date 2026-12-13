@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:targrid/application/picture_cache.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/inspection_context.dart';
 import 'package:targrid/domain/map_coordinates.dart' show ViewportPoint;
@@ -12,6 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../support/fake_item_icon_cache.dart';
 import '../support/m1_harness.dart';
 import '../support/m1_widget_harness.dart';
 import '../support/quest_shell_fixture.dart';
@@ -63,6 +68,78 @@ Future<void> _ctrlF(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'portraits appear in the Quests toolbar and selected quest inspector',
+    (tester) async {
+      final cache = FakeItemIconCache();
+      final h = await pumpM1(tester, size: _wide, itemIcons: cache);
+      const link = 'https://assets.tarkov.dev/therapist.png';
+      await installQuestCatalog(
+        tester,
+        h,
+        questSnapshot(
+          traders: [
+            CatalogTraderLevels(
+              id: 'therapist',
+              name: 'Therapist',
+              portraitLink: link,
+            ),
+          ],
+          tasks: [quest('q', name: 'Debut')],
+        ),
+      );
+      final folder = h.createTempDirectory('shell-trader-portrait-');
+      final portrait = File.fromUri(folder.uri.resolve('portrait.png'))
+        ..writeAsBytesSync(tinyPng);
+
+      Future<void> checkPortrait(Finder region) async {
+        final image = find.descendant(of: region, matching: find.byType(Image));
+        await tester.runAsync(() async {
+          cache.leasesFor('therapist').last.value = ReadyPicture(portrait);
+          await tester.pump();
+          final stream = tester
+              .widget<Image>(image)
+              .image
+              .resolve(createLocalImageConfiguration(tester.element(image)));
+          final decoded = Completer<void>();
+          final listener = ImageStreamListener(
+            (_, _) => decoded.complete(),
+            onError: (error, stack) => decoded.completeError(error, stack),
+          );
+          stream.addListener(listener);
+          try {
+            await decoded.future;
+          } finally {
+            stream.removeListener(listener);
+          }
+        });
+        await tester.pump();
+        expect(image, findsOneWidget);
+        expect(
+          find.descendant(of: region, matching: find.text('T')),
+          findsNothing,
+        );
+      }
+
+      expect(cache.traderAcquires, isEmpty);
+      await _nav(tester, 'quests');
+      final chip = _key('quest-trader-therapist');
+      expect(
+        find.descendant(of: chip, matching: find.text('T')),
+        findsOneWidget,
+      );
+      await checkPortrait(chip);
+
+      await clickNode(tester, node('q'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: _inspector, matching: find.text('T')),
+        findsOneWidget,
+      );
+      await checkPortrait(_inspector);
+    },
+  );
+
   for (final size in [_compact, _wide]) {
     testWidgets(
       'workspace-shell: Three segments at 960 pixels (${size.width})',
