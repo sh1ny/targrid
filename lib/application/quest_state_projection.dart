@@ -4,6 +4,7 @@ import 'package:targrid_progress/targrid_progress.dart';
 
 import '../domain/catalog.dart';
 import '../domain/local_progress.dart';
+import 'quest_checklist.dart';
 
 /// The mutually exclusive groups in Quests List.
 enum QuestStatusGroup {
@@ -101,6 +102,7 @@ final class QuestStateProjection {
     this.traders,
     this.loyaltyByTrader,
     this.unavailableReason,
+    this._winners,
   );
 
   /// Creates a projection, or returns null for an unusable quest catalog.
@@ -191,6 +193,7 @@ final class QuestStateProjection {
       winners == null
           ? unavailableReason ?? 'Quest progress is unavailable.'
           : null,
+      winners,
     );
   }
 
@@ -205,6 +208,12 @@ final class QuestStateProjection {
 
   /// Why no current progress could be evaluated, if applicable.
   final String? unavailableReason;
+
+  final Map<ProgressTarget, ProgressEvent>? _winners;
+
+  /// Reads only the objective facts recorded in this projection's current wipe.
+  QuestObjectiveReadout objectiveProgress(TaskObjective objective) =>
+      readQuestObjective(objective, _winners);
 }
 
 PlayerProgress _playerProgress(Map<ProgressTarget, ProgressEvent> winners) {

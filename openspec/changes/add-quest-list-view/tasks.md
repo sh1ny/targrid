@@ -11,8 +11,8 @@
 | quest-list → Locked quests explain why | An unchecked gate is not proof of failure | `test/ui/quests/quest_availability_text_test.dart` | An unchecked gate is not proof of failure | green |
 | quest-list → Traders show local loyalty and available counts | Trader filter and rank zero | `test/ui/quests/quest_list_view_test.dart` | Trader filter and rank zero | red |
 | quest-list → Traders show local loyalty and available counts | Unreadable roster | `test/ui/quests/quest_list_view_test.dart` | Unreadable roster | red |
-| quest-list → List filters and map groups keep one row per quest | Group and filter a quest with several maps | `test/application/quest_list_plan_test.dart` | Group and filter a quest with several maps | red |
-| quest-list → List filters and map groups keep one row per quest | Grouping without a known map | `test/application/quest_list_plan_test.dart` | Grouping without a known map | red |
+| quest-list → List filters and map groups keep one row per quest | Group and filter a quest with several maps | `test/application/quest_list_plan_test.dart` | Group and filter a quest with several maps | green |
+| quest-list → List filters and map groups keep one row per quest | Grouping without a known map | `test/application/quest_list_plan_test.dart` | Grouping without a known map | green |
 | quest-list → List rows and details stay reachable at both widths | Compact and wide layouts | `test/ui/quests/quest_list_layout_test.dart` | Compact and wide layouts (each size and room) | red |
 | quest-list → List rows and details stay reachable at both widths | The inspector becomes an overlay | `test/ui/shell_quest_list_test.dart` | The inspector becomes an overlay | red |
 | quest-list → Quest details show catalog pictures and recorded objectives | Recorded count and completion show next to unknowns | `test/ui/quests/quest_objective_details_test.dart` | Recorded count and completion show next to unknowns | red |
@@ -21,10 +21,10 @@
 | quest-list → List explains unavailable inputs | A graph cannot be drawn | `test/ui/shell_quest_list_test.dart` | A graph cannot be drawn | red |
 | quest-list → List explains unavailable inputs | Mode switches while catalog or progress reads are pending | `test/ui/shell_quest_list_test.dart` | Mode switches while catalog or progress reads are pending | red |
 | quest-list → List explains unavailable inputs | Quest identities are ambiguous | `test/application/quest_state_projection_test.dart` | Quest identities are ambiguous | green |
-| quest-planning → Next-raid suggestions rank explicit objective maps | Rank stable maps by unique quests | `test/application/quest_list_plan_test.dart` | Rank stable maps by unique quests | red |
-| quest-planning → Next-raid suggestions rank explicit objective maps | Missing evidence and empty suggestions | `test/application/quest_list_plan_test.dart` | Missing evidence and empty suggestions | red |
-| quest-planning → Next-raid suggestions rank explicit objective maps | Catalog lists a map without a pin | `test/application/quest_list_plan_test.dart` | Catalog lists a map without a pin | red |
-| quest-planning → Next-raid suggestions rank explicit objective maps | Only required objectives count | `test/application/quest_list_plan_test.dart` | Only required objectives count | red |
+| quest-planning → Next-raid suggestions rank explicit objective maps | Rank stable maps by unique quests | `test/application/quest_list_plan_test.dart` | Rank stable maps by unique quests | green |
+| quest-planning → Next-raid suggestions rank explicit objective maps | Missing evidence and empty suggestions | `test/application/quest_list_plan_test.dart` | Missing evidence and empty suggestions | green |
+| quest-planning → Next-raid suggestions rank explicit objective maps | Catalog lists a map without a pin | `test/application/quest_list_plan_test.dart` | Catalog lists a map without a pin | green |
+| quest-planning → Next-raid suggestions rank explicit objective maps | Only required objectives count | `test/application/quest_list_plan_test.dart` | Only required objectives count | green |
 | quest-planning → Next-raid suggestions rank explicit objective maps | Card names the unavailable input | `test/ui/quests/quest_list_view_test.dart` | Card names the unavailable input | red |
 | quest-planning → Next-raid suggestions rank explicit objective maps | Refresh keeps an eligible result | `test/ui/quests/quest_list_view_test.dart` | Refresh keeps an eligible result | red |
 | quest-tree → Quests area shows one trader's quests | Default trader on first show | `test/application/quest_tree_controller_test.dart` | quest-tree: Default trader on first show | green |
@@ -88,9 +88,9 @@ On 2026-12-13 (item 407), the owner chose option A: "Build it" as one change. Th
 
 ## 2. Resolve and rank quest maps
 
-- [ ] 2.1 Write and observe failing tests for the exact map ID join, version-keyed load, same-version artwork replacement, oversized or unavailable bundle sources, and map grouping. Use small fixture inputs and an explicit completion signal to test a stale lookup and a same-version repeat.
-- [ ] 2.2 Implement D4 through the prepared inventory and the shipped map source. Reuse the same source identity join in marker normalization. Carry C8 through the exact-known-ID requirement and a test that deliberately supplies display text without a matching ID. Missing or ambiguous maps get no action or ranking. Run the map lookup and affected map normalizer tests without artwork downloads.
-- [ ] 2.3 Write and observe failing tests for rank order, duplicate objective maps, recorded completion, missing progress records, optional and unknown-optional objectives, no marker on a known map, and an empty candidate set. Implement D3's pure ranking (C2) and D4's grouping. Run the List plan tests, including a map with only optional objectives.
+- [x] 2.1 Write and observe failing tests for the exact map ID join, version-keyed load, same-version artwork replacement, oversized or unavailable bundle sources, and map grouping. Use small fixture inputs and an explicit completion signal to test a stale lookup and a same-version repeat.
+- [x] 2.2 Implement D4 through the prepared inventory and the shipped map source. Reuse the same source identity join in marker normalization. Carry C8 through the exact-known-ID requirement and a test that deliberately supplies display text without a matching ID. Missing or ambiguous maps get no action or ranking. Run the map lookup and affected map normalizer tests without artwork downloads.
+- [x] 2.3 Write and observe failing tests for rank order, duplicate objective maps, recorded completion, missing progress records, optional and unknown-optional objectives, no marker on a known map, and an empty candidate set. Implement D3's pure ranking (C2) and D4's grouping. Run the List plan tests, including a map with only optional objectives.
 
 ## 3. Add List and the shared inspector presentation
 

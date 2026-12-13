@@ -1,3 +1,5 @@
+import 'map_source_identity.dart';
+
 /// Manifest field distinguishing a downloaded-art pack from a raw candidate.
 const mapArtworkStorageKey = 'artworkStorage';
 
@@ -11,7 +13,7 @@ const mapPngPinsPath = 'runtime-png-pins.json';
 const downloadedMapControls = <String>{
   'NOTICE.txt',
   'evidence/calibration.json',
-  'evidence/markers/maps.json',
+  mapSourceEvidencePath,
   'evidence/markers/maps_en.json',
   'evidence/metadata/maps.json',
   'evidence/quests/tasks.json',

@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 
+import 'map_source_identity.dart';
+
 /// Semantic format version of the normalized live marker inventory.
 ///
 /// Changes to normalization semantics invalidate compatible live-data caches.
@@ -99,7 +101,7 @@ Map<String, List<Map<String, Object?>>> normalizeLiveMapData({
   final route = _modeRoute(mode);
   final mapsUrl = 'https://json.tarkov.dev/$route/maps';
   final mapsData = _requiredData(sources.maps, 'markers/maps.json');
-  final maps = _requiredDictionary(mapsData, 'maps', 'markers/maps.json');
+  final maps = MapSourceRecords(mapsData);
   final mapTranslations = _requiredData(
     sources.mapTranslations,
     'markers/maps_en.json',
@@ -142,30 +144,20 @@ Map<String, List<Map<String, Object?>>> normalizeLiveMapData({
       ...binding.calibration,
       'sourceKey': binding.sourceKey,
     };
+    final source = _selectSourceMap(maps, binding.sourceKey);
+    if (source == null) {
+      output[binding.mapId] = const [];
+      continue;
+    }
     final mapMarkers = _prepareMapMarkers(
       sourceData: mapsData,
-      sourceMaps: maps,
+      sourceMap: source,
       translations: mapTranslations,
       calibration: calibration,
       sourceUrl: mapsUrl,
     );
-    final hasSourceMap = maps.values.any(
-      (raw) => raw is Map && raw['normalizedName'] == binding.sourceKey,
-    );
-    if (!hasSourceMap) {
-      output[binding.mapId] = List.unmodifiable(mapMarkers);
-      continue;
-    }
-    String questMapId = binding.mapId;
-    for (final raw in maps.values) {
-      if (raw is Map && raw['normalizedName'] == binding.sourceKey) {
-        final sourceId = raw['id'];
-        if (sourceId is String && sourceId.isNotEmpty) questMapId = sourceId;
-        break;
-      }
-    }
     final questMarkers = prepareQuestMarkers(
-      mapId: questMapId,
+      mapId: originalMapId(source)!,
       tasks: tasks,
       translations: taskTranslations,
       traders: traders,
@@ -201,19 +193,47 @@ List<Map<String, Object?>> prepareMarkers(
     throw const FormatException('Prepared calibration lacks sourceKey');
   }
   final data = _requiredData(snapshot, 'markers/maps.json');
-  final maps = _requiredDictionary(data, 'maps', 'markers/maps.json');
+  final source = _selectSourceMap(MapSourceRecords(data), sourceKey);
+  if (source == null) return const [];
   return _prepareMapMarkers(
     sourceData: data,
-    sourceMaps: maps,
+    sourceMap: source,
     translations: translations,
     calibration: calibration,
     sourceUrl: mapsUrl,
   );
 }
 
+Map<String, dynamic>? _selectSourceMap(
+  MapSourceRecords maps,
+  String sourceKey,
+) {
+  final matches = maps.matches(sourceKey);
+  if (matches.isEmpty) return null;
+  for (final record in matches) {
+    if (record is! Map<String, dynamic>) {
+      throw FormatException(
+        'markers/maps.json: $sourceKey/maps: normalizedName map record is malformed',
+      );
+    }
+  }
+  if (matches.length != 1) {
+    throw FormatException(
+      'markers/maps.json: $sourceKey/maps: normalizedName duplicate supported map identity $sourceKey',
+    );
+  }
+  final record = matches.single as Map<String, dynamic>;
+  if (originalMapId(record) == null) {
+    throw FormatException(
+      'markers/maps.json: $sourceKey/id: id must be a nonempty source identity',
+    );
+  }
+  return record;
+}
+
 List<Map<String, Object?>> _prepareMapMarkers({
   required Map<String, dynamic> sourceData,
-  required Map<String, dynamic> sourceMaps,
+  required Map<String, dynamic> sourceMap,
   required Map<String, dynamic> translations,
   required Map<String, Object?> calibration,
   required String sourceUrl,
@@ -221,31 +241,6 @@ List<Map<String, Object?>> _prepareMapMarkers({
   final sourceKey = calibration['sourceKey'] as String;
   FormatException sourceError(String path, String fact, String reason) =>
       FormatException('markers/maps.json: $sourceKey/$path: $fact $reason');
-  Map<String, dynamic>? source;
-  var matches = 0;
-  for (final record in sourceMaps.values) {
-    if (record is Map && record['normalizedName'] == sourceKey) {
-      if (record is! Map<String, dynamic>) {
-        throw sourceError('maps', 'normalizedName', 'map record is malformed');
-      }
-      source = record;
-      matches++;
-    }
-  }
-  if (matches > 1) {
-    throw sourceError(
-      'maps',
-      'normalizedName',
-      'duplicate supported map identity $sourceKey',
-    );
-  }
-  if (matches == 0) return const [];
-  final selectedSource = source!;
-  if (selectedSource['id'] is! String ||
-      (selectedSource['id'] as String).isEmpty) {
-    throw sourceError('id', 'id', 'must be a nonempty source identity');
-  }
-
   final floorAssignments = switch (calibration['markerFloorAssignments']) {
     Map<String, Object?> value => value,
     null => const <String, Object?>{},
@@ -322,7 +317,7 @@ List<Map<String, Object?>> _prepareMapMarkers({
       if (floorAssignment != null) 'floorId': floorAssignment['floorId'],
       'source': {
         'url': sourceUrl,
-        'mapId': selectedSource['id'],
+        'mapId': sourceMap['id'],
         'path': sourcePath,
         'floorAssignment': ?floorAssignment,
       },
@@ -339,7 +334,7 @@ List<Map<String, Object?>> _prepareMapMarkers({
   }
 
   for (final category in _mapCategories) {
-    final rawEntries = selectedSource[category];
+    final rawEntries = sourceMap[category];
     if (rawEntries == null) continue;
     if (rawEntries is! List) {
       throw sourceError(category, category, 'must be an array');
@@ -387,7 +382,7 @@ List<Map<String, Object?>> _prepareMapMarkers({
     }
   }
 
-  final rawBosses = selectedSource['bosses'];
+  final rawBosses = sourceMap['bosses'];
   if (rawBosses == null) {
     throw sourceError('bosses', 'bosses', 'must be an array');
   }
