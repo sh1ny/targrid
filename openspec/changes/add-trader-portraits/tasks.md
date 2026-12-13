@@ -4,22 +4,22 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| Trader identity has a stable badge | Catalog portrait is displayed | `test/ui/trader_badge_test.dart` | portrait replaces initials at the same size | red |
-| Trader identity has a stable badge | Portrait cannot be shown | `test/ui/trader_badge_test.dart` | missing and undecodable portraits leave initials | red |
+| Trader identity has a stable badge | Catalog portrait is displayed | `test/ui/trader_badge_test.dart` | portrait replaces initials at the same size | green |
+| Trader identity has a stable badge | Portrait cannot be shown | `test/ui/trader_badge_test.dart` | missing and undecodable portraits leave initials | green |
 | Trader identity has a stable badge | No specific trader | `test/ui/trader_badge_surfaces_test.dart` | All trader filters have no trader badge | red |
-| Portraits follow picture-cache policy | Trader becomes visible | `test/ui/trader_badge_test.dart` | entering the viewport acquires the catalog trader | red |
+| Portraits follow picture-cache policy | Trader becomes visible | `test/ui/trader_badge_test.dart` | entering the viewport acquires the catalog trader | green |
 | Portraits follow picture-cache policy | Palette lists a trader whose portrait is not cached | `test/ui/trader_badge_surfaces_test.dart` | named quest results show initials without acquiring a portrait | red |
 | Portraits follow picture-cache policy | Palette lists a quest without a trader | `test/ui/trader_badge_surfaces_test.dart` | Other is not a trader badge | red |
 | Portraits follow picture-cache policy | Trader is outside the shown surface | `test/ui/trader_badge_test.dart`, `test/ui/trader_badge_surfaces_test.dart` | clipped badges acquire nothing; Progress hides Tree leases | red |
-| Portraits follow picture-cache policy | Layout moves a badge without scrolling | `test/ui/trader_badge_test.dart` | relayout acquires and releases without scrolling | red |
-| Portraits follow picture-cache policy | The shown trader changes during a download | `test/ui/trader_badge_test.dart` | hide and rebind release old work without serving late results | red |
+| Portraits follow picture-cache policy | Layout moves a badge without scrolling | `test/ui/trader_badge_test.dart` | relayout acquires and releases without scrolling | green |
+| Portraits follow picture-cache policy | The shown trader changes during a download | `test/ui/trader_badge_test.dart` | hide and rebind release old work without serving late results | green |
 | A badge ring describes a known quest state | The quest has a recorded state | `test/ui/trader_badge_surfaces_test.dart` | recorded quest rings keep written state labels | red |
 | A badge ring describes a known quest state | The badge has no known quest state | `test/ui/trader_badge_surfaces_test.dart` | Unknown, trader-only controls and tree nodes have no new rings | red |
 
 ## 1. Badge and visible picture work
 
-- [ ] 1.1 Add the component tests and extend the hand-written picture fake for catalog trader leases; observe test failures before production changes. Include whitespace/grapheme initials, both rooms with the real font, corner geometry, delayed completion, clipping and layout changes.
-- [ ] 1.2 Implement `TraderBadge` and visibility-bound lease use, retaining initials on missing or bad files; verify `trader_badge_test.dart` passes and mark its component rows green.
+- [x] 1.1 Add the component tests and extend the hand-written picture fake for catalog trader leases; observe test failures before production changes. Include whitespace/grapheme initials, both rooms with the real font, corner geometry, delayed completion, clipping and layout changes.
+- [x] 1.2 Implement `TraderBadge` and visibility-bound lease use, retaining initials on missing or bad files; verify `trader_badge_test.dart` passes and mark its component rows green.
 
 ## 2. Integrate the quest surfaces
 

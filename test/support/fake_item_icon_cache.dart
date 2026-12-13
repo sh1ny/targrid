@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:targrid/application/picture_cache.dart';
 import 'package:flutter/foundation.dart';
+import 'package:targrid_progress/targrid_progress.dart';
 
 /// A 1x1 lossless WebP.
 final Uint8List tinyWebp = base64Decode(
@@ -47,6 +48,9 @@ class FakeItemIconCache implements PictureCache {
   /// Every `(itemId, iconLink)` pair that was acquired, in order.
   final List<(String, String?)> acquires = [];
 
+  /// Every trader ID and portrait link acquired, in order.
+  final traderAcquires = <(String, String?)>[];
+
   /// Stored views returned without holding a lease.
   final cached = <(String, String?), PictureView>{};
 
@@ -67,6 +71,14 @@ class FakeItemIconCache implements PictureCache {
     acquires.add((itemId, iconLink));
     onAcquire?.call(itemId);
     final lease = FakeLease(itemId);
+    leases.add(lease);
+    return lease;
+  }
+
+  @override
+  PictureLease acquireTrader(CatalogTraderLevels trader) {
+    traderAcquires.add((trader.id, trader.portraitLink));
+    final lease = FakeLease(trader.id);
     leases.add(lease);
     return lease;
   }
