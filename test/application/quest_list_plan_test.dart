@@ -160,12 +160,13 @@ void main() {
 
   test('Rank stable maps by unique quests', () {
     final tasks = [
+      // Introduce Ground Zero before Woods, opposite to the fixed map order.
+      _task('active-b', [
+        _objective('b', ['ground-zero', 'factory']),
+      ]),
       _task('active-a', [
         _objective('a1', ['woods', 'factory', 'factory']),
         _objective('a2', ['factory']),
-      ]),
-      _task('active-b', [
-        _objective('b', ['factory', 'ground-zero']),
       ]),
       _task('pickup', [
         _objective('c', ['ground-zero', 'woods']),
