@@ -1,0 +1,147 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:targrid/application/picture_cache.dart';
+import 'package:targrid/domain/local_progress.dart';
+import 'package:targrid_progress/targrid_progress.dart';
+
+import '../../support/fake_item_icon_cache.dart';
+import '../../support/m1_widget_harness.dart';
+import '../../support/pump_async.dart';
+import '../../support/quest_list_fixtures.dart';
+import '../../support/quest_shell_fixture.dart';
+import '../../support/quest_test_rig.dart';
+import 'quest_widget_harness.dart';
+
+Finder _key(String key) => find.byKey(ValueKey(key));
+Finder _in(String key, Finder child) =>
+    find.descendant(of: _key(key), matching: child);
+Future<void> _tap(WidgetTester tester, String key) async {
+  await tester.tap(_key(key));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('Recorded count and completion show next to unknowns', (
+    tester,
+  ) async {
+    final h = await pumpM1(tester);
+    await installQuestCatalog(
+      tester,
+      h,
+      questSnapshot(
+        traders: traders,
+        tasks: [
+          listQuest(
+            'q',
+            objectives: [
+              TaskObjective(
+                id: 'count',
+                count: 3,
+                description: 'Collect screws',
+              ),
+              TaskObjective(id: 'done', description: 'Mark the cache'),
+              TaskObjective(
+                id: 'missing',
+                description: 'Find the report',
+                optional: true,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    final progress = h.services.questTree.progress;
+    await tester.runAsync(() async {
+      await progress.setObjectiveCount('count', 0);
+      await progress.setObjectiveComplete('done', true);
+      await h.services.questTree.setState(
+        'q',
+        ProgressTaskStatus.finished,
+        fence: progress.writeFence(),
+      );
+    });
+    await pumpUntilComplete(tester, () => h.services.localProgress.settled);
+    await _tap(tester, 'nav-quests');
+    await _tap(tester, 'quest-list-status-done');
+    await _tap(tester, 'quest-list-row-q');
+    expect(
+      _in('quest-inspector-objective-count', find.text('0 of 3')),
+      findsOneWidget,
+    );
+    expect(
+      _in('quest-inspector-objective-done', find.text('Complete')),
+      findsOneWidget,
+    );
+    expect(
+      _in('quest-inspector-objective-missing', find.text('Unknown')),
+      findsOneWidget,
+    );
+    expect(
+      _in('quest-inspector-objective-missing', find.text('Optional')),
+      findsOneWidget,
+    );
+    expect(find.text('1 of 3 listed objectives complete'), findsOneWidget);
+  });
+
+  testWidgets('Picture missing or rebound', (tester) async {
+    const first = 'https://assets.tarkov.dev/quest-a.webp';
+    const second = 'https://assets.tarkov.dev/quest-b.webp';
+    final cache = FakeItemIconCache();
+    final h = await pumpM1(
+      tester,
+      itemIcons: cache,
+      size: const Size(960, 720),
+    );
+    await installQuestCatalog(
+      tester,
+      h,
+      questSnapshot(
+        traders: traders,
+        tasks: [
+          listQuest('a', name: 'First quest', pictureLink: first),
+          listQuest('b', name: 'Second quest', pictureLink: second),
+          listQuest('c', name: 'No picture'),
+        ],
+      ),
+    );
+    final png = File.fromUri(
+      h.createTempDirectory('quest-picture-').uri.resolve('quest.png'),
+    )..writeAsBytesSync(tinyPng);
+    await _tap(tester, 'nav-quests');
+    expect(cache.questAcquires, isEmpty);
+    await _tap(tester, 'quest-list-row-a');
+    expect(cache.questAcquires, [('a', first)]);
+    final frame = _key('quest-inspector-picture');
+    final size = tester.getSize(frame);
+    expect(size.width, closeTo(size.height * 2, 1));
+    expect(_in('quest-inspector-picture', find.byType(Image)), findsNothing);
+    final old = cache.leasesFor('a').single;
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(old.released, isTrue);
+    await _tap(tester, 'quest-list-row-b');
+    expect(cache.questAcquires, [('a', first), ('b', second)]);
+    old.value = ReadyPicture(png);
+    await tester.pump();
+    expect(_in('quest-inspector-picture', find.byType(Image)), findsNothing);
+    final fresh = cache.leasesFor('b').single;
+    fresh.value = ReadyPicture(png);
+    await tester.runAsync(() async {
+      await tester.pump();
+      final image = tester.widget<Image>(
+        _in('quest-inspector-picture', find.byType(Image)),
+      );
+      expect((image.image as ResizeImage).imageProvider, isA<FileImage>());
+    });
+    expect(tester.getSize(frame), size);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(fresh.released, isTrue);
+    await _tap(tester, 'quest-list-row-c');
+    expect(cache.questAcquires, [('a', first), ('b', second)]);
+    expect(tester.getSize(frame), size);
+  });
+}

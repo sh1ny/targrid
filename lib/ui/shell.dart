@@ -9,6 +9,7 @@ import '../application/catalog_controller.dart';
 import '../application/command_palette_results.dart';
 import '../application/command_palette_sources.dart';
 import '../application/live_map_data_controller.dart';
+import '../application/quest_list_session.dart';
 import '../application/quest_tree_controller.dart' show QuestReady;
 import '../application/progress_reader.dart';
 import '../application/scan_coordinator.dart';
@@ -79,9 +80,27 @@ class _BlackgridShellState extends State<BlackgridShell>
     with WidgetsBindingObserver {
   final _questScreen = GlobalKey<QuestsScreenState>();
   final _mapWorkspace = GlobalKey<MapWorkspaceState>();
-  final _questView = ValueNotifier(QuestView.tree);
+  final _questView = ValueNotifier(QuestView.list);
+  late final _questList = QuestListSession(quests: widget.services.questTree);
+  bool _watchingQuestMaps = false;
+  (String?, bool)? _questMapInventory;
 
-  void _selectQuestView(QuestView view) => _questView.value = view;
+  void _selectQuestView(QuestView view) {
+    if (_questView.value == view) return;
+    ++_navigationRevision;
+    _questView.value = view;
+  }
+
+  void _syncQuestMaps() {
+    final maps = widget.services.maps;
+    final pack = maps.pack;
+    final loading = maps.inventoryLoading;
+    final inventory = (pack?.version, loading);
+    if (inventory == _questMapInventory) return;
+    _questMapInventory = inventory;
+    unawaited(_questList.updateMapInventory(pack, loading: loading));
+  }
+
   final _areaScopes = {
     for (final area in _Workspace.values)
       area: FocusScopeNode(
@@ -101,7 +120,7 @@ class _BlackgridShellState extends State<BlackgridShell>
   final _mapCanvasFocus = FocusNode(debugLabel: 'Native map workspace');
   bool _utilityDialogOpen = false;
   FocusNode? _inspectorOpener;
-  String? _questInspectorOpener;
+  (String, QuestView, GameMode)? _questInspectorOpener;
   var _area = _Workspace.map;
   bool _inspectorOpen = false;
   bool _inspectorVisible = false;
@@ -190,6 +209,8 @@ class _BlackgridShellState extends State<BlackgridShell>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    if (_watchingQuestMaps) widget.services.maps.removeListener(_syncQuestMaps);
+    _questList.dispose();
     _questView.dispose();
     _markerSearchFocus.dispose();
     _searchOpener.dispose();
@@ -265,7 +286,11 @@ class _BlackgridShellState extends State<BlackgridShell>
   }
 
   void _showQuestDetails(String questId) {
-    _questInspectorOpener = questId;
+    _questInspectorOpener = (
+      questId,
+      _questView.value,
+      widget.services.questTree.mode,
+    );
     _inspectorOpener = _inspectorFocus;
     _setInspectorOpen(true);
   }
@@ -288,7 +313,13 @@ class _BlackgridShellState extends State<BlackgridShell>
     final opener = _inspectorOpener;
     _questInspectorOpener = null;
     _inspectorOpener = null;
-    _restoreFocus(opener, quest: quest, destination: destination);
+    _restoreFocus(
+      opener,
+      quest: quest?.$1,
+      questView: quest?.$2 ?? QuestView.tree,
+      questMode: quest?.$3,
+      destination: destination,
+    );
   }
 
   void _toggleInspector() {
@@ -329,6 +360,8 @@ class _BlackgridShellState extends State<BlackgridShell>
   void _restoreFocus(
     FocusNode? opener, {
     String? quest,
+    QuestView questView = QuestView.tree,
+    GameMode? questMode,
     FocusNode? destination,
     bool inSettings = false,
     ValueChanged<FocusNode>? onTarget,
@@ -345,8 +378,17 @@ class _BlackgridShellState extends State<BlackgridShell>
       }
       if (quest != null &&
           _area == _Workspace.quests &&
-          _questScreen.currentState?.restoreQuestFocus(quest) == true) {
-        return;
+          _questView.value == questView) {
+        final screen = _questScreen.currentState;
+        final mode = widget.services.questTree.mode;
+        if (questView == QuestView.list && screen != null) {
+          screen.restoreListFocus(questMode == mode ? quest : null);
+          return;
+        }
+        if ((questMode == null || questMode == mode) &&
+            screen?.restoreQuestFocus(quest) == true) {
+          return;
+        }
       }
       final covered = _inspectorOpen && _isOverlay;
       if (destination != null &&
@@ -383,6 +425,11 @@ class _BlackgridShellState extends State<BlackgridShell>
   }
 
   void _selectArea(_Workspace area, {FocusNode? opener}) {
+    if (area == _Workspace.quests && !_watchingQuestMaps) {
+      _watchingQuestMaps = true;
+      widget.services.maps.addListener(_syncQuestMaps);
+      _syncQuestMaps();
+    }
     if (_settings != null) {
       _closeSettings(area: area);
     } else if (area != _area) {

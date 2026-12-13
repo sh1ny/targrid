@@ -1,0 +1,235 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show ByteData, FlutterError;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:targrid/application/quest_list_session.dart';
+import 'package:targrid/domain/catalog.dart';
+import 'package:targrid/domain/local_progress.dart';
+import 'package:targrid/domain/local_progress_store.dart';
+import 'package:targrid/maps/prepared_map.dart';
+import 'package:targrid/maps/quest_map_lookup.dart';
+import 'package:targrid/ui/ember/ember_theme.dart';
+import 'package:targrid/ui/quests/quest_list_view.dart';
+import 'package:targrid/ui/trader_badge.dart';
+import 'package:targrid_progress/targrid_progress.dart';
+
+import '../../support/prepared_pack_manifest.dart';
+import '../../support/quest_list_fixtures.dart';
+import '../../support/quest_test_rig.dart';
+import 'quest_widget_harness.dart';
+
+Finder _key(String key) => find.byKey(ValueKey(key));
+Finder _in(String key, Finder child) =>
+    find.descendant(of: _key(key), matching: child);
+
+final _catalog = questSnapshot(
+  traders: [
+    CatalogTraderLevels(id: 'fence', name: 'Fence', levels: [0, 1]),
+    CatalogTraderLevels(id: 'therapist', name: 'Therapist', levels: [1, 2]),
+  ],
+  tasks: [
+    listQuest(
+      'available',
+      name: 'Fence pickup',
+      trader: 'fence',
+      kappa: true,
+      objectives: [
+        TaskObjective(id: 'o', mapIds: ['woods'], optional: false),
+      ],
+    ),
+    listQuest('other', name: 'Unassigned quest', trader: 'unlisted'),
+    listQuest('locked', name: 'Locked quest', level: 20),
+  ],
+);
+
+final _pack = PreparedMapPack(
+  version: 'fixture',
+  assetRoot: '',
+  maps: [
+    PreparedMap.fromJson({
+      ...minimalPreparedMap('woods'),
+      'sourceKey': 'woods',
+      'name': 'Woods',
+    }, assetRoot: ''),
+  ],
+);
+
+void _wide(WidgetTester tester) {
+  tester.view.physicalSize = const Size(1200, 720);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+Future<QuestListSession> _mount(
+  WidgetTester tester,
+  QuestTestRig h, {
+  QuestMapLookup? lookup,
+}) async {
+  _wide(tester);
+  await tester.runAsync(() => h.start(_catalog, attach: true));
+  final list = QuestListSession(quests: h.quests, mapLookup: lookup);
+  addTearDown(h.close);
+  addTearDown(list.dispose);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: blackgridTheme(Brightness.dark),
+      home: Scaffold(
+        body: QuestListView(
+          session: list,
+          onShowDetails: (_) {},
+          onOpenMap: (_) {},
+          onOpenItemData: () {},
+        ),
+      ),
+    ),
+  );
+  return list;
+}
+
+void main() {
+  testWidgets('Trader filter and rank zero', (tester) async {
+    final h = QuestTestRig();
+    await _mount(tester, h);
+    await tester.runAsync(() async {
+      await h.manual.setLoyalty('fence', 0);
+      await h.when(
+        () => h.quests.questStates?.loyaltyByTrader['fence']?.currentLevel == 0,
+      );
+    });
+    await tester.pump();
+    expect(
+      _in('quest-list-trader-fence', find.text('Loyalty level 0')),
+      findsOneWidget,
+    );
+    expect(
+      _in('quest-list-trader-fence', find.text('1 available')),
+      findsOneWidget,
+    );
+    expect(
+      _in('quest-list-trader-therapist', find.text('0 available')),
+      findsOneWidget,
+    );
+    await tester.tap(_key('quest-list-trader-fence'));
+    await tester.pumpAndSettle();
+    expect(_key('quest-list-row-available'), findsOneWidget);
+    expect(_key('quest-list-row-other'), findsNothing);
+    await tester.tap(_key('quest-list-status-locked'));
+    await tester.pumpAndSettle();
+    expect(find.text('No quests match these filters'), findsOneWidget);
+  });
+
+  testWidgets('No specific trader', (tester) async {
+    await _mount(tester, QuestTestRig());
+    await tester.tap(_key('quest-list-trader-other'));
+    await tester.pumpAndSettle();
+    expect(_key('quest-list-row-other'), findsOneWidget);
+    expect(_in('quest-list-row-other', find.byType(TraderBadge)), findsNothing);
+    expect(_key('quest-list-row-available'), findsNothing);
+  });
+
+  testWidgets('Unreadable roster', (tester) async {
+    final db = QuestWidgetDatabase();
+    final h = QuestTestRig(database: db);
+    await _mount(tester, h);
+    await tester.runAsync(() async {
+      await mark(h, 'available', ProgressTaskStatus.started);
+      db.readFailure = const ProgressStorageFailure('Progress file locked.');
+      h.logState('unrelated', ProgressTaskStatus.started, h.now, 1);
+      await h.when(() => h.manual.progressUnavailableReason != null);
+    });
+    await tester.pumpAndSettle();
+    expect(
+      _in('quest-list-trader-fence', find.text('Available count unknown')),
+      findsOneWidget,
+    );
+    expect(find.text('Progress unavailable'), findsNothing);
+    expect(find.text("Progress can't be read for PvP"), findsOneWidget);
+    await tester.tap(_key('quest-list-status-locked'));
+    await tester.pumpAndSettle();
+    expect(_key('quest-list-row-available'), findsOneWidget);
+    expect(
+      _in('quest-list-row-available', _key('trader-badge-ring')),
+      findsNothing,
+    );
+    expect(
+      _in('quest-list-trader-fence', _key('trader-badge-ring')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('Availability without a recorded state', (tester) async {
+    await _mount(tester, QuestTestRig());
+    expect(
+      _in('quest-list-row-available', _key('trader-badge-ring')),
+      findsOneWidget,
+    );
+    expect(
+      _in('quest-list-row-available', find.text('Available')),
+      findsOneWidget,
+    );
+    expect(
+      _in('quest-list-row-available', find.text('Unknown')),
+      findsOneWidget,
+    );
+    await tester.tap(_key('quest-list-status-locked'));
+    await tester.pumpAndSettle();
+    expect(
+      _in('quest-list-row-locked', _key('trader-badge-ring')),
+      findsOneWidget,
+    );
+    expect(_in('quest-list-row-locked', find.text('Locked')), findsOneWidget);
+    expect(_in('quest-list-row-locked', find.text('Unknown')), findsOneWidget);
+  });
+
+  testWidgets('Card names the unavailable input', (tester) async {
+    final release = Completer<ByteData>();
+    final lookup = QuestMapLookup(loadSource: (_) => release.future);
+    final list = await _mount(tester, QuestTestRig(), lookup: lookup);
+    final update = list.updateMapInventory(_pack, loading: false);
+    await tester.pump();
+    final status = _key('quest-next-raid-status');
+    expect(
+      _in('quest-next-raid-status', find.text('Checking map data')),
+      findsOneWidget,
+    );
+    final before = tester.getSize(status).height;
+    release.completeError(FlutterError('missing fixture maps'));
+    await update;
+    await tester.pump();
+    expect(
+      _in('quest-next-raid-status', find.text('Map data unavailable')),
+      findsOneWidget,
+    );
+    expect(tester.getSize(status).height, before);
+  });
+
+  testWidgets('Refresh keeps an eligible result', (tester) async {
+    final h = QuestTestRig();
+    final list = await _mount(
+      tester,
+      h,
+      lookup: QuestMapLookup(
+        loadSource: (_) async => preparedJsonBytes({
+          'data': {'maps': <String, Object?>{}},
+        }),
+      ),
+    );
+    await tester.runAsync(() => list.updateMapInventory(_pack, loading: false));
+    await tester.pump();
+    expect(_in('quest-next-raid', find.text('Woods')), findsOneWidget);
+    final candidate = Completer<CatalogSnapshot>();
+    h.catalogInputs.candidate = candidate.future;
+    final refresh = h.catalog.refresh();
+    await tester.pump();
+    expect(_in('quest-next-raid', find.text('Woods')), findsOneWidget);
+    expect(
+      _in('quest-next-raid', find.text('Checking progress')),
+      findsNothing,
+    );
+    candidate.complete(_catalog);
+    await refresh;
+    await tester.pump();
+  });
+}

@@ -9,24 +9,24 @@
 | quest-list → Every quest has exactly one status group | Missing record differs from unreadable progress | `test/application/quest_state_projection_test.dart` | Missing record differs from unreadable progress | green |
 | quest-list → Locked quests explain why | Season 1 locks name the requirement | `test/ui/quests/quest_availability_text_test.dart` | Season 1 locks name the requirement | green |
 | quest-list → Locked quests explain why | An unchecked gate is not proof of failure | `test/ui/quests/quest_availability_text_test.dart` | An unchecked gate is not proof of failure | green |
-| quest-list → Traders show local loyalty and available counts | Trader filter and rank zero | `test/ui/quests/quest_list_view_test.dart` | Trader filter and rank zero | red |
-| quest-list → Traders show local loyalty and available counts | Unreadable roster | `test/ui/quests/quest_list_view_test.dart` | Unreadable roster | red |
+| quest-list → Traders show local loyalty and available counts | Trader filter and rank zero | `test/ui/quests/quest_list_view_test.dart` | Trader filter and rank zero | green |
+| quest-list → Traders show local loyalty and available counts | Unreadable roster | `test/ui/quests/quest_list_view_test.dart` | Unreadable roster | green |
 | quest-list → List filters and map groups keep one row per quest | Group and filter a quest with several maps | `test/application/quest_list_plan_test.dart` | Group and filter a quest with several maps | green |
 | quest-list → List filters and map groups keep one row per quest | Grouping without a known map | `test/application/quest_list_plan_test.dart` | Grouping without a known map | green |
-| quest-list → List rows and details stay reachable at both widths | Compact and wide layouts | `test/ui/quests/quest_list_layout_test.dart` | Compact and wide layouts (each size and room) | red |
-| quest-list → List rows and details stay reachable at both widths | The inspector becomes an overlay | `test/ui/shell_quest_list_test.dart` | The inspector becomes an overlay | red |
-| quest-list → Quest details show catalog pictures and recorded objectives | Recorded count and completion show next to unknowns | `test/ui/quests/quest_objective_details_test.dart` | Recorded count and completion show next to unknowns | red |
-| quest-list → Quest details show catalog pictures and recorded objectives | Picture missing or rebound | `test/ui/quests/quest_objective_details_test.dart` | Picture missing or rebound | red |
-| quest-list → Quest details show catalog pictures and recorded objectives | Map action with no marker on the destination | `test/ui/shell_quest_list_test.dart` | Map action with no marker on the destination | red |
-| quest-list → List explains unavailable inputs | A graph cannot be drawn | `test/ui/shell_quest_list_test.dart` | A graph cannot be drawn | red |
-| quest-list → List explains unavailable inputs | Mode switches while catalog or progress reads are pending | `test/ui/shell_quest_list_test.dart` | Mode switches while catalog or progress reads are pending | red |
-| quest-list → List explains unavailable inputs | Quest identities are ambiguous | `test/application/quest_state_projection_test.dart` | Quest identities are ambiguous | green |
+| quest-list → List rows and details stay reachable at both widths | Compact and wide layouts | `test/ui/quests/quest_list_layout_test.dart` | Compact and wide layouts (each size and room) | green |
+| quest-list → List rows and details stay reachable at both widths | The inspector becomes an overlay | `test/ui/shell_quest_list_test.dart` | The inspector becomes an overlay | green |
+| quest-list → Quest details show catalog pictures and recorded objectives | Recorded count and completion show next to unknowns | `test/ui/quests/quest_objective_details_test.dart` | Recorded count and completion show next to unknowns | green |
+| quest-list → Quest details show catalog pictures and recorded objectives | Picture missing or rebound | `test/ui/quests/quest_objective_details_test.dart` | Picture missing or rebound | green |
+| quest-list → Quest details show catalog pictures and recorded objectives | Map action with no marker on the destination | `test/ui/shell_quest_list_test.dart` | Map action with no marker on the destination | green |
+| quest-list → List explains unavailable inputs | A graph cannot be drawn | `test/ui/shell_quest_list_test.dart` | A graph cannot be drawn | green |
+| quest-list → List explains unavailable inputs | Mode switches while catalog or progress reads are pending | `test/ui/shell_quest_list_test.dart` | Mode switches while catalog or progress reads are pending | green |
+| quest-list → List explains unavailable inputs | Quest identities are ambiguous | `test/ui/shell_quest_list_test.dart` | Quest identities are ambiguous | green |
 | quest-planning → Next-raid suggestions rank explicit objective maps | Rank stable maps by unique quests | `test/application/quest_list_plan_test.dart` | Rank stable maps by unique quests | green |
 | quest-planning → Next-raid suggestions rank explicit objective maps | Missing evidence and empty suggestions | `test/application/quest_list_plan_test.dart` | Missing evidence and empty suggestions | green |
 | quest-planning → Next-raid suggestions rank explicit objective maps | Catalog lists a map without a pin | `test/application/quest_list_plan_test.dart` | Catalog lists a map without a pin | green |
 | quest-planning → Next-raid suggestions rank explicit objective maps | Only required objectives count | `test/application/quest_list_plan_test.dart` | Only required objectives count | green |
-| quest-planning → Next-raid suggestions rank explicit objective maps | Card names the unavailable input | `test/ui/quests/quest_list_view_test.dart` | Card names the unavailable input | red |
-| quest-planning → Next-raid suggestions rank explicit objective maps | Refresh keeps an eligible result | `test/ui/quests/quest_list_view_test.dart` | Refresh keeps an eligible result | red |
+| quest-planning → Next-raid suggestions rank explicit objective maps | Card names the unavailable input | `test/ui/quests/quest_list_view_test.dart` | Card names the unavailable input | green |
+| quest-planning → Next-raid suggestions rank explicit objective maps | Refresh keeps an eligible result | `test/ui/quests/quest_list_view_test.dart` | Refresh keeps an eligible result | green |
 | quest-tree → Quests area shows one trader's quests | Default trader on first show | `test/application/quest_tree_controller_test.dart` | quest-tree: Default trader on first show | green |
 | quest-tree → Quests area shows one trader's quests | Switching trader keeps the area | `test/ui/quests/quests_screen_test.dart` | quest-tree: Switching trader keeps the area | green |
 | quest-tree → The quest menu sets a quest's state by hand | Marking a quest finished | `test/ui/quests/quest_menu_test.dart` | quest-tree: Marking a quest finished | green |
@@ -61,20 +61,20 @@
 | quest-tree → Area states explain missing data | No quest data | `test/ui/quests/quests_screen_test.dart` | no data routes to Item and map data | green |
 | quest-tree → Area states explain missing data | Unknown mode | `test/ui/quests/quests_screen_test.dart` | unknown mode points to the top bar with no graph | green |
 | quest-tree → Area states explain missing data | Loading | `test/ui/quests/quests_screen_test.dart` | quest loading uses still rows at the target height | green |
-| quest-tree → Area states explain missing data | Catalog with no quests | `test/ui/shell_quest_list_test.dart` | Catalog with no quests when changing from List to Tree | red |
+| quest-tree → Area states explain missing data | Catalog with no quests | `test/ui/shell_quest_list_test.dart` | Catalog with no quests when changing from List to Tree | green |
 | quest-tree → Area states explain missing data | Refresh in the same mode | `test/ui/quests/quests_screen_test.dart` | quest-tree: Refresh in the same mode | green |
 | quest-tree → Unreadable progress keeps the graph | Progress file locked | `test/ui/quests/quests_screen_test.dart` | quest-tree: Progress file locked | green |
 | quest-tree → Unreadable progress keeps the graph | Read fails after a known state | `test/ui/quests/quests_screen_test.dart` | quest-tree: Read fails after a known state ($surface) | green |
 | quest-tree → Quest navigation from Progress returns to Tree | An inspector quest link returns to Tree | `test/ui/quests/quest_progress_test.dart` | inspector quest link returns to Tree and reveals its quest | green |
 | quest-tree → Quest navigation from Progress returns to Tree | Ctrl F returns to Tree | `test/ui/quests/quest_progress_test.dart` | Ctrl F on Progress returns to Tree and focuses search | green |
 | quest-tree → Quest navigation from Progress returns to Tree | An ordinary switch keeps Tree hidden | `test/ui/quests/quest_progress_test.dart` | Progress shows goals and loyalty and preserves the Tree selection and scroll | green |
-| quest-tree → Quest navigation from Progress returns to Tree | Tree destinations work from List | `test/ui/shell_quest_list_test.dart` | Tree destinations work from List | red |
+| quest-tree → Quest navigation from Progress returns to Tree | Tree destinations work from List | `test/ui/shell_quest_list_test.dart` | Tree destinations work from List | green |
 | trader-badges → Trader identity has a stable badge | Catalog portrait is displayed | `test/ui/trader_badge_test.dart` | portrait replaces initials at the same size | green |
 | trader-badges → Trader identity has a stable badge | Portrait cannot be shown | `test/ui/trader_badge_test.dart` | missing and undecodable portraits leave initials | green |
-| trader-badges → Trader identity has a stable badge | No specific trader | `test/ui/quests/quest_list_view_test.dart` | No specific trader | red |
-| trader-badges → A badge ring describes a known quest state | The quest has a recorded state | `test/ui/quests/quests_screen_test.dart` | recorded quest rings keep written state labels at $width | green |
-| trader-badges → A badge ring describes a known quest state | Availability without a recorded state | `test/ui/shell_quest_list_test.dart` | Availability without a recorded state | red |
-| trader-badges → A badge ring describes a known quest state | The badge has no known quest state | `test/ui/shell_quest_list_test.dart` | The badge has no known quest state | red |
+| trader-badges → Trader identity has a stable badge | No specific trader | `test/ui/quests/quest_list_view_test.dart` | No specific trader | green |
+| trader-badges → A badge ring describes a known quest state | The quest has a recorded state | `test/ui/quests/quests_screen_test.dart`; `test/ui/shell_quest_list_test.dart` | recorded quest rings keep written state labels at $width; The inspector becomes an overlay | green |
+| trader-badges → A badge ring describes a known quest state | Availability without a recorded state | `test/ui/quests/quest_list_view_test.dart` | Availability without a recorded state | green |
+| trader-badges → A badge ring describes a known quest state | The badge has no known quest state | `test/ui/quests/quest_list_view_test.dart` | Unreadable roster | green |
 
 ## Owner approval
 
@@ -94,11 +94,11 @@ On 2026-12-13 (item 407), the owner chose option A: "Build it" as one change. Th
 
 ## 3. Add List and the shared inspector presentation
 
-- [ ] 3.1 Write failing List, shell navigation and layout tests for the test-map rows in this group. Cover overlays and hidden focus, keyboard selection, both Ember rooms with bundled fonts at 960 × 720, docked 1,081 × 720 and 1,920 × 1,080, the compact trader picker, long reason text, and scrolling to the last row. Use fixtures and temporary or in-memory storage only.
-- [ ] 3.2 Render D5 through the existing view descriptors. Wire List as the first Quests view, its session-local controls, the inspector bridge and the existing guarded Map action. Keep the Tree mounted with its own view state and Progress unmodified. Keep distinct notice and recovery states (C4), including stale mode and wipe, ambiguous data and an unusable graph. Re-run List and shell tests, inherited Tree data/focus scenarios, and the existing Progress navigation and layout cases.
-- [ ] 3.3 Render the suggestion plus alternates and check the missing-input, empty and retained-refresh cases. Tests verify the card's status remains one line and does not repeat a List banner's action. Reuse the state rings and words across the badge consumers; run real-font List tests and the affected badge and inspector tests.
-- [ ] 3.4 Write failing tests for the objective readout and picture continuity, then implement D6 through the existing visible lease lifecycle (C3). No row may acquire a quest picture. Run the objective and picture tests, including hide, rebinding, unknown progress and explicit zero.
-- [ ] 3.5 Update DESIGN.md X15 and X24, the M14 roadmap picture placement, the existing README and THIRD_PARTY_NOTICES.md credits, and the architecture picture consumer entry. Run strict OpenSpec validation and the release-note check. No real profile or live-game visual check.
+- [x] 3.1 Write failing List, shell navigation and layout tests for the test-map rows in this group. Cover overlays and hidden focus, keyboard selection, both Ember rooms with bundled fonts at 960 × 720, docked 1,081 × 720 and 1,920 × 1,080, the compact trader picker, long reason text, and scrolling to the last row. Use fixtures and temporary or in-memory storage only.
+- [x] 3.2 Render D5 through the existing view descriptors. Wire List as the first Quests view, its session-local controls, the inspector bridge and the existing guarded Map action. Keep the Tree mounted with its own view state and Progress unmodified. Keep distinct notice and recovery states (C4), including stale mode and wipe, ambiguous data and an unusable graph. Re-run List and shell tests, inherited Tree data/focus scenarios, and the existing Progress navigation and layout cases.
+- [x] 3.3 Render the suggestion plus alternates and check the missing-input, empty and retained-refresh cases. Tests verify the card's status remains one line and does not repeat a List banner's action. Reuse the state rings and words across the badge consumers; run real-font List tests and the affected badge and inspector tests.
+- [x] 3.4 Write failing tests for the objective readout and picture continuity, then implement D6 through the existing visible lease lifecycle (C3). No row may acquire a quest picture. Run the objective and picture tests, including hide, rebinding, unknown progress and explicit zero.
+- [x] 3.5 Update DESIGN.md X15 and X24, the M14 roadmap picture placement, the existing README and THIRD_PARTY_NOTICES.md credits, and the architecture picture consumer entry. Run strict OpenSpec validation and the release-note check. No real profile or live-game visual check.
 
 ## 4. Finish the row summary and verify
 

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../application/picture_cache.dart';
+import '../../application/quest_list_session.dart';
 import '../../application/quest_tree_controller.dart';
 import '../../application/quest_view_input.dart';
 import '../../domain/number_text.dart';
@@ -15,6 +16,7 @@ import '../ember/view_states.dart';
 import '../labels.dart';
 import '../trader_badge.dart';
 import 'quest_canvas.dart';
+import 'quest_list_view.dart';
 import 'quest_navigation.dart';
 import 'quest_node_menu.dart';
 import 'quest_progress_view.dart';
@@ -27,6 +29,13 @@ import 'quest_visuals.dart';
 /// Tree remains mounted while hidden and is the destination of quest-specific
 /// actions. Progress is built only while selected.
 enum QuestView {
+  list(
+    'List',
+    Icons.view_list_outlined,
+    'quest-view-list',
+    _listView,
+    keepMounted: true,
+  ),
   tree(
     'Tree',
     Icons.account_tree_outlined,
@@ -59,6 +68,17 @@ enum QuestView {
   final bool keepMounted;
 }
 
+Widget _listView(QuestsScreenState state, BuildContext context) => _QuestPane(
+  child: QuestListView(
+    key: state._list,
+    session: state.widget.list,
+    pictures: state.widget.pictures,
+    onOpenItemData: state.widget.onOpenItemData,
+    onOpenMap: state.widget.onOpenMap,
+    onShowDetails: state.widget.onShowDetails,
+  ),
+);
+
 Widget _treeView(QuestsScreenState state, BuildContext context) =>
     state._tree(context);
 
@@ -72,7 +92,7 @@ Widget _progressView(QuestsScreenState state, BuildContext context) =>
       ),
     );
 
-/// Tree and Progress controls for the active Quests workspace.
+/// View controls for the active Quests workspace.
 class QuestViewTabs extends StatelessWidget {
   /// Creates labelled tabs or a menu when they do not fit.
   const QuestViewTabs({
@@ -155,13 +175,15 @@ class QuestViewTabs extends StatelessWidget {
   }
 }
 
-/// The Quests area's interactive tree and read-only Progress view.
+/// The Quests area's List, interactive Tree and read-only Progress.
 class QuestsScreen extends StatefulWidget {
   /// Creates the area over the view shared with the inspector.
   const QuestsScreen({
     super.key,
     required this.controller,
+    required this.list,
     required this.onOpenItemData,
+    required this.onOpenMap,
     required this.view,
     required this.onRequestView,
     required this.onShowDetails,
@@ -170,6 +192,9 @@ class QuestsScreen extends StatefulWidget {
 
   /// Supplies quests and progress, and stores the mode's view state.
   final QuestTreeController controller;
+
+  /// Holds List's independent mode-scoped controls.
+  final QuestListSession list;
 
   /// The shared cache for shown trader portraits.
   final PictureCache? pictures;
@@ -183,6 +208,9 @@ class QuestsScreen extends StatefulWidget {
   /// Opens Settings at Item and map data.
   final VoidCallback onOpenItemData;
 
+  /// Opens a known map without claiming a marker exists there.
+  final ValueChanged<String> onOpenMap;
+
   /// Opens the inspector for the quest that should regain focus on close.
   final ValueChanged<String> onShowDetails;
 
@@ -193,6 +221,7 @@ class QuestsScreen extends StatefulWidget {
 /// Owns graph geometry, scroll offsets and keyboard focus.
 class QuestsScreenState extends State<QuestsScreen> {
   final _viewport = GlobalKey();
+  final _list = GlobalKey<QuestListViewState>();
   final _menu = GlobalKey<QuestNodeMenuState>();
   final _graphFocus = FocusNode(debugLabel: 'Quest graph');
   final _searchFocus = FocusNode(debugLabel: 'Quest search');
@@ -241,6 +270,9 @@ class QuestsScreenState extends State<QuestsScreen> {
     widget.onRequestView(QuestView.tree);
     return true;
   }
+
+  /// Returns focus to List's opening quest or region.
+  void restoreListFocus(String? id) => _list.currentState?.restoreFocus(id);
 
   /// Restores the opening quest when it is still drawn.
   ///

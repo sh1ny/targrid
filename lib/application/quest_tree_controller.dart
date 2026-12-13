@@ -165,6 +165,7 @@ final class QuestTreeController extends ChangeNotifier {
   QuestAreaState _areaState = const QuestNoMode();
   String? _graphError;
   QuestUnlockPath? _path;
+  (String, QuestUnlockPath)? _detailsPath;
   Set<String> _pathIds = const {};
   Map<String, QuestRewardMatch> _matches = const {};
   Map<String?, List<QuestRewardMatch>> _matchesByTrader = const {};
@@ -212,6 +213,18 @@ final class QuestTreeController extends ChangeNotifier {
 
   /// The full known path into the selected quest, across all traders.
   QuestUnlockPath? get unlockPath => _path;
+
+  /// Returns a path for a List selection without changing Tree's selection.
+  QuestUnlockPath? unlockPathFor(String id) {
+    final graph = _graph;
+    if (graph == null) return null;
+    if (id == selectedId) return _path;
+    final cached = _detailsPath;
+    if (cached != null && cached.$1 == id) return cached.$2;
+    final next = graph.unlockPath(id);
+    if (next != null) _detailsPath = (id, next);
+    return next;
+  }
 
   /// The reward item being filtered, if any.
   String? get rewardItemId => _session?.reward;
@@ -473,7 +486,7 @@ final class QuestTreeController extends ChangeNotifier {
     ProgressWriteFence fence, {
     required bool retry,
   }) async {
-    final quest = task(id);
+    final quest = _editableCatalogTask(id);
     if (quest == null) return null;
     final outcome = await progress.setTaskState(
       id,
@@ -501,7 +514,7 @@ final class QuestTreeController extends ChangeNotifier {
 
   /// Compensates or reapplies the exact manual record the control displayed.
   Future<QuestEditNotice?> undoOrRedo(String id, ShownChange shown) async {
-    final quest = task(id);
+    final quest = _editableCatalogTask(id);
     if (quest == null) return null;
     final outcome = await progress.undoOrRedo(_target(id), shown: shown);
     if (_disposed) return null;
@@ -516,6 +529,14 @@ final class QuestTreeController extends ChangeNotifier {
         break;
     }
     return null;
+  }
+
+  CatalogTask? _editableCatalogTask(String id) {
+    final source = _source;
+    if (source == null || source.tasks.length != source.tasksById.length) {
+      return null;
+    }
+    return source.tasksById[id];
   }
 
   void _clearFailure(String id, ProgressScope scope, int epoch) {
@@ -569,6 +590,7 @@ final class QuestTreeController extends ChangeNotifier {
 
   void _rebuild(ProgressCatalog? source) {
     _graph = null;
+    _detailsPath = null;
     _graphError = null;
     _rewards = null;
     _rewardItemIds = const {};

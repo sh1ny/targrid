@@ -143,34 +143,50 @@ extension _PaletteFrame on _BlackgridShellState {
         if (_isOverlay && _inspectorOpen) _setInspectorOpen(false);
         _restoreFocus(null, quest: id.value);
       case PaletteGroup.maps:
-        FocusNode? returnTarget;
-        _restoreFocus(
-          opener,
-          inSettings: true,
-          onTarget: (target) => returnTarget = target,
+        await _openPreparedMap(
+          id.value,
+          paletteOpener: opener,
+          fromPalette: true,
         );
-        final revision = _navigationRevision;
-        final saved = await services.settings.setMap(id.value);
-        if (!mounted) return;
-        if (!saved) {
-          if (services.settings.error case final message?) {
-            ScaffoldMessenger.of(context)
-                .showSnackBar(SnackBar(content: Text(message)));
-          }
-          return;
-        }
-        if (revision != _navigationRevision ||
-            !_windowFocused ||
-            !_frameRouteCurrent ||
-            returnTarget?.hasFocus == false) {
-          return;
-        }
-        _selectArea(_Workspace.map);
-        if (_isOverlay && _inspectorOpen) _setInspectorOpen(false);
-        _restoreFocus(null, destination: _mapCanvasFocus);
       case PaletteGroup.commands:
         _runPaletteCommand(id.value, opener);
     }
+  }
+
+  Future<void> _openPreparedMap(
+    String id, {
+    FocusNode? paletteOpener,
+    bool fromPalette = false,
+  }) async {
+    FocusNode? returnTarget = FocusManager.instance.primaryFocus;
+    if (fromPalette) {
+      returnTarget = null;
+      _restoreFocus(
+        paletteOpener,
+        inSettings: true,
+        onTarget: (target) => returnTarget = target,
+      );
+    }
+    final revision = _navigationRevision;
+    final settings = widget.services.settings;
+    final saved = await settings.setMap(id);
+    if (!mounted) return;
+    if (!saved) {
+      if (settings.error case final message?) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+      }
+      return;
+    }
+    if (revision != _navigationRevision ||
+        !_windowFocused ||
+        !_frameRouteCurrent ||
+        returnTarget?.hasFocus == false) {
+      return;
+    }
+    _selectArea(_Workspace.map);
+    if (_isOverlay && _inspectorOpen) _setInspectorOpen(false);
+    _restoreFocus(null, destination: _mapCanvasFocus);
   }
 
   void _runPaletteCommand(String id, FocusNode? opener) {

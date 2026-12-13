@@ -10,12 +10,12 @@ import '../application/quest_state_projection.dart' show QuestDisplayState;
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 
-/// Reconciles portrait leases after scrolling or layout changes in a surface.
+/// Reconciles catalog picture leases after scrolling or surface layout.
 class TraderPortraitViewport extends StatefulWidget {
   /// Wraps a surface outside its scrollable, if any.
   const TraderPortraitViewport({super.key, required this.child});
 
-  /// The badge-bearing surface.
+  /// The surface containing catalog picture consumers.
   final Widget child;
 
   @override
@@ -23,17 +23,17 @@ class TraderPortraitViewport extends StatefulWidget {
 }
 
 class _TraderPortraitViewportState extends State<TraderPortraitViewport> {
-  final _badges = <_TraderBadgeState>{};
+  final _consumers = <_VisiblePictureState<_VisibleCatalogPicture>>{};
   bool _scheduled = false;
 
   void _schedule() {
-    if (_scheduled || _badges.isEmpty) return;
+    if (_scheduled || _consumers.isEmpty) return;
     _scheduled = true;
     SchedulerBinding.instance.addPostFrameCallback((_) {
       _scheduled = false;
       if (!mounted) return;
-      for (final badge in _badges) {
-        badge._reconcile();
+      for (final consumer in _consumers) {
+        consumer._reconcile();
       }
     });
     SchedulerBinding.instance.ensureVisualUpdate();
@@ -95,17 +95,29 @@ class _ViewportScope extends InheritedWidget {
       !identical(viewport, oldWidget.viewport);
 }
 
+abstract class _VisibleCatalogPicture extends StatefulWidget {
+  const _VisibleCatalogPicture({super.key, this.cache});
+
+  /// The cache from which the picture is leased while visible.
+  final PictureCache? cache;
+
+  String? get _id;
+  String? get _link;
+
+  PictureLease _acquire(PictureCache cache);
+}
+
 /// Shows an identified trader as initials or a catalog portrait.
 ///
 /// The enclosing row supplies the written trader name and any state label.
 /// Without a cache the badge is initials-only, including in the palette.
-class TraderBadge extends StatefulWidget {
+class TraderBadge extends _VisibleCatalogPicture {
   /// Creates a badge; [trader] and [cache] enable the portrait when shown.
   const TraderBadge({
     super.key,
     required this.name,
     this.trader,
-    this.cache,
+    super.cache,
     this.state,
   });
 
@@ -115,38 +127,51 @@ class TraderBadge extends StatefulWidget {
   /// The matching trader from the current catalog, if available.
   final CatalogTraderLevels? trader;
 
-  /// The cache from which shown portraits are leased.
-  final PictureCache? cache;
-
   /// The written state paired with this badge's ring, if known.
   final QuestDisplayState? state;
+
+  @override
+  String? get _id => trader?.id;
+
+  @override
+  String? get _link => trader?.portraitLink;
+
+  @override
+  PictureLease _acquire(PictureCache cache) => cache.acquireTrader(trader!);
 
   @override
   State<TraderBadge> createState() => _TraderBadgeState();
 }
 
-class _TraderBadgeState extends State<TraderBadge> {
-  static final _word = RegExp(r'\S+');
+/// The selected quest's picture with a fixed placeholder frame.
+class QuestCatalogPicture extends _VisibleCatalogPicture {
+  /// Only a visible consumer with a catalog link can request a lease.
+  const QuestCatalogPicture({super.key, required this.task, super.cache});
+
+  /// The selected quest and its catalog link.
+  final CatalogTask task;
+
+  @override
+  String get _id => task.id;
+
+  @override
+  String? get _link => task.pictureLink;
+
+  @override
+  PictureLease _acquire(PictureCache cache) => cache.acquireQuest(task);
+
+  @override
+  State<QuestCatalogPicture> createState() => _QuestCatalogPictureState();
+}
+
+abstract class _VisiblePictureState<T extends _VisibleCatalogPicture>
+    extends State<T> {
   PictureLease? _lease;
   _TraderPortraitViewportState? _viewport;
   bool _shown = false;
   bool _scheduled = false;
-  late String _initials;
 
-  @override
-  void initState() {
-    super.initState();
-    _setInitials();
-  }
-
-  void _setInitials() {
-    _initials = _word
-        .allMatches(widget.name)
-        .take(2)
-        .map((word) => word[0]!.characters.first)
-        .join()
-        .toUpperCase();
-  }
+  PictureView? get _picture => _lease?.value;
 
   @override
   void didChangeDependencies() {
@@ -156,34 +181,31 @@ class _TraderBadgeState extends State<TraderBadge> {
         .dependOnInheritedWidgetOfExactType<_ViewportScope>()
         ?.viewport;
     if (!identical(_viewport, viewport)) {
-      _viewport?._badges.remove(this);
+      _viewport?._consumers.remove(this);
       _viewport = viewport;
     }
     _syncRegistration();
   }
 
   @override
-  void didUpdateWidget(TraderBadge oldWidget) {
+  void didUpdateWidget(T oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.name != oldWidget.name) _setInitials();
     if (!identical(widget.cache, oldWidget.cache) ||
-        widget.trader?.id != oldWidget.trader?.id ||
-        widget.trader?.portraitLink != oldWidget.trader?.portraitLink) {
+        widget._id != oldWidget._id ||
+        widget._link != oldWidget._link) {
       _release();
       _syncRegistration();
     }
   }
 
   void _syncRegistration() {
-    if (!_shown ||
-        widget.cache == null ||
-        widget.trader?.portraitLink == null) {
-      _viewport?._badges.remove(this);
+    if (!_shown || widget.cache == null || widget._link == null) {
+      _viewport?._consumers.remove(this);
       _release();
       return;
     }
     if (_viewport case final viewport?) {
-      viewport._badges.add(this);
+      viewport._consumers.add(this);
       viewport._schedule();
     } else if (!_scheduled) {
       _scheduled = true;
@@ -221,14 +243,13 @@ class _TraderBadgeState extends State<TraderBadge> {
 
   void _reconcile() {
     final cache = widget.cache;
-    final trader = widget.trader;
     if (!_shown ||
         cache == null ||
-        trader?.portraitLink == null ||
+        widget._link == null ||
         !_intersectsClips()) {
       if (_lease != null) setState(_release);
     } else if (_lease == null) {
-      final lease = cache.acquireTrader(trader!)..addListener(_pictureChanged);
+      final lease = widget._acquire(cache)..addListener(_pictureChanged);
       setState(() => _lease = lease);
     }
   }
@@ -253,10 +274,65 @@ class _TraderBadgeState extends State<TraderBadge> {
 
   @override
   void dispose() {
-    _viewport?._badges.remove(this);
+    _viewport?._consumers.remove(this);
     _release();
     super.dispose();
   }
+}
+
+class _QuestCatalogPictureState
+    extends _VisiblePictureState<QuestCatalogPicture> {
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.ember;
+    final placeholder = Center(
+      child: Icon(Icons.image_outlined, size: 20, color: colors.inkTertiary),
+    );
+    return AspectRatio(
+      aspectRatio: 2,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(EmberRadius.l),
+        child: ColoredBox(
+          color: colors.raised,
+          child: switch (_picture) {
+            ReadyPicture(:final file) => LayoutBuilder(
+              builder: (context, constraints) => Image.file(
+                file,
+                key: ValueKey(file.path),
+                fit: BoxFit.cover,
+                cacheWidth:
+                    (constraints.maxWidth *
+                            MediaQuery.devicePixelRatioOf(context))
+                        .round(),
+                frameBuilder: (_, child, frame, _) =>
+                    frame == null ? placeholder : child,
+                errorBuilder: (_, _, _) => placeholder,
+              ),
+            ),
+            _ => placeholder,
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _TraderBadgeState extends _VisiblePictureState<TraderBadge> {
+  static final _word = RegExp(r'\S+');
+  late String _initials = _initialsFor(widget.name);
+
+  @override
+  void didUpdateWidget(TraderBadge oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.name != oldWidget.name) _initials = _initialsFor(widget.name);
+  }
+
+  static String _initialsFor(String name) => _word
+      .allMatches(name)
+      .take(2)
+      .map((word) => word[0]!.characters.first)
+      .join()
+      .toUpperCase();
 
   @override
   Widget build(BuildContext context) {
@@ -274,7 +350,7 @@ class _TraderBadgeState extends State<TraderBadge> {
         ),
       ),
     );
-    final picture = switch (_lease?.value) {
+    final picture = switch (_picture) {
       ReadyPicture(:final file) => Image.file(
         file,
         key: ValueKey(file.path),
