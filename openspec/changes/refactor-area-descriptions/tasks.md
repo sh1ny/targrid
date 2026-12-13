@@ -16,8 +16,8 @@ No spec delta: run the existing workspace and Quests behavior assertions and add
 
 ## 3. Share Quests view descriptions
 
-- [ ] 3.1 Replace the boolean with ordered `QuestView` definitions and shell-owned selection; carry C1 in `QuestView`. Derive segmented and compact controls, width and mount policy from the same definitions. Adapt the Quests harness without changing its assertions. Run the frame and Quests tests, including their existing real-font layout and focus cases.
-- [ ] 3.2 Verify the integrated refactor with the pinned analysis and offline test tasks (use equivalent PR CI if the gaming check bars heavy local work). Run strict OpenSpec validation. Do not launch the app or access the real profile database.
+- [x] 3.1 Replace the boolean with ordered `QuestView` definitions and shell-owned selection; carry C1 in `QuestView`. Derive segmented and compact controls, width and mount policy from the same definitions. Adapt the Quests harness without changing its assertions. Run the frame and Quests tests, including their existing real-font layout and focus cases.
+- [x] 3.2 Verify the integrated refactor with the pinned analysis and offline test tasks (use equivalent PR CI if the gaming check bars heavy local work). Run strict OpenSpec validation. Do not launch the app or access the real profile database.
 
 ## Workflow follow-up
 

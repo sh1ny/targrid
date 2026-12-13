@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -19,58 +20,101 @@ import 'quest_search.dart';
 import 'quest_tree_layout.dart';
 import 'quest_visuals.dart';
 
+/// The Quests views, in top-bar order.
+///
+/// Tree remains mounted while hidden and is the destination of quest-specific
+/// actions. Progress is built only while selected.
+enum QuestView {
+  tree(
+    'Tree',
+    Icons.account_tree_outlined,
+    'quest-view-tree',
+    _treeView,
+    keepMounted: true,
+  ),
+  progress(
+    'Progress',
+    Icons.fact_check_outlined,
+    'quest-view-progress',
+    _progressView,
+  );
+
+  const QuestView(
+    this.label,
+    this._icon,
+    this._tabKey,
+    this._build, {
+    this.keepMounted = false,
+  });
+
+  /// The visible view label.
+  final String label;
+  final IconData _icon;
+  final String _tabKey;
+  final Widget Function(QuestsScreenState, BuildContext) _build;
+
+  /// Whether this view keeps its widget state when another view is selected.
+  final bool keepMounted;
+}
+
+Widget _treeView(QuestsScreenState state, BuildContext context) =>
+    state._tree(context);
+
+Widget _progressView(QuestsScreenState state, BuildContext context) =>
+    _QuestPane(
+      child: QuestProgressView(
+        key: const ValueKey('quest-progress'),
+        controller: state._q,
+        onOpenItemData: state.widget.onOpenItemData,
+      ),
+    );
+
 /// Tree and Progress controls for the active Quests workspace.
 class QuestViewTabs extends StatelessWidget {
-  /// Creates the labelled tabs or the menu used when both tabs do not fit.
+  /// Creates labelled tabs or a menu when they do not fit.
   const QuestViewTabs({
     super.key,
-    required this.progress,
+    required this.selected,
     required this.onChanged,
     this.compact = false,
   });
 
-  /// Whether Progress is the current view.
-  final bool progress;
+  /// The current view.
+  final QuestView selected;
 
   /// Selects the requested view without replacing the mounted tree.
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<QuestView> onChanged;
 
   /// Shows the current view in a menu when space is short.
   final bool compact;
 
-  static const _icons = [
-    Icons.account_tree_outlined,
-    Icons.fact_check_outlined,
-  ];
-  static const _names = ['Tree', 'Progress'];
-
   TextStyle _labelStyle(BuildContext context) =>
       EmberType.control.copyWith(inherit: false, color: context.ember.ink);
 
-  Widget _label(BuildContext context, int index) => Text(
-    _names[index],
-    key: ValueKey(index == 0 ? 'quest-view-tree' : 'quest-view-progress'),
+  Widget _label(BuildContext context, QuestView view) => Text(
+    view.label,
+    key: ValueKey(view._tabKey),
     style: _labelStyle(context),
   );
 
   @override
   Widget build(BuildContext context) {
     if (compact) {
-      return PopupMenuButton<bool>(
+      return PopupMenuButton<QuestView>(
         key: const Key('quest-view-menu'),
         tooltip: 'Choose Quests view',
         onSelected: onChanged,
-        initialValue: progress,
+        initialValue: selected,
         itemBuilder: (context) => [
-          for (var i = 0; i < _names.length; ++i)
-            PopupMenuItem(value: i == 1, child: Text(_names[i])),
+          for (final view in QuestView.values)
+            PopupMenuItem(value: view, child: Text(view.label)),
         ],
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(_names[progress ? 1 : 0], style: _labelStyle(context)),
+              Text(selected.label, style: _labelStyle(context)),
               const SizedBox(width: 4),
               const Icon(Icons.arrow_drop_down, size: 16),
             ],
@@ -78,7 +122,7 @@ class QuestViewTabs extends StatelessWidget {
         ),
       );
     }
-    return SegmentedButton<bool>(
+    return SegmentedButton<QuestView>(
       showSelectedIcon: false,
       style: SegmentedButton.styleFrom(
         padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -89,20 +133,20 @@ class QuestViewTabs extends StatelessWidget {
         selectedBackgroundColor: context.ember.segmentOn,
       ),
       segments: [
-        for (var i = 0; i < _names.length; ++i)
+        for (final view in QuestView.values)
           ButtonSegment(
-            value: i == 1,
+            value: view,
             label: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(_icons[i], size: 12),
+                Icon(view._icon, size: 12),
                 const SizedBox(width: 5),
-                _label(context, i),
+                _label(context, view),
               ],
             ),
           ),
       ],
-      selected: {progress},
+      selected: {selected},
       onSelectionChanged: (selected) => onChanged(selected.single),
     );
   }
@@ -115,15 +159,19 @@ class QuestsScreen extends StatefulWidget {
     super.key,
     required this.controller,
     required this.onOpenItemData,
-    required this.progress,
+    required this.view,
+    required this.onRequestView,
     required this.onShowDetails,
   });
 
   /// Supplies quests and progress, and stores the mode's view state.
   final QuestTreeController controller;
 
-  /// Whether this area shows Progress instead of its mounted Tree.
-  final ValueNotifier<bool> progress;
+  /// The view selected by the frame.
+  final ValueListenable<QuestView> view;
+
+  /// Selects the requested view synchronously.
+  final ValueChanged<QuestView> onRequestView;
 
   /// Opens Settings at Item and map data.
   final VoidCallback onOpenItemData;
@@ -135,7 +183,7 @@ class QuestsScreen extends StatefulWidget {
   QuestsScreenState createState() => QuestsScreenState();
 }
 
-/// Owns the current view, graph geometry, scroll offsets and keyboard focus.
+/// Owns graph geometry, scroll offsets and keyboard focus.
 class QuestsScreenState extends State<QuestsScreen> {
   final _viewport = GlobalKey();
   final _menu = GlobalKey<QuestNodeMenuState>();
@@ -155,7 +203,7 @@ class QuestsScreenState extends State<QuestsScreen> {
   bool _scrollScheduled = false;
 
   QuestTreeController get _q => widget.controller;
-  bool get _showingProgress => widget.progress.value;
+  bool get _showingTree => widget.view.value == QuestView.tree;
 
   /// Whether a quest menu is taking keyboard input.
   bool get menuOpen => _menu.currentState?.isOpen == true;
@@ -164,7 +212,7 @@ class QuestsScreenState extends State<QuestsScreen> {
   void focusSearch() {
     if (_showTree()) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && !_showingProgress) _focusTreeSearch();
+        if (mounted && _showingTree) _focusTreeSearch();
       });
     } else {
       _focusTreeSearch();
@@ -182,8 +230,8 @@ class QuestsScreenState extends State<QuestsScreen> {
   }
 
   bool _showTree() {
-    if (!_showingProgress) return false;
-    widget.progress.value = false;
+    if (_showingTree) return false;
+    widget.onRequestView(QuestView.tree);
     return true;
   }
 
@@ -191,9 +239,7 @@ class QuestsScreenState extends State<QuestsScreen> {
   ///
   /// Returns false if the shell should focus the inspector toggle instead.
   bool restoreQuestFocus(String id) {
-    if (_showingProgress ||
-        _q.view?.contains(id) != true ||
-        _navigation == null) {
+    if (!_showingTree || _q.view?.contains(id) != true || _navigation == null) {
       return false;
     }
     final target = id;
@@ -442,22 +488,25 @@ class QuestsScreenState extends State<QuestsScreen> {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
-    valueListenable: widget.progress,
-    builder: (context, progress, _) => Stack(
+    valueListenable: widget.view,
+    builder: (context, selected, _) => Stack(
       fit: StackFit.expand,
       children: [
-        Offstage(
-          offstage: progress,
-          child: ExcludeFocus(excluding: progress, child: _tree(context)),
-        ),
-        if (progress)
-          _QuestPane(
-            child: QuestProgressView(
-              key: const ValueKey('quest-progress'),
-              controller: _q,
-              onOpenItemData: widget.onOpenItemData,
+        for (final view in QuestView.values)
+          if (view.keepMounted)
+            Offstage(
+              key: ValueKey(view),
+              offstage: view != selected,
+              child: ExcludeFocus(
+                excluding: view != selected,
+                child: view._build(this, context),
+              ),
+            )
+          else if (view == selected)
+            KeyedSubtree(
+              key: ValueKey(view),
+              child: view._build(this, context),
             ),
-          ),
       ],
     ),
   );

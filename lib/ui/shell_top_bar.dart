@@ -34,8 +34,15 @@ class _BarMetrics {
   double get inspector => 20 + 16 + 6 + text('Inspector', EmberType.control);
   double mode(String label) => 20 + 6 + 6 + text(label, EmberType.label);
   double area(String label) => text(label, EmberType.uiHeading);
-  double get questTabs =>
-      2 * (16 + 12 + 5 + text('Progress', EmberType.control));
+  double get questTabs {
+    var widest = 0.0;
+    for (final view in QuestView.values) {
+      final width = text(view.label, EmberType.control);
+      if (width > widest) widest = width;
+    }
+    return QuestView.values.length * (16 + 12 + 5 + widest);
+  }
+
   double questMenu(String label) =>
       16 + 16 + 4 + text(label, EmberType.control);
 }
@@ -45,8 +52,8 @@ class _ShellTopBar extends StatelessWidget {
     required this.services,
     required this.area,
     required this.hasViews,
-    required this.questProgress,
-    required this.onQuestProgress,
+    required this.questView,
+    required this.onQuestView,
     required this.searchOpener,
     required this.onSearch,
     required this.onOpenTimers,
@@ -58,8 +65,8 @@ class _ShellTopBar extends StatelessWidget {
   final AppServices services;
   final String area;
   final bool hasViews;
-  final bool questProgress;
-  final ValueChanged<bool> onQuestProgress;
+  final QuestView questView;
+  final ValueChanged<QuestView> onQuestView;
   final FocusNode searchOpener;
   final VoidCallback onSearch;
   final VoidCallback onOpenTimers;
@@ -81,7 +88,8 @@ class _ShellTopBar extends StatelessWidget {
 
   Widget _layout(BuildContext context, double width) {
     final metrics = _BarMetrics(context);
-    final questName = questProgress ? 'Progress' : 'Tree';
+    late final questTabsWidth = metrics.questTabs;
+    late final questMenuWidth = metrics.questMenu(questView.label);
     final mode = services.catalog.mode;
     final modeLabelText = modeLabel(mode);
     final entries = services.raidTimers.view.entries;
@@ -99,8 +107,8 @@ class _ShellTopBar extends StatelessWidget {
         (!hasViews
             ? metrics.area(area)
             : compactQuest
-            ? metrics.questMenu(questName)
-            : metrics.questTabs) +
+            ? questMenuWidth
+            : questTabsWidth) +
         _barGap +
         (entries.isEmpty
             ? 0
@@ -160,13 +168,11 @@ class _ShellTopBar extends StatelessWidget {
       if (hasViews)
         cell(
           QuestViewTabs(
-            progress: questProgress,
-            onChanged: onQuestProgress,
+            selected: questView,
+            onChanged: onQuestView,
             compact: compactQuest,
           ),
-          width: compactQuest
-              ? metrics.questMenu(questName)
-              : metrics.questTabs,
+          width: compactQuest ? questMenuWidth : questTabsWidth,
         )
       else
         cell(_heading(context, area), width: metrics.area(area)),

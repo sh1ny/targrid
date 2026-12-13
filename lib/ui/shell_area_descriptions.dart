@@ -12,7 +12,7 @@ enum _RailItem {
   whatsNew(
     Icons.new_releases_outlined,
     text: 'New',
-    tooltip: "What's new",
+    tooltipOverride: "What's new",
     showUtility: _showNews,
   ),
   settings(Icons.settings_outlined, text: 'Settings', shortcut: ',');
@@ -20,28 +20,26 @@ enum _RailItem {
   const _RailItem(
     this.icon, {
     this.areaKey,
-    String? text,
-    String? tooltip,
-    String? shortcut,
+    this.text,
+    this.tooltipOverride,
+    this.shortcut,
     this.comingLater = false,
     this.showUtility,
-  }) : _text = text,
-       _tooltip = tooltip,
-       _shortcut = shortcut;
+  });
 
   final IconData icon;
   final AreaKey? areaKey;
-  final String? _text;
-  final String? _tooltip;
-  final String? _shortcut;
+  final String? text;
+  final String? tooltipOverride;
+  final String? shortcut;
   final bool comingLater;
   final void Function(_BlackgridShellState, FocusNode)? showUtility;
 
-  String get label => areaKey?.label ?? _text!;
-  String? get keycap => areaKey?.key ?? _shortcut;
+  String get label => areaKey?.label ?? text!;
+  String? get keycap => areaKey?.key ?? shortcut;
   bool get inPalette => !comingLater && this != whatsNew;
   String get tooltip =>
-      _tooltip ??
+      tooltipOverride ??
       (comingLater
           ? '$label, coming later'
           : keycap == null
@@ -163,7 +161,8 @@ Widget _scannerContent(_BlackgridShellState shell) => ScannerScreen(
 Widget _questsContent(_BlackgridShellState shell) => QuestsScreen(
   key: shell._questScreen,
   controller: shell.widget.services.questTree,
-  progress: shell._questProgress,
+  view: shell._questView,
+  onRequestView: shell._selectQuestView,
   onOpenItemData: () => shell._openSettings(section: SettingsSection.itemData),
   onShowDetails: shell._showQuestDetails,
 );

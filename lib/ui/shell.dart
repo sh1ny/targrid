@@ -79,7 +79,9 @@ class _BlackgridShellState extends State<BlackgridShell>
     with WidgetsBindingObserver {
   final _questScreen = GlobalKey<QuestsScreenState>();
   final _mapWorkspace = GlobalKey<MapWorkspaceState>();
-  final _questProgress = ValueNotifier(false);
+  final _questView = ValueNotifier(QuestView.tree);
+
+  void _selectQuestView(QuestView view) => _questView.value = view;
   final _areaScopes = {
     for (final area in _Workspace.values)
       area: FocusScopeNode(
@@ -188,7 +190,7 @@ class _BlackgridShellState extends State<BlackgridShell>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _questProgress.dispose();
+    _questView.dispose();
     _markerSearchFocus.dispose();
     _searchOpener.dispose();
     _settingsScope.dispose();
@@ -510,13 +512,13 @@ class _BlackgridShellState extends State<BlackgridShell>
         child: Column(
           children: [
             ValueListenableBuilder(
-              valueListenable: _questProgress,
-              builder: (context, progress, _) => _ShellTopBar(
+              valueListenable: _questView,
+              builder: (context, view, _) => _ShellTopBar(
                 services: widget.services,
                 area: _currentRail.label,
                 hasViews: _settings == null && _area.hasViews,
-                questProgress: progress,
-                onQuestProgress: (value) => _questProgress.value = value,
+                questView: view,
+                onQuestView: _selectQuestView,
                 searchOpener: _searchOpener,
                 onSearch: () => unawaited(_openPalette(opener: _searchOpener)),
                 onOpenTimers: () =>
