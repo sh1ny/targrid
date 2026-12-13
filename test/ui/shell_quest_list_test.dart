@@ -1,12 +1,18 @@
+import 'dart:async';
+
+import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/local_progress.dart';
-import 'package:targrid/ui/quests/quests_screen.dart' show QuestView;
+import 'package:targrid/ui/quests/quests_screen.dart'
+    show QuestsScreen, QuestView;
 import 'package:targrid/ui/settings/settings_section.dart';
 import 'package:targrid_progress/targrid_progress.dart';
 
+import '../application/support/gated_database.dart';
+import '../support/m1_harness.dart';
 import '../support/m1_widget_harness.dart';
 import '../support/pump_async.dart';
 import '../support/quest_list_fixtures.dart';
@@ -19,6 +25,17 @@ Finder _panel(Finder child) =>
     find.descendant(of: _key('shell-inspector'), matching: child);
 Future<void> _tap(WidgetTester tester, String key) async {
   await tester.tap(_key(key));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openListWithMaps(WidgetTester tester, M1Harness h) async {
+  await tester.runAsync(() => tester.tap(_key('nav-quests')));
+  await tester.pumpAndSettle();
+  final list = tester.widget<QuestsScreen>(find.byType(QuestsScreen)).list;
+  final maps = h.services.maps;
+  await tester.runAsync(
+    () => list.updateMapInventory(maps.pack, loading: maps.inventoryLoading),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -305,6 +322,73 @@ void main() {
     );
   });
 
+  for (final leaveList in [false, true]) {
+    testWidgets(
+      'Picking a raid alternate after the popup closes (leave List: $leaveList)',
+      (tester) async {
+        final db = GatedDatabase(NativeDatabase.memory());
+        final h = await pumpM1(tester, database: db);
+        await installQuestCatalog(
+          tester,
+          h,
+          questSnapshot(
+            traders: traders,
+            tasks: [
+              for (final (id, map) in [
+                ('one', 'woods'),
+                ('two', 'woods'),
+                ('three', 'customs'),
+              ])
+                listQuest(
+                  id,
+                  objectives: [
+                    TaskObjective(
+                      id: '$id-work',
+                      optional: false,
+                      mapIds: [map],
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        );
+        await _openListWithMaps(tester, h);
+        await tester.tap(find.byTooltip('Other ideas'));
+        await tester.pumpAndSettle();
+        final option = find.textContaining('Customs ·').hitTestable();
+        final gate = db.saveGate = Completer<void>();
+        try {
+          await tester.tap(option);
+          await pumpUntilComplete(tester, () => db.saveEntered.future);
+          await tester.pumpAndSettle();
+          expect(option, findsNothing);
+          if (leaveList) {
+            await _tap(tester, 'nav-scanner');
+          } else {
+            expect(_key('quest-list-scroll'), findsOneWidget);
+          }
+        } finally {
+          gate.complete();
+        }
+        await pumpUntilComplete(
+          tester,
+          () => h.services.settings.writesSettled,
+        );
+        await tester.pumpAndSettle();
+        expect(h.services.settings.settings.selectedMap, 'customs');
+        expect(_key('quest-list-scroll'), findsNothing);
+        expect(
+          find.byKey(const PageStorageKey('map')),
+          leaveList ? findsNothing : findsOneWidget,
+        );
+        expect(
+          find.byKey(const PageStorageKey('scanner')),
+          leaveList ? findsOneWidget : findsNothing,
+        );
+      },
+    );
+  }
+
   testWidgets('Map action with no marker on the destination', (tester) async {
     final h = await pumpM1(tester);
     await installQuestCatalog(
@@ -315,17 +399,8 @@ void main() {
         tasks: [listQuest('q', name: 'Unpinned work', mapId: 'woods')],
       ),
     );
-    await tester.runAsync(() => tester.tap(_key('nav-quests')));
-    await tester.pumpAndSettle();
+    await _openListWithMaps(tester, h);
     await _tap(tester, 'quest-list-row-q');
-    final deadline = Stopwatch()..start();
-    while (_panel(_key('quest-inspector-map')).evaluate().isEmpty) {
-      if (deadline.elapsed > const Duration(seconds: 5)) {
-        fail('The bundled identity lookup did not publish.');
-      }
-      await tester.runAsync(() => Future<void>(() {}));
-      await tester.pump();
-    }
     await tester.runAsync(
       () => tester.tap(_panel(_key('quest-inspector-map'))),
     );
@@ -371,6 +446,7 @@ void main() {
       await tester.pump();
       expect(_key('quest-list-row-old'), findsNothing);
       expect(_key('quest-list-row-new'), findsNothing);
+      expect(find.text('Checking progress'), findsOneWidget);
       await _tap(tester, 'quest-list-status-locked');
       expect(_key('quest-list-row-new'), findsOneWidget);
     } finally {

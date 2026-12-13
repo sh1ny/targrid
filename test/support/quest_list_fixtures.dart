@@ -7,7 +7,7 @@ CatalogTask listQuest(
   String? name,
   String? trader = 'therapist',
   int level = 0,
-  bool kappa = false,
+  bool? kappa = false,
   String? mapId,
   List<TaskObjective> objectives = const [],
   List<TaskPrerequisite> prerequisites = const [],

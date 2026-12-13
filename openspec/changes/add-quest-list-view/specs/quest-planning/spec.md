@@ -1,10 +1,14 @@
 # Quest planning delta
 
+## Purpose
+
+Suggest where the player can work on the most eligible quests in the current mode, using recorded progress and explicit objective maps.
+
 ## ADDED Requirements
 
 ### Requirement: Next-raid suggestions rank explicit objective maps
 
-The recommendation SHALL count each Active or confirmed Available quest once per exact known map with a required objective that is not recorded complete. Unknown or ambiguous map IDs SHALL NOT count. It SHALL rank by total, then Active quests, then fixed map order. It SHALL separate Active quests from quests to pick up, naming known traders. It SHALL NOT predict raid time or certify inventory, completion or turn-in.
+The recommendation SHALL count each Active or confirmed Available quest once per exact known map with a required objective that is not recorded complete. Unknown or ambiguous map IDs SHALL NOT count and SHALL NOT be resolved by display name. It SHALL rank by total, then Active quests, then fixed map order. It SHALL separate Active quests from quests to pick up, naming known traders. It SHALL NOT predict raid time or certify inventory, completion or turn-in.
 
 #### Scenario: Rank stable maps by unique quests
 - **WHEN** a map has several remaining objectives from the same quest, and two maps tie on distinct eligible quests

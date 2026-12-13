@@ -158,9 +158,10 @@ extension _PaletteFrame on _BlackgridShellState {
     FocusNode? paletteOpener,
     bool fromPalette = false,
   }) async {
-    FocusNode? returnTarget = FocusManager.instance.primaryFocus;
+    // A List action may come from a closing popup. Its focus is transient;
+    // the navigation revision still guards it against a newer destination.
+    FocusNode? returnTarget;
     if (fromPalette) {
-      returnTarget = null;
       _restoreFocus(
         paletteOpener,
         inSettings: true,

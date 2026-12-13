@@ -66,9 +66,10 @@ Future<QuestListSession> _mount(
   WidgetTester tester,
   QuestTestRig h, {
   QuestMapLookup? lookup,
+  CatalogSnapshot? catalog,
 }) async {
   _wide(tester);
-  await tester.runAsync(() => h.start(_catalog, attach: true));
+  await tester.runAsync(() => h.start(catalog ?? _catalog, attach: true));
   final list = QuestListSession(quests: h.quests, mapLookup: lookup);
   addTearDown(h.close);
   addTearDown(list.dispose);
@@ -181,6 +182,117 @@ void main() {
     );
     expect(_in('quest-list-row-locked', find.text('Locked')), findsOneWidget);
     expect(_in('quest-list-row-locked', find.text('Unknown')), findsOneWidget);
+  });
+
+  testWidgets('List filters keep one row under its selected map', (
+    tester,
+  ) async {
+    final catalog = questSnapshot(
+      traders: _catalog.progressCatalog!.traders,
+      tasks: [
+        listQuest(
+          'multi',
+          mapId: 'woods',
+          kappa: true,
+          objectives: [
+            TaskObjective(id: 'at-customs', mapIds: ['customs']),
+          ],
+        ),
+        listQuest(
+          'multiple',
+          kappa: null,
+          objectives: [
+            TaskObjective(id: 'several', mapIds: ['woods', 'customs']),
+          ],
+        ),
+        listQuest('no-map'),
+      ],
+    );
+    final lookup = QuestMapLookup(
+      loadSource: (_) async => preparedJsonBytes({
+        'data': {'maps': <String, Object?>{}},
+      }),
+    );
+    final list = await _mount(
+      tester,
+      QuestTestRig(),
+      lookup: lookup,
+      catalog: catalog,
+    );
+    final pack = PreparedMapPack(
+      version: 'grouping',
+      assetRoot: '',
+      maps: [
+        ..._pack.maps,
+        PreparedMap.fromJson({
+          ...minimalPreparedMap('customs'),
+          'name': 'Customs',
+        }, assetRoot: ''),
+      ],
+    );
+    await tester.runAsync(() => list.updateMapInventory(pack, loading: false));
+    await tester.pumpAndSettle();
+
+    final multi = _key('quest-list-row-multi');
+    final multiple = _key('quest-list-row-multiple');
+    final noMap = _key('quest-list-row-no-map');
+    expect(multi, findsOneWidget);
+    expect(multiple, findsOneWidget);
+    expect(noMap, findsOneWidget);
+    expect(
+      tester.getTopLeft(multi).dy,
+      greaterThan(tester.getTopLeft(find.text('Woods')).dy),
+    );
+    expect(find.text('Multiple maps'), findsOneWidget);
+    expect(find.text('Map not known'), findsOneWidget);
+    expect(
+      _in('quest-list-row-multiple', find.widgetWithText(TextButton, 'Map')),
+      findsNothing,
+    );
+    expect(
+      _in('quest-next-raid-status', find.text('No map with known quest work')),
+      findsOneWidget,
+    );
+
+    Future<void> tap(Finder control) async {
+      await tester.tap(control);
+      await tester.pumpAndSettle();
+    }
+
+    final picker = _key('quest-list-map-picker');
+    await tap(picker);
+    await tap(find.text('Customs').hitTestable());
+    expect(multi, findsOneWidget);
+    expect(multiple, findsOneWidget);
+    expect(noMap, findsNothing);
+    expect(find.text('Woods'), findsNothing);
+    expect(find.text('Multiple maps'), findsNothing);
+    final headings = find.descendant(
+      of: _key('quest-list-scroll'),
+      matching: find.text('Customs'),
+    );
+    expect(headings, findsNWidgets(2));
+    expect(
+      tester.getTopLeft(multi).dy,
+      greaterThan(tester.getTopLeft(headings.last).dy),
+    );
+
+    await tap(picker);
+    await tap(find.text('Any map').hitTestable());
+    expect(noMap, findsOneWidget);
+    expect(find.text('Multiple maps'), findsOneWidget);
+    await tap(find.widgetWithText(FilterChip, 'By map'));
+    expect(find.text('Woods'), findsNothing);
+    expect(find.text('Multiple maps'), findsNothing);
+    expect(find.text('Map not known'), findsNothing);
+    expect(multi, findsOneWidget);
+    expect(multiple, findsOneWidget);
+    expect(noMap, findsOneWidget);
+    await tap(find.widgetWithText(FilterChip, 'Kappa only'));
+    expect(multi, findsOneWidget);
+    expect(multiple, findsNothing);
+    expect(noMap, findsNothing);
+    expect(find.text('Available now · 1'), findsOneWidget);
   });
 
   testWidgets('Card names the unavailable input', (tester) async {
