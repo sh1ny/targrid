@@ -6,12 +6,14 @@ import 'package:targrid/domain/local_progress_store.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
 import 'package:targrid/ui/ember/view_states.dart';
 import 'package:targrid/ui/map_quests_section.dart';
+import 'package:targrid/ui/trader_badge.dart';
 import 'package:targrid_progress/targrid_progress.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../support/quest_test_rig.dart';
+import '../../support/fake_item_icon_cache.dart';
 import '../../support/rendered_text_style.dart';
 import '../../support/real_fonts.dart';
 import 'quest_widget_harness.dart';
@@ -55,6 +57,83 @@ Future<void> _start(
 }
 
 void main() {
+  for (final width in [960.0, 1081.0, 1920.0]) {
+    testWidgets('recorded quest rings keep written state labels at $width', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 720);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.runAsync(loadRealFonts);
+      final h = _rig();
+      await _start(tester, h, _graph());
+      h.quests.openQuest('quality');
+      await pumpQuests(tester, h.quests, inspector: true);
+      expect(
+        find.descendant(
+          of: node('quality'),
+          matching: find.byType(TraderBadge),
+        ),
+        findsNothing,
+      );
+      final inspector = find.byKey(const ValueKey('quest-inspector'));
+      final ring = find.byKey(const ValueKey('trader-badge-ring'));
+      expect(find.descendant(of: inspector, matching: ring), findsNothing);
+      await tester.runAsync(
+        () => mark(h, 'quality', ProgressTaskStatus.finished),
+      );
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: inspector, matching: ring), findsOneWidget);
+      expect(
+        find.descendant(of: inspector, matching: find.text('Finished')),
+        findsWidgets,
+      );
+      await rightClick(tester, node('quality'));
+      expect(find.text('Finished · Set by hand'), findsWidgets);
+      expect(ring, findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets(
+    'Progress hides Tree leases and Tree uses the current mode link',
+    (tester) async {
+      final h = _rig();
+      final cache = FakeItemIconCache();
+      CatalogSnapshot snapshot(GameMode mode, String suffix) => questSnapshot(
+        mode: mode,
+        tasks: [quest('quality')],
+        traders: [
+          CatalogTraderLevels(
+            id: 'therapist',
+            name: 'Therapist',
+            levels: [1, 2],
+            portraitLink: 'https://assets.tarkov.dev/therapist-$suffix.png',
+          ),
+        ],
+      );
+      await _start(tester, h, snapshot(GameMode.pvp, 'pvp'));
+      await pumpQuests(tester, h.quests, pictures: cache);
+      await tester.pumpAndSettle();
+      final treeLease = cache.leases.single;
+      await tester.tap(find.text('Progress'));
+      await tester.pumpAndSettle();
+      expect(treeLease.released, isTrue);
+      await tester.runAsync(() async {
+        h.catalogInputs.snapshots[GameMode.pve] = snapshot(GameMode.pve, 'pve');
+        await h.use(GameMode.pve);
+      });
+      await tester.pumpAndSettle();
+      final before = cache.traderAcquires.length;
+      await tester.tap(find.text('Tree'));
+      await tester.pumpAndSettle();
+      expect(cache.traderAcquires.skip(before), [
+        ('therapist', 'https://assets.tarkov.dev/therapist-pve.png'),
+      ]);
+      expect(find.byKey(const ValueKey('trader-badge-ring')), findsNothing);
+    },
+  );
   for (final brightness in Brightness.values) {
     testWidgets('a roomy empty Quests pane uses X23 in $brightness', (
       tester,

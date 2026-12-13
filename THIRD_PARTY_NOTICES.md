@@ -1108,7 +1108,7 @@ Versions come from the committed `pubspec.lock` and the pinned Flutter 3.50.2 / 
 
 **Remote data:** production GETs use [json.tarkov.dev](https://json.tarkov.dev/endpoints). Earlier versions also read the TarkovTracker API; Targrid does not call it. Hosting and API availability are not blanket redistribution licenses for game data or artwork. Personal progress is not included in repository fixtures, local history, notices or diagnostics. Future asset selection and public distribution retain their own rights gates.
 
-**Item icons:** item icons are Battlestate Games renders hosted by tarkov.dev (`assets.tarkov.dev`). Targrid downloads an item's icon at runtime, at the user's direction, only when the item is shown, into the user's local cache (`%LOCALAPPDATA%\Targrid\item-icons\`; [ADR-0022](docs/adr/0022-item-icons-runtime-cache.md)). The icons are not shipped with Targrid, not committed to this repository, and not covered by Targrid's licence.
+**Item icons and trader portraits:** the artwork is from Battlestate Games and hosted by tarkov.dev (`assets.tarkov.dev`). Targrid downloads it only when the item or trader is shown and stores it in the local picture cache (`%LOCALAPPDATA%\Targrid\item-icons\`; [ADR-0022](docs/adr/0022-item-icons-runtime-cache.md) and [ADR-0069](docs/adr/0069-cache-catalog-pictures-together.md)). The artwork is not shipped with Targrid, committed to this repository, or covered by Targrid's licence.
 
 ## Verbatim selected package licenses
 

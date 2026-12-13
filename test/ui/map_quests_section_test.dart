@@ -11,6 +11,7 @@ import 'package:targrid/domain/local_progress_store.dart';
 import 'package:targrid/domain/progress_wipe_store.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
 import 'package:targrid/ui/map_quests_section.dart';
+import 'package:targrid/ui/trader_badge.dart';
 import 'package:targrid_progress/targrid_progress.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -316,6 +317,26 @@ bool _done(WidgetTester tester, String task, String id) => find
     .isNotEmpty;
 
 void main() {
+  testWidgets(
+    'the Map checklist names the Started state beside the trader badge',
+    (tester) async {
+      final rig = _Rig()..start('alpha');
+      await _pump(tester, rig);
+      final row = find.byKey(const ValueKey('quest-task-alpha'));
+      expect(
+        find.descendant(of: row, matching: find.byType(TraderBadge)),
+        findsOneWidget,
+      );
+      expect(_within(row, 'Started'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.byKey(const ValueKey('trader-badge-ring')),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
   testWidgets('a bound map with no matches does not fall back to other maps', (
     tester,
   ) async {

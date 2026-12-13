@@ -20,6 +20,7 @@ import 'package:targrid/ui/quests/quests_screen.dart';
 import 'package:targrid/ui/scanner_screen.dart';
 import 'package:targrid/ui/verdict_plate.dart';
 import 'package:targrid/ui/item_icon.dart';
+import 'package:targrid/ui/trader_badge.dart';
 
 import '../application/support/gated_database.dart';
 import '../fixtures/m1/catalog/fixture.dart';
@@ -421,6 +422,10 @@ void main() {
       expect(tops, orderedEquals([...tops]..sort()));
       final quest = key('palette-row-quests-task-a');
       expect(
+        find.descendant(of: quest, matching: find.byType(TraderBadge)),
+        findsOneWidget,
+      );
+      expect(
         find.descendant(of: quest, matching: find.text('Map coast')),
         findsOneWidget,
       );
@@ -452,6 +457,51 @@ void main() {
       expect(tester.widget<Semantics>(quest).properties.selected, isTrue);
     },
   );
+
+  testWidgets(
+    'named quest results show initials without acquiring a portrait',
+    (tester) async {
+      final cache = FakeItemIconCache();
+      await pumpM1(
+        tester,
+        itemIcons: cache,
+        shapeWire: (wire) {
+          wire['traders']['data']['trader-a']['imageLink'] =
+              'https://assets.tarkov.dev/trader-a.png';
+          wire['tasks_en']['data']['task-a name'] = 'Portrait errand';
+        },
+      );
+      await _open(tester, 'portrait errand');
+      final quest = key('palette-row-quests-task-a');
+      expect(
+        find.descendant(of: quest, matching: find.text('SA')),
+        findsOneWidget,
+      );
+      expect(cache.traderAcquires, isEmpty);
+    },
+  );
+
+  testWidgets('Other is not a trader badge', (tester) async {
+    await pumpM1(
+      tester,
+      shapeWire: (wire) {
+        wire['traders_en']['data'].remove('trader-a Nickname');
+        wire['traders']['data']['trader-a'].remove('name');
+        wire['tasks_en']['data']['task-a name'] = 'Portraitless errand';
+      },
+    );
+    await _open(tester, 'portraitless errand');
+    final quest = key('palette-row-quests-task-a');
+    expect(
+      find.descendant(of: quest, matching: find.text('Other')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: quest, matching: find.byType(TraderBadge)),
+      findsNothing,
+    );
+    expect(find.descendant(of: quest, matching: find.text('O')), findsNothing);
+  });
 
   testWidgets(
     'Browsing leaves icon and source clients idle until confirming an item',

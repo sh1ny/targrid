@@ -236,6 +236,11 @@ final class QuestTreeController extends ChangeNotifier {
     return raw == null ? null : _chips[raw];
   }
 
+  /// Returns the current catalog's portrait record for a known trader ID.
+  CatalogTraderLevels? catalogTrader(String? id) => id == null
+      ? null
+      : _source?.traders?.where((trader) => trader.id == id).firstOrNull;
+
   /// Returns the graph rows immediately unlocked by [id].
   List<QuestDependency> directUnlocks(String id) =>
       _graph?.directUnlocks(id) ?? const [];

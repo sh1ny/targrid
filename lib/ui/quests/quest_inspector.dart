@@ -1,6 +1,7 @@
 import 'package:targrid_progress/targrid_progress.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../application/picture_cache.dart';
 import '../../application/quest_tree_controller.dart';
 import '../../domain/local_progress.dart';
 import '../../domain/number_text.dart';
@@ -9,6 +10,7 @@ import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import '../ember/view_states.dart';
 import '../labels.dart';
+import '../trader_badge.dart';
 import 'quest_edit_feedback.dart';
 import 'quest_visuals.dart';
 
@@ -19,41 +21,47 @@ class QuestInspector extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onOpenQuest,
+    this.pictures,
   });
 
   /// Owns the selected quest, filter and progress projection.
   final QuestTreeController controller;
 
+  /// The shared cache for shown trader portraits.
+  final PictureCache? pictures;
+
   /// Shows Tree and reveals the requested quest.
   final ValueChanged<String> onOpenQuest;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: controller,
-    builder: (context, _) {
-      final selected = controller.selectedId;
-      final task = selected == null ? null : controller.task(selected);
-      final item = controller.rewardItemId;
-      return SingleChildScrollView(
-        key: const ValueKey('quest-inspector'),
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: switch ((task, item)) {
-            (final CatalogTask task, _) => _details(context, task),
-            (_, final String item) => _rewardDetails(item),
-            _ => const [
-              EmberEmptyState(
-                panel: true,
-                icon: Icons.account_tree_outlined,
-                title: 'No quest selected',
-                instruction: 'Choose a quest on the Tree to see its prerequisites and rewards.',
-              ),
-            ],
-          },
-        ),
-      );
-    },
+  Widget build(BuildContext context) => TraderPortraitViewport(
+    child: ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final selected = controller.selectedId;
+        final task = selected == null ? null : controller.task(selected);
+        final item = controller.rewardItemId;
+        return SingleChildScrollView(
+          key: const ValueKey('quest-inspector'),
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: switch ((task, item)) {
+              (final CatalogTask task, _) => _details(context, task),
+              (_, final String item) => _rewardDetails(item),
+              _ => const [
+                EmberEmptyState(
+                  panel: true,
+                  icon: Icons.account_tree_outlined,
+                  title: 'No quest selected',
+                  instruction: 'Choose a quest on the Tree to see its prerequisites and rewards.',
+                ),
+              ],
+            },
+          ),
+        );
+      },
+    ),
   );
 
   List<Widget> _details(BuildContext context, CatalogTask task) {
@@ -62,7 +70,21 @@ class QuestInspector extends StatelessWidget {
     return [
       Text(task.name, style: EmberType.title),
       const SizedBox(height: 4),
-      _Note(trader?.name ?? 'Other trader'),
+      if (trader == null)
+        const _Note('Other trader')
+      else
+        Row(
+          spacing: 8,
+          children: [
+            TraderBadge(
+              name: trader.name,
+              trader: q.catalogTrader(trader.id),
+              cache: pictures,
+              state: q.recordedState(task.id),
+            ),
+            Flexible(child: _Note(trader.name)),
+          ],
+        ),
       if (trader != null && q.view!.isExternal(task.id))
         Align(
           alignment: Alignment.centerLeft,

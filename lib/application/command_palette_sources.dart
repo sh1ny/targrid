@@ -50,9 +50,7 @@ Map<PaletteGroup, PaletteSource<Object?>> paletteSources(
       aliasOf: (task) => task.normalizedName,
       secondaryOf: (task) {
         final trader = quests.owningTrader(task);
-        return trader == null || trader.name == trader.id
-            ? 'Other'
-            : trader.name;
+        return trader == null || trader.name == trader.id ? null : trader.name;
       },
       detailOf: (task) => _mapLabel(pack, task.mapId),
       mode: quests.mode,

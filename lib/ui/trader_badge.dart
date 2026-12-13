@@ -1,7 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/rendering.dart'
-    show MatrixUtils, RenderBox, RenderObject;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid_progress/targrid_progress.dart';

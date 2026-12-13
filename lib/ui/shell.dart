@@ -693,6 +693,7 @@ class _BlackgridShellState extends State<BlackgridShell>
                     QuestsScreen(
                       key: _questScreen,
                       controller: widget.services.questTree,
+                      pictures: widget.services.pictures,
                       progress: _questProgress,
                       onOpenItemData: () =>
                           _openSettings(section: SettingsSection.itemData),
@@ -754,6 +755,7 @@ class _BlackgridShellState extends State<BlackgridShell>
                             color: context.ember.panel,
                             child: QuestInspector(
                               controller: widget.services.questTree,
+                              pictures: widget.services.pictures,
                               onOpenQuest: (id) {
                                 if (covered) _setInspectorOpen(false);
                                 _questScreen.currentState?.openQuest(id);

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:targrid_progress/targrid_progress.dart';
 
 import '../application/app_services.dart';
 import '../application/map_controller.dart';
@@ -13,6 +14,7 @@ import 'ember/ember_toggle_switch.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 import 'listenable_selector.dart';
+import 'trader_badge.dart';
 
 /// What the Markers section reads from the current map's marker inventory.
 ///
@@ -334,26 +336,43 @@ class _MarkerPreferencesState extends State<MarkerPreferences> {
                 ),
               ),
               const SizedBox(height: EmberSpace.xs),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  _TraderChip(
-                    chipKey: const ValueKey('trader-chip-all'),
-                    label: 'All',
-                    selected: allActive,
-                    onSelected: () => maps.setQuestFilters(trader: ''),
-                  ),
-                  for (final name in traders)
-                    _TraderChip(
-                      chipKey: ValueKey('trader-chip-$name'),
-                      label: name,
-                      selected:
-                          !allActive &&
-                          name.toLowerCase() == active.toLowerCase(),
-                      onSelected: () => maps.setQuestFilters(trader: name),
-                    ),
-                ],
+              ListenableBuilder(
+                listenable: services.catalog,
+                builder: (context, _) {
+                  final records = <String, CatalogTraderLevels?>{};
+                  for (final trader
+                      in services.catalog.questCatalog?.traders ??
+                          const <CatalogTraderLevels>[]) {
+                    final name = trader.name.trim().toLowerCase();
+                    records[name] = records.containsKey(name) ? null : trader;
+                  }
+                  return Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      _TraderChip(
+                        chipKey: const ValueKey('trader-chip-all'),
+                        label: 'All',
+                        selected: allActive,
+                        onSelected: () => maps.setQuestFilters(trader: ''),
+                      ),
+                      for (final name in traders)
+                        _TraderChip(
+                          chipKey: ValueKey('trader-chip-$name'),
+                          label: name,
+                          badge: TraderBadge(
+                            name: name,
+                            trader: records[name.trim().toLowerCase()],
+                            cache: services.pictures,
+                          ),
+                          selected:
+                              !allActive &&
+                              name.toLowerCase() == active.toLowerCase(),
+                          onSelected: () => maps.setQuestFilters(trader: name),
+                        ),
+                    ],
+                  );
+                },
               ),
               const SizedBox(height: EmberSpace.sm),
             ],
@@ -530,17 +549,28 @@ class _TraderChip extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onSelected,
+    this.badge,
   });
 
   final Key chipKey;
   final String label;
+  final Widget? badge;
   final bool selected;
   final VoidCallback onSelected;
 
   @override
   Widget build(BuildContext context) => ChoiceChip(
     key: chipKey,
-    label: Text(label),
+    label: badge == null
+        ? Text(label)
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 6,
+            children: [
+              badge!,
+              Flexible(child: Text(label)),
+            ],
+          ),
     selected: selected,
     visualDensity: VisualDensity.compact,
     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,

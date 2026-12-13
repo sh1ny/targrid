@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../application/manual_progress_controller.dart';
+import '../application/picture_cache.dart';
 import '../application/quest_checklist.dart';
 import '../domain/catalog.dart' show GameMode;
+import '../domain/local_progress.dart' show ProgressTaskStatus;
 import '../domain/number_text.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 import 'ember/view_states.dart';
+import 'trader_badge.dart';
 
 /// Whether the selected map can provide objective membership.
 enum QuestMapInventory {
@@ -36,7 +39,11 @@ class QuestsSection extends StatefulWidget {
     required this.controller,
     required this.objectivesByTask,
     required this.inventory,
+    this.pictures,
   });
+
+  /// The shared cache for shown trader portraits.
+  final PictureCache? pictures;
 
   /// The shared projection and actions for local manual progress.
   final ManualProgressController controller;
@@ -167,6 +174,7 @@ class _QuestsSectionState extends State<QuestsSection> {
             key: ValueKey('quest-task-${task.id}'),
             controller: controller,
             task: task,
+            pictures: widget.pictures,
             first: index == 0,
           ),
       ],
@@ -179,17 +187,19 @@ class _TaskBlock extends StatelessWidget {
     super.key,
     required this.controller,
     required this.task,
+    required this.pictures,
     required this.first,
   });
 
   final ManualProgressController controller;
   final QuestTask task;
+  final PictureCache? pictures;
   final bool first;
 
   @override
   Widget build(BuildContext context) {
     final ember = context.ember;
-    final trader = task.traderName;
+    final trader = task.trader;
     return Container(
       padding: EdgeInsets.only(
         top: first ? 0 : EmberSpace.md,
@@ -208,9 +218,35 @@ class _TaskBlock extends StatelessWidget {
             style: EmberType.uiHeading.copyWith(color: ember.ink),
           ),
           if (trader != null)
-            Text(
-              trader,
-              style: EmberType.label.copyWith(color: ember.inkTertiary),
+            Row(
+              spacing: 8,
+              children: [
+                TraderBadge(
+                  name: trader.name,
+                  trader: trader,
+                  cache: pictures,
+                  state: ProgressTaskStatus.started,
+                ),
+                Flexible(
+                  child: Wrap(
+                    spacing: 8,
+                    children: [
+                      Text(
+                        trader.name,
+                        style: EmberType.label.copyWith(
+                          color: ember.inkTertiary,
+                        ),
+                      ),
+                      Text(
+                        'Started',
+                        style: EmberType.label.copyWith(
+                          color: ember.inkSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           const SizedBox(height: EmberSpace.xs),
           for (final objective in task.objectives)

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../application/picture_cache.dart';
 import '../../application/quest_tree_controller.dart';
 import '../../application/quest_view_input.dart';
 import '../../domain/number_text.dart';
@@ -11,6 +12,7 @@ import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import '../ember/view_states.dart';
 import '../labels.dart';
+import '../trader_badge.dart';
 import 'quest_canvas.dart';
 import 'quest_navigation.dart';
 import 'quest_node_menu.dart';
@@ -117,10 +119,14 @@ class QuestsScreen extends StatefulWidget {
     required this.onOpenItemData,
     required this.progress,
     required this.onShowDetails,
+    this.pictures,
   });
 
   /// Supplies quests and progress, and stores the mode's view state.
   final QuestTreeController controller;
+
+  /// The shared cache for shown trader portraits.
+  final PictureCache? pictures;
 
   /// Whether this area shows Progress instead of its mounted Tree.
   final ValueNotifier<bool> progress;
@@ -446,8 +452,10 @@ class QuestsScreenState extends State<QuestsScreen> {
     builder: (context, progress, _) => Stack(
       fit: StackFit.expand,
       children: [
-        Offstage(
-          offstage: progress,
+        Visibility(
+          visible: !progress,
+          maintainState: true,
+          maintainAnimation: true,
           child: ExcludeFocus(excluding: progress, child: _tree(context)),
         ),
         if (progress)
@@ -455,6 +463,7 @@ class QuestsScreenState extends State<QuestsScreen> {
             child: QuestProgressView(
               key: const ValueKey('quest-progress'),
               controller: _q,
+              pictures: widget.pictures,
               onOpenItemData: widget.onOpenItemData,
             ),
           ),
@@ -479,7 +488,10 @@ class QuestsScreenState extends State<QuestsScreen> {
                 enabled: area is QuestReady,
               ),
             );
-            final chips = _TraderChips(controller: q);
+            final chips = _TraderChips(
+              controller: q,
+              pictures: widget.pictures,
+            );
             return MediaQuery.sizeOf(context).width <= 960 ||
                     constraints.maxWidth < 610
                 ? Column(
@@ -619,6 +631,7 @@ class QuestsScreenState extends State<QuestsScreen> {
                     key: _menu,
                     controller: q,
                     graphFocus: _graphFocus,
+                    pictures: widget.pictures,
                     onShowDetails: widget.onShowDetails,
                     child: Focus(
                       key: const ValueKey('quest-graph-focus'),
@@ -791,9 +804,10 @@ class _QuestPane extends StatelessWidget {
 }
 
 class _TraderChips extends StatefulWidget {
-  const _TraderChips({required this.controller});
+  const _TraderChips({required this.controller, required this.pictures});
 
   final QuestTreeController controller;
+  final PictureCache? pictures;
 
   @override
   State<_TraderChips> createState() => _TraderChipsState();
@@ -909,6 +923,14 @@ class _TraderChipsState extends State<_TraderChips> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (trader.id != null) ...[
+                    TraderBadge(
+                      name: trader.name,
+                      trader: q.catalogTrader(trader.id),
+                      cache: widget.pictures,
+                    ),
+                    const SizedBox(width: 6),
+                  ],
                   Text(
                     trader.name,
                     style: EmberType.label.copyWith(

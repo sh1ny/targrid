@@ -11,11 +11,15 @@ import 'package:targrid/maps/prepared_map.dart';
 import 'package:targrid/ui/ember/theme_access.dart';
 import 'package:targrid/ui/ember/ember_toggle_switch.dart';
 import 'package:targrid/ui/marker_preferences.dart';
+import 'package:targrid/ui/trader_badge.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import '../../tool/markers/icon_set.dart';
 import '../application/support/gated_database.dart';
+import '../fixtures/m1/catalog/fixture.dart';
 import '../support/map_widget_harness.dart';
 import '../support/pump_async.dart';
 import '../support/rendered_text_style.dart';
@@ -168,6 +172,7 @@ Future<_Fixture> _pump(
   bool hold = false,
   bool packFails = false,
   GatedDatabase? database,
+  http.Client? client,
 }) async {
   tester.view.physicalSize = const Size(900, 1400);
   tester.view.devicePixelRatio = 1;
@@ -183,6 +188,7 @@ Future<_Fixture> _pump(
       sourceCategory: sourceCategory,
       packFails: packFails,
       database: database,
+      client: client,
     );
     for (final key in hidden) {
       await h.services.settings.setMarker(key, false);
@@ -1150,6 +1156,50 @@ void main() {
     expect(_switchOn(tester, 'PmcExtracts'), isTrue);
     expect(_switchOn(tester, 'Hazards'), isFalse);
     expect(_shown(f, 'PmcExtracts'), isTrue);
+  });
+
+  testWidgets('All trader filters have no trader badge; named chips do', (
+    tester,
+  ) async {
+    await _pump(tester, extra: [_quest('q-prapor', 'Prapor')]);
+    Finder badgeIn(String key) => find.descendant(
+      of: find.byKey(ValueKey(key)),
+      matching: find.byType(TraderBadge),
+    );
+    expect(badgeIn('trader-chip-all'), findsNothing);
+    expect(badgeIn('trader-chip-Prapor'), findsOneWidget);
+  });
+
+  testWidgets('ambiguous trader filter names never bind to a portrait', (
+    tester,
+  ) async {
+    final wire = wireFixture();
+    wire['traders_en']['data']['trader-a Nickname'] = 'Prapor';
+    wire['traders_en']['data']['trader-b Nickname'] = 'prapor';
+    for (final id in ['trader-a', 'trader-b']) {
+      wire['traders']['data'][id]['imageLink'] =
+          'https://assets.tarkov.dev/$id.png';
+    }
+    await _pump(
+      tester,
+      extra: [_quest('q-prapor', 'Prapor')],
+      client: MockClient((req) async {
+        final value = wire[req.url.pathSegments.last];
+        return http.Response(
+          jsonEncode(value ?? {}),
+          value == null ? 404 : 200,
+        );
+      }),
+    );
+    final badge = find.descendant(
+      of: find.byKey(const ValueKey('trader-chip-Prapor')),
+      matching: find.byType(TraderBadge),
+    );
+    expect(tester.widget<TraderBadge>(badge).trader, isNull);
+    expect(
+      find.descendant(of: badge, matching: find.text('P')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('marker-preferences: Quest filter keeps tiles', (tester) async {
