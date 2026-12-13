@@ -8,7 +8,7 @@ Helps the player see which quests they can take or work on now, and find them by
 
 ### Requirement: Every quest has exactly one status group
 
-List SHALL put each quest in one of Available now, Active, Locked and Done. It SHALL preserve recorded state and source. Only M11's gates with none unchecked can confirm Available now. A recorded start takes precedence. Locked means the List cannot confirm availability, not that every gate failure is proven. Unreadable progress SHALL NOT go to the evaluator as an empty snapshot.
+List SHALL put each quest in one of Available now, Active, Locked and Done. It SHALL preserve recorded state and source. Pending or failed edits SHALL NOT count as recorded states or gates. Only M11's gates with none unchecked can confirm Available now. A recorded start takes precedence. Locked means the List cannot confirm availability, not that every gate failure is proven. Unreadable progress SHALL NOT go to the evaluator as an empty snapshot.
 
 #### Scenario: Catalog partitions once
 - **WHEN** List reads a current progress snapshot with recorded starts, finishes and unstarted quests with both passing and failing gates
@@ -77,7 +77,7 @@ With bundled Geist and Literata, List SHALL fit 960 × 720, 1,081 × 720 with th
 
 ### Requirement: Quest details show catalog pictures and recorded objectives
 
-The inspector SHALL show the selected quest's catalog picture through the shared cache while visible. List rows SHALL NOT fetch quest pictures. The inspector SHALL list catalog objectives and their recorded progress without offering objective edits or inventing counts. A Map action SHALL navigate to a known map and SHALL NOT claim there is a marker there.
+The inspector SHALL show the selected quest's catalog picture through the shared cache while visible. List rows SHALL NOT fetch quest pictures. The inspector SHALL list catalog objectives and their recorded progress without offering objective edits or inventing counts. A Map action SHALL navigate to a known map and SHALL NOT claim there is a marker there. The List row's Map button SHALL name its destination in its tooltip and accessible label, even when By map is off.
 
 #### Scenario: Recorded count and completion show next to unknowns
 - **WHEN** selected quest details have a known counter value of zero, a completed objective and an objective with no progress record
@@ -88,7 +88,9 @@ The inspector SHALL show the selected quest's catalog picture through the shared
 - **THEN** the details remain usable, the old picture does not appear on the new quest, and a hidden or rebound picture releases its lease
 
 #### Scenario: Map action with no marker on the destination
-- **WHEN** the player activates Map for a quest with a resolved map but no marker there
+- **GIVEN** a quest has a resolved map but no marker there
+- **AND** the List row's Map button names the resolved map in its tooltip and accessible label
+- **WHEN** the player activates Map for that quest
 - **THEN** the app opens that map without selecting or claiming a quest marker
 
 ### Requirement: List explains unavailable inputs

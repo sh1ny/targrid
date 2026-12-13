@@ -729,7 +729,7 @@ Two controls stay on the work screens because they belong to what is in front of
   1. a destination that names its own focus takes it (a Settings section, which the `settings-page` spec focuses; a dialog's first focus);
   2. else the opener;
   3. else the top remaining layer's default, the overlay inspector's current tab;
-  4. else the area's main region (Map canvas, Scanner answer block, Quests graph).
+  4. else the area's main region (Map canvas, Scanner answer block, or the visible Quests view).
 
   So at 960px with the inspector open: Settings' Back returns focus to the rail's Settings item; a palette item confirmed on Map, with the palette opened from inside the inspector, returns to that control; the palette's failed-source row opens Item and map data with focus on that section. Tests at 960 × 720 with the inspector open cover Settings' Back, Escape from Settings, a palette item confirmed on Map, and the failed-source row.
 - **Final fallback.** When even the compacted top bar (X11) does not fit, as in a window narrower than the test points or with enlarged text:

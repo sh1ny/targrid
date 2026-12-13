@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ByteData, FlutterError;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid/application/quest_list_session.dart';
@@ -305,6 +306,12 @@ void main() {
     expect(noMap, findsNothing);
     expect(find.text('Woods'), findsNothing);
     expect(find.text('Multiple maps'), findsNothing);
+    expect(
+      tester
+          .widget<Tooltip>(_in('quest-list-row-multi', find.byType(Tooltip)))
+          .message,
+      'Open Customs',
+    );
     final headings = find.descendant(
       of: _key('quest-list-scroll'),
       matching: find.text('Customs'),
@@ -326,6 +333,26 @@ void main() {
     expect(multi, findsOneWidget);
     expect(multiple, findsOneWidget);
     expect(noMap, findsOneWidget);
+    final semantics = tester.ensureSemantics();
+    try {
+      await tester.pump();
+      expect(find.bySemanticsLabel('Open Woods'), findsOneWidget);
+    } finally {
+      semantics.dispose();
+    }
+    final mapButton = _in(
+      'quest-list-row-multi',
+      find.widgetWithText(TextButton, 'Map'),
+    );
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: tester.getCenter(mapButton));
+    await mouse.moveTo(tester.getCenter(mapButton) + const Offset(1, 0));
+    await tester.pump(
+      Theme.of(tester.element(mapButton)).tooltipTheme.waitDuration!,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Open Woods'), findsOneWidget);
+    await mouse.removePointer();
     await tap(find.widgetWithText(FilterChip, 'Kappa only'));
     expect(multi, findsOneWidget);
     expect(multiple, findsNothing);

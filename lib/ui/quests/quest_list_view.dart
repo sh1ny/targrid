@@ -546,6 +546,18 @@ class _QuestListRowState extends State<_QuestListRow> {
     super.dispose();
   }
 
+  Widget _mapAction(QuestMap map) {
+    final label = 'Open ${map.name}';
+    return Tooltip(
+      message: label,
+      excludeFromSemantics: true,
+      child: TextButton(
+        onPressed: () => widget.onOpenMap(map.id),
+        child: Text('Map', semanticsLabel: label),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final row = widget.row;
@@ -638,11 +650,7 @@ class _QuestListRowState extends State<_QuestListRow> {
                       ],
                     ),
                   ),
-                  if (map != null)
-                    TextButton(
-                      onPressed: () => widget.onOpenMap(map.id),
-                      child: const Text('Map'),
-                    ),
+                  if (map != null) _mapAction(map),
                 ],
               ),
             ),
