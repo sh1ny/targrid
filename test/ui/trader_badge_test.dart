@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid/application/picture_cache.dart';
 import 'package:targrid/domain/local_progress.dart';
+import 'package:targrid/ui/ember/ember_tokens.dart';
 import 'package:targrid/ui/trader_badge.dart';
 import 'package:targrid_progress/targrid_progress.dart';
 
@@ -161,6 +164,66 @@ void main() {
   });
 
   for (final brightness in Brightness.values) {
+    testWidgets('recorded ring shapes and colors in $brightness', (
+      tester,
+    ) async {
+      final colors = brightness == Brightness.dark
+          ? EmberColors.dark
+          : EmberColors.light;
+      const frame = ValueKey('badge-raster');
+      for (final state in ProgressTaskStatus.values) {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(brightness: brightness),
+            home: Center(
+              child: RepaintBoundary(
+                key: frame,
+                child: SizedBox.square(
+                  dimension: 40,
+                  child: Center(
+                    child: TraderBadge(name: 'Trader', state: state),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final boundary = tester.renderObject<RenderRepaintBoundary>(
+          find.byKey(frame),
+        );
+        final pixels = (await tester.runAsync(() async {
+          final image = boundary.toImageSync(pixelRatio: 2);
+          try {
+            return await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+          } finally {
+            image.dispose();
+          }
+        }))!;
+        Color pixel(int x) {
+          final start = (62 * 80 + x * 2 + 1) * 4;
+          return Color.fromARGB(
+            pixels.getUint8(start + 3),
+            pixels.getUint8(start),
+            pixels.getUint8(start + 1),
+            pixels.getUint8(start + 2),
+          );
+        }
+
+        final fill = switch (state) {
+          ProgressTaskStatus.started => colors.ink,
+          ProgressTaskStatus.finished => colors.ok,
+          ProgressTaskStatus.failed => colors.errInk,
+        };
+        expect(pixel(35), colors.canvas, reason: 'Canvas-colored gap for $state');
+        expect(
+          pixel(29),
+          state == ProgressTaskStatus.started ? colors.canvas : fill,
+          reason: 'Left of $state',
+        );
+        expect(pixel(33), fill, reason: 'Right of $state');
+      }
+    });
+
     testWidgets('uses the real monogram font and corner ring in $brightness', (
       tester,
     ) async {

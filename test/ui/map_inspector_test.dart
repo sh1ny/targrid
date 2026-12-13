@@ -11,12 +11,17 @@ import 'package:targrid/domain/raid_panel_text_parser.dart';
 import 'package:targrid/domain/settings.dart';
 import 'package:targrid/maps/prepared_map.dart';
 import 'package:targrid/ui/map_inspector.dart';
+import 'package:targrid/ui/ember/ember_tokens.dart';
 import 'package:targrid/ui/marker_popup.dart';
 import 'package:targrid/ui/pin_editor.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
+import '../fixtures/m1/catalog/fixture.dart';
+import '../support/fake_item_icon_cache.dart';
 import '../support/map_widget_harness.dart';
 import '../support/pump_async.dart';
 import '../support/real_fonts.dart';
@@ -230,6 +235,59 @@ Future<void> _startTask(WidgetTester tester, MapWidgetHarness h) async {
 }
 
 void main() {
+  testWidgets(
+    'the animated inspector admits every visible trader portrait without scrolling',
+    (tester) async {
+      final cache = FakeItemIconCache();
+      final wire = wireFixture();
+      for (final id in ['trader-a', 'trader-b']) {
+        wire['traders']['data'][id]['imageLink'] =
+            'https://assets.tarkov.dev/$id.png';
+      }
+      await pumpMapFixture(
+        tester,
+        size: const Size(960, 720),
+        pictures: cache,
+        artwork: false,
+        extraMarkers: [
+          for (final name in ['Synthetic Alpha', 'Synthetic Beta'])
+            _questMarker(name, 'find-a', item: true)
+              ..['details'] = {
+                'quest': {'name': name, 'trader': name},
+              },
+        ],
+        client: MockClient((req) async {
+          final value = wire[req.url.pathSegments.last];
+          return http.Response(
+            jsonEncode(value ?? {}),
+            value == null ? 404 : 200,
+          );
+        }),
+      );
+      await openMapInspectorTab(tester, MapInspectorTab.markers);
+      expect(
+        cache.traderAcquires.map((acquire) => acquire.$1),
+        unorderedEquals(['trader-a', 'trader-b']),
+      );
+      final toggle = find.byKey(const Key('inspector-toggle'));
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(cache.leases.every((lease) => lease.released), isTrue);
+      cache.traderAcquires.clear();
+
+      await tester.tap(toggle);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(cache.traderAcquires, isEmpty);
+      await tester.pump(EmberMotion.panel);
+      await tester.pumpAndSettle();
+      expect(
+        cache.traderAcquires.map((acquire) => acquire.$1),
+        unorderedEquals(['trader-a', 'trader-b']),
+      );
+    },
+  );
+
   final modified = DateTime.utc(2026, 5, 1, 11, 50);
   final now = DateTime.utc(2026, 5, 1, 12);
 

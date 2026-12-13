@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:targrid/application/app_services.dart';
 import 'package:targrid/application/map_controller.dart';
+import 'package:targrid/application/picture_cache.dart';
 import 'package:targrid/data/database.dart';
 import 'package:targrid/data/raid_panel_ocr.dart';
 import 'package:targrid/domain/catalog.dart';
@@ -87,6 +88,7 @@ class MapWidgetHarness {
     BlackgridDatabase? database,
     Future<void> Function()? beforeInventoryLoad,
     http.Client? client,
+    PictureCache? pictures,
     Map<String, Object?> attribution = _fixtureAttribution,
     String? shorelineName,
     int extraFloors = 0,
@@ -164,6 +166,7 @@ class MapWidgetHarness {
           }),
       panelOcr: panelOcr,
       markerIcons: markerIcons,
+      pictures: pictures,
       scanLogDirectory: scanLogs,
       scanRuntimeDirectory: scanPorts == null ? null : r'C:\fake\bundle',
       scanTemplatesLoader: scanPorts?.loader,
@@ -351,6 +354,7 @@ Future<MapWidgetHarness> pumpMapFixture(
   BlackgridDatabase? database,
   Future<void> Function()? beforeInventoryLoad,
   http.Client? client,
+  PictureCache? pictures,
   bool autoDispose = true,
   Map<String, Object?> attribution = _fixtureAttribution,
   String? shorelineName,
@@ -377,6 +381,7 @@ Future<MapWidgetHarness> pumpMapFixture(
       database: database,
       beforeInventoryLoad: beforeInventoryLoad,
       client: client,
+      pictures: pictures,
       attribution: attribution,
       shorelineName: shorelineName,
       extraFloors: extraFloors,

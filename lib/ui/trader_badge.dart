@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart' show PaintingContext, RenderProxyBox;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid_progress/targrid_progress.dart';
@@ -41,20 +42,47 @@ class _TraderPortraitViewportState extends State<TraderPortraitViewport> {
   @override
   Widget build(BuildContext context) => _ViewportScope(
     viewport: this,
-    child: NotificationListener<ScrollMetricsNotification>(
-      onNotification: (_) {
-        _schedule();
-        return false;
-      },
-      child: NotificationListener<ScrollNotification>(
-        onNotification: (_) {
-          _schedule();
-          return false;
-        },
-        child: widget.child,
-      ),
-    ),
+    child: _TrackComposition(onFrame: _schedule, child: widget.child),
   );
+}
+
+// A retained layer can move or be clipped without laying out or repainting
+// its child. Observe composition once for the surface, not once per badge.
+class _TrackComposition extends SingleChildRenderObjectWidget {
+  const _TrackComposition({required this.onFrame, required super.child});
+
+  final VoidCallback onFrame;
+
+  @override
+  _CompositionObserver createRenderObject(BuildContext context) =>
+      _CompositionObserver(onFrame);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _CompositionObserver renderObject,
+  ) => renderObject.onFrame = onFrame;
+}
+
+class _CompositionObserver extends RenderProxyBox {
+  _CompositionObserver(this.onFrame);
+
+  VoidCallback onFrame;
+  VoidCallback? _unsubscribe;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    _unsubscribe?.call();
+    _unsubscribe = context.addCompositionCallback((_) => onFrame());
+    super.paint(context, offset);
+  }
+
+  @override
+  void detach() {
+    _unsubscribe?.call();
+    _unsubscribe = null;
+    super.detach();
+  }
 }
 
 class _ViewportScope extends InheritedWidget {

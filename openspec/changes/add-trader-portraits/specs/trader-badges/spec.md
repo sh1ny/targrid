@@ -52,7 +52,7 @@ Portrait-enabled badges SHALL use only the displayed trader's catalog portrait t
 
 ### Requirement: A badge ring describes a known quest state
 
-In the selected quest inspector, node menu header and Map checklist, a badge for a quest with recorded state SHALL show that state's ring, and the same quest's details SHALL show the state as a written word. The Map checklist SHALL write “Started” on the trader line. Trader-only controls and tree nodes SHALL NOT show a ring. Missing recorded state SHALL NOT be interpreted as available or locked.
+The selected quest inspector, node menu and Map checklist SHALL pair a badge ring with the recorded quest state in words. The checklist SHALL write "Started" on the trader line. Trader-only badges and quests without a recorded state SHALL NOT show a ring. Active/Done labels and Available/Locked rings wait for `add-quest-list-view`; missing state does not imply availability or a lock. Tree node badges and rings wait for `redesign-quest-tree`.
 
 #### Scenario: The quest has a recorded state
 - **WHEN** one of those surfaces shows a quest with an identified trader and a recorded Started, Finished or Failed state

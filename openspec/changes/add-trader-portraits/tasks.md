@@ -7,13 +7,13 @@
 | Trader identity has a stable badge | Catalog portrait is displayed | `test/ui/trader_badge_test.dart` | portrait replaces initials at the same size | green |
 | Trader identity has a stable badge | Portrait cannot be shown | `test/ui/trader_badge_test.dart` | missing and undecodable portraits leave initials | green |
 | Trader identity has a stable badge | No specific trader | `test/ui/marker_preferences_test.dart` | All trader filters have no trader badge; named chips do | green |
-| Portraits follow picture-cache policy | Trader becomes visible | `test/ui/trader_badge_test.dart` | entering the viewport acquires the catalog trader | green |
+| Portraits follow picture-cache policy | Trader becomes visible | `test/ui/trader_badge_test.dart`, `test/ui/map_inspector_test.dart` | entering the viewport acquires the catalog trader; the animated inspector admits every visible trader portrait without scrolling | green |
 | Portraits follow picture-cache policy | Palette lists a trader whose portrait is not cached | `test/ui/command_palette_test.dart` | named quest results show initials without acquiring a portrait | green |
 | Portraits follow picture-cache policy | Palette lists a quest without a trader | `test/ui/command_palette_test.dart` | Other is not a trader badge | green |
 | Portraits follow picture-cache policy | Trader is outside the shown surface | `test/ui/trader_badge_test.dart`, `test/ui/quests/quests_screen_test.dart` | clipped badges acquire nothing; Progress hides Tree leases and Tree uses the current mode link | green |
 | Portraits follow picture-cache policy | Layout moves a badge without scrolling | `test/ui/trader_badge_test.dart` | relayout acquires and releases without scrolling | green |
 | Portraits follow picture-cache policy | The shown trader changes during a download | `test/ui/trader_badge_test.dart` | hide and rebind release old work without serving late results | green |
-| A badge ring describes a known quest state | The quest has a recorded state | `test/ui/quests/quests_screen_test.dart`, `test/ui/map_quests_section_test.dart` | recorded quest rings keep written state labels; the Map checklist names the Started state beside the trader badge | green |
+| A badge ring describes a known quest state | The quest has a recorded state | `test/ui/trader_badge_test.dart`, `test/ui/quests/quests_screen_test.dart`, `test/ui/map_quests_section_test.dart` | recorded ring shapes and colors; recorded quest rings keep written state labels; the Map checklist names the Started state beside the trader badge | green |
 | A badge ring describes a known quest state | The badge has no known quest state | `test/ui/quests/quests_screen_test.dart` | recorded quest rings keep written state labels; Progress hides Tree leases and Tree uses the current mode link | green |
 
 ## 1. Badge and visible picture work

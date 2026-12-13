@@ -80,17 +80,18 @@ void main() {
       final inspector = find.byKey(const ValueKey('quest-inspector'));
       final ring = find.byKey(const ValueKey('trader-badge-ring'));
       expect(find.descendant(of: inspector, matching: ring), findsNothing);
-      await tester.runAsync(
-        () => mark(h, 'quality', ProgressTaskStatus.finished),
-      );
+      final (state, word) = width == 1081
+          ? (ProgressTaskStatus.failed, 'Failed')
+          : (ProgressTaskStatus.finished, 'Finished');
+      await tester.runAsync(() => mark(h, 'quality', state));
       await tester.pumpAndSettle();
       expect(find.descendant(of: inspector, matching: ring), findsOneWidget);
       expect(
-        find.descendant(of: inspector, matching: find.text('Finished')),
+        find.descendant(of: inspector, matching: find.text(word)),
         findsWidgets,
       );
       await rightClick(tester, node('quality'));
-      expect(find.text('Finished · Set by hand'), findsWidgets);
+      expect(find.text('$word · Set by hand'), findsWidgets);
       expect(ring, findsNWidgets(2));
       expect(tester.takeException(), isNull);
     });
