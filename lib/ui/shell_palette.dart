@@ -3,10 +3,7 @@ part of 'shell.dart';
 extension _PaletteFrame on _BlackgridShellState {
   bool get _frameRouteCurrent => ModalRoute.of(context)?.isCurrent ?? true;
 
-  bool get _frameMenuOpen =>
-      (_area == 0 && _mapWorkspace.currentState?.menuOpen == true) ||
-      (_area == _BlackgridShellState._questsArea &&
-          _questScreen.currentState?.menuOpen == true);
+  bool get _frameMenuOpen => _area.menuOpen(this);
 
   bool get _canOpenFloat =>
       _windowFocused &&
@@ -23,29 +20,18 @@ extension _PaletteFrame on _BlackgridShellState {
     final bindings = widget.services.settings.settings.mapShortcuts;
     return [
       for (final item in _RailItem.values)
-        if (!item.comingLater &&
-            item != _RailItem.whatsNew &&
+        if (item.inPalette &&
             !(item == _RailItem.settings && _settings != null))
           (
             id: item.name,
             label: item.label,
-            keycap: switch (item) {
-              _RailItem.map => '1',
-              _RailItem.scanner => '2',
-              _RailItem.quests => '4',
-              _RailItem.settings => ',',
-              _ => null,
-            },
-            area: switch (item) {
-              _RailItem.stats || _RailItem.import =>
-                _settings == null ? _areaName(_area) : 'Settings',
-              _ => null,
-            },
+            keycap: item.keycap,
+            area: item.showUtility == null ? null : _currentRail.label,
           ),
       if (_settings == null)
         (id: 'inspector', label: 'Inspector', keycap: 'I', area: null),
       if (_uncoveredArea &&
-          _area == _BlackgridShellState._questsArea &&
+          _area == _Workspace.quests &&
           widget.services.questTree.areaState is QuestReady)
         (
           id: 'questSearch',
@@ -53,7 +39,7 @@ extension _PaletteFrame on _BlackgridShellState {
           keycap: 'Ctrl F',
           area: null,
         ),
-      if (_uncoveredArea && _area == 0 && map != null)
+      if (_uncoveredArea && _area == _Workspace.map && map != null)
         for (final action in MapCanvasCommand.values)
           if (map.canRun(action))
             (
@@ -125,6 +111,11 @@ extension _PaletteFrame on _BlackgridShellState {
       pageBuilder: (context, _, _) => ShortcutsSheet(
         settings: widget.services.settings,
         hasViewFocus: () => _windowFocused,
+        areaShortcuts: [
+          for (final item in _RailItem.values)
+            if (item.keycap case final keycap? when !item.comingLater)
+              (item.label, keycap),
+        ],
       ),
     );
     if (!mounted) return;
@@ -141,11 +132,13 @@ extension _PaletteFrame on _BlackgridShellState {
     switch (id.group) {
       case PaletteGroup.items:
         final item = services.catalog.snapshot!.items[id.value]!;
-        if (_settings != null || _area != 0) _selectArea(1);
+        if (_settings != null || _area != _Workspace.map) {
+          _selectArea(_Workspace.scanner);
+        }
         _restoreFocus(opener);
         unawaited(services.selection.selectManual(item));
       case PaletteGroup.quests:
-        _selectArea(_BlackgridShellState._questsArea);
+        _selectArea(_Workspace.quests);
         _questScreen.currentState?.openQuest(id.value);
         if (_isOverlay && _inspectorOpen) _setInspectorOpen(false);
         _restoreFocus(null, quest: id.value);
@@ -172,7 +165,7 @@ extension _PaletteFrame on _BlackgridShellState {
             returnTarget?.hasFocus == false) {
           return;
         }
-        _selectArea(0);
+        _selectArea(_Workspace.map);
         if (_isOverlay && _inspectorOpen) _setInspectorOpen(false);
         _restoreFocus(null, destination: _mapCanvasFocus);
       case PaletteGroup.commands:
@@ -193,7 +186,7 @@ extension _PaletteFrame on _BlackgridShellState {
     } else {
       final rail = _RailItem.values.byName(id);
       _railAction(rail, opener ?? _searchOpener);
-      if (rail != _RailItem.stats && rail != _RailItem.import) {
+      if (rail.showUtility == null) {
         _restoreFocus(opener, inSettings: true);
       }
     }

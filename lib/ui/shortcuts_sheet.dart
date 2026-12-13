@@ -15,6 +15,7 @@ class ShortcutsSheet extends StatelessWidget {
     super.key,
     required this.settings,
     required this.hasViewFocus,
+    required this.areaShortcuts,
   });
 
   /// Publishes committed settings; pending dropdown values are not listed.
@@ -22,6 +23,9 @@ class ShortcutsSheet extends StatelessWidget {
 
   /// Whether this window may handle Escape.
   final bool Function() hasViewFocus;
+
+  /// The available keyed areas, in rail order.
+  final Iterable<(String, String)> areaShortcuts;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -98,12 +102,9 @@ class ShortcutsSheet extends StatelessWidget {
                           key: const Key('shortcuts-list'),
                           child: LayoutBuilder(
                             builder: (context, constraints) {
-                              final frame = _group(context, 'Window', const [
+                              final frame = _group(context, 'Window', [
                                 ('Search', 'Ctrl K'),
-                                ('Map', '1'),
-                                ('Scanner', '2'),
-                                ('Quests', '4'),
-                                ('Settings', ','),
+                                ...areaShortcuts,
                                 ('Inspector', 'I'),
                                 ('Shortcuts', '?'),
                                 ('Find in Quests', 'Ctrl F'),

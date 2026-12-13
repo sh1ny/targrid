@@ -55,7 +55,37 @@ void main() {
             find.descendant(of: rail, matching: find.byType(Tooltip)),
           )
           .map((tooltip) => tooltip.message),
-      contains('Map (1)'),
+      [
+        'Map (1)',
+        'Scanner (2)',
+        'Market, coming later',
+        'Quests (4)',
+        'Hideout, coming later',
+        'Loadout, coming later',
+        'Stats',
+        'Import',
+        "What's new",
+        'Settings (,)',
+      ],
+    );
+    expect(
+      tester
+          .widgetList<Icon>(
+            find.descendant(of: rail, matching: find.byType(Icon)),
+          )
+          .map((icon) => icon.icon),
+      [
+        Icons.map_outlined,
+        Icons.center_focus_weak,
+        Icons.storefront_outlined,
+        Icons.account_tree_outlined,
+        Icons.house_outlined,
+        Icons.backpack_outlined,
+        Icons.bar_chart,
+        Icons.file_open_outlined,
+        Icons.new_releases_outlined,
+        Icons.settings_outlined,
+      ],
     );
     expect(key('nav-map').hitTestable(), findsOneWidget);
     expect(find.byTooltip('Inspector (I)').hitTestable(), findsOneWidget);
@@ -85,8 +115,14 @@ void main() {
     expect(find.byType(ScannerScreen), findsOneWidget);
     await press(tester, LogicalKeyboardKey.digit4);
     expect(find.byType(QuestsScreen), findsOneWidget);
-    await press(tester, LogicalKeyboardKey.digit3);
-    expect(find.byType(QuestsScreen), findsOneWidget);
+    for (final reserved in [
+      LogicalKeyboardKey.digit3,
+      LogicalKeyboardKey.digit5,
+      LogicalKeyboardKey.digit6,
+    ]) {
+      await press(tester, reserved);
+      expect(find.byType(QuestsScreen), findsOneWidget);
+    }
 
     void setViewFocus(ViewFocusState state) =>
         tester.binding.handleViewFocusChanged(
@@ -140,6 +176,32 @@ void main() {
     expect(selected.flagsCollection.isSelected, Tristate.isTrue);
     expect(key('quest-progress'), findsNothing);
     semantics.dispose();
+  });
+
+  testWidgets('compact Quests menu remembers Progress across navigation', (
+    tester,
+  ) async {
+    await tester.runAsync(loadRealFonts);
+    await pumpM1(tester, size: const Size(400, 720));
+    await press(tester, LogicalKeyboardKey.digit4);
+    final menu = key('quest-view-menu');
+    Finder menuLabel(String label) =>
+        find.descendant(of: menu, matching: find.text(label));
+    expect(menuLabel('Tree'), findsOneWidget);
+    await tester.tap(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Progress').hitTestable());
+    await tester.pumpAndSettle();
+    expect(menuLabel('Progress'), findsOneWidget);
+    expect(key('quest-progress'), findsOneWidget);
+    await press(tester, LogicalKeyboardKey.digit2);
+    await press(tester, LogicalKeyboardKey.digit4);
+    expect(menuLabel('Progress'), findsOneWidget);
+    await press(tester, LogicalKeyboardKey.comma);
+    expect(find.byType(SettingsPage), findsOneWidget);
+    await press(tester, LogicalKeyboardKey.escape);
+    expect(menuLabel('Progress'), findsOneWidget);
+    expect(key('quest-progress'), findsOneWidget);
   });
 
   testWidgets('Markers survives inspector close and area switch', (
