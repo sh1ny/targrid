@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/local_progress.dart';
 import 'package:targrid/domain/local_progress_store.dart';
+import 'package:targrid/ui/ember/progress_bar.dart';
+import 'package:targrid/ui/ember/theme_access.dart';
 import 'package:targrid_progress/targrid_progress.dart';
 
 import '../../support/m1_widget_harness.dart';
@@ -38,6 +40,11 @@ final _viewport = find.byKey(const ValueKey('quest-viewport'));
 Finder _inProgress(String text) =>
     find.descendant(of: _pane, matching: find.text(text));
 
+Finder _goalBar(String name) => find.descendant(
+  of: find.byKey(ValueKey('quest-progress-goal-$name')),
+  matching: find.byType(EmberProgressBar),
+);
+
 Future<void> _progress(WidgetTester tester) async {
   await tester.tap(find.byKey(const ValueKey('quest-view-progress')));
   await tester.pumpAndSettle();
@@ -46,6 +53,16 @@ Future<void> _progress(WidgetTester tester) async {
 
 Future<void> _tree(WidgetTester tester) async {
   await tester.tap(find.byKey(const ValueKey('quest-view-tree')));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _showFence(WidgetTester tester) async {
+  final scroll = find.byKey(const ValueKey('quest-progress-scroll'));
+  await tester.scrollUntilVisible(
+    find.byKey(const ValueKey('quest-progress-trader-fence')),
+    140,
+    scrollable: find.descendant(of: scroll, matching: find.byType(Scrollable)),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -115,6 +132,114 @@ ScrollPosition _horizontal(WidgetTester tester) => tester
     .position;
 
 void main() {
+  testWidgets('goal cards show partial and complete recorded quest counts', (
+    tester,
+  ) async {
+    final rig = _rig();
+    await tester.runAsync(() async {
+      await rig.start(
+        questSnapshot(
+          traders: [_fence],
+          tasks: [
+            for (var i = 0; i < 4; i++)
+              quest('q$i', trader: 'fence', kappa: true, lightkeeper: false),
+            for (var i = 0; i < 2; i++)
+              quest('lk$i', trader: 'fence', kappa: false, lightkeeper: true),
+          ],
+        ),
+        attach: true,
+      );
+      for (final id in ['q0', 'lk0', 'lk1']) {
+        await mark(rig, id, ProgressTaskStatus.finished);
+      }
+    });
+    await pumpQuests(tester, rig.quests);
+    await _progress(tester);
+
+    expect(_inProgress('1 of 4 listed quests finished'), findsOneWidget);
+    expect(_inProgress('2 of 2 required quests finished'), findsOneWidget);
+    final kappa = tester.widget<EmberProgressBar>(_goalBar('Kappa'));
+    final lightkeeper = tester.widget<EmberProgressBar>(
+      _goalBar('Lightkeeper'),
+    );
+    expect((kappa.done, kappa.total, kappa.headline), (1, 4, true));
+    expect(
+      (lightkeeper.done, lightkeeper.total, lightkeeper.allowComplete),
+      (2, 2, true),
+    );
+  });
+
+  testWidgets('unchecked flags keep a full Kappa bar neutral', (tester) async {
+    final rig = _rig();
+    await tester.runAsync(() async {
+      await rig.start(_snapshot(), attach: true);
+      await mark(rig, 'a', ProgressTaskStatus.finished);
+    });
+    await pumpQuests(tester, rig.quests);
+    await _progress(tester);
+
+    expect(_inProgress('1 of 1 listed quests finished'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('quest-progress-goal-Kappa')),
+        matching: find.text('1 unchecked'),
+      ),
+      findsOneWidget,
+    );
+    final kappa = tester.widget<EmberProgressBar>(_goalBar('Kappa'));
+    expect((kappa.done, kappa.total, kappa.allowComplete), (1, 1, false));
+  });
+
+  for (final unreadable in [false, true]) {
+    testWidgets(
+      'unknown, unavailable and zero totals do not paint a goal bar ($unreadable)',
+      (tester) async {
+        final store = QuestWidgetDatabase();
+        final rig = _rig(database: store);
+        final data = unreadable
+            ? _snapshot()
+            : questSnapshot(
+                traders: [_fence],
+                tasks: [
+                  quest('a', trader: 'fence', kappa: false, lightkeeper: false),
+                ],
+              );
+        await tester.runAsync(() async {
+          await rig.start(data, attach: !unreadable);
+          if (unreadable) {
+            await rig.newWipe();
+            store.readFailure = const ProgressStorageFailure('Read failed.');
+            rig.manual.attach();
+            await rig.when(() => rig.manual.progressUnavailableReason != null);
+          }
+        });
+        await pumpQuests(tester, rig.quests);
+        await _progress(tester);
+
+        expect(
+          _inProgress(
+            unreadable
+                ? 'Finished quests unknown · 1 listed quests'
+                : '0 of 0 listed quests finished',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          _inProgress(
+            unreadable
+                ? 'Finished quests unknown · 1 required quests'
+                : 'Requirements unavailable for this mode',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: _pane, matching: find.byType(EmberProgressBar)),
+          findsNothing,
+        );
+      },
+    );
+  }
+
   testWidgets(
     'Seasonal goals explain missing requirements and count only Kappa finishes',
     (tester) async {
@@ -333,7 +458,8 @@ void main() {
       expect(_inProgress('1 of 8 listed quests finished'), findsOneWidget);
       expect(_inProgress('1 of 1 required quests finished'), findsOneWidget);
       expect(_inProgress('7 unchecked'), findsOneWidget);
-      expect(_inProgress('Current loyalty: 0'), findsOneWidget);
+      await _showFence(tester);
+      expect(_inProgress('LL0'), findsOneWidget);
 
       await _tree(tester);
       expect(rig.quests.selectedId, 'q0');
@@ -341,6 +467,77 @@ void main() {
       expect(_horizontal(tester).pixels, offset);
     },
   );
+
+  testWidgets('loyalty pips use catalog ranks without guessing unknown ranks', (
+    tester,
+  ) async {
+    final rig = _rig();
+    await tester.runAsync(() async {
+      await rig.start(
+        questSnapshot(
+          traders: [
+            CatalogTraderLevels(
+              id: 'fence',
+              name: 'Fence',
+              levels: [0, 2, 4],
+              levelRequirements: const {
+                2: (playerLevel: 15, standing: 0.2, commerce: null),
+              },
+            ),
+            CatalogTraderLevels(id: 'missing', name: 'No rank', levels: [1, 2]),
+          ],
+          tasks: [quest('a', trader: 'fence')],
+        ),
+        attach: true,
+      );
+      await _recordLoyalty(rig, 0);
+    });
+    await pumpQuests(tester, rig.quests);
+    await _progress(tester);
+
+    final fence = find.byKey(const ValueKey('quest-progress-trader-fence'));
+    final missing = find.byKey(const ValueKey('quest-progress-trader-missing'));
+    expect(
+      find.descendant(of: fence, matching: find.text('LL0')),
+      findsOneWidget,
+    );
+    expect(_inProgress('Next loyalty: 2'), findsOneWidget);
+    expect(_inProgress('Player level: 15'), findsOneWidget);
+    expect(_inProgress('Standing: 0.20 · Unchecked'), findsOneWidget);
+    final colors = tester.element(fence).ember;
+    for (final (rank, fill) in [
+      (0, colors.inkSecondary),
+      (2, colors.press),
+      (4, colors.press),
+    ]) {
+      final pip = find.descendant(
+        of: fence,
+        matching: find.byKey(ValueKey('quest-progress-pip-$rank')),
+      );
+      expect(
+        (tester.widget<DecoratedBox>(pip).decoration as BoxDecoration).color,
+        fill,
+      );
+    }
+    expect(
+      find.descendant(of: missing, matching: find.text('Unknown')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: missing,
+        matching: find.byKey(const ValueKey('quest-progress-pip-1')),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: missing,
+        matching: find.textContaining('Next loyalty:'),
+      ),
+      findsNothing,
+    );
+  });
 
   testWidgets(
     'lists next player level and standing, never spending or a standing input',
@@ -350,6 +547,7 @@ void main() {
       await pumpQuests(tester, rig.quests);
       await tester.runAsync(() => _recordLoyalty(rig, 0));
       await _progress(tester);
+      await _showFence(tester);
       expect(_inProgress('Next loyalty: 1'), findsOneWidget);
       expect(_inProgress('Player level: 15'), findsOneWidget);
       expect(_inProgress('Standing: 0.20 · Unchecked'), findsOneWidget);
@@ -376,13 +574,14 @@ void main() {
     await tester.runAsync(() => rig.start(_snapshot(), attach: true));
     await pumpQuests(tester, rig.quests);
     await _progress(tester);
-    expect(_inProgress('Current loyalty: Unknown'), findsOneWidget);
+    await _showFence(tester);
+    expect(_inProgress('Unknown'), findsOneWidget);
     expect(_inProgress('Next loyalty: 1'), findsNothing);
     expect(_inProgress('No next loyalty level'), findsNothing);
 
     await tester.runAsync(() => _recordLoyalty(rig, 2));
     await tester.pumpAndSettle();
-    expect(_inProgress('Current loyalty: 2'), findsOneWidget);
+    expect(_inProgress('LL2'), findsOneWidget);
     expect(_inProgress('No next loyalty level'), findsOneWidget);
     expect(
       find.descendant(of: _pane, matching: find.textContaining('Standing:')),
@@ -402,8 +601,9 @@ void main() {
     });
     await pumpQuests(tester, rig.quests);
     await _progress(tester);
-    expect(_inProgress('Current loyalty: 0'), findsOneWidget);
     expect(_inProgress('1 of 1 listed quests finished'), findsOneWidget);
+    await _showFence(tester);
+    expect(_inProgress('LL0'), findsOneWidget);
     await _tapAccess(tester, rig, _accessBox);
     expect(tester.widget<CheckboxListTile>(_accessBox).value, isTrue);
 
@@ -417,8 +617,9 @@ void main() {
     });
     addTearDown(read.release);
     await tester.pump();
-    expect(_inProgress('Current loyalty: 0'), findsNothing);
-    expect(_inProgress('Current loyalty: Unknown'), findsOneWidget);
+    await _showFence(tester);
+    expect(_inProgress('LL0'), findsNothing);
+    expect(_inProgress('Unknown'), findsOneWidget);
     expect(_inProgress('1 of 1 listed quests finished'), findsNothing);
     expect(tester.widget<CheckboxListTile>(_accessBox).value, isFalse);
     expect(tester.widget<CheckboxListTile>(_accessBox).onChanged, isNull);
@@ -559,7 +760,8 @@ void main() {
     await _progress(tester);
     expect(_inProgress('0 of 1 listed quests finished'), findsOneWidget);
     expect(_inProgress('0 of 1 required quests finished'), findsOneWidget);
-    expect(_inProgress('Current loyalty: 0'), findsOneWidget);
+    await _showFence(tester);
+    expect(_inProgress('LL0'), findsOneWidget);
   });
 
   for (final cycle in [false, true]) {
@@ -589,7 +791,8 @@ void main() {
         );
         expect(tester.widget<CheckboxListTile>(_accessBox).onChanged, isNull);
         expect(_inProgress('1 unchecked'), findsNWidgets(2));
-        expect(_inProgress('Current loyalty: Unknown'), findsOneWidget);
+        await _showFence(tester);
+        expect(_inProgress('Unknown'), findsOneWidget);
         expect(
           _inProgress('Check Local progress in Settings.'),
           findsOneWidget,
@@ -599,41 +802,47 @@ void main() {
     );
   }
 
-  testWidgets(
-    'standing stays unchecked for zero, unknown, and a set Fence cooldown reputation',
-    (tester) async {
-      final app = await pumpM1(tester);
-      await installQuestCatalog(
-        tester,
-        app,
-        questSnapshot(
-          traders: [
-            _fence,
-            CatalogTraderLevels(
-              id: 'missing',
-              name: 'Missing threshold',
-              levels: [1, 2],
-            ),
-          ],
-          tasks: [quest('a', trader: 'fence')],
-        ),
+  testWidgets('next loyalty keeps known, zero and unknown standing unchecked', (
+    tester,
+  ) async {
+    final app = await pumpM1(tester);
+    await installQuestCatalog(
+      tester,
+      app,
+      questSnapshot(
+        traders: [
+          _fence,
+          CatalogTraderLevels(
+            id: 'missing',
+            name: 'Missing threshold',
+            levels: [1, 2],
+          ),
+        ],
+        tasks: [quest('a', trader: 'fence')],
+      ),
+    );
+    await pumpUntilComplete(tester, () async {
+      expect(
+        await app.services.settings.setFenceReputation(GameMode.pvp, 6),
+        isTrue,
       );
-      await pumpUntilComplete(tester, () async {
-        expect(
-          await app.services.settings.setFenceReputation(GameMode.pvp, 6),
-          isTrue,
-        );
-        await app.services.manualProgress.setLoyalty('fence', 1);
-        await app.services.manualProgress.setLoyalty('missing', 1);
-        await app.services.localProgress.settled;
-      });
-      await tester.tap(find.byKey(const ValueKey('nav-quests')));
-      await tester.pumpAndSettle();
-      await _progress(tester);
-      expect(_inProgress('Standing: 0.00 · Unchecked'), findsOneWidget);
-      expect(_inProgress('Standing: Unknown · Unchecked'), findsOneWidget);
-    },
-  );
+      await app.services.manualProgress.setLoyalty('fence', 1);
+      await app.services.manualProgress.setLoyalty('missing', 1);
+      await app.services.localProgress.settled;
+    });
+    await tester.tap(find.byKey(const ValueKey('nav-quests')));
+    await tester.pumpAndSettle();
+    await _progress(tester);
+    expect(_inProgress('Standing: 0.00'), findsOneWidget);
+    expect(_inProgress('Standing: Unknown'), findsOneWidget);
+    expect(_inProgress('Unchecked'), findsNWidgets(2));
+    expect(
+      _inProgress(
+        "Standing is unchecked because the game logs don't record it.",
+      ),
+      findsOneWidget,
+    );
+  });
 
   testWidgets('Ctrl F on Progress returns to Tree and focuses search', (
     tester,
