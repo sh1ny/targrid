@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:targrid/application/catalog_controller.dart';
 import 'package:targrid/application/local_progress_access.dart';
 import 'package:targrid/application/manual_progress_controller.dart';
+import 'package:targrid/application/picture_cache.dart';
 import 'package:targrid/application/progress_reader.dart';
 import 'package:targrid/data/quest_corrections.dart';
 import 'package:targrid/domain/catalog.dart';
@@ -11,11 +12,15 @@ import 'package:targrid/domain/local_progress_store.dart';
 import 'package:targrid/domain/progress_wipe_store.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
 import 'package:targrid/ui/map_quests_section.dart';
+import 'package:targrid/ui/trader_badge.dart';
 import 'package:targrid_progress/targrid_progress.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/fake_item_icon_cache.dart';
+
 const _mode = GameMode.pvp;
+const _praporPortrait = 'https://assets.tarkov.dev/prapor.png';
 
 ProgressTarget _taskState(String id) => ProgressTarget(
   kind: ProgressEntityKind.task,
@@ -37,7 +42,11 @@ class _Catalog extends ChangeNotifier implements ProgressCatalogSource {
           tasks: tasks,
           stations: const [],
           traders: [
-            CatalogTraderLevels(id: 'prapor', name: 'Prapor'),
+            CatalogTraderLevels(
+              id: 'prapor',
+              name: 'Prapor',
+              portraitLink: _praporPortrait,
+            ),
             CatalogTraderLevels(id: 'mechanic', name: 'Mechanic'),
           ],
         ),
@@ -278,6 +287,7 @@ Future<void> _pump(
   WidgetTester tester,
   _Rig rig, {
   Map<String, Set<String>>? objectivesByTask,
+  PictureCache? pictures,
 }) async {
   tester.view.physicalSize = const Size(800, 2000);
   tester.view.devicePixelRatio = 1;
@@ -291,6 +301,7 @@ Future<void> _pump(
         body: SingleChildScrollView(
           child: QuestsSection(
             controller: rig.controller,
+            pictures: pictures,
             objectivesByTask:
                 objectivesByTask ??
                 {
@@ -316,6 +327,28 @@ bool _done(WidgetTester tester, String task, String id) => find
     .isNotEmpty;
 
 void main() {
+  testWidgets(
+    'the Map checklist names the Started state and requests its trader portrait',
+    (tester) async {
+      final rig = _Rig()..start('alpha');
+      final cache = FakeItemIconCache();
+      await _pump(tester, rig, pictures: cache);
+      expect(cache.traderAcquires, [('prapor', _praporPortrait)]);
+      final row = find.byKey(const ValueKey('quest-task-alpha'));
+      expect(
+        find.descendant(of: row, matching: find.byType(TraderBadge)),
+        findsOneWidget,
+      );
+      expect(_within(row, 'Started'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.byKey(const ValueKey('trader-badge-ring')),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
   testWidgets('a bound map with no matches does not fall back to other maps', (
     tester,
   ) async {

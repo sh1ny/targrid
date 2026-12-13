@@ -415,7 +415,7 @@ A near-monochrome stack of warm-neutral greys with a single ember-amber accent; 
 - **Prose** (`prose`): a half-step softer than Ink, only for long-form serif text, to cut glare.
 
 ### Status
-- **Saved Green** (`ok`): the saved-state dot only.
+- **Saved Green** (`ok`): the saved-state dot and Targrid's Available and Done trader badge rings (X24).
 - **Warm Warning** (`warn-bg`, `warn-line`, `warn-ink`, `warn-strong`): conflicts and things that need a look.
 - **Soft Error** (`err-bg`, `err-line`, `err-ink`): failed saves, unreadable records, validation errors.
 
@@ -689,7 +689,7 @@ Two controls stay on the work screens because they belong to what is in front of
 - If scrolling would hide the focused floor, move focus to a row still in view without selecting it. When an explicitly collapsed rail grows tall enough to enable Expand, move focus from the stepper to Expand.
 - **Floor following.** Where height data exists, use the ink switch below the header with a status of Following you, Waiting for a position, or Off. Mark the resolved player floor `You` whether Auto is on or off. Page Up / Page Down step to one adjacent floor, A toggles Auto, and F focuses the current row or Expand. The list has one Tab stop; Up / Down and Home / End select on Icebreaker and move focus on additive maps, where Enter or Space activates the row. Escape returns focus to the map before it clears a map selection.
 - **Marker group chips.** In Markers, the read-only marker summary stays first if the selected marker has no room for a bubble. Next comes "One click per group. Detail filters are below." and a wrapping chip for each group with a detail row, in the same order as the rows. A chip counts the group's markers on the current map across all floors, whether they are visible or match the search. Yours counts saved pins. Use tabular Geist and grouped digits in Ink Tertiary for the count. A chip is pressed when every category in its group is on; a press turns them all off. If any category is off, pressing the chip turns them all on. The pressed label uses Ember Text. The chip announces its name, count, pressed and enabled state. One save changes only the group's categories on this map. During a save, the Markers switches and chips stay editable and show the latest choice for each setting. Show all and Hide all also stay enabled. The canvas uses the saved filters. Leaving and reopening Markers shows the saved choices without canceling edits. A failed edit falls back to the last saved value if there is no newer choice for that setting.
-- **Detail filters.** Below the chips, "Find markers" (comma means OR; markers that do not match are dimmed, not hidden), "Quest name contains", and one quest trader chip per trader plus All. Below them, "Show all" and "Hide all", then every marker type by group (Extracts, Quests, Danger, Bosses, Spawns, Loot, Utility, Yours). Each row is 30px: the type's badge (ADR-0023's glyph in its role colour on the badge background, the same drawing as on the map), its name, its count on this map, and a `toggle-switch` on the right. A type that is off dims its badge and name.
+- **Detail filters.** Below the chips, "Find markers" (comma means OR; markers that do not match are dimmed, not hidden), "Quest name contains", and one quest trader chip per trader (X24), plus a text-only All. Below them, "Show all" and "Hide all", then every marker type by group (Extracts, Quests, Danger, Bosses, Spawns, Loot, Utility, Yours). Each row is 30px: the type's badge (ADR-0023's glyph in its role colour on the badge background, the same drawing as on the map), its name, its count on this map, and a `toggle-switch` on the right. A type that is off dims its badge and name.
 - **Toggle switch** (`toggle-switch`, `toggle-switch-on`). A 28 × 16px pill track with a 12px knob. Off is a Hairline Strong track with an Ink Tertiary knob; on is an Ink Secondary track with a Canvas knob. The switch uses ink, not Ember. The whole row is the press target. Settings rows use the same switch.
 
 ### X14. History rows with pictures
@@ -703,7 +703,7 @@ Two controls stay on the work screens because they belong to what is in front of
 
 **In Ember's idiom.**
 
-- **Toolbar.** Trader chips wrap above the graph. The current chip uses Lifted Card, an Ink Secondary border and semibold text. "Find quest or reward item" sits at the end at 280px wide. At 960px it moves below the chips. Ctrl F focuses this field only in Quests, with Settings closed. A reward pick puts a neutral box-and-× chip above the pane and shows a match count on each trader chip that has matches.
+- **Toolbar.** Trader chips with X24 badges wrap above the graph. The current chip uses Lifted Card, an Ink Secondary border and semibold text. "Find quest or reward item" sits at the end at 280px wide. At 960px it moves below the chips. Ctrl F focuses this field only in Quests, with Settings closed. A reward pick puts a neutral box-and-× chip above the pane and shows a match count on each trader chip that has matches.
 - **Pane.** The Panel header names the trader in Literata Title and shows counts and a legend. Chains go left to right in unlock order, with the largest chain first. Quests without links in this view go in a wrapping Standalone grid. The graph scrolls in both directions; the grid wraps to the pane width.
 - **Nodes.** Each node is 188px wide, at least 44px tall, with an 8px radius and up to two lines of Geist 600 at 12.5px. Unknown uses a dashed ring, Started a half circle, Finished a filled check and receded ink, and Failed an error × and error border. A prerequisite from another trader uses a dashed border and puts the trader above the one-line quest name. A neutral box badge shows the total reward amount (`×?` when any amount is unknown).
 - **Selection and focus.** Only the selected node uses Ember Glow fill and a 3px inset Ember edge. Path nodes use a 1px Ember Thread border; the 2px focus outline at a 2px offset is separate. The selected path dims nodes outside it to 32% and edges to 45%. Without a selection, a reward filter dims nodes that do not match and edges that do not join two matches. Rewards stay badged when a path is selected.
@@ -843,7 +843,7 @@ Two controls stay on the work screens because they belong to what is in front of
   - Each group shows at most 8 rows and ends with a "Show all N" row when it has more. It is a row like the others, reached with Up and Down. Enter expands that group in place to at most 200 rows ("Refine the search to see more" after that) and keeps the palette open, with the keyboard row on the first newly shown row. Changing the query collapses it again.
   - When results refresh (the query changes or a source finishes loading), the keyboard row stays on the same result if it is still listed, else it goes to the first row.
 - **Commands.** List Map, Scanner, Quests, Settings and Inspector when available. Stats and Import show the current area in place of a key cap. In Quests include Find in Quests when available. On Map include enabled Fit, Jump to player, zoom, Browse markers, Add a pin and floor actions with their current keys. Leave out future screens, the Live scan key and All shortcuts; All shortcuts stays in the footer.
-- **Rows** (`palette-row`), 38px, 8px radius, 10px gaps: a 30px item frame (the item's cached icon, else the generic icon; a palette row never requests an icon), trader monogram or 14px icon; the name in Ink Secondary with the matched letters in Ink, weight 600; a Label-type kind or trader in Ink Tertiary; at the end, for an item, its shown price (X18's rule) in tabular Ink and its compact verdict plate, computed as a manual pick of that item computes it (Found in raid reset), so Enter shows the same verdict; for a quest its map; for a command its key cap. The keyboard row is the Hover fill. Matches are never amber.
+- **Rows** (`palette-row`), 38px, 8px radius, 10px gaps: a 30px item frame (cached or generic icon), an initials-only trader badge for a named trader (X24), or a 14px icon. The palette never requests pictures. The name is in Ink Secondary with the matched letters in Ink, weight 600, and the kind or trader uses Label type in Ink Tertiary. An item ends with its shown price (X18) in tabular Ink and its compact verdict plate, computed as a manual pick computes it (Found in raid reset), so Enter shows the same verdict. A quest ends with its map, and a command with its key cap. The keyboard row is the Hover fill. Matches are never amber.
 - **Footer**, Hairline above, 8px 14px, Label type in Ink Tertiary: "↑ ↓ move", "Enter open", "Tab next group", and an "All shortcuts" text button.
 - **Focus.** Focus is trapped in the palette. It stays in the input while Up and Down move the keyboard row (wrapping) and Tab and Shift Tab jump between groups. Tab from the last group, or from the input when no row can be run, moves focus to "All shortcuts"; Tab from there returns to the input.
 - **Running a row.** Enter on "Show all N" acts in place. Enter on any other row runs it and closes the palette (owner answer, 2026-12-08):
@@ -877,6 +877,22 @@ Two controls stay on the work screens because they belong to what is in front of
   - The banner never rewrites the cause and never promises an automatic retry: a failed automatic refresh is not retried.
 - **Wording.** The player's words; no "published", "pipeline", ids or error codes outside Diagnostics; every state names the next step.
 - **Map without markers.** The compact note sits below any other Map floats in the top band (X18). It names the switched-off groups when those hide all markers ("Quests and Loot are off"), uses "No markers on this floor" when there are none on the visible floors, and uses "Filters hide every marker" when the quest filters remove the remaining markers. A marker search still dims nonmatches without hiding them (X13). When nothing matches and no bubble is open, the note says "No markers match your search". Both filter notes offer "Show filters" and open the inspector's Markers tab.
+
+### X24. Trader badge (`trader-badge`)
+
+The badge is a 28px circle in Lifted Card (`raised`) with a 1px Strong Hairline edge. Initials use Literata 500 at 11px in Ink Secondary. A loaded portrait replaces the initials without resizing or tinting the picture. This is separate from the shared kit's rounded Monogram tile. The palette only shows initials and never requests a portrait.
+
+A known quest state can add a 12px indicator at the lower right, 3px past the badge edges, with a 2px Canvas gap in both rooms. The quest details also show the state as a word. A trader by itself has no quest state.
+
+| Word | Indicator |
+|---|---|
+| Available | Hollow dashed `ok` ring |
+| Active | Ink outline, half filled with Ink |
+| Done | Solid `ok` dot |
+| Locked | Ink Tertiary outline on Press |
+| Failed | Solid Error Ink dot |
+
+The inspector, node menu and Map checklist use the recorded labels Started, Finished and Failed for the Active, Done and Failed indicators. Unknown has no indicator. The Quests List change adds Available and Locked and switches to Active and Done. Tree nodes keep the existing glyph and name space until the Tree redesign.
 
 ## Owner decisions (2026-11-06)
 
@@ -954,4 +970,4 @@ The owner answered six questions raised while the frame's entries were written, 
 
 - The Flutter token and theme files stay in `brand/flutter/` until the first M8.5 implementation change. They have never been compiled; the first implementation change moves them into `lib/` and runs `mise run analyze`.
 - Flutter needs Geist and Literata as `.ttf` font assets (from the google/fonts repository, OFL). The `.woff2` files in `brand/fonts/` are for the web only. Bundling them adds their OFL texts to `THIRD_PARTY_NOTICES.md`.
-- Token values come from `brand/tokens.json`. Regenerate with `node brand/tools/build.mjs` and keep this file's frontmatter in step. Targrid's extensions (X1–X23) stay here, outside the shared kit.
+- Token values come from `brand/tokens.json`. Regenerate with `node brand/tools/build.mjs` and keep this file's frontmatter in step. Targrid's extensions (X1–X24) stay here, outside the shared kit.

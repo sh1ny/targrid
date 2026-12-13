@@ -13,6 +13,7 @@ import 'ember/ember_tokens.dart';
 import 'ember/key_cap.dart';
 import 'ember/theme_access.dart';
 import 'item_icon.dart';
+import 'trader_badge.dart';
 import 'verdict_plate.dart';
 
 /// How the palette closed; a dismissed route returns null instead.
@@ -445,7 +446,11 @@ class _CommandPaletteState extends State<CommandPalette> {
                         : services.pictures.peek(item.id, item.iconLink),
                   ),
                 Expanded(child: _label(row)),
-                if (row.secondary case final text?)
+                if (row.secondary ??
+                        (match && row.id.group == PaletteGroup.quests
+                            ? 'Other'
+                            : null)
+                    case final text?)
                   Flexible(
                     child: Text(
                       text,
@@ -550,19 +555,9 @@ class _CommandPaletteState extends State<CommandPalette> {
     if (row.id.group == PaletteGroup.quests &&
         row.id.role == PaletteRowRole.match) {
       final trader = row.secondary;
-      return Container(
-        width: 24,
-        height: 24,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: ember.panel,
-          borderRadius: BorderRadius.circular(4),
-        ),
-        child: Text(
-          trader == null || trader.isEmpty ? '–' : trader.characters.first,
-          style: EmberType.label.copyWith(color: ember.inkSecondary),
-        ),
-      );
+      return trader == null
+          ? const SizedBox.square(dimension: 28)
+          : TraderBadge(name: trader);
     }
     final icon = row.id.role == PaletteRowRole.recover
         ? Icons.error_outline

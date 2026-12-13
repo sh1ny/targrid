@@ -16,6 +16,8 @@ import 'package:flutter/gestures.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:targrid/application/picture_cache.dart';
+
 import '../../support/quest_test_rig.dart';
 
 final traders = [
@@ -62,6 +64,7 @@ Future<void> pumpQuests(
   WidgetTester tester,
   QuestTreeController controller, {
   bool inspector = false,
+  PictureCache? pictures,
   Brightness brightness = Brightness.dark,
   VoidCallback? onOpenItemData,
   ValueChanged<String>? onShowDetails,
@@ -87,6 +90,7 @@ Future<void> pumpQuests(
                   Expanded(
                     child: QuestsScreen(
                       controller: controller,
+                      pictures: pictures,
                       view: view,
                       onRequestView: (choice) => view.value = choice,
                       onOpenItemData: onOpenItemData ?? () {},
@@ -101,6 +105,7 @@ Future<void> pumpQuests(
                 width: 350,
                 child: QuestInspector(
                   controller: controller,
+                  pictures: pictures,
                   onOpenQuest: controller.openQuest,
                 ),
               ),

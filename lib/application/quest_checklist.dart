@@ -73,7 +73,7 @@ final class QuestTask {
   const QuestTask({
     required this.id,
     required this.name,
-    required this.traderName,
+    required this.trader,
     required this.objectives,
   });
 
@@ -83,8 +83,11 @@ final class QuestTask {
   /// The task's display name.
   final String name;
 
+  /// The assigning trader's catalog record, matched by ID.
+  final CatalogTraderLevels? trader;
+
   /// The assigning trader's name, or `null` when unknown.
-  final String? traderName;
+  String? get traderName => trader?.name;
 
   /// The objectives in catalog order.
   final List<QuestObjective> objectives;
@@ -163,9 +166,9 @@ QuestChecklist buildQuestChecklist({
   required Map<String, Set<String>> objectivesByTask,
 }) {
   if (catalog == null) return QuestChecklist.empty;
-  late final traderNames = <String, String>{
+  late final tradersById = <String, CatalogTraderLevels>{
     for (final trader in catalog.traders ?? const <CatalogTraderLevels>[])
-      trader.id: trader.name,
+      trader.id: trader,
   };
   late final sharedTasks = _indexSharedTasks(catalog);
   final tasks = <QuestTask>[];
@@ -194,7 +197,7 @@ QuestChecklist buildQuestChecklist({
       QuestTask(
         id: task.id,
         name: task.name,
-        traderName: traderNames[task.traderId],
+        trader: tradersById[task.traderId],
         objectives: List.unmodifiable(rows),
       ),
     );

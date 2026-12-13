@@ -2,11 +2,13 @@ import 'package:targrid_progress/targrid_progress.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../application/local_progress_access.dart';
+import '../../application/picture_cache.dart';
 import '../../application/quest_tree_controller.dart';
 import '../../application/quest_view_input.dart';
 import '../../domain/local_progress.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
+import '../trader_badge.dart';
 import 'quest_edit_feedback.dart';
 import 'quest_visuals.dart';
 
@@ -27,7 +29,11 @@ class QuestNodeMenu extends StatefulWidget {
     required this.graphFocus,
     required this.onShowDetails,
     required this.child,
+    this.pictures,
   });
+
+  /// The shared cache for shown trader portraits.
+  final PictureCache? pictures;
 
   /// The visible quest view and the only write path.
   final QuestTreeController controller;
@@ -167,7 +173,8 @@ class QuestNodeMenuState extends State<QuestNodeMenu> {
     final colors = context.ember;
     final id = opened.id;
     final quest = q.task(id)!;
-    final trader = opened.view.isExternal(id) ? q.owningTrader(quest) : null;
+    final owner = q.owningTrader(quest);
+    final trader = opened.view.isExternal(id) ? owner : null;
     final disabled = questEditDisabledReason(q, id);
     final failure = q.saveFailure(id);
     final stateShown = q.recordedState(id);
@@ -200,9 +207,34 @@ class QuestNodeMenuState extends State<QuestNodeMenu> {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
-              Text(
-                source == null ? known : '$known · $source',
-                style: EmberType.label.copyWith(color: colors.inkTertiary),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: [
+                  if (owner != null)
+                    TraderBadge(
+                      name: owner.name,
+                      trader: q.catalogTrader(owner.id),
+                      cache: widget.pictures,
+                      state: stateShown,
+                    ),
+                  Flexible(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (owner != null)
+                          Text(owner.name, style: EmberType.label),
+                        Text(
+                          source == null ? known : '$known · $source',
+                          style: EmberType.label.copyWith(
+                            color: colors.inkTertiary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

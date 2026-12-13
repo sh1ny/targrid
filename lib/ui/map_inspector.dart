@@ -16,6 +16,7 @@ import 'labels.dart';
 import 'listenable_selector.dart';
 import 'map_quests_section.dart';
 import 'marker_preferences.dart';
+import 'trader_badge.dart';
 import 'pin_editor.dart';
 
 /// A working tab in the Map inspector.
@@ -134,53 +135,55 @@ class _MapInspectorState extends State<MapInspector> {
           pinCount: pins.length,
         ),
         Expanded(
-          child: SingleChildScrollView(
-            key: ValueKey(tab),
-            padding: const EdgeInsets.all(14),
-            child: switch (tab) {
-              MapInspectorTab.raid => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 14,
-                children: [
-                  _RaidSection(
-                    services: services,
-                    clock: clock ?? DateTime.now,
-                    onExtractRevealed: onExtractRevealed,
-                  ),
-                  _QuestsPanel(services: services),
-                ],
-              ),
-              MapInspectorTab.plan => const SizedBox.shrink(),
-              MapInspectorTab.markers => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (markerWithoutBubble case final marker?)
-                    Padding(
-                      key: const ValueKey('marker-inspector-summary'),
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(marker.title, style: EmberType.uiHeading),
-                          Text(marker.categoryLabel, style: EmberType.label),
-                          for (final fact in marker.facts)
-                            if (fact != marker.title)
-                              Text(fact, style: EmberType.body),
-                        ],
-                      ),
+          child: TraderPortraitViewport(
+            child: SingleChildScrollView(
+              key: ValueKey(tab),
+              padding: const EdgeInsets.all(14),
+              child: switch (tab) {
+                MapInspectorTab.raid => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 14,
+                  children: [
+                    _RaidSection(
+                      services: services,
+                      clock: clock ?? DateTime.now,
+                      onExtractRevealed: onExtractRevealed,
                     ),
-                  MarkerPreferences(
-                    services: services,
-                    searchFocus: markerSearchFocus,
-                  ),
-                ],
-              ),
-              MapInspectorTab.pins => _PinsSection(
-                services: services,
-                mapId: mapId,
-                pins: pins,
-              ),
-            },
+                    _QuestsPanel(services: services),
+                  ],
+                ),
+                MapInspectorTab.plan => const SizedBox.shrink(),
+                MapInspectorTab.markers => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (markerWithoutBubble case final marker?)
+                      Padding(
+                        key: const ValueKey('marker-inspector-summary'),
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(marker.title, style: EmberType.uiHeading),
+                            Text(marker.categoryLabel, style: EmberType.label),
+                            for (final fact in marker.facts)
+                              if (fact != marker.title)
+                                Text(fact, style: EmberType.body),
+                          ],
+                        ),
+                      ),
+                    MarkerPreferences(
+                      services: services,
+                      searchFocus: markerSearchFocus,
+                    ),
+                  ],
+                ),
+                MapInspectorTab.pins => _PinsSection(
+                  services: services,
+                  mapId: mapId,
+                  pins: pins,
+                ),
+              },
+            ),
           ),
         ),
       ],
@@ -517,6 +520,7 @@ class _QuestsPanel extends StatelessWidget {
       maps: maps,
       builder: (facts) => QuestsSection(
         controller: services.manualProgress,
+        pictures: services.pictures,
         objectivesByTask: facts.objectivesByTask,
         inventory: maps.inventoryLoading
             ? QuestMapInventory.loading

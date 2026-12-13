@@ -161,6 +161,7 @@ Widget _scannerContent(_BlackgridShellState shell) => ScannerScreen(
 Widget _questsContent(_BlackgridShellState shell) => QuestsScreen(
   key: shell._questScreen,
   controller: shell.widget.services.questTree,
+  pictures: shell.widget.services.pictures,
   view: shell._questView,
   onRequestView: shell._selectQuestView,
   onOpenItemData: () => shell._openSettings(section: SettingsSection.itemData),
@@ -198,6 +199,7 @@ Widget _questsPanel(
   color: context.ember.panel,
   child: QuestInspector(
     controller: shell.widget.services.questTree,
+    pictures: shell.widget.services.pictures,
     onOpenQuest: (id) {
       if (covered) shell._setInspectorOpen(false);
       shell._questScreen.currentState?.openQuest(id);
