@@ -26,8 +26,11 @@ QuestTestRig _rig({QuestWidgetDatabase? store}) {
   return h;
 }
 
-CatalogSnapshot _graph({bool chain = true}) => questSnapshot(
-  traders: traders,
+CatalogSnapshot _graph({
+  bool chain = true,
+  List<CatalogTraderLevels>? roster,
+}) => questSnapshot(
+  traders: roster ?? traders,
   items: [marker],
   tasks: [
     quest('quality', name: 'Quality Standard'),
@@ -67,9 +70,26 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.runAsync(loadRealFonts);
       final h = _rig();
-      await _start(tester, h, _graph());
+      final cache = FakeItemIconCache();
+      const portrait = 'https://assets.tarkov.dev/therapist.png';
+      await _start(
+        tester,
+        h,
+        _graph(
+          roster: [
+            CatalogTraderLevels(
+              id: 'therapist',
+              name: 'Therapist',
+              portraitLink: portrait,
+            ),
+            traders[1],
+          ],
+        ),
+      );
       h.quests.openQuest('quality');
-      await pumpQuests(tester, h.quests, inspector: true);
+      await pumpQuests(tester, h.quests, inspector: true, pictures: cache);
+      await tester.pumpAndSettle();
+      expect(cache.traderAcquires, List.filled(2, ('therapist', portrait)));
       expect(
         find.descendant(
           of: node('quality'),
@@ -91,6 +111,7 @@ void main() {
         findsWidgets,
       );
       await rightClick(tester, node('quality'));
+      expect(cache.traderAcquires, List.filled(3, ('therapist', portrait)));
       expect(find.text('$word · Set by hand'), findsWidgets);
       expect(ring, findsNWidgets(2));
       expect(tester.takeException(), isNull);
@@ -121,6 +142,9 @@ void main() {
       await tester.tap(find.text('Progress'));
       await tester.pumpAndSettle();
       expect(treeLease.released, isTrue);
+      expect(cache.traderAcquires.skip(1), [
+        ('therapist', 'https://assets.tarkov.dev/therapist-pvp.png'),
+      ]);
       await tester.runAsync(() async {
         h.catalogInputs.snapshots[GameMode.pve] = snapshot(GameMode.pve, 'pve');
         await h.use(GameMode.pve);
