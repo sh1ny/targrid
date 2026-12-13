@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../application/app_services.dart';
 import '../application/map_controller.dart';
-import '../application/settings_controller.dart';
 import '../domain/map_marker_query.dart';
 import '../domain/marker_categories.dart';
 import '../domain/number_text.dart';
@@ -220,7 +219,7 @@ class _BadgePainter extends CustomPainter {
 ///
 /// The group chips come first, followed by search, quest filters, bulk actions
 /// and individual categories. All switches use the same marker preferences.
-class MarkerPreferences extends StatelessWidget {
+class MarkerPreferences extends StatefulWidget {
   /// Creates the section for the map `services.maps` shows.
   const MarkerPreferences({
     super.key,
@@ -235,7 +234,54 @@ class MarkerPreferences extends StatelessWidget {
   final FocusNode? searchFocus;
 
   @override
+  State<MarkerPreferences> createState() => _MarkerPreferencesState();
+}
+
+class _MarkerPreferencesState extends State<MarkerPreferences> {
+  final _pendingCategories = <String, ({int edit, bool shown})>{};
+  ({int edit, bool shown})? _pendingQuests;
+  int _lastEdit = 0;
+
+  bool _categoryOn(String key) =>
+      _pendingCategories[key]?.shown ??
+      widget.services.settings.settings.markerFilters[key] ??
+      true;
+
+  bool get _showAllQuests =>
+      _pendingQuests?.shown ?? widget.services.settings.settings.showAllQuests;
+
+  Future<void> _saveCategories(List<String> keys, bool on) async {
+    final edit = ++_lastEdit;
+    setState(() {
+      for (final key in keys) {
+        _pendingCategories[key] = (edit: edit, shown: on);
+      }
+    });
+    await widget.services.settings.save(
+      (current) => _setCategories(current, keys, on),
+    );
+    if (!mounted) return;
+    setState(() {
+      for (final key in keys) {
+        if (_pendingCategories[key]?.edit == edit) {
+          _pendingCategories.remove(key);
+        }
+      }
+    });
+  }
+
+  Future<void> _toggleAllQuests() async {
+    final edit = ++_lastEdit;
+    final on = !_showAllQuests;
+    setState(() => _pendingQuests = (edit: edit, shown: on));
+    await widget.services.settings.setShowAllQuests(on);
+    if (!mounted || _pendingQuests?.edit != edit) return;
+    setState(() => _pendingQuests = null);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final services = widget.services;
     final maps = services.maps;
     return ListenableSelector<(int, List<PreparedMarker>, String)>(
       listenable: maps,
@@ -263,7 +309,7 @@ class MarkerPreferences extends StatelessWidget {
             children: [
               TextFormField(
                 key: const ValueKey('marker-section-search'),
-                focusNode: searchFocus,
+                focusNode: widget.searchFocus,
                 initialValue: maps.search,
                 decoration: const InputDecoration(
                   labelText: 'Find markers',
@@ -322,8 +368,10 @@ class MarkerPreferences extends StatelessWidget {
               children: [
                 _MarkerGroupChips(
                   facts: facts,
-                  settings: settings,
                   pinCount: pinCount,
+                  categoryOn: _categoryOn,
+                  onToggle: (keys) =>
+                      _saveCategories(keys, !keys.every(_categoryOn)),
                 ),
                 const SizedBox(height: EmberSpace.md),
                 filters!,
@@ -335,20 +383,19 @@ class MarkerPreferences extends StatelessWidget {
                       ('Hide all', false),
                     ])
                       TextButton(
-                        onPressed: settings.busy
-                            ? null
-                            : () => settings.save(
-                                (current) =>
-                                    _setCategories(current, facts.keys, value),
-                              ),
+                        onPressed: () => _saveCategories(facts.keys, value),
                         child: Text(label),
                       ),
                   ],
                 ),
                 _MarkerRows(
-                  services: services,
+                  icons: services.markerIcons,
                   facts: facts,
                   pinCount: pinCount,
+                  categoryOn: _categoryOn,
+                  onToggle: (key) => _saveCategories([key], !_categoryOn(key)),
+                  showAllQuests: _showAllQuests,
+                  onToggleAllQuests: _toggleAllQuests,
                 ),
               ],
             );
@@ -358,9 +405,6 @@ class MarkerPreferences extends StatelessWidget {
     );
   }
 }
-
-bool _categoryOn(AppSettings settings, String key) =>
-    settings.markerFilters[key] ?? true;
 
 AppSettings _setCategories(AppSettings settings, List<String> keys, bool on) =>
     settings.copyWith(
@@ -373,13 +417,15 @@ AppSettings _setCategories(AppSettings settings, List<String> keys, bool on) =>
 class _MarkerGroupChips extends StatelessWidget {
   const _MarkerGroupChips({
     required this.facts,
-    required this.settings,
     required this.pinCount,
+    required this.categoryOn,
+    required this.onToggle,
   });
 
   final MarkerFacts facts;
-  final SettingsController settings;
   final int pinCount;
+  final bool Function(String) categoryOn;
+  final ValueChanged<List<String>> onToggle;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -402,16 +448,8 @@ class _MarkerGroupChips extends StatelessWidget {
                 0,
                 (count, key) => count + facts._count(key, pinCount),
               ),
-              pressed: keys.every((key) => _categoryOn(settings.settings, key)),
-              onPressed: settings.busy
-                  ? null
-                  : () => settings.save(
-                      (current) => _setCategories(
-                        current,
-                        keys,
-                        !keys.every((key) => _categoryOn(current, key)),
-                      ),
-                    ),
+              pressed: keys.every(categoryOn),
+              onPressed: () => onToggle(keys),
             ),
         ],
       ),
@@ -430,7 +468,7 @@ class _MarkerGroupChip extends StatelessWidget {
   final String label;
   final int count;
   final bool pressed;
-  final VoidCallback? onPressed;
+  final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
@@ -441,7 +479,7 @@ class _MarkerGroupChip extends StatelessWidget {
       child: Semantics(
         label: '$label, $formatted',
         toggled: pressed,
-        enabled: onPressed != null,
+        enabled: true,
         child: OutlinedButton(
           onPressed: onPressed,
           style:
@@ -513,56 +551,47 @@ class _TraderChip extends StatelessWidget {
 /// The marker categories of the current map as grouped 30 px rows.
 ///
 /// Each row draws the category's map badge, its player-facing label, its
-/// count on this map and a switch. Clicking anywhere on a row shows or hides
-/// the category through `services.settings.setMarker`; a hidden row dims its
-/// badge and label. Rows ignore clicks while settings are being saved.
+/// count on this map and a switch. A hidden row dims its badge and label.
 class _MarkerRows extends StatelessWidget {
   const _MarkerRows({
-    required this.services,
+    required this.icons,
     required this.facts,
     required this.pinCount,
+    required this.categoryOn,
+    required this.onToggle,
+    required this.showAllQuests,
+    required this.onToggleAllQuests,
   });
 
-  final AppServices services;
+  final MapMarkerIcons icons;
   final MarkerFacts facts;
   final int pinCount;
+  final bool Function(String) categoryOn;
+  final ValueChanged<String> onToggle;
+  final bool showAllQuests;
+  final VoidCallback onToggleAllQuests;
 
   @override
-  Widget build(BuildContext context) {
-    final settings = services.settings;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final (title, keys) in facts._groups) ...[
-          _GroupHeading(title),
-          for (final key in keys)
-            _MarkerRow(
-              key: ValueKey('marker-row-$key'),
-              switchKey: ValueKey('marker-switch-$key'),
-              filterKey: key,
-              icons: services.markerIcons,
-              count: facts._count(key, pinCount),
-              shown: _categoryOn(settings.settings, key),
-              onToggle: settings.busy
-                  ? null
-                  : () => settings.setMarker(
-                      key,
-                      !_categoryOn(settings.settings, key),
-                    ),
-            ),
-          if (title == 'Quests' && facts.hasQuestMarkers)
-            _ShowAllQuestsRow(
-              on: settings.settings.showAllQuests,
-              onToggle: settings.busy
-                  ? null
-                  : () => settings.setShowAllQuests(
-                      !settings.settings.showAllQuests,
-                    ),
-            ),
-        ],
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (final (title, keys) in facts._groups) ...[
+        _GroupHeading(title),
+        for (final key in keys)
+          _MarkerRow(
+            key: ValueKey('marker-row-$key'),
+            switchKey: ValueKey('marker-switch-$key'),
+            filterKey: key,
+            icons: icons,
+            count: facts._count(key, pinCount),
+            shown: categoryOn(key),
+            onToggle: () => onToggle(key),
+          ),
+        if (title == 'Quests' && facts.hasQuestMarkers)
+          _ShowAllQuestsRow(on: showAllQuests, onToggle: onToggleAllQuests),
       ],
-    );
-  }
+    ],
+  );
 }
 
 /// The Show all quests switch, which sits last in the Quests group.
@@ -573,7 +602,7 @@ class _ShowAllQuestsRow extends StatelessWidget {
   const _ShowAllQuestsRow({required this.on, required this.onToggle});
 
   final bool on;
-  final VoidCallback? onToggle;
+  final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context) {
@@ -581,7 +610,7 @@ class _ShowAllQuestsRow extends StatelessWidget {
     return Semantics(
       toggled: on,
       label: 'Show all quests',
-      enabled: onToggle != null,
+      enabled: true,
       onTap: onToggle,
       excludeSemantics: true,
       child: InkWell(
@@ -646,7 +675,7 @@ class _MarkerRow extends StatelessWidget {
   final MapMarkerIcons icons;
   final int count;
   final bool shown;
-  final VoidCallback? onToggle;
+  final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context) {
@@ -656,7 +685,7 @@ class _MarkerRow extends StatelessWidget {
     return Semantics(
       toggled: shown,
       label: label,
-      enabled: onToggle != null,
+      enabled: true,
       onTap: onToggle,
       excludeSemantics: true,
       child: InkWell(

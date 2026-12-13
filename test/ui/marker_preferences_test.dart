@@ -17,6 +17,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../tool/markers/icon_set.dart';
 import '../application/support/gated_database.dart';
 import '../support/map_widget_harness.dart';
+import '../support/pump_async.dart';
 import '../support/rendered_text_style.dart';
 
 const _manifestPath = 'assets/map_markers/manifest.json';
@@ -193,17 +194,20 @@ Future<_Fixture> _pump(
     return _Fixture(h, icons, source);
   }))!;
   addTearDown(fixture.h.dispose);
-  await tester.pumpWidget(
-    MaterialApp(
-      home: Scaffold(
-        body: SingleChildScrollView(
-          child: MarkerPreferences(services: fixture.h.services),
-        ),
-      ),
-    ),
-  );
+  await _mountMarkers(tester, fixture);
   return fixture;
 }
+
+Future<void> _mountMarkers(WidgetTester tester, _Fixture fixture) =>
+    tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: MarkerPreferences(services: fixture.h.services),
+          ),
+        ),
+      ),
+    );
 
 Finder _row(String key) => find.byKey(ValueKey('marker-row-$key'));
 Finder _switch(String key) => find.byKey(ValueKey('marker-switch-$key'));
@@ -311,6 +315,41 @@ Future<void> _click(WidgetTester tester, _Fixture f, String key) =>
 
 bool _shown(_Fixture f, String key) =>
     f.settings.settings.markerFilters[key] ?? true;
+
+Future<void> _pressWhileSaving(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.runAsync(() => tester.tap(target));
+  await tester.pump();
+}
+
+Future<void> _withHeldSave(
+  WidgetTester tester,
+  _Fixture f,
+  GatedDatabase db,
+  Finder first,
+  Future<void> Function(Completer<void> firstWrite) whileSaving, {
+  bool failFirst = false,
+}) async {
+  final release = db.saveGate = Completer<void>();
+  try {
+    await _pressWhileSaving(tester, first);
+    await tester.runAsync(() => db.saveEntered.future);
+    await whileSaving(release);
+  } finally {
+    db.saveGate = null;
+    await tester.runAsync(() async {
+      if (!release.isCompleted) {
+        if (failFirst && db.saveEntered.isCompleted) {
+          release.completeError(StateError('settings fixture could not write'));
+        } else {
+          release.complete();
+        }
+      }
+      await f.settings.writesSettled;
+    });
+    await tester.pumpAndSettle();
+  }
+}
 
 /// A `drawImageRect` of the 64 x 64 source into a 16 x 16 square on [centre].
 PaintPatternPredicate _glyphAt(
@@ -455,48 +494,133 @@ void main() {
   });
 
   testWidgets(
-    'failed group save keeps committed state and releases disabled controls',
+    'a failed group save restores committed choices without disabling controls',
     (tester) async {
       final db = GatedDatabase(NativeDatabase.memory());
       final f = await _pump(tester, database: db);
       db.saved.clear();
-      final release = Completer<void>();
-      db.saveGate = release;
-      try {
-        await tester.tap(_chip('Extracts'));
-        await db.saveEntered.future;
-        await tester.pump();
-        _expectChip(tester, 'Extracts', '2', on: true, enabled: false);
-        _expectChip(tester, 'Danger', '1', on: true, enabled: false);
+      await _withHeldSave(tester, f, db, _chip('Extracts'), (_) async {
+        _expectChip(tester, 'Extracts', '2', on: false);
+        expect(_switchOn(tester, 'PmcExtracts'), isFalse);
+        expect(_shown(f, 'PmcExtracts'), isTrue);
         expect(
-          tester.getSemantics(_row('PmcExtracts')).flagsCollection.isEnabled,
-          ui.Tristate.isFalse,
+          f.h.services.maps.categoryVisibility['PmcExtracts'],
+          isNot(false),
         );
-        expect(_switchOn(tester, 'PmcExtracts'), isTrue);
-        expect(
-          tester
-              .widget<TextButton>(find.widgetWithText(TextButton, 'Hide all'))
-              .onPressed,
-          isNull,
-        );
-      } finally {
-        if (db.saveEntered.isCompleted) {
-          release.completeError(StateError('settings fixture could not write'));
-        } else {
-          release.complete();
-        }
-        db.saveGate = null;
-        await tester.pump();
-        await tester.runAsync(() => _idle(f.settings));
-      }
-      await tester.pump();
+      }, failFirst: true);
       expect(db.saved, isEmpty);
       _expectChip(tester, 'Extracts', '2', on: true);
       expect(_switchOn(tester, 'PmcExtracts'), isTrue);
 
       await _tap(tester, f, _chip('Extracts'));
-      expect(db.saved, hasLength(1));
+      expect(db.saved.single.markerFilters['PmcExtracts'], isFalse);
       _expectChip(tester, 'Extracts', '2', on: false);
+    },
+  );
+
+  testWidgets('a chip reverses a pending detail edit for a mixed group', (
+    tester,
+  ) async {
+    final db = GatedDatabase(NativeDatabase.memory());
+    final f = await _pump(
+      tester,
+      database: db,
+      extra: [_marker('rail-transit', 'Transits', category: 'extracts')],
+    );
+    db.saved.clear();
+    await _withHeldSave(tester, f, db, _row('Transits'), (_) async {
+      _expectChip(tester, 'Extracts', '3', on: false);
+      await _pressWhileSaving(tester, _chip('Extracts'));
+      _expectChip(tester, 'Extracts', '3', on: true);
+      expect(_switchOn(tester, 'Transits'), isTrue);
+      expect(_switchOn(tester, 'PmcExtracts'), isTrue);
+    });
+    expect(db.saved.map((value) => value.markerFilters['Transits']), [
+      false,
+      true,
+    ]);
+    expect(db.saved.last.markerFilters['PmcExtracts'], isTrue);
+  });
+
+  testWidgets('a failed group edit leaves later choices queued', (
+    tester,
+  ) async {
+    final db = GatedDatabase(NativeDatabase.memory());
+    final f = await _pump(
+      tester,
+      database: db,
+      extra: [_marker('rail-transit', 'Transits', category: 'extracts')],
+    );
+    db.saved.clear();
+    await _withHeldSave(tester, f, db, _chip('Extracts'), (_) async {
+      await _pressWhileSaving(tester, _row('Transits'));
+      await _pressWhileSaving(tester, _chip('Danger'));
+      expect(_switchOn(tester, 'PmcExtracts'), isFalse);
+      expect(_switchOn(tester, 'Transits'), isTrue);
+      expect(_switchOn(tester, 'Hazards'), isFalse);
+    }, failFirst: true);
+    expect(f.settings.error, isNotNull);
+    expect(db.saved.map((value) => value.markerFilters), [
+      {'Transits': true},
+      {'Transits': true, 'Hazards': false},
+    ]);
+    expect(_switchOn(tester, 'PmcExtracts'), isTrue);
+    expect(_switchOn(tester, 'Transits'), isTrue);
+    expect(_switchOn(tester, 'Hazards'), isFalse);
+  });
+
+  testWidgets(
+    'bulk and quest choices queue without changing the map before save',
+    (tester) async {
+      final db = GatedDatabase(NativeDatabase.memory());
+      final f = await _pump(
+        tester,
+        database: db,
+        hidden: {'ScavExtracts'},
+        extra: [_quest('q', 'Prapor')],
+      );
+      db.saved.clear();
+      final before = f.h.services.maps.categoryVisibility;
+      await _withHeldSave(tester, f, db, find.text('Hide all'), (_) async {
+        expect(_switchOn(tester, 'PmcExtracts'), isFalse);
+        await _pressWhileSaving(tester, find.text('Show all'));
+        await _pressWhileSaving(tester, _questSwitch);
+        expect(_switchOn(tester, 'PmcExtracts'), isTrue);
+        expect(_questSwitchOn(tester), isTrue);
+        expect(f.h.services.maps.categoryVisibility, before);
+        expect(f.settings.settings.showAllQuests, isFalse);
+      });
+      expect(db.saved.map((value) => value.markerFilters['PmcExtracts']), [
+        false,
+        true,
+        true,
+      ]);
+      expect(db.saved.map((value) => value.showAllQuests), [
+        false,
+        false,
+        true,
+      ]);
+      expect(db.saved.map((value) => value.markerFilters['ScavExtracts']), [
+        false,
+        false,
+        false,
+      ]);
+    },
+  );
+
+  testWidgets(
+    'reopening Markers shows committed values without canceling the save',
+    (tester) async {
+      final db = GatedDatabase(NativeDatabase.memory());
+      final f = await _pump(tester, database: db);
+      await _withHeldSave(tester, f, db, _row('Hazards'), (_) async {
+        expect(_switchOn(tester, 'Hazards'), isFalse);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await _mountMarkers(tester, f);
+        expect(_switchOn(tester, 'Hazards'), isTrue);
+      });
+      expect(_switchOn(tester, 'Hazards'), isFalse);
+      expect(_shown(f, 'Hazards'), isFalse);
     },
   );
 
@@ -705,21 +829,45 @@ void main() {
     expect(_switchOn(tester, 'Hazards'), isTrue);
   });
 
-  testWidgets('marker-preferences: Click while saving', (tester) async {
-    final f = await _pump(tester);
-    f.settings.busy = true;
-    // ignore: invalid_use_of_protected_member
-    f.settings.notifyListeners();
-    await tester.pump();
-    final before = f.settings.settings.markerFilters;
+  testWidgets('a second tap on the same row reverses its pending edit', (
+    tester,
+  ) async {
+    final db = GatedDatabase(NativeDatabase.memory());
+    final f = await _pump(tester, database: db);
+    db.saved.clear();
+    await _withHeldSave(tester, f, db, _row('Hazards'), (firstWrite) async {
+      expect(_switchOn(tester, 'Hazards'), isFalse);
+      expect(_shown(f, 'Hazards'), isTrue);
+      await _pressWhileSaving(tester, _row('Hazards'));
+      expect(_switchOn(tester, 'Hazards'), isTrue);
 
-    await tester.tap(_row('Hazards'));
-    await tester.pump();
+      final secondWrite = db.saveGate = Completer<void>();
+      final firstCommitted = Completer<void>();
+      void listen() {
+        if (!_shown(f, 'Hazards') && !firstCommitted.isCompleted) {
+          firstCommitted.complete();
+        }
+      }
 
-    expect(f.settings.settings.markerFilters, before);
+      f.settings.addListener(listen);
+      try {
+        await pumpUntilComplete(tester, () async {
+          firstWrite.complete();
+          await firstCommitted.future;
+        });
+        await tester.pump();
+        expect(_shown(f, 'Hazards'), isFalse);
+        expect(_switchOn(tester, 'Hazards'), isTrue);
+      } finally {
+        f.settings.removeListener(listen);
+        await tester.runAsync(() async => secondWrite.complete());
+      }
+    });
+    expect(db.saved.map((value) => value.markerFilters['Hazards']), [
+      false,
+      true,
+    ]);
     expect(_shown(f, 'Hazards'), isTrue);
-    expect(_switchOn(tester, 'Hazards'), isTrue);
-    f.settings.busy = false;
   });
 
   testWidgets('marker-preferences: Shown and hidden rows differ', (
@@ -943,24 +1091,6 @@ void main() {
     expect(find.text('Show all quests'), findsNothing);
     expect(f.settings.settings.showAllQuests, isTrue);
   });
-
-  testWidgets(
-    'marker-preferences: Show all quests ignores clicks while saving',
-    (tester) async {
-      final f = await _pump(tester, extra: [_quest('q-prapor', 'Prapor')]);
-      f.settings.busy = true;
-      // ignore: invalid_use_of_protected_member
-      f.settings.notifyListeners();
-      await tester.pump();
-
-      await tester.tap(_questSwitch);
-      await tester.pump();
-
-      expect(f.settings.settings.showAllQuests, isFalse);
-      expect(_questSwitchOn(tester), isFalse);
-      f.settings.busy = false;
-    },
-  );
 
   testWidgets('marker-preferences: Show all quests is announced as a toggle', (
     tester,

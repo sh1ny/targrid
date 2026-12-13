@@ -417,9 +417,8 @@ class AppServices {
       if (artwork case final local? when maps.pack != null) {
         unawaited(local.open(maps.replaceArtwork));
       }
-    } else {
-      _syncMapSettings();
     }
+    _syncMapSettings();
     _syncMapContext();
     await history.load();
     await mapSession.initialize();
@@ -432,7 +431,10 @@ class AppServices {
 
   void _syncMapSettings() {
     if (!_mapsInitialized || _disposed) return;
-    maps.setCategoryVisibility(settings.settings.markerFilters);
+    maps.setCategoryVisibility(
+      settings.settings.markerFilters,
+      savedPins: settings.pins,
+    );
   }
 
   void _syncMapContext() {

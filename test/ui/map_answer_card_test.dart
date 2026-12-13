@@ -60,6 +60,43 @@ Future<void> _escape(WidgetTester tester) async {
 
 void main() {
   testWidgets(
+    'the first Escape dismisses the answer after a selected pin is hidden',
+    (tester) async {
+      final h = await pumpMapFixture(tester);
+      await _select(tester, h);
+      final pin = CustomPin(
+        id: 'hidden-selection',
+        mapId: 'shoreline',
+        x: .64,
+        y: .69,
+        frame: 'legacy-normalized',
+        frameRevision: 0,
+        label: 'Meeting spot',
+        updatedAt: DateTime.utc(2026),
+      );
+      final settings = h.services.settings;
+      expect(await tester.runAsync(() => settings.savePin(pin)), isTrue);
+      await settleMapFixture(tester, h);
+
+      final point = h.services.maps.projectPin(pin)!;
+      await tester.tapAt(tester.getTopLeft(_pane) + Offset(point.x, point.y));
+      await tester.pumpAndSettle();
+      expect(_key('map-pin-bar'), findsOneWidget);
+      expect(_answer, findsOneWidget);
+
+      expect(
+        await tester.runAsync(() => settings.setMarker('CustomPins', false)),
+        isTrue,
+      );
+      await tester.pumpAndSettle();
+      expect(_key('map-pin-bar'), findsNothing);
+
+      await _escape(tester);
+      expect(_answer, findsNothing);
+    },
+  );
+
+  testWidgets(
     'off groups name only the switches that hide markers on this floor',
     (tester) async {
       final h = await pumpMapFixture(
@@ -127,15 +164,22 @@ void main() {
         await h.services.settings.setMarker('CustomPins', false);
       });
       h.services.maps.publishMarkers(null, changed: true);
-      h.services.maps.setCategoryVisibility({
-        'PmcExtracts': false,
-        'QuestItems': false,
-        'Hazards': false,
-        'BossSpawns': false,
-        'PmcSpawns': false,
-        'lootLoose': false,
-        'Switches': false,
-      });
+      await tester.runAsync(
+        () => h.services.settings.save(
+          (current) => current.copyWith(
+            markerFilters: {
+              ...current.markerFilters,
+              'PmcExtracts': false,
+              'QuestItems': false,
+              'Hazards': false,
+              'BossSpawns': false,
+              'PmcSpawns': false,
+              'lootLoose': false,
+              'Switches': false,
+            },
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(
         find.text(

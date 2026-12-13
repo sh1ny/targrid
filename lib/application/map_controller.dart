@@ -40,6 +40,44 @@ enum MapMarkerAvailability {
   search,
 }
 
+/// A selected target on the current map.
+sealed class MapSelection {
+  const MapSelection._();
+
+  /// The map that owns the target.
+  String get mapId;
+
+  /// The target's identity within its map and kind.
+  String get id;
+}
+
+/// A selected built-in marker.
+final class MapMarkerSelection extends MapSelection {
+  /// Identifies a marker by its map and marker IDs.
+  const MapMarkerSelection(this.mapId, this.id) : super._();
+
+  @override
+  final String mapId;
+
+  @override
+  final String id;
+}
+
+/// A selected saved pin, with its current committed record.
+final class MapPinSelection extends MapSelection {
+  /// Identifies the selected [pin] on its map.
+  const MapPinSelection(this.pin) : super._();
+
+  /// The committed pin record.
+  final CustomPin pin;
+
+  @override
+  String get mapId => pin.mapId;
+
+  @override
+  String get id => pin.id;
+}
+
 /// App-scope map state with explicit local-resource ownership and no DB writes.
 ///
 /// The caller supplies authoritative settings only after its durable save
@@ -77,6 +115,7 @@ class MapController extends ChangeNotifier implements QuestMapSource {
   List<ProjectedPlaceLabel>? _projectedLabels;
   double? _visibleMarkerMargin;
   Map<String, bool> _categoryVisibility = const {};
+  List<CustomPin> _savedPins = const [];
   String? _selectedMapId;
   Size _viewport = Size.zero;
   MapViewTransform _transform = MapViewTransform();
@@ -89,7 +128,7 @@ class MapController extends ChangeNotifier implements QuestMapSource {
   String _questName = '';
   String _questTrader = '';
   QuestMarkerFilter? _questProgress;
-  String? _selectedMarkerId;
+  MapSelection? _selection;
   Set<String> _raidHighlights = const {};
   GamePoint? _playerPosition;
   double? _forwardX;
@@ -143,6 +182,36 @@ class MapController extends ChangeNotifier implements QuestMapSource {
   }
 
   String? get selectedMapId => _selectedMapId;
+
+  /// The current target, independent of the viewport and detail placement.
+  ///
+  /// Settings and map changes clear ineligible targets before notifying
+  /// listeners. A reader does not have to recheck the selection's lifetime.
+  MapSelection? get selection => _selection;
+
+  String? get _selectedMarkerId => switch (_selection) {
+    MapMarkerSelection(:final id) => id,
+    _ => null,
+  };
+
+  /// The currently selected saved pin, if any.
+  CustomPin? get selectedPin => switch (_selection) {
+    MapPinSelection(:final pin) => pin,
+    _ => null,
+  };
+
+  /// The saved pins belonging to the selected map, regardless of filter.
+  Iterable<CustomPin> get savedPinsOnMap {
+    final mapId = _selectedMapId;
+    return mapId == null
+        ? const []
+        : _savedPins.where((pin) => pin.mapId == mapId);
+  }
+
+  /// Whether the committed Saved pins category is shown.
+  bool get showSavedPins => _categoryVisibility['CustomPins'] != false;
+
+  bool get _canvasAvailable => _preparedMap != null && !unavailable;
 
   /// Changes only when selected map or prepared content authority changes.
   int get contentGeneration => _contentGeneration;
@@ -344,7 +413,7 @@ class MapController extends ChangeNotifier implements QuestMapSource {
     _transform = transform;
     if (!compatible) _views.remove(map.id);
     _bindMarkers(map);
-    _clearSelectionIfIneligible();
+    _clearMarkerIfIneligible();
     ++_contentGeneration;
     _invalidateMarkers();
     _invalidateLabels();
@@ -422,13 +491,26 @@ class MapController extends ChangeNotifier implements QuestMapSource {
     );
   }
 
-  /// Applies the authoritative category snapshot without touching scene art.
-  void setCategoryVisibility(Map<String, bool> values) {
-    if (_disposed || mapEquals(_categoryVisibility, values)) return;
-    _categoryVisibility = Map.unmodifiable(values);
-    _markerAvailability = null;
-    _clearSelectionIfIneligible();
-    _invalidateMarkers();
+  /// Applies committed category and pin settings without touching scene art.
+  ///
+  /// When supplied, [savedPins] is Settings' immutable pin snapshot.
+  void setCategoryVisibility(
+    Map<String, bool> values, {
+    List<CustomPin>? savedPins,
+  }) {
+    if (_disposed) return;
+    final filtersChanged = !mapEquals(_categoryVisibility, values);
+    final pinsChanged = savedPins != null && !identical(_savedPins, savedPins);
+    if (!filtersChanged && !pinsChanged) return;
+    final pinsWereShown = showSavedPins;
+    if (filtersChanged) {
+      _categoryVisibility = Map.unmodifiable(values);
+      _markerAvailability = null;
+      _clearMarkerIfIneligible();
+      _invalidateMarkers();
+    }
+    if (pinsChanged) _savedPins = savedPins;
+    if (pinsChanged || pinsWereShown != showSavedPins) _reconcileSelectedPin();
     notifyListeners();
   }
 
@@ -448,7 +530,7 @@ class MapController extends ChangeNotifier implements QuestMapSource {
     if (nextName == _questName && nextTrader == _questTrader) return;
     _questName = nextName;
     _questTrader = nextTrader;
-    _clearSelectionIfIneligible();
+    _clearMarkerIfIneligible();
     _markerAvailability = null;
     _invalidateMarkers();
     notifyListeners();
@@ -461,7 +543,7 @@ class MapController extends ChangeNotifier implements QuestMapSource {
     if (_disposed || filter == _questProgress) return;
     _questProgress = filter;
     _markerAvailability = null;
-    _clearSelectionIfIneligible();
+    _clearMarkerIfIneligible();
     _invalidateMarkers();
     notifyListeners();
   }
@@ -486,7 +568,7 @@ class MapController extends ChangeNotifier implements QuestMapSource {
     }
     _markerPositions.clear();
     if (changed) {
-      _selectedMarkerId = null;
+      if (_selection is MapMarkerSelection) _changeSelection(null);
       ++_contentGeneration;
     }
     if (_preparedMap case final map?) _bindMarkers(map);
@@ -502,15 +584,135 @@ class MapController extends ChangeNotifier implements QuestMapSource {
     throw ArgumentError('Marker is not in the current prepared map.');
   }
 
-  /// Selection never changes the view; only explicitly source-linked switches
-  /// receive a linked highlight.
-  void setSelectedMarker(String? id) {
-    if (_disposed) return;
-    if (id != null && !_isMarkerEligible(id)) id = null;
-    if (id == _selectedMarkerId) return;
-    _selectedMarkerId = id;
-    _invalidateMarkers();
+  /// Selects an eligible marker without moving the view, or clears on `null`.
+  ///
+  /// Returns whether the request was admitted. A stale non-null ID does not
+  /// disturb the current selection.
+  bool setSelectedMarker(String? id) {
+    if (id == null) return clearSelection();
+    if (_disposed || !_isMarkerEligible(id)) return false;
+    _selectEligibleMarker(id);
+    return true;
+  }
+
+  void _selectEligibleMarker(String id) {
+    if (_selectedMarkerId == id) return;
+    _changeSelection(MapMarkerSelection(_selectedMapId!, id));
     notifyListeners();
+  }
+
+  /// Selects a saved pin that still belongs to the shown map and category.
+  bool selectPin(String id) {
+    final pin = _eligiblePin(id);
+    if (pin == null) return false;
+    _selectEligiblePin(pin);
+    return true;
+  }
+
+  void _selectEligiblePin(CustomPin pin) {
+    if (identical(selectedPin, pin)) return;
+    _changeSelection(MapPinSelection(pin));
+    notifyListeners();
+  }
+
+  /// Selects the closest pin hit, then falls back to the marker hit rules.
+  ///
+  /// Empty canvas space clears the selection. Search dimming does not
+  /// disqualify a target.
+  void selectAt(ViewportPoint point, {String? hoveredMarkerId}) {
+    if (_disposed || !_canvasAvailable) return;
+    const radius = 22.0;
+    CustomPin? nearest;
+    if (showSavedPins) {
+      var distance = radius * radius;
+      for (final pin in savedPinsOnMap) {
+        final anchor = projectPin(pin);
+        if (anchor == null) continue;
+        final dx = anchor.x - point.x, dy = anchor.y - point.y;
+        final next = dx * dx + dy * dy;
+        if (next <= distance) {
+          distance = next;
+          nearest = pin;
+        }
+      }
+    }
+    if (nearest != null) {
+      _selectEligiblePin(nearest);
+      return;
+    }
+    final marker = hitTestMarker(
+      point,
+      radius: radius,
+      hoveredMarkerId: hoveredMarkerId,
+    );
+    if (marker == null) {
+      clearSelection();
+    } else {
+      _selectEligibleMarker(marker.marker.id);
+    }
+  }
+
+  /// Admits a browser choice only while its captured content is current.
+  bool selectBrowserTarget(MapSelection target, int generation) {
+    if (_disposed ||
+        !_canvasAvailable ||
+        target.mapId != _selectedMapId ||
+        generation != _contentGeneration) {
+      return false;
+    }
+    switch (target) {
+      case MapMarkerSelection(:final id):
+        if (!visibleMarkers().any((marker) => marker.marker.id == id)) {
+          return false;
+        }
+        _selectEligibleMarker(id);
+        return true;
+      case MapPinSelection(:final id):
+        return selectPin(id);
+    }
+  }
+
+  /// Dismisses the selection layer if it owns Escape on the canvas.
+  bool dismissCanvasSelection() {
+    final ownsEscape = switch (_selection) {
+      MapMarkerSelection() => selectedMarkerProjection != null,
+      MapPinSelection() => _canvasAvailable,
+      null => false,
+    };
+    return ownsEscape && clearSelection();
+  }
+
+  /// Clears the selected marker or pin and returns whether there was one.
+  bool clearSelection() {
+    if (_disposed || _selection == null) return false;
+    _changeSelection(null);
+    notifyListeners();
+    return true;
+  }
+
+  void _changeSelection(MapSelection? next) {
+    final oldMarker = _selectedMarkerId;
+    _selection = next;
+    if (oldMarker != _selectedMarkerId) _invalidateMarkers();
+  }
+
+  CustomPin? _eligiblePin(String id) {
+    if (_disposed || !_canvasAvailable || !showSavedPins) return null;
+    for (final pin in savedPinsOnMap) {
+      if (pin.id == id) return pin;
+    }
+    return null;
+  }
+
+  void _reconcileSelectedPin() {
+    final pin = selectedPin;
+    if (pin == null) return;
+    final current = _eligiblePin(pin.id);
+    if (current == null) {
+      _changeSelection(null);
+    } else if (!identical(pin, current)) {
+      _changeSelection(MapPinSelection(current));
+    }
   }
 
   /// The raid-matched markers on the selected map, in pack order.
@@ -563,7 +765,7 @@ class MapController extends ChangeNotifier implements QuestMapSource {
   }
 
   void _revealEligibleMarker(String id) {
-    setSelectedMarker(id);
+    _selectEligibleMarker(id);
     final anchor = selectedMarkerProjection?.viewportPoint;
     if (anchor == null || !_hasViewport) return;
     final inView =
@@ -588,9 +790,9 @@ class MapController extends ChangeNotifier implements QuestMapSource {
     return false;
   }
 
-  void _clearSelectionIfIneligible() {
+  void _clearMarkerIfIneligible() {
     final id = _selectedMarkerId;
-    if (id != null && !_isMarkerEligible(id)) _selectedMarkerId = null;
+    if (id != null && !_isMarkerEligible(id)) _changeSelection(null);
   }
 
   void setRaidHighlights(Set<String> ids) {
@@ -609,7 +811,7 @@ class MapController extends ChangeNotifier implements QuestMapSource {
     _forwardX = null;
     _forwardZ = null;
     _raidHighlights = const {};
-    _selectedMarkerId = null;
+    _changeSelection(null);
   }
 
   /// Heading is a game-world X/Z vector, projected by the map's geometry.
@@ -779,7 +981,7 @@ class MapController extends ChangeNotifier implements QuestMapSource {
     if (identical(previous.selection, next.selection)) return;
     ++_generation;
     _markerAvailability = null;
-    _clearSelectionIfIneligible();
+    _clearMarkerIfIneligible();
     _invalidateMarkers();
     _invalidateLabels();
     // A hidden floor must disappear immediately from art and marker hits.
@@ -977,7 +1179,7 @@ class MapController extends ChangeNotifier implements QuestMapSource {
   void _invalidateLabels() => _projectedLabels = null;
 
   /// Describes marker eligibility on the selected floors before viewport
-  /// culling. Saved pins are evaluated separately by the workspace.
+  /// culling. Saved pins are counted separately from built-in markers.
   ({MapMarkerAvailability reason, Set<String> offKeys})
   get markerAvailability =>
       _markerAvailability ??= _measureMarkerAvailability();
@@ -1036,10 +1238,11 @@ class MapController extends ChangeNotifier implements QuestMapSource {
     MapFloorSelection floors,
   ) {
     final result = <_MarkerProjection>[];
+    final selectedId = _selectedMarkerId;
     MapMarkerMetadata? selected;
     for (final position
         in _markerPositions[map.id] ?? const <_MarkerScenePosition>[]) {
-      if (position.marker.id == _selectedMarkerId &&
+      if (position.marker.id == selectedId &&
           position.marker.category == 'extracts' &&
           _markerEligible(position, floors)) {
         selected = position.metadata;
@@ -1178,12 +1381,13 @@ class MapController extends ChangeNotifier implements QuestMapSource {
         }
       }
     }
+    final selected = _selectedMarkerId;
     for (final marker in markers.reversed) {
       final id = marker.marker.id;
       final drawn = outlineDrawn(
         marker.marker.filterKey,
         hovered: id == hoveredMarkerId,
-        selected: id == _selectedMarkerId,
+        selected: id == selected,
       );
       if (drawn && _insideOutline(point, marker.outline)) return marker;
     }
