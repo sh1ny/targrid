@@ -24,5 +24,5 @@
 
 - [x] 2.1 Add goal-card regressions and confirm red. Apply the two-card layout to `QuestProgressView`. Preserve the existing written counts, access control, notices and fenced actions. Apply C2 from the goal-card spec and run the Progress behavior tests.
 - [x] 2.2 Add table, portrait and real-font layout regressions and confirm red. Use 960 × 720, docked 1081 × 720, 1660 × 870 and 1920 × 1080 fixtures. Check a two-line name and the requirements cell with default and enlarged text.
-- [x] 2.3 Build the local table with the shared headings and row widths, sticky heading and visible-only badges. Apply C3, C4 and C5 at their existing ADR and spec destinations without editing ADR-0058. Keep selection, sorting, commerce fields and new editors out of the table.
+- [x] 2.3 Build the local table with the shared headings and row widths, sticky heading and visible-only badges. Apply C4 and C5 at their spec destinations. Keep selection, sorting, commerce fields and new editors out of the table, and preserve ADR-0058.
 - [x] 2.4 Run the two Progress test files, the portrait visibility tests and the affected Quests shell tests after the last edit. Record the green scenarios in the test map. Verify strict OpenSpec validation and the release-note section. Use only fixture catalogs, in-memory stores or temporary data folders.

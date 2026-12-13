@@ -36,8 +36,8 @@ See [proposal.md](proposal.md) for scope. The owner approved the manual branch g
 ### D2: Make the loyalty table a single read-only scroll region
 
 - **Choice:** Keep goal cards and the trader section introduction above a pinned heading and lazy trader rows in one vertical `CustomScrollView`. Put the `PinnedHeaderSliver` and the body sliver directly in the viewport, with no shared sliver group or decoration. Use outside padding for the viewport's insets. The existing badge ancestor-clip check needs to see each body sliver's overlap. The header paints an opaque fill in the table's surface color. Keep the existing missing-level and no-multiple-level messages (`lib/ui/quests/quest_progress_view.dart:157-160`), and show no column headers when there are no rows.
-- Keep the table local to Progress. Share column widths between the headings and rows. Use X17's 46 px two-line row and 4 px vertical text padding at the default scale. In a wrapping trader name, drop the extra line-height leading at the outer edges of the paragraph so two Body lines fit. Increase the shared extent with the text scale instead of clipping. Give the full name to assistive technology and a tooltip when a name still ellipsizes.
-- Use X17's header, row rules, hover and alignment. The read-only table has no sorting, selection or inert Tab stops. Preserve the viewport's usual keyboard scrolling. Keep Trader, Level and Next level needs visible. Hide Standing when the pane is too narrow. In that case the Next level needs cell prints the standing threshold, including zero or Unknown, and says it is unchecked.
+- Keep the table local to Progress. Share column widths between the headings and rows. Use X17's 46 px two-line row and 4 px vertical text padding at the default scale. In a wrapping trader name, drop the extra line-height leading at the outer edges of the paragraph so two Body lines fit. When the pane is narrow relative to its text scale, reserve one extra Body line for the next-level labels to wrap. Increase the shared extent with the text scale instead of clipping. Give the full name to assistive technology and a tooltip when a name still ellipsizes.
+- Use X17's header, row rules, hover and alignment. The read-only table has no sorting, selection or inert Tab stops. Preserve the viewport's usual keyboard scrolling. Keep Trader, Level and Next level needs visible. Hide Standing when the pane is too narrow. Give Next level needs a larger share of the remaining width so its thresholds fit even with enlarged text. It prints the standing threshold, including zero or Unknown, and says it is unchecked.
 - The level cell prints the recorded rank in tabular Geist. Pips follow the actual rank list; omit them for an unknown rank or if the whole list would not fit. Keep each badge's existing trader ID and cache binding. Stack the cards at 960 px and put them side by side when their pane is wide enough. Keep the same Lightkeeper access control mounted when the cards change direction, so a resize does not replace the focused control.
 - **Rejected:** A general table with sorting, focus cursors and inspector selection would establish interactions Progress has no use for. Nested scroll positions would give the goals and rows separate scroll state and a more complex keyboard and hit-test path.
 - **Reversal cost:** Low. A later interactive table can extract the parts it actually shares.
@@ -50,12 +50,12 @@ See [proposal.md](proposal.md) for scope. The owner approved the manual branch g
 - **Rejected:** A column made up of unchecked spending statuses would imply a requirement the season removed. Using another observation to mark standing met would change progression rules.
 - **Reversal cost:** Low for the note and column layout; a new standing source needs its own change.
 - **Important:** yes, because it changes how the player reads the approved layout.
-- **Chosen by:** agent. Ormy chose this interpretation of ADR-0058 before the design was written; this is not a new owner decision.
+- **Chosen by:** agent (Ormy), following ADR-0058.
 
 ### Decision summary
 
 | # | Decision | Choice | Rejected | Reversal cost | Important | Chosen by |
-|---|---|---|---|---|---|
+|---|---|---|---|---|---|---|
 | S1 | Scope | Restyle current Progress facts and actions | New facts and availability rules | Low | yes | user |
 | D1 | Shared meter | Ember widget with two sizes; local goal cards | Goal-only meter or progress controller | Low | yes | agent (Ormy) |
 | D2 | Table and layout | Local read-only table with one vertical viewport | Interactive table framework or nested scroll | Low | no | agent |
@@ -69,7 +69,6 @@ None.
 
 - **C1:** Do not derive a visual fraction from missing progress. The shared meter describes its written counts to assistive technology and makes no decision about goal eligibility. Kind: invariant. Destination: doc comment: `lib/ui/ember/progress_bar.dart` `EmberProgressBar`.
 - **C2:** A full bar describes the goal's listed or required quests, not the unlock, and never uses the completion color when goal flags remain unchecked. Kind: invariant. Destination: spec: specs/quest-tree/spec.md → Requirement: Progress cards show known quest counts.
-- **C3:** The trader table has no commerce fields or standing verification. Kind: deliberate gap. Destination: ADR 0058.
 - **C4:** Badges acquire only when shown, including while the table heading is pinned. Kind: invariant. Destination: spec: specs/quest-tree/spec.md → Requirement: Progress compares loyalty in a read-only data table.
 - **C5:** The table does not add selection, sorting or a new way to edit loyalty. Kind: deliberate gap. Destination: spec: specs/quest-tree/spec.md → Requirement: Progress compares loyalty in a read-only data table.
 

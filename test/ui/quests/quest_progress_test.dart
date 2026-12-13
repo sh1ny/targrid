@@ -501,7 +501,10 @@ void main() {
       find.descendant(of: fence, matching: find.text('LL0')),
       findsOneWidget,
     );
-    expect(_inProgress('Next loyalty: 2'), findsOneWidget);
+    expect(
+      find.descendant(of: fence, matching: find.text('LL2')),
+      findsOneWidget,
+    );
     expect(_inProgress('Player level: 15'), findsOneWidget);
     expect(_inProgress('Standing: 0.20 · Unchecked'), findsOneWidget);
     final colors = tester.element(fence).ember;
@@ -531,10 +534,7 @@ void main() {
       findsNothing,
     );
     expect(
-      find.descendant(
-        of: missing,
-        matching: find.textContaining('Next loyalty:'),
-      ),
+      find.descendant(of: missing, matching: find.text('LL2')),
       findsNothing,
     );
   });
@@ -548,7 +548,7 @@ void main() {
       await tester.runAsync(() => _recordLoyalty(rig, 0));
       await _progress(tester);
       await _showFence(tester);
-      expect(_inProgress('Next loyalty: 1'), findsOneWidget);
+      expect(_inProgress('LL1'), findsOneWidget);
       expect(_inProgress('Player level: 15'), findsOneWidget);
       expect(_inProgress('Standing: 0.20 · Unchecked'), findsOneWidget);
       expect(
@@ -576,7 +576,7 @@ void main() {
     await _progress(tester);
     await _showFence(tester);
     expect(_inProgress('Unknown'), findsOneWidget);
-    expect(_inProgress('Next loyalty: 1'), findsNothing);
+    expect(_inProgress('LL1'), findsNothing);
     expect(_inProgress('No next loyalty level'), findsNothing);
 
     await tester.runAsync(() => _recordLoyalty(rig, 2));

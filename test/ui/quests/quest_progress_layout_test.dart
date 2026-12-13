@@ -31,6 +31,7 @@ Future<void> _open(
   Size size, {
   double scale = 1,
   bool dockInspector = false,
+  int? nextPlayerLevel = 15,
   FakeItemIconCache? cache,
 }) async {
   await tester.runAsync(loadRealFonts);
@@ -50,8 +51,8 @@ Future<void> _open(
           id: 'long',
           name: _longName,
           levels: [1, 2],
-          levelRequirements: const {
-            2: (playerLevel: 15, standing: 0.2, commerce: null),
+          levelRequirements: {
+            2: (playerLevel: nextPlayerLevel, standing: 0.2, commerce: null),
           },
           portraitLink: 'https://assets.tarkov.dev/long.png',
         ),
@@ -134,7 +135,7 @@ void main() {
     for (final label in [
       _longName,
       'LL1',
-      'Next loyalty: 2',
+      'LL2',
       'Player level: 15',
       'Standing: 0.20 · Unchecked',
     ]) {
@@ -142,6 +143,28 @@ void main() {
     }
     _checkHorizontalText(tester, _scroll);
   });
+
+  for (final (scale, threshold) in [(1.0, 15), (1.5, 15), (1.5, null)]) {
+    testWidgets(
+      'docked Progress renders the whole level threshold ($scale, $threshold)',
+      (tester) async {
+        await _open(
+          tester,
+          const Size(1081, 720),
+          scale: scale,
+          dockInspector: true,
+          nextPlayerLevel: threshold,
+        );
+        await tester.scrollUntilVisible(
+          _row('long'),
+          140,
+          scrollable: _scrollable,
+        );
+        await tester.pumpAndSettle();
+        _checkRequirementsFit(tester, threshold);
+      },
+    );
+  }
 
   for (final scale in [1.0, 1.5]) {
     testWidgets(
@@ -155,7 +178,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         _checkTwoLineName(tester);
-        _checkRequirementsFit(tester);
+        _checkRequirementsFit(tester, 15);
         await tester.scrollUntilVisible(
           find.text('Final trader'),
           180,
@@ -237,17 +260,21 @@ void _checkTwoLineName(WidgetTester tester) {
   }
 }
 
-void _checkRequirementsFit(WidgetTester tester) {
+void _checkRequirementsFit(WidgetTester tester, int? threshold) {
   final row = tester.getRect(_row('long'));
-  final loyalty = tester.getRect(_inRow('long', 'Next loyalty: 2'));
-  final playerLevel = tester.getRect(_inRow('long', 'Player level: 15'));
+  final loyalty = tester.getRect(_inRow('long', 'LL2'));
+  final playerLevel = _inRow('long', 'Player level: ${threshold ?? 'Unknown'}');
   final standing = find.descendant(
     of: _row('long'),
     matching: find.textContaining('Standing: 0.20'),
   );
-  expect(loyalty.right, lessThan(playerLevel.left));
+  expect(loyalty.overlaps(tester.getRect(playerLevel)), isFalse);
   expect(loyalty.bottom, lessThanOrEqualTo(tester.getRect(standing).top));
-  for (final finder in [_inRow('long', 'Player level: 15'), standing]) {
+  expect(
+    tester.getRect(playerLevel).bottom,
+    lessThanOrEqualTo(tester.getRect(standing).top),
+  );
+  for (final finder in [playerLevel, standing]) {
     final paragraph = tester.renderObject<RenderParagraph>(finder);
     final end = paragraph.text.toPlainText().length;
     final boxes = paragraph.getBoxesForSelection(

@@ -131,9 +131,9 @@ class QuestProgressView extends StatelessWidget {
             ? EmberSpace.xl
             : EmberSpace.lg;
         final scale = _tableScale(context);
-        final standingWidth = constraints.maxWidth - 2 * inset >= 820 * scale
-            ? 112 * scale
-            : null;
+        final tableWidth = constraints.maxWidth - 2 * inset;
+        final standingWidth = tableWidth >= 820 * scale ? 112 * scale : null;
+        final rowHeight = (tableWidth < 530 * scale ? 65 : 46) * scale;
         return Padding(
           padding: EdgeInsets.symmetric(horizontal: inset),
           child: TraderPortraitViewport(
@@ -189,7 +189,7 @@ class QuestProgressView extends StatelessWidget {
                     child: _LoyaltyHeading(standingWidth: standingWidth),
                   ),
                   SliverFixedExtentList.builder(
-                    itemExtent: 46 * scale,
+                    itemExtent: rowHeight,
                     itemCount: traders.length,
                     itemBuilder: (context, index) {
                       final trader = traders[index];
@@ -535,7 +535,7 @@ class _LoyaltyCells extends StatelessWidget {
           ),
         ),
       Expanded(
-        flex: 4,
+        flex: standingWidth == null ? 6 : 4,
         child: Padding(
           padding: const EdgeInsets.only(left: 8, right: 16),
           child: requirements,
@@ -672,21 +672,23 @@ class _LoyaltyNeeds extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (:level, :playerLevel, :uncheckedStanding) = next;
+    final rank = formatCount(level);
     final standing = uncheckedStanding?.toStringAsFixed(2) ?? 'Unknown';
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        Wrap(
           spacing: 8,
           children: [
-            Text('Next loyalty: ${formatCount(level)}', style: body),
-            Flexible(
-              child: Text(
-                'Player level: ${playerLevel == null ? 'Unknown' : formatCount(playerLevel)}',
-                style: body,
-                maxLines: 1,
-              ),
+            Text(
+              'LL$rank',
+              semanticsLabel: 'Next loyalty level $rank',
+              style: body,
+            ),
+            Text(
+              'Player level: ${playerLevel == null ? 'Unknown' : formatCount(playerLevel)}',
+              style: body,
             ),
           ],
         ),
