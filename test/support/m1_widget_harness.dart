@@ -1,4 +1,4 @@
-import 'package:targrid/application/item_icon_cache.dart';
+import 'package:targrid/application/picture_cache.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/data/scan_frame_recorder.dart';
 import 'package:targrid/data/database.dart';
@@ -18,7 +18,7 @@ Future<M1Harness> pumpM1(
   ScanFakePorts? scanPorts,
   ScanFrameRecorder? scanFrameRecorder,
   BlackgridDatabase? database,
-  ItemIconCache? itemIcons,
+  PictureCache? itemIcons,
   DateTime Function()? clock,
   String releaseAppVersion = 'dev',
   Future<String?> Function(Future<void>)? checkLatestRelease,

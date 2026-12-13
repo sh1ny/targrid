@@ -8,6 +8,7 @@ final class CatalogTask {
     required this.name,
     this.normalizedName,
     this.traderId,
+    this.pictureLink,
     this.minPlayerLevel,
     this.faction = TaskFaction.unknown,
     this.rawFaction,
@@ -42,6 +43,7 @@ final class CatalogTask {
       name = task.name,
       normalizedName = task.normalizedName,
       traderId = task.traderId,
+      pictureLink = task.pictureLink,
       minPlayerLevel = task.minPlayerLevel,
       faction = task.faction,
       rawFaction = task.rawFaction,
@@ -67,6 +69,7 @@ final class CatalogTask {
     name: _required(json['name']),
     normalizedName: _optional(json['normalizedName']),
     traderId: _optional(json['traderId']),
+    pictureLink: acceptedCatalogPictureLink(json['pictureLink']),
     minPlayerLevel: _optional(json['minPlayerLevel']),
     faction: _enumValue(json['faction'], TaskFaction.values),
     rawFaction: _optional(json['rawFaction']),
@@ -123,6 +126,9 @@ final class CatalogTask {
 
   /// The assigning trader ID, if known.
   final String? traderId;
+
+  /// The quest's catalog picture URL, if it passed the asset allowlist.
+  final String? pictureLink;
 
   /// The minimum player level, if known.
   final int? minPlayerLevel;
@@ -202,6 +208,7 @@ final class CatalogTask {
     'name': name,
     'normalizedName': normalizedName,
     'traderId': traderId,
+    'pictureLink': ?pictureLink,
     'minPlayerLevel': minPlayerLevel,
     'faction': faction.name,
     'rawFaction': rawFaction,

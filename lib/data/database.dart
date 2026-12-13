@@ -6,6 +6,7 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 
 import '../domain/catalog.dart';
+import '../domain/picture_kind.dart';
 import '../domain/catalog_store.dart';
 import '../domain/decision.dart';
 import '../domain/settings.dart';
@@ -77,10 +78,11 @@ class ImportRecords extends Table {
   Set<Column> get primaryKey => {digest};
 }
 
-/// One cached item icon: its source link, stored file and revalidation state.
-class ItemIconRecords extends Table {
-  TextColumn get itemId => text()();
-  TextColumn get iconLink => text()();
+/// A cached catalog picture, its stored file and its revalidation state.
+class PictureRecords extends Table {
+  TextColumn get kind => textEnum<PictureKind>()();
+  TextColumn get pictureId => text()();
+  TextColumn get link => text()();
   TextColumn get fileName => text().nullable()();
   IntColumn get byteSize => integer().withDefault(const Constant(0))();
   TextColumn get etag => text().nullable()();
@@ -89,7 +91,7 @@ class ItemIconRecords extends Table {
   DateTimeColumn get failedUntil => dateTime().nullable()();
   TextColumn get failedLink => text().nullable()();
   @override
-  Set<Column> get primaryKey => {itemId};
+  Set<Column> get primaryKey => {kind, pictureId};
 }
 
 /// One counted raid start; the key is the log record that announced it.
@@ -295,7 +297,7 @@ class NewerDatabaseException implements Exception {
     CatalogRecords,
     ActiveCatalogs,
     ImportRecords,
-    ItemIconRecords,
+    PictureRecords,
     RaidStatRecords,
     FleaSaleRecords,
     StatsMeta,
@@ -335,18 +337,19 @@ class BlackgridDatabase extends _$BlackgridDatabase
   factory BlackgridDatabase.open(File file) =>
       BlackgridDatabase(NativeDatabase.createInBackground(file));
   @override
-  int get schemaVersion => 13;
+  int get schemaVersion => 14;
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
     onUpgrade: (m, from, to) async {
       if (from > to) throw NewerDatabaseException(onDisk: from, supported: to);
-      if (from < 1 || to != 13 || from >= to) {
+      if (from < 1 || to != schemaVersion || from >= to) {
         throw StateError('Unsupported database upgrade.');
       }
       // The event table is referenced by heads and task receipts. SQLite
       // ignores attempts to change this pragma inside the transaction.
-      if (from >= 8) await customStatement('PRAGMA foreign_keys = OFF');
+      final migrateRanks = from >= 8 && from < 13;
+      if (migrateRanks) await customStatement('PRAGMA foreign_keys = OFF');
       await transaction(() async {
         final version = (await customSelect(
           'PRAGMA user_version',
@@ -357,7 +360,6 @@ class BlackgridDatabase extends _$BlackgridDatabase
           throw NewerDatabaseException(onDisk: version, supported: to);
         }
         if (from < 2) await m.createTable(importRecords);
-        if (from < 3) await m.createTable(itemIconRecords);
         if (from < 4) {
           await m.createTable(raidStatRecords);
           await m.createTable(fleaSaleRecords);
@@ -391,7 +393,19 @@ class BlackgridDatabase extends _$BlackgridDatabase
         if (from < 12) {
           await m.addColumn(catalogRecords, catalogRecords.sourceCache);
         }
-        if (from >= 8) await _migrateProgressSourceRanks(m);
+        if (migrateRanks) await _migrateProgressSourceRanks(m);
+        await m.createTable(pictureRecords);
+        if (from >= 3) {
+          await customStatement(
+            'INSERT INTO picture_records (kind, picture_id, link, file_name, '
+            'byte_size, etag, validated_at, last_shown_at, failed_until, failed_link) '
+            'SELECT ?, item_id, icon_link, file_name, byte_size, etag, '
+            'validated_at, last_shown_at, failed_until, failed_link '
+            'FROM item_icon_records',
+            [PictureKind.itemIcon.name],
+          );
+          await customStatement('DROP TABLE item_icon_records');
+        }
         // Keep version and data in the same commit, rather than relying on
         // Drift's later version write after the upgrade callback returns.
         await customStatement('PRAGMA user_version = $to');
@@ -903,31 +917,39 @@ class BlackgridDatabase extends _$BlackgridDatabase
     );
   }
 
-  /// Reads every cached item icon row.
-  Future<List<ItemIconRecord>> readItemIcons() => select(itemIconRecords).get();
+  /// Reads every cached picture row.
+  Future<List<PictureRecord>> readPictures() => select(pictureRecords).get();
 
-  /// Inserts [row], or fully replaces the existing row for the same item id.
+  /// Replaces [row] and applies its budget [evictions] in one transaction.
   ///
-  /// Columns absent from [row] take their defaults, not the old values.
-  Future<void> upsertItemIcon(ItemIconRecordsCompanion row) => transaction(
-    () async =>
-        into(itemIconRecords).insert(row, mode: InsertMode.insertOrReplace),
-  );
+  /// An eviction with a retained row keeps its failure wait but no file.
+  /// A null eviction value removes that picture's row.
+  Future<void> upsertPicture(
+    PictureRecordsCompanion row, {
+    Map<PictureKey, PictureRecord?> evictions = const {},
+  }) => transaction(() async {
+    final table = into(pictureRecords);
+    await table.insert(row, mode: InsertMode.insertOrReplace);
+    for (final MapEntry(:key, value: retained) in evictions.entries) {
+      if (retained == null) {
+        await (delete(
+          pictureRecords,
+        )..where((r) => _pictureMatches(r, key))).go();
+      } else {
+        await table.insert(retained, mode: InsertMode.insertOrReplace);
+      }
+    }
+  });
 
-  /// Deletes the icon rows for [itemIds] in one transaction.
-  Future<void> deleteItemIcons(Iterable<String> itemIds) {
-    final ids = itemIds.toList();
-    return transaction(() async {
-      await (delete(itemIconRecords)..where((r) => r.itemId.isIn(ids))).go();
-    });
-  }
-
-  /// Sets the last-shown time of the icon row for [itemId] to [lastShownAt].
-  Future<void> touchItemIcon(String itemId, DateTime lastShownAt) =>
+  /// Sets the last-shown time of the picture at [key] to [lastShownAt].
+  Future<void> touchPicture(PictureKey key, DateTime lastShownAt) =>
       transaction(() async {
-        await (update(itemIconRecords)..where((r) => r.itemId.equals(itemId)))
-            .write(ItemIconRecordsCompanion(lastShownAt: Value(lastShownAt)));
+        await (update(pictureRecords)..where((r) => _pictureMatches(r, key)))
+            .write(PictureRecordsCompanion(lastShownAt: Value(lastShownAt)));
       });
+
+  Expression<bool> _pictureMatches($PictureRecordsTable row, PictureKey key) =>
+      row.kind.equalsValue(key.kind) & row.pictureId.equals(key.id);
 
   Future<bool> wasImported(String digest) async =>
       await (select(

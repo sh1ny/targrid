@@ -538,7 +538,7 @@ class HistoryPanel extends StatelessWidget {
                   )
                 : ItemIcon(
                     key: ValueKey(item.id),
-                    cache: services.itemIcons,
+                    cache: services.pictures,
                     itemId: item.id,
                     iconLink: item.iconLink,
                     size: 30,

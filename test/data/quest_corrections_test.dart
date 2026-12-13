@@ -93,6 +93,53 @@ CatalogSnapshot _source(
 );
 
 void main() {
+  const portraitLink = 'https://assets.tarkov.dev/trader-fixture.webp';
+  const pictureLink = 'https://assets.tarkov.dev/task-fixture.webp';
+
+  test('restored catalog pictures survive an official quest correction', () {
+    final task = CatalogTask.fromJson({
+      ..._task().toJson(),
+      'pictureLink': pictureLink,
+    });
+    final trader = CatalogTraderLevels.fromJson({
+      'id': 'trader-a',
+      'name': 'Synthetic trader',
+      'portraitLink': portraitLink,
+    });
+    final source = decisionCatalog(
+      progressCatalog: ProgressCatalog(
+        tasks: [task],
+        traders: [trader],
+        stations: const [],
+      ),
+    );
+    final restored = CatalogSnapshot.fromJson(source.toJson());
+    final view = QuestCorrectionFile.decode(_bundle(active: [_patch()]))
+        .apply(restored)
+        .catalog!;
+    expect(view.traders!.single.portraitLink, portraitLink);
+    expect(view.tasksById[_official]!.minPlayerLevel, 7);
+    expect(view.tasksById[_official]!.pictureLink, pictureLink);
+  });
+
+  test('only upstream official quests can contribute picture links', () {
+    final task = CatalogTask.fromJson({
+      ..._task(name: 'A different task').toJson(),
+      'pictureLink': pictureLink,
+    });
+    final view = QuestCorrectionFile.decode(_bundle(active: [_missing()]))
+        .apply(_source([task]))
+        .catalog!;
+    expect(view.tasksById[_key]!.pictureLink, isNull);
+    expect(view.tasksById[_official]!.pictureLink, pictureLink);
+
+    final forbidden = _patch()..['facts'] = {'pictureLink': pictureLink};
+    expect(
+      () => QuestCorrectionFile.decode(_bundle(active: [forbidden])),
+      throwsFormatException,
+    );
+  });
+
   test('production asset validates without bundling the synthetic example', () {
     final asset = File('assets/quests/corrections.json');
     final example = File('docs/examples/quest-corrections.example.json');

@@ -202,7 +202,7 @@ class _WhoBlock extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     children: [
       ItemIcon(
-        cache: services.itemIcons,
+        cache: services.pictures,
         itemId: item.id,
         iconLink: item.iconLink,
         size: 48,

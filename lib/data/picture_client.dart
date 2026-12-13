@@ -58,13 +58,13 @@ enum IconFailureKind {
   notImage,
 }
 
-/// Outcome of one [ItemIconClient.fetch] call.
-sealed class ItemIconFetchResult {
-  const ItemIconFetchResult();
+/// Outcome of one [PictureClient.fetch] call.
+sealed class PictureFetchResult {
+  const PictureFetchResult();
 }
 
 /// A complete, signature-checked image body.
-final class IconFetched extends ItemIconFetchResult {
+final class IconFetched extends PictureFetchResult {
   const IconFetched(this.bytes, this.format, {this.etag});
   final Uint8List bytes;
   final IconFormat format;
@@ -74,24 +74,28 @@ final class IconFetched extends ItemIconFetchResult {
 }
 
 /// The server answered 304 to a conditional request.
-final class IconNotModified extends ItemIconFetchResult {
+final class IconNotModified extends PictureFetchResult {
   const IconNotModified();
 }
 
 /// The request failed for [kind]; the caller applies its retry backoff.
-final class IconFailed extends ItemIconFetchResult {
-  const IconFailed(this.kind);
+final class IconFailed extends PictureFetchResult {
+  const IconFailed(this.kind, {this.connectionFailure = false});
   final IconFailureKind kind;
+
+  /// Whether transport failed or timed out before response headers arrived.
+  final bool connectionFailure;
 }
 
 /// The caller's cancel signal fired. This is never a failure.
-final class IconCancelled extends ItemIconFetchResult {
+final class IconCancelled extends PictureFetchResult {
   const IconCancelled();
 }
 
-/// Downloads one item icon with a bounded, redirect-free GET.
-class ItemIconClient {
-  ItemIconClient({
+/// Downloads one catalog picture with a bounded, redirect-free GET.
+class PictureClient {
+  /// Creates a client with [timeout] for the entire GET.
+  PictureClient({
     required this._client,
     this.timeout = const Duration(seconds: 15),
     this.userAgent = 'Targrid/0.1.0',
@@ -105,14 +109,17 @@ class ItemIconClient {
   /// Fetches [link] once. Never throws: every outcome is a result.
   ///
   /// Completing [cancel] aborts the request and yields [IconCancelled].
-  Future<ItemIconFetchResult> fetch(
+  /// A response body larger than [maxBytes] is rejected.
+  Future<PictureFetchResult> fetch(
     Uri link, {
     String? etag,
     Future<void>? cancel,
+    int maxBytes = itemIconMaxBytes,
   }) async {
     final abort = Completer<void>();
     var cancelled = false;
     var timedOut = false;
+    var receivedHeaders = false;
     var finished = false;
     void abortNow() {
       if (!abort.isCompleted) abort.complete();
@@ -137,14 +144,24 @@ class ItemIconClient {
       )..followRedirects = false;
       request.headers.addAll({'User-Agent': userAgent, 'If-None-Match': ?etag});
       final response = await _client.send(request);
-      final result = await _read(response, abortNow);
+      if (cancelled) return const IconCancelled();
+      if (timedOut) {
+        return const IconFailed(
+          IconFailureKind.timeout,
+          connectionFailure: true,
+        );
+      }
+      receivedHeaders = true;
+      final result = await _read(response, maxBytes, abortNow);
       if (cancelled) return const IconCancelled();
       if (timedOut) return const IconFailed(IconFailureKind.timeout);
       return result;
     } on Object {
       if (cancelled) return const IconCancelled();
-      if (timedOut) return const IconFailed(IconFailureKind.timeout);
-      return const IconFailed(IconFailureKind.transport);
+      return IconFailed(
+        timedOut ? IconFailureKind.timeout : IconFailureKind.transport,
+        connectionFailure: !receivedHeaders,
+      );
     } finally {
       finished = true;
       timer.cancel();
@@ -152,8 +169,9 @@ class ItemIconClient {
     }
   }
 
-  Future<ItemIconFetchResult> _read(
+  Future<PictureFetchResult> _read(
     http.StreamedResponse response,
+    int maxBytes,
     void Function() abortNow,
   ) async {
     final status = response.statusCode;
@@ -166,17 +184,17 @@ class ItemIconClient {
       abortNow();
       return const IconFailed(IconFailureKind.status);
     }
-    if ((response.contentLength ?? 0) > itemIconMaxBytes) {
+    if ((response.contentLength ?? 0) > maxBytes) {
       abortNow();
       return const IconFailed(IconFailureKind.oversize);
     }
     final body = BytesBuilder(copy: false);
     await for (final chunk in response.stream) {
-      body.add(chunk);
-      if (body.length > itemIconMaxBytes) {
+      if (chunk.length > maxBytes - body.length) {
         abortNow();
         return const IconFailed(IconFailureKind.oversize);
       }
+      body.add(chunk);
     }
     final bytes = body.takeBytes();
     final format = IconFormat.sniff(bytes);

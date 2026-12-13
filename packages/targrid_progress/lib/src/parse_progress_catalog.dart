@@ -1,3 +1,4 @@
+import 'catalog_picture_link.dart';
 import 'progress_catalog.dart';
 
 /// Parses a mode's task, hideout and optional trader data and dictionaries.
@@ -156,6 +157,7 @@ ProgressCatalog parseProgressCatalog(
       name: _translation(taskDictionary, wire['name']) ?? normalized ?? id,
       normalizedName: normalized,
       traderId: _reference(wire['trader'], traderIds),
+      pictureLink: acceptedCatalogPictureLink(wire['taskImageLink']),
       minPlayerLevel: _integer(wire['minPlayerLevel']),
       faction: switch (wire['factionName']) {
         'Any' => TaskFaction.any,
@@ -234,6 +236,7 @@ ProgressCatalog parseProgressCatalog(
       id: id,
       name: _translation(traderDictionary, wire['name']) ?? normalized ?? id,
       normalizedName: normalized,
+      portraitLink: acceptedCatalogPictureLink(wire['imageLink']),
       levels: levels?.numbers,
       levelRequirements: levels?.requirements ?? const {},
     );

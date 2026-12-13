@@ -469,6 +469,7 @@ Schema history:
 - Version 11 records the first task notification when it appears in more than one log.
 - Version 12 stores tagged catalog responses alongside the normalized catalog.
 - Version 13 stores progress source names instead of numeric ranks. The upgrade keeps all progress events and does not change which value wins.
+- Version 14 stores cached pictures by kind and record ID. The upgrade keeps existing item icon files, validators and failure waits.
 
 `LiveMapCacheStore` keeps the last good map data for each game mode. That is the six exact json.tarkov.dev response bodies, their ETag and Last-Modified values, and the time of the last check. It replaces all of them together in one transaction. Each time the markers are used, Targrid builds them from these bodies with the current normalizer and prepared pack, so a new app version never reads outdated derived data. If a stored body no longer normalizes, Targrid ignores it and shows the bundled markers instead. Stored data does not expire.
 

@@ -1780,27 +1780,36 @@ class ImportRecordsCompanion extends UpdateCompanion<ImportRecord> {
   }
 }
 
-class $ItemIconRecordsTable extends ItemIconRecords
-    with TableInfo<$ItemIconRecordsTable, ItemIconRecord> {
+class $PictureRecordsTable extends PictureRecords
+    with TableInfo<$PictureRecordsTable, PictureRecord> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
-  $ItemIconRecordsTable(this.attachedDatabase, [this._alias]);
-  static const VerificationMeta _itemIdMeta = const VerificationMeta('itemId');
+  $PictureRecordsTable(this.attachedDatabase, [this._alias]);
   @override
-  late final GeneratedColumn<String> itemId = GeneratedColumn<String>(
-    'item_id',
+  late final GeneratedColumnWithTypeConverter<PictureKind, String> kind =
+      GeneratedColumn<String>(
+        'kind',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<PictureKind>($PictureRecordsTable.$converterkind);
+  static const VerificationMeta _pictureIdMeta = const VerificationMeta(
+    'pictureId',
+  );
+  @override
+  late final GeneratedColumn<String> pictureId = GeneratedColumn<String>(
+    'picture_id',
     aliasedName,
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _iconLinkMeta = const VerificationMeta(
-    'iconLink',
-  );
+  static const VerificationMeta _linkMeta = const VerificationMeta('link');
   @override
-  late final GeneratedColumn<String> iconLink = GeneratedColumn<String>(
-    'icon_link',
+  late final GeneratedColumn<String> link = GeneratedColumn<String>(
+    'link',
     aliasedName,
     false,
     type: DriftSqlType.string,
@@ -1884,8 +1893,9 @@ class $ItemIconRecordsTable extends ItemIconRecords
   );
   @override
   List<GeneratedColumn> get $columns => [
-    itemId,
-    iconLink,
+    kind,
+    pictureId,
+    link,
     fileName,
     byteSize,
     etag,
@@ -1898,29 +1908,29 @@ class $ItemIconRecordsTable extends ItemIconRecords
   String get aliasedName => _alias ?? actualTableName;
   @override
   String get actualTableName => $name;
-  static const String $name = 'item_icon_records';
+  static const String $name = 'picture_records';
   @override
   VerificationContext validateIntegrity(
-    Insertable<ItemIconRecord> instance, {
+    Insertable<PictureRecord> instance, {
     bool isInserting = false,
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
-    if (data.containsKey('item_id')) {
+    if (data.containsKey('picture_id')) {
       context.handle(
-        _itemIdMeta,
-        itemId.isAcceptableOrUnknown(data['item_id']!, _itemIdMeta),
+        _pictureIdMeta,
+        pictureId.isAcceptableOrUnknown(data['picture_id']!, _pictureIdMeta),
       );
     } else if (isInserting) {
-      context.missing(_itemIdMeta);
+      context.missing(_pictureIdMeta);
     }
-    if (data.containsKey('icon_link')) {
+    if (data.containsKey('link')) {
       context.handle(
-        _iconLinkMeta,
-        iconLink.isAcceptableOrUnknown(data['icon_link']!, _iconLinkMeta),
+        _linkMeta,
+        link.isAcceptableOrUnknown(data['link']!, _linkMeta),
       );
     } else if (isInserting) {
-      context.missing(_iconLinkMeta);
+      context.missing(_linkMeta);
     }
     if (data.containsKey('file_name')) {
       context.handle(
@@ -1979,18 +1989,24 @@ class $ItemIconRecordsTable extends ItemIconRecords
   }
 
   @override
-  Set<GeneratedColumn> get $primaryKey => {itemId};
+  Set<GeneratedColumn> get $primaryKey => {kind, pictureId};
   @override
-  ItemIconRecord map(Map<String, dynamic> data, {String? tablePrefix}) {
+  PictureRecord map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return ItemIconRecord(
-      itemId: attachedDatabase.typeMapping.read(
+    return PictureRecord(
+      kind: $PictureRecordsTable.$converterkind.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}kind'],
+        )!,
+      ),
+      pictureId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}item_id'],
+        data['${effectivePrefix}picture_id'],
       )!,
-      iconLink: attachedDatabase.typeMapping.read(
+      link: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
-        data['${effectivePrefix}icon_link'],
+        data['${effectivePrefix}link'],
       )!,
       fileName: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
@@ -2024,14 +2040,18 @@ class $ItemIconRecordsTable extends ItemIconRecords
   }
 
   @override
-  $ItemIconRecordsTable createAlias(String alias) {
-    return $ItemIconRecordsTable(attachedDatabase, alias);
+  $PictureRecordsTable createAlias(String alias) {
+    return $PictureRecordsTable(attachedDatabase, alias);
   }
+
+  static JsonTypeConverter2<PictureKind, String, String> $converterkind =
+      const EnumNameConverter<PictureKind>(PictureKind.values);
 }
 
-class ItemIconRecord extends DataClass implements Insertable<ItemIconRecord> {
-  final String itemId;
-  final String iconLink;
+class PictureRecord extends DataClass implements Insertable<PictureRecord> {
+  final PictureKind kind;
+  final String pictureId;
+  final String link;
   final String? fileName;
   final int byteSize;
   final String? etag;
@@ -2039,9 +2059,10 @@ class ItemIconRecord extends DataClass implements Insertable<ItemIconRecord> {
   final DateTime lastShownAt;
   final DateTime? failedUntil;
   final String? failedLink;
-  const ItemIconRecord({
-    required this.itemId,
-    required this.iconLink,
+  const PictureRecord({
+    required this.kind,
+    required this.pictureId,
+    required this.link,
     this.fileName,
     required this.byteSize,
     this.etag,
@@ -2053,8 +2074,13 @@ class ItemIconRecord extends DataClass implements Insertable<ItemIconRecord> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
-    map['item_id'] = Variable<String>(itemId);
-    map['icon_link'] = Variable<String>(iconLink);
+    {
+      map['kind'] = Variable<String>(
+        $PictureRecordsTable.$converterkind.toSql(kind),
+      );
+    }
+    map['picture_id'] = Variable<String>(pictureId);
+    map['link'] = Variable<String>(link);
     if (!nullToAbsent || fileName != null) {
       map['file_name'] = Variable<String>(fileName);
     }
@@ -2075,10 +2101,11 @@ class ItemIconRecord extends DataClass implements Insertable<ItemIconRecord> {
     return map;
   }
 
-  ItemIconRecordsCompanion toCompanion(bool nullToAbsent) {
-    return ItemIconRecordsCompanion(
-      itemId: Value(itemId),
-      iconLink: Value(iconLink),
+  PictureRecordsCompanion toCompanion(bool nullToAbsent) {
+    return PictureRecordsCompanion(
+      kind: Value(kind),
+      pictureId: Value(pictureId),
+      link: Value(link),
       fileName: fileName == null && nullToAbsent
           ? const Value.absent()
           : Value(fileName),
@@ -2097,14 +2124,17 @@ class ItemIconRecord extends DataClass implements Insertable<ItemIconRecord> {
     );
   }
 
-  factory ItemIconRecord.fromJson(
+  factory PictureRecord.fromJson(
     Map<String, dynamic> json, {
     ValueSerializer? serializer,
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
-    return ItemIconRecord(
-      itemId: serializer.fromJson<String>(json['itemId']),
-      iconLink: serializer.fromJson<String>(json['iconLink']),
+    return PictureRecord(
+      kind: $PictureRecordsTable.$converterkind.fromJson(
+        serializer.fromJson<String>(json['kind']),
+      ),
+      pictureId: serializer.fromJson<String>(json['pictureId']),
+      link: serializer.fromJson<String>(json['link']),
       fileName: serializer.fromJson<String?>(json['fileName']),
       byteSize: serializer.fromJson<int>(json['byteSize']),
       etag: serializer.fromJson<String?>(json['etag']),
@@ -2118,8 +2148,11 @@ class ItemIconRecord extends DataClass implements Insertable<ItemIconRecord> {
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
-      'itemId': serializer.toJson<String>(itemId),
-      'iconLink': serializer.toJson<String>(iconLink),
+      'kind': serializer.toJson<String>(
+        $PictureRecordsTable.$converterkind.toJson(kind),
+      ),
+      'pictureId': serializer.toJson<String>(pictureId),
+      'link': serializer.toJson<String>(link),
       'fileName': serializer.toJson<String?>(fileName),
       'byteSize': serializer.toJson<int>(byteSize),
       'etag': serializer.toJson<String?>(etag),
@@ -2130,9 +2163,10 @@ class ItemIconRecord extends DataClass implements Insertable<ItemIconRecord> {
     };
   }
 
-  ItemIconRecord copyWith({
-    String? itemId,
-    String? iconLink,
+  PictureRecord copyWith({
+    PictureKind? kind,
+    String? pictureId,
+    String? link,
     Value<String?> fileName = const Value.absent(),
     int? byteSize,
     Value<String?> etag = const Value.absent(),
@@ -2140,9 +2174,10 @@ class ItemIconRecord extends DataClass implements Insertable<ItemIconRecord> {
     DateTime? lastShownAt,
     Value<DateTime?> failedUntil = const Value.absent(),
     Value<String?> failedLink = const Value.absent(),
-  }) => ItemIconRecord(
-    itemId: itemId ?? this.itemId,
-    iconLink: iconLink ?? this.iconLink,
+  }) => PictureRecord(
+    kind: kind ?? this.kind,
+    pictureId: pictureId ?? this.pictureId,
+    link: link ?? this.link,
     fileName: fileName.present ? fileName.value : this.fileName,
     byteSize: byteSize ?? this.byteSize,
     etag: etag.present ? etag.value : this.etag,
@@ -2151,10 +2186,11 @@ class ItemIconRecord extends DataClass implements Insertable<ItemIconRecord> {
     failedUntil: failedUntil.present ? failedUntil.value : this.failedUntil,
     failedLink: failedLink.present ? failedLink.value : this.failedLink,
   );
-  ItemIconRecord copyWithCompanion(ItemIconRecordsCompanion data) {
-    return ItemIconRecord(
-      itemId: data.itemId.present ? data.itemId.value : this.itemId,
-      iconLink: data.iconLink.present ? data.iconLink.value : this.iconLink,
+  PictureRecord copyWithCompanion(PictureRecordsCompanion data) {
+    return PictureRecord(
+      kind: data.kind.present ? data.kind.value : this.kind,
+      pictureId: data.pictureId.present ? data.pictureId.value : this.pictureId,
+      link: data.link.present ? data.link.value : this.link,
       fileName: data.fileName.present ? data.fileName.value : this.fileName,
       byteSize: data.byteSize.present ? data.byteSize.value : this.byteSize,
       etag: data.etag.present ? data.etag.value : this.etag,
@@ -2175,9 +2211,10 @@ class ItemIconRecord extends DataClass implements Insertable<ItemIconRecord> {
 
   @override
   String toString() {
-    return (StringBuffer('ItemIconRecord(')
-          ..write('itemId: $itemId, ')
-          ..write('iconLink: $iconLink, ')
+    return (StringBuffer('PictureRecord(')
+          ..write('kind: $kind, ')
+          ..write('pictureId: $pictureId, ')
+          ..write('link: $link, ')
           ..write('fileName: $fileName, ')
           ..write('byteSize: $byteSize, ')
           ..write('etag: $etag, ')
@@ -2191,8 +2228,9 @@ class ItemIconRecord extends DataClass implements Insertable<ItemIconRecord> {
 
   @override
   int get hashCode => Object.hash(
-    itemId,
-    iconLink,
+    kind,
+    pictureId,
+    link,
     fileName,
     byteSize,
     etag,
@@ -2204,9 +2242,10 @@ class ItemIconRecord extends DataClass implements Insertable<ItemIconRecord> {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is ItemIconRecord &&
-          other.itemId == this.itemId &&
-          other.iconLink == this.iconLink &&
+      (other is PictureRecord &&
+          other.kind == this.kind &&
+          other.pictureId == this.pictureId &&
+          other.link == this.link &&
           other.fileName == this.fileName &&
           other.byteSize == this.byteSize &&
           other.etag == this.etag &&
@@ -2216,9 +2255,10 @@ class ItemIconRecord extends DataClass implements Insertable<ItemIconRecord> {
           other.failedLink == this.failedLink);
 }
 
-class ItemIconRecordsCompanion extends UpdateCompanion<ItemIconRecord> {
-  final Value<String> itemId;
-  final Value<String> iconLink;
+class PictureRecordsCompanion extends UpdateCompanion<PictureRecord> {
+  final Value<PictureKind> kind;
+  final Value<String> pictureId;
+  final Value<String> link;
   final Value<String?> fileName;
   final Value<int> byteSize;
   final Value<String?> etag;
@@ -2227,9 +2267,10 @@ class ItemIconRecordsCompanion extends UpdateCompanion<ItemIconRecord> {
   final Value<DateTime?> failedUntil;
   final Value<String?> failedLink;
   final Value<int> rowid;
-  const ItemIconRecordsCompanion({
-    this.itemId = const Value.absent(),
-    this.iconLink = const Value.absent(),
+  const PictureRecordsCompanion({
+    this.kind = const Value.absent(),
+    this.pictureId = const Value.absent(),
+    this.link = const Value.absent(),
     this.fileName = const Value.absent(),
     this.byteSize = const Value.absent(),
     this.etag = const Value.absent(),
@@ -2239,9 +2280,10 @@ class ItemIconRecordsCompanion extends UpdateCompanion<ItemIconRecord> {
     this.failedLink = const Value.absent(),
     this.rowid = const Value.absent(),
   });
-  ItemIconRecordsCompanion.insert({
-    required String itemId,
-    required String iconLink,
+  PictureRecordsCompanion.insert({
+    required PictureKind kind,
+    required String pictureId,
+    required String link,
     this.fileName = const Value.absent(),
     this.byteSize = const Value.absent(),
     this.etag = const Value.absent(),
@@ -2250,12 +2292,14 @@ class ItemIconRecordsCompanion extends UpdateCompanion<ItemIconRecord> {
     this.failedUntil = const Value.absent(),
     this.failedLink = const Value.absent(),
     this.rowid = const Value.absent(),
-  }) : itemId = Value(itemId),
-       iconLink = Value(iconLink),
+  }) : kind = Value(kind),
+       pictureId = Value(pictureId),
+       link = Value(link),
        lastShownAt = Value(lastShownAt);
-  static Insertable<ItemIconRecord> custom({
-    Expression<String>? itemId,
-    Expression<String>? iconLink,
+  static Insertable<PictureRecord> custom({
+    Expression<String>? kind,
+    Expression<String>? pictureId,
+    Expression<String>? link,
     Expression<String>? fileName,
     Expression<int>? byteSize,
     Expression<String>? etag,
@@ -2266,8 +2310,9 @@ class ItemIconRecordsCompanion extends UpdateCompanion<ItemIconRecord> {
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
-      if (itemId != null) 'item_id': itemId,
-      if (iconLink != null) 'icon_link': iconLink,
+      if (kind != null) 'kind': kind,
+      if (pictureId != null) 'picture_id': pictureId,
+      if (link != null) 'link': link,
       if (fileName != null) 'file_name': fileName,
       if (byteSize != null) 'byte_size': byteSize,
       if (etag != null) 'etag': etag,
@@ -2279,9 +2324,10 @@ class ItemIconRecordsCompanion extends UpdateCompanion<ItemIconRecord> {
     });
   }
 
-  ItemIconRecordsCompanion copyWith({
-    Value<String>? itemId,
-    Value<String>? iconLink,
+  PictureRecordsCompanion copyWith({
+    Value<PictureKind>? kind,
+    Value<String>? pictureId,
+    Value<String>? link,
     Value<String?>? fileName,
     Value<int>? byteSize,
     Value<String?>? etag,
@@ -2291,9 +2337,10 @@ class ItemIconRecordsCompanion extends UpdateCompanion<ItemIconRecord> {
     Value<String?>? failedLink,
     Value<int>? rowid,
   }) {
-    return ItemIconRecordsCompanion(
-      itemId: itemId ?? this.itemId,
-      iconLink: iconLink ?? this.iconLink,
+    return PictureRecordsCompanion(
+      kind: kind ?? this.kind,
+      pictureId: pictureId ?? this.pictureId,
+      link: link ?? this.link,
       fileName: fileName ?? this.fileName,
       byteSize: byteSize ?? this.byteSize,
       etag: etag ?? this.etag,
@@ -2308,11 +2355,16 @@ class ItemIconRecordsCompanion extends UpdateCompanion<ItemIconRecord> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
-    if (itemId.present) {
-      map['item_id'] = Variable<String>(itemId.value);
+    if (kind.present) {
+      map['kind'] = Variable<String>(
+        $PictureRecordsTable.$converterkind.toSql(kind.value),
+      );
     }
-    if (iconLink.present) {
-      map['icon_link'] = Variable<String>(iconLink.value);
+    if (pictureId.present) {
+      map['picture_id'] = Variable<String>(pictureId.value);
+    }
+    if (link.present) {
+      map['link'] = Variable<String>(link.value);
     }
     if (fileName.present) {
       map['file_name'] = Variable<String>(fileName.value);
@@ -2343,9 +2395,10 @@ class ItemIconRecordsCompanion extends UpdateCompanion<ItemIconRecord> {
 
   @override
   String toString() {
-    return (StringBuffer('ItemIconRecordsCompanion(')
-          ..write('itemId: $itemId, ')
-          ..write('iconLink: $iconLink, ')
+    return (StringBuffer('PictureRecordsCompanion(')
+          ..write('kind: $kind, ')
+          ..write('pictureId: $pictureId, ')
+          ..write('link: $link, ')
           ..write('fileName: $fileName, ')
           ..write('byteSize: $byteSize, ')
           ..write('etag: $etag, ')
@@ -6827,9 +6880,7 @@ abstract class _$BlackgridDatabase extends GeneratedDatabase {
   late final $CatalogRecordsTable catalogRecords = $CatalogRecordsTable(this);
   late final $ActiveCatalogsTable activeCatalogs = $ActiveCatalogsTable(this);
   late final $ImportRecordsTable importRecords = $ImportRecordsTable(this);
-  late final $ItemIconRecordsTable itemIconRecords = $ItemIconRecordsTable(
-    this,
-  );
+  late final $PictureRecordsTable pictureRecords = $PictureRecordsTable(this);
   late final $RaidStatRecordsTable raidStatRecords = $RaidStatRecordsTable(
     this,
   );
@@ -6877,7 +6928,7 @@ abstract class _$BlackgridDatabase extends GeneratedDatabase {
     catalogRecords,
     activeCatalogs,
     importRecords,
-    itemIconRecords,
+    pictureRecords,
     raidStatRecords,
     fleaSaleRecords,
     statsMeta,
@@ -8224,10 +8275,11 @@ typedef $$ImportRecordsTableProcessedTableManager =
       ImportRecord,
       PrefetchHooks Function()
     >;
-typedef $$ItemIconRecordsTableCreateCompanionBuilder =
-    ItemIconRecordsCompanion Function({
-      required String itemId,
-      required String iconLink,
+typedef $$PictureRecordsTableCreateCompanionBuilder =
+    PictureRecordsCompanion Function({
+      required PictureKind kind,
+      required String pictureId,
+      required String link,
       Value<String?> fileName,
       Value<int> byteSize,
       Value<String?> etag,
@@ -8237,10 +8289,11 @@ typedef $$ItemIconRecordsTableCreateCompanionBuilder =
       Value<String?> failedLink,
       Value<int> rowid,
     });
-typedef $$ItemIconRecordsTableUpdateCompanionBuilder =
-    ItemIconRecordsCompanion Function({
-      Value<String> itemId,
-      Value<String> iconLink,
+typedef $$PictureRecordsTableUpdateCompanionBuilder =
+    PictureRecordsCompanion Function({
+      Value<PictureKind> kind,
+      Value<String> pictureId,
+      Value<String> link,
       Value<String?> fileName,
       Value<int> byteSize,
       Value<String?> etag,
@@ -8251,22 +8304,28 @@ typedef $$ItemIconRecordsTableUpdateCompanionBuilder =
       Value<int> rowid,
     });
 
-class $$ItemIconRecordsTableFilterComposer
-    extends Composer<_$BlackgridDatabase, $ItemIconRecordsTable> {
-  $$ItemIconRecordsTableFilterComposer({
+class $$PictureRecordsTableFilterComposer
+    extends Composer<_$BlackgridDatabase, $PictureRecordsTable> {
+  $$PictureRecordsTableFilterComposer({
     required super.$db,
     required super.$table,
     super.joinBuilder,
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  ColumnFilters<String> get itemId => $composableBuilder(
-    column: $table.itemId,
+  ColumnWithTypeConverterFilters<PictureKind, PictureKind, String> get kind =>
+      $composableBuilder(
+        column: $table.kind,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<String> get pictureId => $composableBuilder(
+    column: $table.pictureId,
     builder: (column) => ColumnFilters(column),
   );
 
-  ColumnFilters<String> get iconLink => $composableBuilder(
-    column: $table.iconLink,
+  ColumnFilters<String> get link => $composableBuilder(
+    column: $table.link,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -8306,22 +8365,27 @@ class $$ItemIconRecordsTableFilterComposer
   );
 }
 
-class $$ItemIconRecordsTableOrderingComposer
-    extends Composer<_$BlackgridDatabase, $ItemIconRecordsTable> {
-  $$ItemIconRecordsTableOrderingComposer({
+class $$PictureRecordsTableOrderingComposer
+    extends Composer<_$BlackgridDatabase, $PictureRecordsTable> {
+  $$PictureRecordsTableOrderingComposer({
     required super.$db,
     required super.$table,
     super.joinBuilder,
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  ColumnOrderings<String> get itemId => $composableBuilder(
-    column: $table.itemId,
+  ColumnOrderings<String> get kind => $composableBuilder(
+    column: $table.kind,
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<String> get iconLink => $composableBuilder(
-    column: $table.iconLink,
+  ColumnOrderings<String> get pictureId => $composableBuilder(
+    column: $table.pictureId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get link => $composableBuilder(
+    column: $table.link,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -8361,20 +8425,23 @@ class $$ItemIconRecordsTableOrderingComposer
   );
 }
 
-class $$ItemIconRecordsTableAnnotationComposer
-    extends Composer<_$BlackgridDatabase, $ItemIconRecordsTable> {
-  $$ItemIconRecordsTableAnnotationComposer({
+class $$PictureRecordsTableAnnotationComposer
+    extends Composer<_$BlackgridDatabase, $PictureRecordsTable> {
+  $$PictureRecordsTableAnnotationComposer({
     required super.$db,
     required super.$table,
     super.joinBuilder,
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
-  GeneratedColumn<String> get itemId =>
-      $composableBuilder(column: $table.itemId, builder: (column) => column);
+  GeneratedColumnWithTypeConverter<PictureKind, String> get kind =>
+      $composableBuilder(column: $table.kind, builder: (column) => column);
 
-  GeneratedColumn<String> get iconLink =>
-      $composableBuilder(column: $table.iconLink, builder: (column) => column);
+  GeneratedColumn<String> get pictureId =>
+      $composableBuilder(column: $table.pictureId, builder: (column) => column);
+
+  GeneratedColumn<String> get link =>
+      $composableBuilder(column: $table.link, builder: (column) => column);
 
   GeneratedColumn<String> get fileName =>
       $composableBuilder(column: $table.fileName, builder: (column) => column);
@@ -8406,45 +8473,46 @@ class $$ItemIconRecordsTableAnnotationComposer
   );
 }
 
-class $$ItemIconRecordsTableTableManager
+class $$PictureRecordsTableTableManager
     extends
         RootTableManager<
           _$BlackgridDatabase,
-          $ItemIconRecordsTable,
-          ItemIconRecord,
-          $$ItemIconRecordsTableFilterComposer,
-          $$ItemIconRecordsTableOrderingComposer,
-          $$ItemIconRecordsTableAnnotationComposer,
-          $$ItemIconRecordsTableCreateCompanionBuilder,
-          $$ItemIconRecordsTableUpdateCompanionBuilder,
+          $PictureRecordsTable,
+          PictureRecord,
+          $$PictureRecordsTableFilterComposer,
+          $$PictureRecordsTableOrderingComposer,
+          $$PictureRecordsTableAnnotationComposer,
+          $$PictureRecordsTableCreateCompanionBuilder,
+          $$PictureRecordsTableUpdateCompanionBuilder,
           (
-            ItemIconRecord,
+            PictureRecord,
             BaseReferences<
               _$BlackgridDatabase,
-              $ItemIconRecordsTable,
-              ItemIconRecord
+              $PictureRecordsTable,
+              PictureRecord
             >,
           ),
-          ItemIconRecord,
+          PictureRecord,
           PrefetchHooks Function()
         > {
-  $$ItemIconRecordsTableTableManager(
+  $$PictureRecordsTableTableManager(
     _$BlackgridDatabase db,
-    $ItemIconRecordsTable table,
+    $PictureRecordsTable table,
   ) : super(
         TableManagerState(
           db: db,
           table: table,
           createFilteringComposer: () =>
-              $$ItemIconRecordsTableFilterComposer($db: db, $table: table),
+              $$PictureRecordsTableFilterComposer($db: db, $table: table),
           createOrderingComposer: () =>
-              $$ItemIconRecordsTableOrderingComposer($db: db, $table: table),
+              $$PictureRecordsTableOrderingComposer($db: db, $table: table),
           createComputedFieldComposer: () =>
-              $$ItemIconRecordsTableAnnotationComposer($db: db, $table: table),
+              $$PictureRecordsTableAnnotationComposer($db: db, $table: table),
           updateCompanionCallback:
               ({
-                Value<String> itemId = const Value.absent(),
-                Value<String> iconLink = const Value.absent(),
+                Value<PictureKind> kind = const Value.absent(),
+                Value<String> pictureId = const Value.absent(),
+                Value<String> link = const Value.absent(),
                 Value<String?> fileName = const Value.absent(),
                 Value<int> byteSize = const Value.absent(),
                 Value<String?> etag = const Value.absent(),
@@ -8453,9 +8521,10 @@ class $$ItemIconRecordsTableTableManager
                 Value<DateTime?> failedUntil = const Value.absent(),
                 Value<String?> failedLink = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
-              }) => ItemIconRecordsCompanion(
-                itemId: itemId,
-                iconLink: iconLink,
+              }) => PictureRecordsCompanion(
+                kind: kind,
+                pictureId: pictureId,
+                link: link,
                 fileName: fileName,
                 byteSize: byteSize,
                 etag: etag,
@@ -8467,8 +8536,9 @@ class $$ItemIconRecordsTableTableManager
               ),
           createCompanionCallback:
               ({
-                required String itemId,
-                required String iconLink,
+                required PictureKind kind,
+                required String pictureId,
+                required String link,
                 Value<String?> fileName = const Value.absent(),
                 Value<int> byteSize = const Value.absent(),
                 Value<String?> etag = const Value.absent(),
@@ -8477,9 +8547,10 @@ class $$ItemIconRecordsTableTableManager
                 Value<DateTime?> failedUntil = const Value.absent(),
                 Value<String?> failedLink = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
-              }) => ItemIconRecordsCompanion.insert(
-                itemId: itemId,
-                iconLink: iconLink,
+              }) => PictureRecordsCompanion.insert(
+                kind: kind,
+                pictureId: pictureId,
+                link: link,
                 fileName: fileName,
                 byteSize: byteSize,
                 etag: etag,
@@ -8492,11 +8563,11 @@ class $$ItemIconRecordsTableTableManager
           withReferenceMapper: (p0) => p0
               .map(
                 (e) => (
-                  e.readTable<$ItemIconRecordsTable, ItemIconRecord>(table),
+                  e.readTable<$PictureRecordsTable, PictureRecord>(table),
                   BaseReferences<
                     _$BlackgridDatabase,
-                    $ItemIconRecordsTable,
-                    ItemIconRecord
+                    $PictureRecordsTable,
+                    PictureRecord
                   >(db, table, e),
                 ),
               )
@@ -8506,25 +8577,25 @@ class $$ItemIconRecordsTableTableManager
       );
 }
 
-typedef $$ItemIconRecordsTableProcessedTableManager =
+typedef $$PictureRecordsTableProcessedTableManager =
     ProcessedTableManager<
       _$BlackgridDatabase,
-      $ItemIconRecordsTable,
-      ItemIconRecord,
-      $$ItemIconRecordsTableFilterComposer,
-      $$ItemIconRecordsTableOrderingComposer,
-      $$ItemIconRecordsTableAnnotationComposer,
-      $$ItemIconRecordsTableCreateCompanionBuilder,
-      $$ItemIconRecordsTableUpdateCompanionBuilder,
+      $PictureRecordsTable,
+      PictureRecord,
+      $$PictureRecordsTableFilterComposer,
+      $$PictureRecordsTableOrderingComposer,
+      $$PictureRecordsTableAnnotationComposer,
+      $$PictureRecordsTableCreateCompanionBuilder,
+      $$PictureRecordsTableUpdateCompanionBuilder,
       (
-        ItemIconRecord,
+        PictureRecord,
         BaseReferences<
           _$BlackgridDatabase,
-          $ItemIconRecordsTable,
-          ItemIconRecord
+          $PictureRecordsTable,
+          PictureRecord
         >,
       ),
-      ItemIconRecord,
+      PictureRecord,
       PrefetchHooks Function()
     >;
 typedef $$RaidStatRecordsTableCreateCompanionBuilder =
@@ -11819,8 +11890,8 @@ class $BlackgridDatabaseManager {
       $$ActiveCatalogsTableTableManager(_db, _db.activeCatalogs);
   $$ImportRecordsTableTableManager get importRecords =>
       $$ImportRecordsTableTableManager(_db, _db.importRecords);
-  $$ItemIconRecordsTableTableManager get itemIconRecords =>
-      $$ItemIconRecordsTableTableManager(_db, _db.itemIconRecords);
+  $$PictureRecordsTableTableManager get pictureRecords =>
+      $$PictureRecordsTableTableManager(_db, _db.pictureRecords);
   $$RaidStatRecordsTableTableManager get raidStatRecords =>
       $$RaidStatRecordsTableTableManager(_db, _db.raidStatRecords);
   $$FleaSaleRecordsTableTableManager get fleaSaleRecords =>

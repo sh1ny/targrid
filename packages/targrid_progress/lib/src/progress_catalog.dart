@@ -1,6 +1,8 @@
 /// Immutable task, trader and hideout catalog models and their stored JSON.
 library;
 
+import 'catalog_picture_link.dart';
+
 part 'progress_catalog_tasks.dart';
 part 'progress_catalog_facts.dart';
 part 'progress_catalog_hideout.dart';
@@ -151,6 +153,7 @@ final class CatalogTraderLevels {
     required this.id,
     required this.name,
     this.normalizedName,
+    this.portraitLink,
     Iterable<int>? levels,
     Map<int, TraderLevelRequirements> levelRequirements = const {},
   }) : levels = _freeze(levels),
@@ -165,6 +168,7 @@ final class CatalogTraderLevels {
       id: _required(json['id']),
       name: _required(json['name']),
       normalizedName: _optional(json['normalizedName']),
+      portraitLink: acceptedCatalogPictureLink(json['portraitLink']),
       levels: levels,
       levelRequirements: _storedTraderRequirements(
         json['levelRequirements'],
@@ -182,6 +186,9 @@ final class CatalogTraderLevels {
   /// The normalized source name, if known.
   final String? normalizedName;
 
+  /// The trader's catalog portrait URL, if it passed the asset allowlist.
+  final String? portraitLink;
+
   /// The ascending loyalty level numbers, or null when unknown.
   final List<int>? levels;
 
@@ -193,6 +200,7 @@ final class CatalogTraderLevels {
     'id': id,
     'name': name,
     'normalizedName': normalizedName,
+    'portraitLink': ?portraitLink,
     'levels': levels,
     if (levelRequirements.isNotEmpty)
       'levelRequirements': {

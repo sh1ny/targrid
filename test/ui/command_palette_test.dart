@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:targrid/application/item_icon_cache.dart';
+import 'package:targrid/application/picture_cache.dart';
 import 'package:targrid/domain/compact_item_quote.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/decision.dart';
@@ -462,7 +462,7 @@ void main() {
       final file = File.fromUri(folder.uri.resolve('stored.webp'))
         ..writeAsBytesSync(tinyWebp);
       final a = h.services.catalog.snapshot!.items['item-a']!;
-      cache.cached[(a.id, a.iconLink)] = ReadyItemIcon(file);
+      cache.cached[(a.id, a.iconLink)] = ReadyPicture(file);
       final count = h.requests.length;
       await _open(tester);
       await tester.runAsync(() async {

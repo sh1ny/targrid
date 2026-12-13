@@ -1,6 +1,7 @@
 /// Catalog models and rules for task availability and quest planning.
 library;
 
+export 'src/catalog_picture_link.dart';
 export 'src/progress_catalog.dart';
 export 'src/parse_progress_catalog.dart';
 export 'src/player_progress.dart';
