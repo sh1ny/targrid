@@ -66,8 +66,8 @@ Future<void> pumpQuests(
   VoidCallback? onOpenItemData,
   ValueChanged<String>? onShowDetails,
 }) async {
-  final progress = ValueNotifier(false);
-  addTearDown(progress.dispose);
+  final view = ValueNotifier(QuestView.tree);
+  addTearDown(view.dispose);
   await tester.pumpWidget(
     MaterialApp(
       theme: blackgridTheme(brightness),
@@ -78,16 +78,17 @@ Future<void> pumpQuests(
               child: Column(
                 children: [
                   ValueListenableBuilder(
-                    valueListenable: progress,
+                    valueListenable: view,
                     builder: (context, value, _) => QuestViewTabs(
-                      progress: value,
-                      onChanged: (choice) => progress.value = choice,
+                      selected: value,
+                      onChanged: (choice) => view.value = choice,
                     ),
                   ),
                   Expanded(
                     child: QuestsScreen(
                       controller: controller,
-                      progress: progress,
+                      view: view,
+                      onRequestView: (choice) => view.value = choice,
                       onOpenItemData: onOpenItemData ?? () {},
                       onShowDetails: onShowDetails ?? (_) {},
                     ),

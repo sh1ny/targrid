@@ -1,3 +1,5 @@
+import 'area_keys.dart';
+
 /// The map actions whose keys can be changed in Settings.
 enum MapShortcut {
   jumpToPlayer('Jump to player', 'C'),
@@ -91,24 +93,14 @@ final class MapShortcuts {
     'Page Down',
   ];
 
-  static const _fixed = {
-    '1': 'Map',
-    '2': 'Scanner',
-    '3': 'Market',
-    '4': 'Quests',
-    '5': 'Hideout',
-    '6': 'Loadout',
-    'I': 'Inspector',
-    'N': 'Add a pin',
-    'T': 'Raid clock',
-  };
+  static const _fixed = {'I': 'Inspector', 'N': 'Add a pin', 'T': 'Raid clock'};
 
   static String? _fixedOwner(MapShortcut action, String key) =>
       key == 'Home' &&
           action != MapShortcut.jumpToPlayer &&
           action != MapShortcut.fitMap
       ? 'Floor list navigation'
-      : _fixed[key];
+      : AreaKey.ownerOf(key) ?? _fixed[key];
 
   /// Returns the key used by [action].
   String operator [](MapShortcut action) =>

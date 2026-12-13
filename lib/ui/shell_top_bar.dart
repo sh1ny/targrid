@@ -34,8 +34,15 @@ class _BarMetrics {
   double get inspector => 20 + 16 + 6 + text('Inspector', EmberType.control);
   double mode(String label) => 20 + 6 + 6 + text(label, EmberType.label);
   double area(String label) => text(label, EmberType.uiHeading);
-  double get questTabs =>
-      2 * (16 + 12 + 5 + text('Progress', EmberType.control));
+  double get questTabs {
+    var widest = 0.0;
+    for (final view in QuestView.values) {
+      final width = text(view.label, EmberType.control);
+      if (width > widest) widest = width;
+    }
+    return QuestView.values.length * (16 + 12 + 5 + widest);
+  }
+
   double questMenu(String label) =>
       16 + 16 + 4 + text(label, EmberType.control);
 }
@@ -44,8 +51,9 @@ class _ShellTopBar extends StatelessWidget {
   const _ShellTopBar({
     required this.services,
     required this.area,
-    required this.questProgress,
-    required this.onQuestProgress,
+    required this.hasViews,
+    required this.questView,
+    required this.onQuestView,
     required this.searchOpener,
     required this.onSearch,
     required this.onOpenTimers,
@@ -56,8 +64,9 @@ class _ShellTopBar extends StatelessWidget {
 
   final AppServices services;
   final String area;
-  final bool questProgress;
-  final ValueChanged<bool> onQuestProgress;
+  final bool hasViews;
+  final QuestView questView;
+  final ValueChanged<QuestView> onQuestView;
   final FocusNode searchOpener;
   final VoidCallback onSearch;
   final VoidCallback onOpenTimers;
@@ -79,7 +88,8 @@ class _ShellTopBar extends StatelessWidget {
 
   Widget _layout(BuildContext context, double width) {
     final metrics = _BarMetrics(context);
-    final questName = questProgress ? 'Progress' : 'Tree';
+    late final questTabsWidth = metrics.questTabs;
+    late final questMenuWidth = metrics.questMenu(questView.label);
     final mode = services.catalog.mode;
     final modeLabelText = modeLabel(mode);
     final entries = services.raidTimers.view.entries;
@@ -94,11 +104,11 @@ class _ShellTopBar extends StatelessWidget {
         _railWidth +
         (wordmark ? _barGap + metrics.area('TARGRID') : 0) +
         _barGap +
-        (area != 'Quests'
+        (!hasViews
             ? metrics.area(area)
             : compactQuest
-            ? metrics.questMenu(questName)
-            : metrics.questTabs) +
+            ? questMenuWidth
+            : questTabsWidth) +
         _barGap +
         (entries.isEmpty
             ? 0
@@ -120,7 +130,7 @@ class _ShellTopBar extends StatelessWidget {
       searchWidth = _searchIconSize;
       compactSearch = true;
     }
-    if (fixed() + searchWidth > allWidth) compactQuest = area == 'Quests';
+    if (fixed() + searchWidth > allWidth) compactQuest = hasViews;
     if (fixed() + searchWidth > allWidth) timerDensity = _ClockDensity.icon;
     if (fixed() + searchWidth > allWidth) twoRows = true;
 
@@ -155,16 +165,14 @@ class _ShellTopBar extends StatelessWidget {
       cell(const AppLogo(), width: _railWidth),
       if (wordmark)
         cell(_heading(context, 'TARGRID'), width: metrics.area('TARGRID')),
-      if (area == 'Quests')
+      if (hasViews)
         cell(
           QuestViewTabs(
-            progress: questProgress,
-            onChanged: onQuestProgress,
+            selected: questView,
+            onChanged: onQuestView,
             compact: compactQuest,
           ),
-          width: compactQuest
-              ? metrics.questMenu(questName)
-              : metrics.questTabs,
+          width: compactQuest ? questMenuWidth : questTabsWidth,
         )
       else
         cell(_heading(context, area), width: metrics.area(area)),

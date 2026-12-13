@@ -2,29 +2,6 @@ part of 'shell.dart';
 
 const _railWidth = 64.0;
 
-enum _RailItem {
-  map('Map', Icons.map_outlined, 'Map (1)'),
-  scanner('Scanner', Icons.center_focus_weak, 'Scanner (2)'),
-  market('Market', Icons.storefront_outlined, 'Market, coming later'),
-  quests('Quests', Icons.account_tree_outlined, 'Quests (4)'),
-  hideout('Hideout', Icons.house_outlined, 'Hideout, coming later'),
-  loadout('Loadout', Icons.backpack_outlined, 'Loadout, coming later'),
-  stats('Stats', Icons.bar_chart, 'Stats'),
-  import('Import', Icons.file_open_outlined, 'Import'),
-  whatsNew('New', Icons.new_releases_outlined, "What's new"),
-  settings('Settings', Icons.settings_outlined, 'Settings (,)');
-
-  const _RailItem(this.label, this.icon, this.tooltip);
-  final String label;
-  final IconData icon;
-  final String tooltip;
-
-  bool get comingLater => switch (this) {
-    market || hideout || loadout => true,
-    _ => false,
-  };
-}
-
 class _ShellRail extends StatefulWidget {
   const _ShellRail({
     required this.current,

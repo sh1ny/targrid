@@ -12,6 +12,7 @@ import '../application/live_map_data_controller.dart';
 import '../application/quest_tree_controller.dart' show QuestReady;
 import '../application/progress_reader.dart';
 import '../application/scan_coordinator.dart';
+import '../domain/area_keys.dart';
 import '../domain/catalog.dart';
 import '../domain/map_session.dart';
 import '../domain/raid_timers.dart';
@@ -39,6 +40,7 @@ import 'ember/ember_tokens.dart';
 import 'ember/key_cap.dart';
 
 part 'raid_timer_strip.dart';
+part 'shell_area_descriptions.dart';
 part 'shell_palette.dart';
 part 'shell_rail.dart';
 part 'shell_status_bar.dart';
@@ -60,7 +62,7 @@ class _SettingsView {
     this.request = 0,
   });
 
-  final int backArea;
+  final _Workspace backArea;
   final FocusNode? opener;
   final SettingsSection? section;
   final int request;
@@ -75,17 +77,18 @@ class _SettingsView {
 
 class _BlackgridShellState extends State<BlackgridShell>
     with WidgetsBindingObserver {
-  static const _questsArea = 2;
   final _questScreen = GlobalKey<QuestsScreenState>();
   final _mapWorkspace = GlobalKey<MapWorkspaceState>();
-  final _questProgress = ValueNotifier(false);
-  final _areaScopes = List.generate(
-    3,
-    (i) => FocusScopeNode(
-      debugLabel: 'Workspace $i',
-      traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
-    ),
-  );
+  final _questView = ValueNotifier(QuestView.tree);
+
+  void _selectQuestView(QuestView view) => _questView.value = view;
+  final _areaScopes = {
+    for (final area in _Workspace.values)
+      area: FocusScopeNode(
+        debugLabel: 'Workspace ${area.index}',
+        traversalEdgeBehavior: TraversalEdgeBehavior.parentScope,
+      ),
+  };
   final _mapInspector =
       ValueNotifier<({MapInspectorTab tab, MarkerPresentation? marker})>((
         tab: MapInspectorTab.raid,
@@ -99,7 +102,7 @@ class _BlackgridShellState extends State<BlackgridShell>
   bool _utilityDialogOpen = false;
   FocusNode? _inspectorOpener;
   String? _questInspectorOpener;
-  int _area = 0;
+  var _area = _Workspace.map;
   bool _inspectorOpen = false;
   bool _inspectorVisible = false;
   bool _wasOverlay = false;
@@ -187,7 +190,7 @@ class _BlackgridShellState extends State<BlackgridShell>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _questProgress.dispose();
+    _questView.dispose();
     _markerSearchFocus.dispose();
     _searchOpener.dispose();
     _settingsScope.dispose();
@@ -199,14 +202,14 @@ class _BlackgridShellState extends State<BlackgridShell>
     _inspectorFocus.dispose();
     _rootFocus.dispose();
     _inspectorScope.dispose();
-    for (final scope in _areaScopes) {
+    for (final scope in _areaScopes.values) {
       scope.dispose();
     }
     super.dispose();
   }
 
   FocusNode _focusInspectorDefault() {
-    final tab = _area == 0 ? _mapTabFocus[_mapInspector.value.tab] : null;
+    final tab = _area.inspectorFocus(this);
     final target = tab?.context;
     if (tab != null && target != null && tab.canRequestFocus) {
       tab.requestFocus();
@@ -234,7 +237,7 @@ class _BlackgridShellState extends State<BlackgridShell>
   }
 
   void _mapExtractRevealed() {
-    if (_area == 0 && _inspectorOpen && _isOverlay) {
+    if (_area == _Workspace.map && _inspectorOpen && _isOverlay) {
       _setInspectorOpen(false, destination: _mapCanvasFocus);
     }
   }
@@ -251,7 +254,7 @@ class _BlackgridShellState extends State<BlackgridShell>
       final target = _markerSearchFocus.context;
       if (mounted &&
           _inspectorOpen &&
-          _area == 0 &&
+          _area == _Workspace.map &&
           _mapInspector.value.tab == MapInspectorTab.markers &&
           _settings == null &&
           target != null) {
@@ -311,7 +314,7 @@ class _BlackgridShellState extends State<BlackgridShell>
     );
   }
 
-  void _closeSettings({int? area}) {
+  void _closeSettings({_Workspace? area}) {
     final open = _settings;
     if (open == null) return;
     ++_navigationRevision;
@@ -341,7 +344,7 @@ class _BlackgridShellState extends State<BlackgridShell>
         return;
       }
       if (quest != null &&
-          _area == _questsArea &&
+          _area == _Workspace.quests &&
           _questScreen.currentState?.restoreQuestFocus(quest) == true) {
         return;
       }
@@ -350,7 +353,7 @@ class _BlackgridShellState extends State<BlackgridShell>
           destination.context != null &&
           destination.canRequestFocus &&
           !covered &&
-          _area == 0) {
+          _area == _Workspace.map) {
         destination.requestFocus();
         return;
       }
@@ -362,7 +365,7 @@ class _BlackgridShellState extends State<BlackgridShell>
           opener.ancestors.contains(_rootFocus) &&
           (settingsOpen ||
               !covered ||
-              !opener.ancestors.contains(_areaScopes[_area]))) {
+              !opener.ancestors.contains(_area.defaultFocus(this)))) {
         onTarget?.call(opener);
         opener.requestFocus();
       } else if (settingsOpen) {
@@ -372,13 +375,14 @@ class _BlackgridShellState extends State<BlackgridShell>
         final tab = _focusInspectorDefault();
         onTarget?.call(tab);
       } else {
-        onTarget?.call(_areaScopes[_area]);
-        _areaScopes[_area].requestFocus();
+        final target = _area.defaultFocus(this);
+        onTarget?.call(target);
+        target.requestFocus();
       }
     });
   }
 
-  void _selectArea(int area, {FocusNode? opener}) {
+  void _selectArea(_Workspace area, {FocusNode? opener}) {
     if (_settings != null) {
       _closeSettings(area: area);
     } else if (area != _area) {
@@ -431,7 +435,7 @@ class _BlackgridShellState extends State<BlackgridShell>
         if (!_canOpenFloat) return KeyEventResult.ignored;
         unawaited(_openPalette());
       } else if (key == LogicalKeyboardKey.keyF &&
-          _area == _questsArea &&
+          _area == _Workspace.quests &&
           _settings == null &&
           (!_isOverlay || !_inspectorOpen)) {
         _questScreen.currentState?.focusSearch();
@@ -441,25 +445,15 @@ class _BlackgridShellState extends State<BlackgridShell>
       return KeyEventResult.handled;
     }
     if (_editorHasFocus) return KeyEventResult.ignored;
-    switch (key) {
-      case LogicalKeyboardKey.digit1:
-        _selectArea(0);
-      case LogicalKeyboardKey.digit2:
-        _selectArea(1);
-      case LogicalKeyboardKey.digit4:
-        _selectArea(_questsArea);
-      case LogicalKeyboardKey.comma:
-        _openSettings();
-      case LogicalKeyboardKey.keyI when _settings == null:
-        _toggleInspector();
-      case LogicalKeyboardKey.digit3 ||
-          LogicalKeyboardKey.digit5 ||
-          LogicalKeyboardKey.digit6:
-        break;
-      default:
-        return KeyEventResult.ignored;
+    if (_RailItem.forKey(key) case final item?) {
+      _railAction(item);
+      return KeyEventResult.handled;
     }
-    return KeyEventResult.handled;
+    if (key == LogicalKeyboardKey.keyI && _settings == null) {
+      _toggleInspector();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   bool get _editorHasFocus {
@@ -469,50 +463,17 @@ class _BlackgridShellState extends State<BlackgridShell>
         focus?.findAncestorWidgetOfExactType<TextField>() != null;
   }
 
-  _RailItem get _currentRail => _settings != null
-      ? _RailItem.settings
-      : switch (_area) {
-          1 => _RailItem.scanner,
-          _questsArea => _RailItem.quests,
-          _ => _RailItem.map,
-        };
+  _RailItem get _currentRail =>
+      _settings != null ? _RailItem.settings : _area.rail;
 
-  void _railAction(_RailItem item, FocusNode opener) {
-    switch (item) {
-      case _RailItem.map:
-        _selectArea(0, opener: opener);
-      case _RailItem.scanner:
-        _selectArea(1, opener: opener);
-      case _RailItem.quests:
-        _selectArea(_questsArea, opener: opener);
-      case _RailItem.stats:
-        unawaited(
-          _openUtility(
-            () => showStats(context, widget.services.localStats),
-            opener,
-          ),
-        );
-      case _RailItem.import:
-        unawaited(
-          _openUtility(
-            () => showLegacyImport(context, widget.services),
-            opener,
-          ),
-        );
-      case _RailItem.whatsNew:
-        if (_canOpenFloat) {
-          unawaited(
-            _openUtility(
-              () => showWhatsNew(context, widget.services.releaseAwareness),
-              opener,
-              restoreInSettings: true,
-            ),
-          );
-        }
-      case _RailItem.settings:
-        _openSettings(opener: opener);
-      default:
-        break;
+  void _railAction(_RailItem item, [FocusNode? opener]) {
+    if (item.comingLater) return;
+    if (item == _RailItem.settings) {
+      _openSettings(opener: opener);
+    } else if (item.showUtility case final show?) {
+      show(this, opener!);
+    } else {
+      _selectArea(_Workspace.forRail(item), opener: opener);
     }
   }
 
@@ -551,12 +512,13 @@ class _BlackgridShellState extends State<BlackgridShell>
         child: Column(
           children: [
             ValueListenableBuilder(
-              valueListenable: _questProgress,
-              builder: (context, progress, _) => _ShellTopBar(
+              valueListenable: _questView,
+              builder: (context, view, _) => _ShellTopBar(
                 services: widget.services,
-                area: _settings == null ? _areaName(_area) : 'Settings',
-                questProgress: progress,
-                onQuestProgress: (value) => _questProgress.value = value,
+                area: _currentRail.label,
+                hasViews: _settings == null && _area.hasViews,
+                questView: view,
+                onQuestView: _selectQuestView,
                 searchOpener: _searchOpener,
                 onSearch: () => unawaited(_openPalette(opener: _searchOpener)),
                 onOpenTimers: () =>
@@ -600,7 +562,7 @@ class _BlackgridShellState extends State<BlackgridShell>
                                 screenshotCleanup:
                                     widget.services.screenshotCleanup,
                                 backLabel:
-                                    'Back to ${_areaName(settings.backArea)}',
+                                    'Back to ${settings.backArea.rail.label}',
                                 onBack: _closeSettings,
                                 flush: _settingsFlush,
                                 section: settings.section,
@@ -659,46 +621,10 @@ class _BlackgridShellState extends State<BlackgridShell>
                 14,
               ),
               child: IndexedStack(
-                index: _area,
+                index: _Workspace.values.indexOf(_area),
                 children: [
-                  _mountedArea(
-                    0,
-                    covered,
-                    MapScreen(
-                      key: const PageStorageKey('map'),
-                      services: widget.services,
-                      onOpenMapsSettings: () =>
-                          _openSettings(section: SettingsSection.maps),
-                      onShowFilters: _showMapFilters,
-                      onOpenScanner: () => _selectArea(1),
-                      showAnswer: !_utilityDialogOpen,
-                      onMarkerWithoutBubble: _reportMarkerWithoutBubble,
-                      canvasFocus: _mapCanvasFocus,
-                      hasViewFocus: () => _windowFocused,
-                      workspaceKey: _mapWorkspace,
-                    ),
-                  ),
-                  _mountedArea(
-                    1,
-                    covered,
-                    ScannerScreen(
-                      key: const PageStorageKey('scanner'),
-                      services: widget.services,
-                      showAnswer: !_utilityDialogOpen,
-                    ),
-                  ),
-                  _mountedArea(
-                    _questsArea,
-                    covered,
-                    QuestsScreen(
-                      key: _questScreen,
-                      controller: widget.services.questTree,
-                      progress: _questProgress,
-                      onOpenItemData: () =>
-                          _openSettings(section: SettingsSection.itemData),
-                      onShowDetails: _showQuestDetails,
-                    ),
-                  ),
+                  for (final area in _Workspace.values)
+                    _mountedArea(area, covered, area.content(this)),
                 ],
               ),
             ),
@@ -748,34 +674,7 @@ class _BlackgridShellState extends State<BlackgridShell>
                         : EmberShadows.floatLight,
                   ),
                   child: _inspectorVisible
-                      ? switch (_area) {
-                          1 => ScannerInspector(services: widget.services),
-                          _questsArea => Material(
-                            color: context.ember.panel,
-                            child: QuestInspector(
-                              controller: widget.services.questTree,
-                              onOpenQuest: (id) {
-                                if (covered) _setInspectorOpen(false);
-                                _questScreen.currentState?.openQuest(id);
-                              },
-                            ),
-                          ),
-                          _ => ValueListenableBuilder(
-                            valueListenable: _mapInspector,
-                            builder: (context, use, _) => MapInspector(
-                              services: widget.services,
-                              tab: use.tab,
-                              onTab: (tab) => _mapInspector.value = (
-                                tab: tab,
-                                marker: use.marker,
-                              ),
-                              markerWithoutBubble: use.marker,
-                              markerSearchFocus: _markerSearchFocus,
-                              tabFocus: _mapTabFocus,
-                              onExtractRevealed: _mapExtractRevealed,
-                            ),
-                          ),
-                        }
+                      ? _area.inspector(this, context, covered)
                       : const SizedBox.shrink(),
                 ),
               ),
@@ -786,19 +685,14 @@ class _BlackgridShellState extends State<BlackgridShell>
     },
   );
 
-  Widget _mountedArea(int index, bool covered, Widget child) => Visibility(
-    visible: _area == index,
-    maintainState: true,
-    maintainAnimation: true,
-    child: ExcludeFocus(
-      excluding: covered,
-      child: FocusScope(node: _areaScopes[index], child: child),
-    ),
-  );
-
-  String _areaName(int area) => switch (area) {
-    1 => 'Scanner',
-    _questsArea => 'Quests',
-    _ => 'Map',
-  };
+  Widget _mountedArea(_Workspace area, bool covered, Widget child) =>
+      Visibility(
+        visible: _area == area,
+        maintainState: true,
+        maintainAnimation: true,
+        child: ExcludeFocus(
+          excluding: covered,
+          child: FocusScope(node: area.defaultFocus(this), child: child),
+        ),
+      );
 }
