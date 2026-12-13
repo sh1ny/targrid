@@ -50,7 +50,7 @@ Future<void> _open(
         CatalogTraderLevels(
           id: 'long',
           name: _longName,
-          levels: [1, 2],
+          levels: [1, 2, 3, 4],
           levelRequirements: {
             2: (playerLevel: nextPlayerLevel, standing: 0.2, commerce: null),
           },
@@ -162,6 +162,16 @@ void main() {
         );
         await tester.pumpAndSettle();
         _checkRequirementsFit(tester, threshold);
+        expect(_inRow('long', 'LL1').hitTestable(), findsOneWidget);
+        if (scale > 1) {
+          expect(
+            find.descendant(
+              of: _row('long'),
+              matching: find.byKey(const ValueKey('quest-progress-pip-1')),
+            ),
+            findsNothing,
+          );
+        }
       },
     );
   }

@@ -583,6 +583,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(_inProgress('LL2'), findsOneWidget);
     expect(_inProgress('No next loyalty level'), findsOneWidget);
+    final fence = find.byKey(const ValueKey('quest-progress-trader-fence'));
+    for (final rank in [0, 1, 2]) {
+      final pip = find.descendant(
+        of: fence,
+        matching: find.byKey(ValueKey('quest-progress-pip-$rank')),
+      );
+      expect(
+        (tester.widget<DecoratedBox>(pip).decoration as BoxDecoration).color,
+        tester.element(fence).ember.ok,
+      );
+    }
     expect(
       find.descendant(of: _pane, matching: find.textContaining('Standing:')),
       findsNothing,

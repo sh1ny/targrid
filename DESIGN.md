@@ -415,7 +415,7 @@ A near-monochrome stack of warm-neutral greys with a single ember-amber accent; 
 - **Prose** (`prose`): a half-step softer than Ink, only for long-form serif text, to cut glare.
 
 ### Status
-- **Saved Green** (`ok`): the saved-state dot, completed progress bars (X15) and Targrid's Available and Done trader badge rings (X24).
+- **Saved Green** (`ok`): the saved-state dot, completed progress bars and highest-rank loyalty pips (X15), and Targrid's Available and Done trader badge rings (X24).
 - **Warm Warning** (`warn-bg`, `warn-line`, `warn-ink`, `warn-strong`): conflicts and things that need a look.
 - **Soft Error** (`err-bg`, `err-line`, `err-ink`): failed saves, unreadable records, validation errors.
 
