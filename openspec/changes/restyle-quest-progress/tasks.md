@@ -17,8 +17,8 @@
 
 ## 1. Share the Ember progress bar
 
-- [ ] 1.1 Add a widget test for 4 px and 8 px tracks, partial and complete fills, and the count semantics. Cover unknown done or total and a known zero total without painting a meter. Confirm the test is red before adding the widget.
-- [ ] 1.2 Implement `EmberProgressBar` and carry C1 in the class comment. Run `test/ui/ember/progress_bar_test.dart` and update `DESIGN.md` X15, X17 and Saved Green as stated in the design. Keep pips and goal labels outside the shared bar.
+- [x] 1.1 Add a widget test for 4 px and 8 px tracks, partial and complete fills, and the count semantics. Cover unknown done or total and a known zero total without painting a meter. Confirm the test is red before adding the widget.
+- [x] 1.2 Implement `EmberProgressBar` and carry C1 in the class comment. Run `test/ui/ember/progress_bar_test.dart` and update `DESIGN.md` X15, X17 and Saved Green as stated in the design. Keep pips and goal labels outside the shared bar.
 
 ## 2. Restyle Quests Progress
 

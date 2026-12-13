@@ -415,7 +415,7 @@ A near-monochrome stack of warm-neutral greys with a single ember-amber accent; 
 - **Prose** (`prose`): a half-step softer than Ink, only for long-form serif text, to cut glare.
 
 ### Status
-- **Saved Green** (`ok`): the saved-state dot and Targrid's Available and Done trader badge rings (X24).
+- **Saved Green** (`ok`): the saved-state dot, completed progress bars (X15) and Targrid's Available and Done trader badge rings (X24).
 - **Warm Warning** (`warn-bg`, `warn-line`, `warn-ink`, `warn-strong`): conflicts and things that need a look.
 - **Soft Error** (`err-bg`, `err-line`, `err-ink`): failed saves, unreadable records, validation errors.
 
@@ -711,6 +711,9 @@ Two controls stay on the work screens because they belong to what is in front of
 - **Menu and inspector.** Right-click, the Menu key or Shift F10 opens an Ember Menu: Lifted Card, at least 220px wide, a 12px radius and a Float shadow. The menu offers Mark, Clear, Undo or Redo, an owning-trader jump when applicable, and Show details. The inspector has the state and its source, the unlock path, direct unlocks and rewards by phase, or reward matches when no quest is selected. Show details and double-click open it. Closing a panel opened this way returns focus to the quest.
 - **Missing data and progress.** The pane explains whether it needs a mode, is loading or has no task data. No data or invalid prerequisites offer a jump to Item and map data in Settings. An unreadable progress file leaves the graph visible, shows Unknown and disables state edits. Larger graphs with more than 2,000 gutter crossings draw one "All quests" grid without links; the inspector still shows the unlock path.
 
+- **Progress.** Kappa and Lightkeeper have separate cards. The cards stack when they cannot fit side by side. Trader loyalty uses a read-only X17 table with X24 badges. Only known recorded levels get pips. The printed level stays when the pips cannot fit.
+- **Progress bar and pips.** A compact bar is 4px high and a headline bar is 8px. Use Press for the track, Ink Secondary for progress, and Saved Green for a complete count. Leave the bar out when the count or total is unknown or there is no positive total. Pair the bar with a written count or state. Loyalty pips use a Press track and Ink Secondary fill through the recorded rank, with Saved Green at the highest listed rank. Each pip is 14 × 6px with 2px corners and a 3px gap.
+
 ### X16. The app frame and the labelled rail (`rail-labelled`, `rail-item-labelled`)
 **Need.** Every area needs a place that does not move when the next area ships. A switch in the top bar has room for three areas; M14 to M18 add Market, Hideout and Loadout. ADR-0066 records the frame; this entry holds its values.
 
@@ -753,7 +756,8 @@ Two controls stay on the work screens because they belong to what is in front of
 - **Header.** Label type in Ink Tertiary, 10px top and 8px bottom padding, a Hairline bottom edge, sticky, on the surface it sits on.
 - **Sorting.** A sortable header is a button. The sorted column's header is Ink with a 12px direction arrow. One column sorts at a time; activating the sorted header flips the direction. Sorting keeps the selected row selected and the keyboard row on its record. After a sort or a resize one row scrolls into view: the keyboard row while the body has focus, else the selected row. If the sorted column hides, the table sorts by its default column. If the focused header hides, for any reason, focus moves to the nearest visible sortable header, or to the body when none is left.
 - **Row states.** Hover is the Hover fill. The keyboard row is separate from the selected row. The keyboard row shows the 2px Focus outline inset by 2px (rows touch). The selected row (`aria-selected`, at most one) has Ember Glow with a 3px inset Ember edge on the first cell and is what the inspector shows.
-- **Keyboard.** Two Tab stops: the header row and the body. In the header, Left and Right move between sortable headers and Enter sorts. In the body, Up and Down move the keyboard row without changing the selection, Home and End jump, and Enter or a click selects the row and opens it in the inspector.
+- **Keyboard.** Interactive tables have two Tab stops: the header row and the body. In the header, Left and Right move between sortable headers and Enter sorts. In the body, Up and Down move the keyboard row without changing the selection, Home and End jump, and Enter or a click selects the row and opens it in the inspector.
+- **Read-only rows.** Quest Progress has no sort buttons, table Tab stops, keyboard row or selected row. A trader name can wrap to two Body lines with the outer leading trimmed. Keep its full text available in a tooltip and to a screen reader. Grow all rows together when text is enlarged.
 - **Width.** No horizontal scrolling. Each table lists its columns by priority and measures its own width (smaller with a docked inspector or an area sidebar); the lowest-priority columns hide first, never the name or the table's main number. At 1,081px with the inspector docked, every table shows at least its name and main number.
 - Empty and loading states follow X23. X2's 24px rows stay for short fact lists in panels and inspectors.
 
