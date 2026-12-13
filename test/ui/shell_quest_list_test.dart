@@ -212,6 +212,11 @@ void main() {
       questSnapshot(
         traders: [
           CatalogTraderLevels(id: 'fence', name: 'Fence', levels: [0, 1, 2]),
+          CatalogTraderLevels(
+            id: 'therapist',
+            name: 'Therapist',
+            levels: [1, 2],
+          ),
         ],
         tasks: [
           listQuest(
@@ -220,6 +225,12 @@ void main() {
             trader: 'fence',
             restartable: true,
             traderRequirements: const [
+              TraderRequirement(
+                traderId: 'therapist',
+                type: TraderRequirementType.level,
+                comparison: Comparison.atLeast,
+                value: 2,
+              ),
               TraderRequirement(
                 traderId: 'fence',
                 type: TraderRequirementType.level,
@@ -245,6 +256,8 @@ void main() {
     await _tap(tester, 'nav-quests');
     await _tap(tester, 'quest-list-status-locked');
     const reason = 'Requires Fence loyalty at least 2. Your loyalty is 0.';
+    const unchecked =
+        'Needs Therapist loyalty at least 2. Your loyalty is unchecked.';
     const state = 'Failed · Set by hand';
     final row = _key('quest-list-row-locked');
     expect(
@@ -255,16 +268,31 @@ void main() {
       find.descendant(of: row, matching: find.text(state)),
       findsOneWidget,
     );
+    expect(
+      find.descendant(of: row, matching: find.text(unchecked)),
+      findsNothing,
+    );
+    void expectDetails() {
+      final checkedText = _panel(find.text(reason));
+      final uncheckedText = _panel(find.text(unchecked));
+      expect(checkedText, findsOneWidget);
+      expect(uncheckedText, findsOneWidget);
+      expect(
+        tester.getTopLeft(checkedText).dy,
+        lessThan(tester.getTopLeft(uncheckedText).dy),
+      );
+      expect(_panel(find.text(state)), findsOneWidget);
+    }
+
     await _tap(tester, 'quest-list-row-locked');
-    expect(_panel(find.text(reason)), findsOneWidget);
-    expect(_panel(find.text(state)), findsOneWidget);
+    expectDetails();
 
     await chooseQuestView(tester, QuestView.tree);
     await rightClick(tester, node('locked'));
     expect(find.byTooltip(reason), findsOneWidget);
+    expect(find.byTooltip(unchecked), findsNothing);
     expect(find.text(state), findsNWidgets(2));
-    expect(_panel(find.text(reason)), findsOneWidget);
-    expect(_panel(find.text(state)), findsOneWidget);
+    expectDetails();
   });
 
   testWidgets('A graph cannot be drawn', (tester) async {

@@ -333,11 +333,13 @@ class _ListControls extends StatelessWidget {
             child: _PickerLabel(session.map?.name ?? 'Any map'),
           ),
           FilterChip(
+            checkmarkColor: context.ember.inkSecondary,
             label: const Text('Kappa only'),
             selected: session.kappaOnly,
             onSelected: session.setKappaOnly,
           ),
           FilterChip(
+            checkmarkColor: context.ember.inkSecondary,
             label: const Text('By map'),
             selected: session.groupByMap,
             onSelected: session.setGroupByMap,
