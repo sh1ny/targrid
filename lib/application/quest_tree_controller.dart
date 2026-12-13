@@ -9,6 +9,7 @@ import '../domain/number_text.dart';
 import 'catalog_controller.dart';
 import 'local_progress_access.dart';
 import 'manual_progress_controller.dart';
+import 'quest_state_projection.dart';
 import 'quest_view_input.dart';
 
 /// Whether the Quests area has a graph to display.
@@ -168,6 +169,9 @@ final class QuestTreeController extends ChangeNotifier {
   Map<String, QuestRewardMatch> _matches = const {};
   Map<String?, List<QuestRewardMatch>> _matchesByTrader = const {};
   QuestScrollRequest? _scrollRequest;
+  (ProgressCatalog?, WriteScope, Map<ProgressTarget, ProgressEvent>?, String?)?
+  _projectedInput;
+  QuestStateProjection? _questStates;
 
   /// The effective game mode in the area.
   GameMode get mode => _mode;
@@ -381,6 +385,41 @@ final class QuestTreeController extends ChangeNotifier {
     );
   }
 
+  /// The state and gate reasons for quests in the current effective catalog.
+  QuestStateProjection? get questStates {
+    final winners = _projectionCurrent ? progress.winners : null;
+    final unavailable = winners != null
+        ? null
+        : progress.progressUnavailableReason ?? 'Quest progress is updating.';
+    final input = (_source, _writeScope, winners, unavailable);
+    if (_projectedInput != input) {
+      _projectedInput = input;
+      final catalog = _source;
+      _questStates = catalog == null
+          ? null
+          : QuestStateProjection.build(
+              catalog: catalog,
+              mode: _mode,
+              winners: winners,
+              unavailableReason: unavailable,
+            );
+    }
+    return _questStates;
+  }
+
+  /// The shared quest readout and whether its state can be edited now.
+  QuestStateDetails? questState(String id) {
+    final state = questStates?.byId[id];
+    if (state == null) return null;
+    return (
+      state: state,
+      editDisabledReason:
+          progress.disabledReason ??
+          (!_projectionCurrent ? 'Progress is updating.' : null) ??
+          (saving(id) ? 'Saving…' : null),
+    );
+  }
+
   /// Reads a recorded state only from a current progress projection.
   ProgressTaskStatus? recordedState(String id) => _projectionCurrent
       ? switch (progress.value(_target(id))) {
@@ -388,10 +427,6 @@ final class QuestTreeController extends ChangeNotifier {
           _ => null,
         }
       : null;
-
-  /// Returns the source label of a known state.
-  String? sourceLabel(String id) =>
-      _projectionCurrent ? progress.sourceLabel(_target(id)) : null;
 
   /// Whether a progress edit for this quest is still running.
   bool saving(String id) => progress.pending(_target(id));

@@ -4,11 +4,11 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| quest-list → Every quest has exactly one status group | Catalog partitions once | `test/application/quest_state_projection_test.dart` | Catalog partitions once | red |
-| quest-list → Every quest has exactly one status group | Recorded failures keep their state | `test/application/quest_state_projection_test.dart` | Recorded failures keep their state | red |
-| quest-list → Every quest has exactly one status group | Missing record differs from unreadable progress | `test/application/quest_state_projection_test.dart` | Missing record differs from unreadable progress | red |
-| quest-list → Locked quests explain why | Season 1 locks name the requirement | `test/ui/quests/quest_availability_text_test.dart` | Season 1 locks name the requirement | red |
-| quest-list → Locked quests explain why | An unchecked gate is not proof of failure | `test/ui/quests/quest_availability_text_test.dart` | An unchecked gate is not proof of failure | red |
+| quest-list → Every quest has exactly one status group | Catalog partitions once | `test/application/quest_state_projection_test.dart` | Catalog partitions once | green |
+| quest-list → Every quest has exactly one status group | Recorded failures keep their state | `test/application/quest_state_projection_test.dart` | Recorded failures keep their state | green |
+| quest-list → Every quest has exactly one status group | Missing record differs from unreadable progress | `test/application/quest_state_projection_test.dart` | Missing record differs from unreadable progress | green |
+| quest-list → Locked quests explain why | Season 1 locks name the requirement | `test/ui/quests/quest_availability_text_test.dart` | Season 1 locks name the requirement | green |
+| quest-list → Locked quests explain why | An unchecked gate is not proof of failure | `test/ui/quests/quest_availability_text_test.dart` | An unchecked gate is not proof of failure | green |
 | quest-list → Traders show local loyalty and available counts | Trader filter and rank zero | `test/ui/quests/quest_list_view_test.dart` | Trader filter and rank zero | red |
 | quest-list → Traders show local loyalty and available counts | Unreadable roster | `test/ui/quests/quest_list_view_test.dart` | Unreadable roster | red |
 | quest-list → List filters and map groups keep one row per quest | Group and filter a quest with several maps | `test/application/quest_list_plan_test.dart` | Group and filter a quest with several maps | red |
@@ -20,7 +20,7 @@
 | quest-list → Quest details show catalog pictures and recorded objectives | Map action with no marker on the destination | `test/ui/shell_quest_list_test.dart` | Map action with no marker on the destination | red |
 | quest-list → List explains unavailable inputs | A graph cannot be drawn | `test/ui/shell_quest_list_test.dart` | A graph cannot be drawn | red |
 | quest-list → List explains unavailable inputs | Mode switches while catalog or progress reads are pending | `test/ui/shell_quest_list_test.dart` | Mode switches while catalog or progress reads are pending | red |
-| quest-list → List explains unavailable inputs | Quest identities are ambiguous | `test/application/quest_state_projection_test.dart` | Quest identities are ambiguous | red |
+| quest-list → List explains unavailable inputs | Quest identities are ambiguous | `test/application/quest_state_projection_test.dart` | Quest identities are ambiguous | green |
 | quest-planning → Next-raid suggestions rank explicit objective maps | Rank stable maps by unique quests | `test/application/quest_list_plan_test.dart` | Rank stable maps by unique quests | red |
 | quest-planning → Next-raid suggestions rank explicit objective maps | Missing evidence and empty suggestions | `test/application/quest_list_plan_test.dart` | Missing evidence and empty suggestions | red |
 | quest-planning → Next-raid suggestions rank explicit objective maps | Catalog lists a map without a pin | `test/application/quest_list_plan_test.dart` | Catalog lists a map without a pin | red |
@@ -29,7 +29,7 @@
 | quest-planning → Next-raid suggestions rank explicit objective maps | Refresh keeps an eligible result | `test/ui/quests/quest_list_view_test.dart` | Refresh keeps an eligible result | red |
 | quest-tree → Quests area shows one trader's quests | Default trader on first show | `test/application/quest_tree_controller_test.dart` | quest-tree: Default trader on first show | green |
 | quest-tree → Quests area shows one trader's quests | Switching trader keeps the area | `test/ui/quests/quests_screen_test.dart` | quest-tree: Switching trader keeps the area | green |
-| quest-tree → The quest menu sets a quest's state by hand | Marking a quest finished | `test/ui/quests/quest_menu_test.dart` | quest-tree: Marking a quest finished | red |
+| quest-tree → The quest menu sets a quest's state by hand | Marking a quest finished | `test/ui/quests/quest_menu_test.dart` | quest-tree: Marking a quest finished | green |
 | quest-tree → The quest menu sets a quest's state by hand | Clear and undo | `test/ui/quests/quest_menu_test.dart` | quest-tree: Clear and undo | green |
 | quest-tree → The quest menu sets a quest's state by hand | Mark or Clear fails | `test/ui/quests/quest_menu_test.dart` | quest-tree: Mark or Clear fails | green |
 | quest-tree → The quest menu sets a quest's state by hand | Undo conflict | `test/ui/quests/quest_menu_test.dart` | quest-tree: Undo conflict | green |
@@ -64,7 +64,7 @@
 | quest-tree → Area states explain missing data | Catalog with no quests | `test/ui/shell_quest_list_test.dart` | Catalog with no quests when changing from List to Tree | red |
 | quest-tree → Area states explain missing data | Refresh in the same mode | `test/ui/quests/quests_screen_test.dart` | quest-tree: Refresh in the same mode | green |
 | quest-tree → Unreadable progress keeps the graph | Progress file locked | `test/ui/quests/quests_screen_test.dart` | quest-tree: Progress file locked | green |
-| quest-tree → Unreadable progress keeps the graph | Read fails after a known state | `test/ui/quests/quests_screen_test.dart` | quest-tree: Read fails after a known state ($surface) | red |
+| quest-tree → Unreadable progress keeps the graph | Read fails after a known state | `test/ui/quests/quests_screen_test.dart` | quest-tree: Read fails after a known state ($surface) | green |
 | quest-tree → Quest navigation from Progress returns to Tree | An inspector quest link returns to Tree | `test/ui/quests/quest_progress_test.dart` | inspector quest link returns to Tree and reveals its quest | green |
 | quest-tree → Quest navigation from Progress returns to Tree | Ctrl F returns to Tree | `test/ui/quests/quest_progress_test.dart` | Ctrl F on Progress returns to Tree and focuses search | green |
 | quest-tree → Quest navigation from Progress returns to Tree | An ordinary switch keeps Tree hidden | `test/ui/quests/quest_progress_test.dart` | Progress shows goals and loyalty and preserves the Tree selection and scroll | green |
@@ -72,7 +72,7 @@
 | trader-badges → Trader identity has a stable badge | Catalog portrait is displayed | `test/ui/trader_badge_test.dart` | portrait replaces initials at the same size | green |
 | trader-badges → Trader identity has a stable badge | Portrait cannot be shown | `test/ui/trader_badge_test.dart` | missing and undecodable portraits leave initials | green |
 | trader-badges → Trader identity has a stable badge | No specific trader | `test/ui/quests/quest_list_view_test.dart` | No specific trader | red |
-| trader-badges → A badge ring describes a known quest state | The quest has a recorded state | `test/ui/quests/quests_screen_test.dart` | recorded quest rings keep written state labels at $width | red |
+| trader-badges → A badge ring describes a known quest state | The quest has a recorded state | `test/ui/quests/quests_screen_test.dart` | recorded quest rings keep written state labels at $width | green |
 | trader-badges → A badge ring describes a known quest state | Availability without a recorded state | `test/ui/shell_quest_list_test.dart` | Availability without a recorded state | red |
 | trader-badges → A badge ring describes a known quest state | The badge has no known quest state | `test/ui/shell_quest_list_test.dart` | The badge has no known quest state | red |
 
@@ -82,9 +82,9 @@ On 2026-12-13 (item 407), the owner chose option A: "Build it" as one change. Th
 
 ## 1. Share quest state and reasons
 
-- [ ] 1.1 Write and observe failing projection and reason-format tests. Use the existing frozen three-mode catalogs to check that each unique quest ID has one group and every Locked row has a reason. Add small synthetic fixtures for all four groups, failed quests with true, false and unknown restartability, cleared state, unreadable progress, unchecked gates, loyalty comparisons and zero, joined quest identities and duplicate IDs.
-- [ ] 1.2 Implement the pure projection and current-publication adapter from D1 and D2. Share M11 readiness and goal membership with the package's existing suggestions, use the existing loyalty query, and move edit feedback admission into the projection path. Carry C1, C6 and C7 to the delta and the projection's doc comment. Run the projection and reason tests, portable suggestion and goal tests, and quest controller and progress-handoff tests.
-- [ ] 1.3 First pin the inspector and menu's changed state words, rings and reasons. Switch both to the same projection without changing write admission, retry, undo, Tree glyphs or the Map checklist (C5). Re-run menu, inspector, Tree screen and trader badge tests, including stale controls and a failed read after known progress.
+- [x] 1.1 Write and observe failing projection and reason-format tests. Use the existing frozen three-mode catalogs to check that each unique quest ID has one group and every Locked row has a reason. Add small synthetic fixtures for all four groups, failed quests with true, false and unknown restartability, cleared state, unreadable progress, unchecked gates, loyalty comparisons and zero, joined quest identities and duplicate IDs.
+- [x] 1.2 Implement the pure projection and current-publication adapter from D1 and D2. Share M11 readiness and goal membership with the package's existing suggestions, use the existing loyalty query, and move edit feedback admission into the projection path. Carry C1, C6 and C7 to the delta and the projection's doc comment. Run the projection and reason tests, portable suggestion and goal tests, and quest controller and progress-handoff tests.
+- [x] 1.3 First pin the inspector and menu's changed state words, rings and reasons. Switch both to the same projection without changing write admission, retry, undo, Tree glyphs or the Map checklist (C5). Re-run menu, inspector, Tree screen and trader badge tests, including stale controls and a failed read after known progress.
 
 ## 2. Resolve and rank quest maps
 

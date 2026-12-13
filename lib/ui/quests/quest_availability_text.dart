@@ -1,0 +1,153 @@
+import 'package:targrid_progress/targrid_progress.dart';
+
+import '../../application/quest_state_projection.dart';
+import '../../domain/local_progress.dart';
+import '../../domain/number_text.dart';
+
+/// Describes the winner without mistaking displayed availability for a record.
+String questRecordedSummary(QuestReadState state) {
+  final word = switch (state.recordedState) {
+    ProgressTaskStatus.started => QuestDisplayState.active.word,
+    ProgressTaskStatus.finished => QuestDisplayState.done.word,
+    ProgressTaskStatus.failed => QuestDisplayState.failed.word,
+    null => 'Unknown',
+  };
+  return switch (state.source) {
+    ProgressSource.log => '$word · From game logs',
+    ProgressSource.manual => '$word · Set by hand',
+    null => word,
+  };
+}
+
+/// Names a group status only when it is separate from the recorded state.
+String? questEntryWord(QuestReadState state) => switch (state.displayState) {
+  final display?
+      when display == QuestDisplayState.available ||
+          display == QuestDisplayState.locked =>
+    display.word,
+  _ => null,
+};
+
+/// Labels the locked quest's checked blockers before its unchecked facts.
+Iterable<String> questLockReasons(
+  QuestStateProjection projection,
+  QuestReadState state,
+) sync* {
+  if (state.group != QuestStatusGroup.locked) return;
+  final availability = state.availability;
+  if (availability == null) {
+    yield projection.unavailableReason!;
+    return;
+  }
+  String? trader(String id) {
+    final name = projection.traders[id]?.name;
+    return name == id ? null : name;
+  }
+
+  String? quest(String id) {
+    final name = projection.byId[id]?.task.name;
+    return name == id ? null : name;
+  }
+
+  for (final reason in availability.checked) {
+    yield checkedQuestReason(
+      reason,
+      trader: trader,
+      quest: quest,
+      loyalty: (id) => projection.loyaltyByTrader[id]?.currentLevel,
+    );
+  }
+  for (final reason in availability.unchecked) {
+    yield uncheckedQuestReason(reason, trader: trader, quest: quest);
+  }
+}
+
+/// Describes a checked task result without exposing catalog identifiers.
+String checkedQuestReason(
+  CheckedReason reason, {
+  required String? Function(String) trader,
+  required String? Function(String) quest,
+  int? Function(String)? loyalty,
+}) => switch (reason) {
+  Finished() => 'Quest finished.',
+  Failed() => 'Quest failed.',
+  LevelTooLow(:final required, :final actual) =>
+    'Requires player level ${formatCount(required)}. Your level is ${formatCount(actual)}.',
+  LoyaltyTooLow(:final traderId, :final comparison, :final required) =>
+    'Requires ${_loyalty(trader(traderId), comparison, required)}.${_yourLoyalty(loyalty?.call(traderId))}',
+  PrerequisiteNotMet(:final taskId, :final needed) =>
+    'Requires ${quest(taskId) ?? 'a prerequisite quest'} ${needed.map(_status).join(' or ')}.',
+  AlternativeTaken(:final taskId) =>
+    'Blocked by ${quest(taskId) ?? 'another quest'}.',
+  AlternativeAccepted(:final taskId) =>
+    'Starting ${quest(taskId) ?? 'another quest'} locks this choice.',
+  WrongFaction(:final required) =>
+    'Requires the ${required.name.toUpperCase()} faction.',
+  WrongGameMode() => 'Not available in this game mode.',
+  EditionNotPermitted() => 'Not available in your game edition.',
+};
+
+/// Describes what the availability rules could not verify.
+String uncheckedQuestReason(
+  UncheckedReason reason, {
+  required String? Function(String) trader,
+  required String? Function(String) quest,
+}) => switch (reason) {
+  LevelUnset(:final required) =>
+    'Needs player level ${formatCount(required)}. Your level is unknown.',
+  LevelRequirementUnknown() => 'The required player level is unknown.',
+  LoyaltyUnset(:final traderId, :final comparison, :final required) =>
+    'Needs ${_loyalty(trader(traderId), comparison, required)}. Your loyalty is unchecked.',
+  LoyaltyRequirementUnknown(:final traderId) =>
+    'The loyalty requirement for ${trader(traderId) ?? 'this trader'} is unknown.',
+  TraderRequirementsUnknown() => 'Trader requirements are unknown.',
+  ReputationRequirement(:final traderId) =>
+    'Standing with ${trader(traderId) ?? 'the required trader'} is unchecked.',
+  PrerequisitesUnknown() => 'Prerequisite quests are unknown.',
+  PrerequisiteStatusUnknown(:final taskId) =>
+    'The status needed for ${quest(taskId) ?? 'a prerequisite quest'} is unknown.',
+  ActivePrerequisiteFinished(:final taskId) =>
+    'Cannot check whether ${quest(taskId) ?? 'a finished prerequisite'} opened this quest while active.',
+  AlternativesUnknown() => 'Alternative quests are unknown.',
+  AlternativeStatusUnknown(:final taskId) =>
+    'Cannot check whether ${quest(taskId) ?? 'another quest'} locks this choice.',
+  FactionUnset(:final required) =>
+    'Needs the ${required.name.toUpperCase()} faction. Your faction is unknown.',
+  FactionUnknown() => 'The required faction is unknown.',
+  EditionUnset() => 'Your game edition is unknown.',
+  EditionUnrecognised() => 'Your recorded game edition could not be checked.',
+  GlobalVariable() => 'An in-game condition could not be checked.',
+  TraderDialogue(:final traderIds) => _dialogue(traderIds, trader),
+  OtherRequirementUnknownType() ||
+  OtherRequirementsUnknown() => 'Other quest requirements are unknown.',
+  AvailabilityDelay() => 'The quest has a wait that Targrid cannot check.',
+  AvailabilityDelayUnknown() => 'The wait before this quest opens is unknown.',
+  PrestigeRequired() => 'The prestige requirement is unchecked.',
+};
+
+String _dialogue(List<String>? ids, String? Function(String) trader) {
+  final names = ids?.map(trader).nonNulls.toSet() ?? const <String>{};
+  return 'Talk to ${names.isEmpty ? 'the trader' : names.join(' or ')} to check this quest.';
+}
+
+String _loyalty(String? trader, Comparison comparison, num level) {
+  final comparisonText = switch (comparison) {
+    Comparison.atLeast => 'at least ',
+    Comparison.greaterThan => 'above ',
+    Comparison.atMost => 'at most ',
+    Comparison.lessThan => 'below ',
+    Comparison.equal => 'exactly ',
+    Comparison.unknown => '',
+  };
+  return '${trader ?? 'trader'} loyalty $comparisonText${formatCount(level)}';
+}
+
+String _yourLoyalty(int? level) =>
+    level == null ? '' : ' Your loyalty is ${formatCount(level)}.';
+
+String _status(TaskStatus status) => switch (status) {
+  TaskStatus.active => 'active',
+  TaskStatus.complete => 'finished',
+  TaskStatus.failed => 'failed',
+  TaskStatus.unknown => 'in the required state',
+};

@@ -260,7 +260,10 @@ void main() {
       reopened.quests.recordedState(_official),
       ProgressTaskStatus.finished,
     );
-    expect(reopened.quests.sourceLabel(_official), 'Set by hand');
+    expect(
+      reopened.quests.questStates!.byId[_official]!.source,
+      ProgressSource.manual,
+    );
     expect(reopened.quests.task(_local), isNull);
     expect(await _history(reopened), [original]);
   });
@@ -284,7 +287,10 @@ void main() {
       );
       await _append(rig, [log, manual]);
       await _waitFor(rig, ProgressTaskStatus.started);
-      expect(rig.quests.sourceLabel(_official), 'From game logs');
+      expect(
+        rig.quests.questStates!.byId[_official]!.source,
+        ProgressSource.log,
+      );
 
       final newer = _state(
         rig,

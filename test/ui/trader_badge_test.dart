@@ -6,7 +6,7 @@ import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid/application/picture_cache.dart';
-import 'package:targrid/domain/local_progress.dart';
+import 'package:targrid/application/quest_state_projection.dart';
 import 'package:targrid/ui/ember/ember_tokens.dart';
 import 'package:targrid/ui/trader_badge.dart';
 import 'package:targrid_progress/targrid_progress.dart';
@@ -171,7 +171,7 @@ void main() {
           ? EmberColors.dark
           : EmberColors.light;
       const frame = ValueKey('badge-raster');
-      for (final state in ProgressTaskStatus.values) {
+      for (final state in QuestDisplayState.values) {
         await tester.pumpWidget(
           MaterialApp(
             theme: ThemeData(brightness: brightness),
@@ -199,8 +199,8 @@ void main() {
             image.dispose();
           }
         }))!;
-        Color pixel(int x) {
-          final start = (62 * 80 + x * 2 + 1) * 4;
+        Color pixel(int x, [int y = 31]) {
+          final start = (y * 2 * 80 + x * 2 + 1) * 4;
           return Color.fromARGB(
             pixels.getUint8(start + 3),
             pixels.getUint8(start),
@@ -210,14 +210,36 @@ void main() {
         }
 
         final fill = switch (state) {
-          ProgressTaskStatus.started => colors.ink,
-          ProgressTaskStatus.finished => colors.ok,
-          ProgressTaskStatus.failed => colors.errInk,
+          QuestDisplayState.active => colors.ink,
+          QuestDisplayState.done => colors.ok,
+          QuestDisplayState.failed => colors.errInk,
+          QuestDisplayState.available => colors.canvas,
+          QuestDisplayState.locked => colors.press,
         };
-        expect(pixel(35), colors.canvas, reason: 'Canvas-colored gap for $state');
+        expect(
+          pixel(35),
+          colors.canvas,
+          reason: 'Canvas-colored gap for $state',
+        );
+        if (state == QuestDisplayState.available ||
+            state == QuestDisplayState.locked) {
+          expect(pixel(31), fill, reason: 'Center of $state');
+          final ringColor = state == QuestDisplayState.available
+              ? colors.ok
+              : colors.inkTertiary;
+          expect(
+            [
+              for (var y = 27; y < 35; y++)
+                for (var x = 27; x < 35; x++) pixel(x, y),
+            ],
+            contains(ringColor),
+            reason: 'Outline of $state',
+          );
+          continue;
+        }
         expect(
           pixel(29),
-          state == ProgressTaskStatus.started ? colors.canvas : fill,
+          state == QuestDisplayState.active ? colors.canvas : fill,
           reason: 'Left of $state',
         );
         expect(pixel(33), fill, reason: 'Right of $state');
@@ -234,7 +256,7 @@ void main() {
           home: const Center(
             child: TraderBadge(
               name: '  A\u0301lpha   Bear Charlie ',
-              state: ProgressTaskStatus.started,
+              state: QuestDisplayState.active,
             ),
           ),
         ),

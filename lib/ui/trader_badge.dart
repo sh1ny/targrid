@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:targrid_progress/targrid_progress.dart';
 
 import '../application/picture_cache.dart';
-import '../domain/local_progress.dart' show ProgressTaskStatus;
+import '../application/quest_state_projection.dart' show QuestDisplayState;
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 
@@ -118,8 +118,8 @@ class TraderBadge extends StatefulWidget {
   /// The cache from which shown portraits are leased.
   final PictureCache? cache;
 
-  /// A recorded state of the quest associated with this badge, if known.
-  final ProgressTaskStatus? state;
+  /// The written state paired with this badge's ring, if known.
+  final QuestDisplayState? state;
 
   @override
   State<TraderBadge> createState() => _TraderBadgeState();
@@ -310,7 +310,7 @@ class _TraderBadgeState extends State<TraderBadge> {
                 child: CustomPaint(
                   key: const ValueKey('trader-badge-ring'),
                   size: const Size.square(12),
-                  painter: _RecordedRing(state, colors),
+                  painter: _QuestRing(state, colors),
                 ),
               ),
           ],
@@ -320,9 +320,9 @@ class _TraderBadgeState extends State<TraderBadge> {
   }
 }
 
-class _RecordedRing extends CustomPainter {
-  const _RecordedRing(this.state, this.colors);
-  final ProgressTaskStatus state;
+class _QuestRing extends CustomPainter {
+  const _QuestRing(this.state, this.colors);
+  final QuestDisplayState state;
   final EmberColors colors;
 
   @override
@@ -331,7 +331,16 @@ class _RecordedRing extends CustomPainter {
     final paint = Paint()..color = colors.canvas;
     canvas.drawCircle(center, 6, paint);
     switch (state) {
-      case ProgressTaskStatus.started:
+      case QuestDisplayState.available:
+        final bounds = Rect.fromCircle(center: center, radius: 3.25);
+        paint
+          ..color = colors.ok
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5;
+        for (var i = 0; i < 6; i++) {
+          canvas.drawArc(bounds, i * math.pi / 3, .65, false, paint);
+        }
+      case QuestDisplayState.active:
         final bounds = Rect.fromCircle(center: center, radius: 3.25);
         paint.color = colors.ink;
         canvas.drawArc(bounds, -math.pi / 2, math.pi, true, paint);
@@ -339,14 +348,21 @@ class _RecordedRing extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.5;
         canvas.drawOval(bounds, paint);
-      case ProgressTaskStatus.finished:
+      case QuestDisplayState.locked:
+        canvas.drawCircle(center, 3.25, paint..color = colors.press);
+        paint
+          ..color = colors.inkTertiary
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5;
+        canvas.drawCircle(center, 3.25, paint);
+      case QuestDisplayState.done:
         canvas.drawCircle(center, 4, paint..color = colors.ok);
-      case ProgressTaskStatus.failed:
+      case QuestDisplayState.failed:
         canvas.drawCircle(center, 4, paint..color = colors.errInk);
     }
   }
 
   @override
-  bool shouldRepaint(_RecordedRing oldDelegate) =>
+  bool shouldRepaint(_QuestRing oldDelegate) =>
       state != oldDelegate.state || colors != oldDelegate.colors;
 }

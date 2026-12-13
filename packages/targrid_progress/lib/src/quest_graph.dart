@@ -220,18 +220,6 @@ enum QuestGoalMembership {
   unchecked,
 }
 
-/// Whether the quest's availability gates allow it to be pursued now.
-enum QuestFinishNow {
-  /// The quest is started or its start gates are known to pass.
-  finishable,
-
-  /// A checked reason blocks taking the quest.
-  blocked,
-
-  /// The rules lack a fact needed to confirm that the quest can be taken.
-  unchecked,
-}
-
 /// Reasons to pursue or wait on an unfinished quest in this progress snapshot.
 final class QuestSuggestion {
   QuestSuggestion._(
@@ -239,8 +227,9 @@ final class QuestSuggestion {
     this.availability,
     this.directUnlocks, {
     required bool hasLightkeeperRequirements,
-  }) : lightkeeper = _goalMembership(
-         hasLightkeeperRequirements ? task.lightkeeperRequired : null,
+  }) : lightkeeper = questGoalMembership(
+         task.lightkeeperRequired,
+         hasRequirements: hasLightkeeperRequirements,
        );
 
   /// The quest described by these reasons.
@@ -255,7 +244,7 @@ final class QuestSuggestion {
   final List<QuestDependency> directUnlocks;
 
   /// Whether this quest counts toward Kappa.
-  QuestGoalMembership get kappa => _goalMembership(task.kappaRequired);
+  QuestGoalMembership get kappa => questGoalMembership(task.kappaRequired);
 
   /// Whether this quest counts toward Lightkeeper in the mode's catalog.
   ///
@@ -266,16 +255,14 @@ final class QuestSuggestion {
   ///
   /// A finishable quest can be taken or is already started; this does not
   /// certify objectives, inventory, or the ability to turn it in.
-  QuestFinishNow get finishNow {
-    if (availability.checked.isNotEmpty) return QuestFinishNow.blocked;
-    return availability.status == AvailabilityStatus.available &&
-            availability.unchecked.isEmpty
-        ? QuestFinishNow.finishable
-        : QuestFinishNow.unchecked;
-  }
+  QuestFinishNow get finishNow => availability.finishNow;
 }
 
-QuestGoalMembership _goalMembership(bool? required) => switch (required) {
+/// Interprets an individual goal flag when the catalog covers that goal.
+QuestGoalMembership questGoalMembership(
+  bool? required, {
+  bool hasRequirements = true,
+}) => switch (hasRequirements ? required : null) {
   true => QuestGoalMembership.required,
   false => QuestGoalMembership.notRequired,
   null => QuestGoalMembership.unchecked,

@@ -2,6 +2,7 @@ import 'package:targrid_progress/targrid_progress.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../application/picture_cache.dart';
+import '../../application/quest_state_projection.dart';
 import '../../application/quest_tree_controller.dart';
 import '../../domain/local_progress.dart';
 import '../../domain/number_text.dart';
@@ -11,6 +12,7 @@ import '../ember/theme_access.dart';
 import '../ember/view_states.dart';
 import '../labels.dart';
 import '../trader_badge.dart';
+import 'quest_availability_text.dart';
 import 'quest_edit_feedback.dart';
 import 'quest_visuals.dart';
 
@@ -66,6 +68,8 @@ class QuestInspector extends StatelessWidget {
 
   List<Widget> _details(BuildContext context, CatalogTask task) {
     final q = controller;
+    final details = q.questState(task.id)!;
+    final state = details.state;
     final trader = q.owningTrader(task);
     return [
       Text(task.name, style: EmberType.title),
@@ -80,10 +84,22 @@ class QuestInspector extends StatelessWidget {
               name: trader.name,
               trader: q.catalogTrader(trader.id),
               cache: pictures,
-              state: q.recordedState(task.id),
+              state: state.displayState,
             ),
-            Flexible(child: _Note(trader.name)),
+            Flexible(
+              child: _Note(switch (state.loyalty?.currentLevel) {
+                final level? =>
+                  '${trader.name} · Loyalty level ${formatCount(level)}',
+                null => trader.name,
+              }),
+            ),
           ],
+        ),
+      if (state.loyalty?.next case final next?)
+        _Note(
+          'Loyalty level ${formatCount(next.level)} needs '
+          'player level ${next.playerLevel == null ? 'unknown' : formatCount(next.playerLevel!)} '
+          'and standing ${next.uncheckedStanding?.toStringAsFixed(2) ?? 'unknown'} (unchecked).',
         ),
       if (trader != null && q.view!.isExternal(task.id))
         Align(
@@ -98,19 +114,14 @@ class QuestInspector extends StatelessWidget {
         spacing: 6,
         runSpacing: 4,
         children: [
-          _Flag('Kappa', task.kappaRequired),
-          _Flag(
-            'Lightkeeper',
-            q.progress.progressCatalog?.hasLightkeeperRequirements == true
-                ? task.lightkeeperRequired
-                : null,
-          ),
+          _Flag('Kappa', state.kappa),
+          _Flag('Lightkeeper', state.lightkeeper),
         ],
       ),
       _Section(
         'State',
         key: const ValueKey('quest-inspector-state'),
-        children: [_StateControls(q, task.id)],
+        children: [_StateControls(q, details)],
       ),
       _path(context, task),
       _unlocks(task),
@@ -295,36 +306,40 @@ String _quantity(int? quantity) =>
     quantity == null ? 'amount unknown' : '×${formatCount(quantity)}';
 
 class _StateControls extends StatelessWidget {
-  const _StateControls(this.controller, this.id);
+  const _StateControls(this.controller, this.details);
 
   final QuestTreeController controller;
-  final String id;
+  final QuestStateDetails details;
 
   @override
   Widget build(BuildContext context) {
     final q = controller;
     final colors = context.ember;
-    final state = q.recordedState(id);
-    final source = q.sourceLabel(id);
+    final readout = details.state;
+    final id = readout.task.id;
+    final state = readout.recordedState;
     final fence = q.progress.writeFence();
     final shown = q.shownChange(id, fence);
-    final disabled = questEditDisabledReason(q, id);
+    final disabled = details.editDisabledReason;
     final failure = q.saveFailure(id);
     final stone = TextStyle(color: colors.inkSecondary);
     final selected = state == null ? const <ProgressTaskStatus>{} : {state};
-    final word = questStateWord(state);
+    final entryWord = questEntryWord(readout);
     void mark(ProgressTaskStatus? value) =>
         showQuestEditResult(context, q, q.setState(id, value, fence: fence));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (entryWord != null) Text(entryWord, style: EmberType.control),
+        for (final reason in questLockReasons(q.questStates!, readout))
+          _Note(reason),
         Row(
           children: [
             QuestStateGlyph(state),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                source == null ? word : '$word · $source',
+                questRecordedSummary(readout),
                 style: EmberType.control,
               ),
             ),
@@ -497,24 +512,24 @@ class _Phase extends StatelessWidget {
 }
 
 class _Flag extends StatelessWidget {
-  const _Flag(this.name, this.required);
+  const _Flag(this.name, this.membership);
 
   final String name;
-  final bool? required;
+  final QuestGoalMembership membership;
 
   @override
   Widget build(BuildContext context) {
     final color = context.ember;
-    final description = switch (required) {
-      true => 'required',
-      false => 'not required',
-      null => 'not checked',
+    final description = switch (membership) {
+      QuestGoalMembership.required => 'required',
+      QuestGoalMembership.notRequired => 'not required',
+      QuestGoalMembership.unchecked => 'not checked',
     };
     return CustomPaint(
       painter: QuestBorder(
         color: color.hairlineStrong,
         radius: EmberRadius.s,
-        dashed: required == null,
+        dashed: membership == QuestGoalMembership.unchecked,
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
