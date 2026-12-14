@@ -44,10 +44,11 @@ TIER: FULL
 
 - **Choice:** Find the unique effective task with catalog `normalizedName == 'collector'`, without matching a localized name or hardcoding IDs. Ignore explicitly optional objectives and treat unknown optional flags as required. A row is a single-item, single-unit `giveItem` objective with one corresponding catalog item. If the required set is empty or cannot be represented without guessing, show items unavailable instead of a partial denominator. Share this interpretation between the row projection and Manual's eligibility check.
 - Read the current joined objective facts for hand-ins. Count a row once if it has a found mark or a recorded complete objective. A complete hand-in keeps the checkbox checked and cannot be unchecked. If the item also has a manual found mark, its guarded Undo and Redo affect only that mark and leave the count unchanged while the hand-in is complete. Show "Hand-in: Unknown" for an absent record, and show recorded incomplete only when there is an explicit incomplete record. A found mark never changes the hand-in text. A recorded Finished quest gets a completion message instead of the checklist or its fraction. When progress is readable but nothing is marked or recorded complete, show "None marked yet". Keep catalog order out of the stored data.
-- **Rejected:** Infer hand-ins from quest completion, item scans or catalog requirements, infer missing rows from another mode, or admit a write for an obscured or stale identity.
+- The ledger keys objective records by raw ID, not by task. If Collector and another task share an objective ID, keep the exact item row and its manual checkbox. Show the hand-in as Unknown even if the ledger has a record for that ID. The manual mark still counts as found. The owner confirmed this during pre-ship review.
+- **Rejected:** Infer hand-ins from quest completion, item scans, catalog requirements or an objective ID shared by tasks; infer missing rows from another mode; or admit a write for an obscured or stale identity.
 - **Reversal cost:** Medium; a new objective shape needs explicit rules for item quantities and alternatives.
 - **Important:** yes, defines missing data and checkbox behavior; present at build approval.
-- **Chosen by:** agent recommendation within the owner-approved checklist and no-inference rules.
+- **Chosen by:** agent recommendation for the checklist. The owner confirmed the shared-ID rule on 2026-12-14.
 
 ### D4: Keep the list in the card and share picture admission
 
@@ -66,7 +67,7 @@ TIER: FULL
 | S2 | Collector checklist | Per-mode, per-wipe found marks in Progress | Treat finds as hand-ins or leave all found progress unknown | Medium | yes | user |
 | D1 | Kappa details | Shared states and first lock reason; one count per quest | New gate rules or one row per named prerequisite | Low | yes | user |
 | D2 | Storage | Independent manual item register and existing guarded writer | Objective completion, encoded settings or separate store | High | yes | user |
-| D3 | Checklist facts | Unique catalog items and nullable hand-in facts | Estimated quantities, implicit hand-ins or a partial list | Medium | yes | agent |
+| D3 | Checklist facts | Unique catalog items and nullable hand-in facts | Estimated quantities, implicit hand-ins or a partial list | Medium | yes | agent; shared-ID rule confirmed by user |
 | D4 | View state and pictures | Stable open order and existing cache with shared clip admission | Reorder on each tick or prefetch pictures | Low | no | agent |
 
 ## Assumptions
@@ -165,7 +166,7 @@ flowchart LR
 
 - Mode and wipe changes cannot reuse old winners or apply a pending UI action in the new scope. An old closure is fenced even on a mode round trip. A catalog update that removes an item while its write is waiting rejects that queued action; a missing picture cannot block a mark.
 - The first mark can create a wipe through existing rules. A failed write never optimistically changes a mark. A committed mark follows the readback; if the app stops before repaint, it reads the winner on reopen. A read failure is not an empty ledger.
-- A recorded complete objective counts without writing a mark. If a separate hand-in record arrives while the list is open, update the row state and count but not its order. Record no new facts from the completed quest state.
+- A recorded completion that belongs to Collector counts without writing a mark. If a separate hand-in record arrives while the list is open, update the row state and count but not its order. Record no new facts from the completed quest state.
 - Existing navigation via Ctrl F and the inspector stays independent of the deferred Lightkeeper path action.
 
 ## Mechanism Ledger (FULL)

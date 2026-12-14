@@ -21,7 +21,7 @@ Progress SHALL show the same current-mode, current-wipe level as Settings, or Un
 
 ### Requirement: Progress tracks Collector items found separately from hand-ins
 
-Progress SHALL show Collector items from the current catalog in an expandable list, closed initially. The count SHALL include found marks and recorded complete hand-ins, once per item. A found mark SHALL NOT imply a hand-in. Show an unrecorded hand-in as Unknown and a recorded incomplete hand-in as recorded incomplete. A finished Collector quest SHALL be reported without claiming which items were marked.
+Progress SHALL offer an initially closed checklist of current-mode Collector items. Count found marks and recorded complete hand-ins once per item. A mark SHALL NOT imply a hand-in. Use Unknown if a hand-in lacks a record or shares an objective ID with another task; a manual mark still counts. Show an attributable incomplete record as recorded incomplete. Report a finished Collector quest without claiming which items were marked.
 
 #### Scenario: Keep track of found items
 - **WHEN** the mode has a usable Collector list and the player has not marked any items and no hand-in is recorded complete
@@ -30,14 +30,20 @@ Progress SHALL show Collector items from the current catalog in an expandable li
 - **THEN** the count shows one of the catalog-derived total after the mark is saved, and the hand-in still reads Unknown
 
 #### Scenario: A recorded hand-in counts as found
-- **WHEN** the current wipe contains an explicitly complete Collector objective, with or without a found mark for the item
+- **WHEN** the current wipe contains an explicitly complete objective whose ID belongs only to Collector, with or without a found mark for the item
 - **THEN** that row counts once as found, shows its hand-in as recorded complete and cannot be unchecked
 - **WHEN** a found mark on that row is undone
 - **THEN** the recorded hand-in still counts the row as found
 
 #### Scenario: An incomplete record is not a missing record
-- **WHEN** the objective has an explicit incomplete record in the current wipe
+- **WHEN** the objective ID belongs only to Collector and has an explicit incomplete record in the current wipe
 - **THEN** Progress says it is recorded incomplete, not Unknown, and that record does not count toward the found total
+
+#### Scenario: A hand-in ID is shared by tasks
+- **WHEN** Collector and another task share an objective ID and the wipe contains a completion record for that ID
+- **THEN** Progress keeps the Collector item row and shows its hand-in as Unknown without counting the ambiguous record
+- **WHEN** the player marks that item found
+- **THEN** the mark counts as found and the hand-in stays Unknown
 
 #### Scenario: Catalog or progress is missing
 - **WHEN** the mode has no usable Collector item list

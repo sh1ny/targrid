@@ -2,30 +2,22 @@
 
 ## Metadata
 
-- Round: 3
-- Reviewer: cross-model Claude CLI
-- Scope: R2-S1 to R2-S3, the first-write race row in the test map, and the four fixture screenshot tasks. Settled Round 1 and Round 2 findings were not reopened.
-- Reviewed files:
-  - **Change artifacts:** `proposal.md`, `design.md`, `tasks.md`, `review.md` (as history), and the `specs/manual-progress`, `specs/quest-tree`, `specs/local-progress` and `specs/item-icons` deltas.
-  - **Code read in full:**
-    - `lib/application/manual_progress_controller.dart`
-    - `lib/application/progress_reader.dart`
-    - `lib/ui/quests/quest_progress_view.dart`
-  - **Read in part:**
-    - the fence, append, Undo and Redo paths in `lib/application/task_log_progress_controller.dart`
-    - the Progress and Lightkeeper requirements in `openspec/specs/quest-tree/spec.md`
-    - the entry, fence and Lightkeeper requirements in `openspec/specs/manual-progress/spec.md`
-  - **Tests, by search:** the names of the tests that the map marks green.
-- Not verified:
-  - No tests, analyzer or OpenSpec validation were run.
-  - Live catalog counts and the branch-gate record are taken as stated. No external sources were used.
-  - The six listed skill files were not opened. No finding relies on them.
+- **Round:** 4
+- **Reviewer:** independent Claude design review (read-only)
+- **Tier:** FULL
+- **Scope:** the owner-approved shared objective ID amendment to D3 (pre-ship finding F2), its scenarios and its test map row. I checked F1 only for its mapped regression, and did not reopen unrelated findings from rounds 1–3.
+- **Change artifacts read:** `proposal.md`, `design.md`, `tasks.md`, `review.md`, and the `quest-tree`, `manual-progress` and `local-progress` deltas.
+- **Evidence read:**
+  - **Read in full:** `collector_catalog.dart`, `quest_checklist.dart`, `quest_collector_progress.dart` and `quest_collector_progress_test.dart`.
+  - **Read in part:** `lib/domain/catalog.dart`, the shared-ID derivation in `targrid_progress`, the Collector fixture, the in-force `quest-tree` and `task-catalog` specs, and the `DESIGN.md` hand-in text.
+- **Not verified:** I ran no tests, analyzer or OpenSpec validation. The green states and recorded gate results are taken as stated.
 
 ## Prior-round summary
 
-- **Round 1:** approved the change with nine required text changes outstanding. It had no Critical findings, four Moderate findings (M1–M4) and four suggestions (S1–S4).
-- **Round 2:** confirmed that M1–M4 and all nine of their Required Changes were resolved, and that S1–S4 were applied. It added three non-blocking suggestions, R2-S1 to R2-S3. That result carries forward.
-- **Owner decision (2026-12-14):** approved the independent Collector register, its downgrade cost and all three refinements. This is recorded at `proposal.md:38` and in D2 (`design.md:41`).
+- **Rounds 1–2:** the required changes were resolved and the owner-approved refinements were applied.
+- **Round 3:** APPROVE, with no Required Changes and two optional suggestions. Both are now addressed:
+  - **R3-S1, first-write lock in the widgets:** the first-mark widget test now asserts that Lightkeeper is disabled during the lock and enabled after readback. It also asserts that the blocked sibling row queues nothing and keeps focus (`quest_collector_progress_test.dart:354-369`).
+  - **R3-S2, Lightkeeper wording:** the delta now modifies "Progress cards show known quest counts". Manual access is independent of the requirement flags and follows the first-write guard (`specs/quest-tree/spec.md:139`). The requirement's three in-force scenarios are kept, and all three are mapped.
 
 ## Findings
 
@@ -37,45 +29,34 @@ None.
 
 None.
 
-### Disposition of Round 2 suggestions
+### Amendment check
 
-- **R2-S1, first-write race between Collector and Lightkeeper: applied.**
-  - D2 (`design.md:37`) allows only one Progress action to create the first wipe. The lock works in both directions and lasts until the attempt settles and any new wipe is read back.
-  - The scenario "Only one Progress action can create the first wipe" (`specs/manual-progress/spec.md:22-25`) states the same rule and covers recovery after a failed action.
-  - D4 (`design.md:55`) permits this one exception to Lightkeeper's control and leaves access meaning, persistence and compensation unchanged.
-  - The rule fits the code:
-    - Pending state is per register today (`lib/application/manual_progress_controller.dart:264`), so the cross-control lock is a necessary addition.
-    - Once a wipe exists, `manualCurrent` stays false until that wipe's winners are read (`lib/application/progress_reader.dart:346-351`). This supports the required wait, including when the wipe was created but its first event failed.
-- **R2-S2, blocked rows keep focus: applied.**
-  - D4 (`design.md:54`) covers any Collector row or compensation action blocked by readback or the first-write lock. It ignores activation, is announced as unavailable and stays focusable.
-  - "First mark creates the wipe" (`specs/manual-progress/spec.md:18-20`) says the other row "stays focusable but queues nothing".
-  - A keyboard player therefore does not skip rows while the first wipe is being saved.
-- **R2-S3, empty list is unavailable: applied.**
-  - D3 (`design.md:45`) treats an empty required set as unavailable.
-  - The requirement needs at least one objective that is not explicitly optional (`specs/quest-tree/spec.md:54`).
-  - The inexact-list scenario includes "has no required items" (`specs/quest-tree/spec.md:61`).
-  - A malformed catalog therefore cannot show "None marked yet" over an empty list.
-
-### Test map and screenshot tasks
-
-- **First-write race: mapped.** `tasks.md:17` gives the new scenario its own red row, and the test name covers either control going first. Task 1.2 requires explicit queue and readback barriers, so the test can hold the race window open.
-- **Map coverage: complete.** All 40 delta scenarios have a row. Each test name marked green exists in the cited file. The new Collector test files do not exist yet, which agrees with their red state.
-- **Screenshots: complete.** Tasks 4.2–4.5 capture the list closed and open at 960 px and 1,920 px, with a separate evidence file for each. The two widths use different Ember themes, so both themes are covered. Together the captures show set and unset levels, several lock reasons, wrapping names, and both recorded and Unknown hand-ins. Task 4.6 requires bundled fonts, inspection, and recapture after a visual fix.
+- **Owner decision: captured.** D3 (`design.md:47`) keeps the exact row and its manual checkbox, shows the hand-in as Unknown even when a record exists, and counts the manual mark. It also records the owner's confirmation.
+- **Requirement: consistent with D3.** `specs/quest-tree/spec.md:24` uses Unknown for a missing record or a shared ID, and still counts a manual mark. It limits "recorded incomplete" to attributable records.
+- **Adjacent scenarios: no overlap or conflict.**
+  - The recorded-complete and recorded-incomplete scenarios now require an ID that belongs only to Collector (`spec.md:33,39`).
+  - The shared-ID scenario (`spec.md:42-46`) covers both the uncounted record and the later manual find.
+- **Previous decisions: preserved.**
+  - D2's item-keyed mark does not depend on objective identity, so a shared ID does not affect marking, Undo or Redo.
+  - The exact-list rule still holds. A shared ID makes the hand-in unknown, but does not make the item list inexact.
+  - The complete-hand-in lock does not apply to an ambiguous record, so the checkbox stays editable.
+  - C1–C4 are unaffected.
+- **Existing attribution rule: matched.** `lib/domain/catalog.dart:217-219` says a shared ID cannot establish completion for any one task. The in-force `task-catalog` requirement flags shared IDs for this purpose.
+- **Implementation evidence: matches the text.** `readCollectorHandIn` returns null for a shared objective (`collector_catalog.dart:66-71`). The count, opening order, row text and checkbox lock all use that result. The shared flag is derived when the catalog is constructed. The amendment adds no ledger register, write or migration.
+- **Test map: complete.** `tasks.md:26` maps the new scenario to an existing test with the exact name. The test:
+  - builds a real second owner of the ID and confirms that the completion record was saved;
+  - checks Unknown, "None marked yet" and an unchecked box before the manual mark;
+  - checks Unknown, "1 of 2" and a checked box after it.
+- **F1: mapped.** `tasks.md:31` names the disclosure test, which checks the button's collapsed and expanded states. This agrees with D4's single named expansion button.
 
 ### Suggestions (non-blocking)
 
-- **R3-S1. Check the first-write lock in the widgets as well.**
-  - The race row is an application test, but its scenario also says Progress does not offer the second write.
-  - **Consequence:** if only the controller refuses the write, that test can pass while the Lightkeeper checkbox still looks enabled and ignores a click.
-  - The existing widget row at `tasks.md:16` can also assert that Lightkeeper is unavailable during the lock and that the blocked sibling row keeps focus. No new row is needed.
-- **R3-S2. Align one in-force sentence when specs are synced.**
-  - `openspec/specs/quest-tree/spec.md:595` says the Lightkeeper controls "SHALL keep their existing behavior". This change does not modify that requirement.
-  - **Consequence:** after archive, that general sentence sits beside the narrower first-write lock in `manual-progress`. The lock is explicit and has its own scenario, so the build instruction is clear, but a later reader could take the two as conflicting.
-  - Adding "except while another Progress action is creating the first wipe" would settle it. This needs a MODIFIED delta that carries the full requirement.
+- **R4-S1. Qualify one summary sentence.** `design.md:169` says "A recorded complete objective counts without writing a mark." Read alone, it omits the new exception. "An attributable recorded complete objective" would match D3 and the spec, which already settle the behavior.
+- **R4-S2. Align the D3 attribution.** `design.md:51` and the summary table credit D3 to the agent, while `design.md:47` says the owner confirmed the shared-ID rule. Adding "shared-ID rule confirmed by user" to the Chosen by line would make the record easier to audit.
 
 ## Verdict
 
-All three approved refinements are in the plan. The design, specs and tasks agree on them, and they fit the cited code. The race scenario and all four screenshots have concrete tasks. The two new suggestions are optional and do not block the build.
+The amendment states the owner's choice clearly. D3, the requirement, the three hand-in scenarios, the test map and the cited code agree. It does not weaken any earlier decision or add ledger behavior. Both suggestions are optional wording changes.
 
 VERDICT: APPROVE
 
@@ -87,4 +68,4 @@ None.
 
 ## Rebuttals
 
-None. The owner accepted every Round 2 suggestion, and no finding was disputed.
+None.
