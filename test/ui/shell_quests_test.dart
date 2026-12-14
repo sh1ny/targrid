@@ -89,6 +89,29 @@ Future<void> _ctrlF(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('Returning to Tree keeps rail focus after leaving search', (
+    tester,
+  ) async {
+    final h = await _mount(tester);
+    await _nav(tester, 'quests');
+    await _showTree(tester);
+    h.services.questTree.chooseQuest('gs2');
+    await tester.pumpAndSettle();
+    await clickNode(tester, node('gs2'));
+    await tester.tap(_search);
+    await tester.pumpAndSettle();
+    final search = tester.widget<EditableText>(
+      find.descendant(of: _search, matching: find.byType(EditableText)),
+    );
+    expect(search.focusNode.hasPrimaryFocus, isTrue);
+    await _nav(tester, 'map');
+    await _nav(tester, 'quests');
+    final graph = tester.widget<Focus>(_key('quest-graph-focus'));
+    expect(graph.focusNode!.hasPrimaryFocus, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump();
+    expect(h.services.questTree.focusedId, 'gs2');
+  });
   testWidgets('Tree uses the latest scroll after its position is replaced', (
     tester,
   ) async {

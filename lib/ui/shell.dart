@@ -121,6 +121,7 @@ class _BlackgridShellState extends State<BlackgridShell>
   bool _utilityDialogOpen = false;
   FocusNode? _inspectorOpener;
   (String, QuestView, GameMode)? _questInspectorOpener;
+  ({String id, GameMode mode})? _treeFocusOnExit;
   var _area = _Workspace.map;
   bool _inspectorOpen = false;
   bool _inspectorVisible = false;
@@ -434,6 +435,16 @@ class _BlackgridShellState extends State<BlackgridShell>
     if (_settings != null) {
       _closeSettings(area: area);
     } else if (area != _area) {
+      final quests = widget.services.questTree;
+      if (_area == _Workspace.quests) {
+        final id = quests.focusedId;
+        _treeFocusOnExit =
+            _questView.value == QuestView.tree &&
+                _questScreen.currentState?.graphHasFocus == true &&
+                id != null
+            ? (id: id, mode: quests.mode)
+            : null;
+      }
       _questInspectorOpener = null;
       ++_navigationRevision;
       setState(() => _area = area);
@@ -442,10 +453,16 @@ class _BlackgridShellState extends State<BlackgridShell>
           area == _Workspace.quests &&
               _questView.value == QuestView.tree &&
               !covered
-          ? widget.services.questTree.focusedId
+          ? _treeFocusOnExit
           : null;
+      if (area == _Workspace.quests) _treeFocusOnExit = null;
       if (treeFocus != null) {
-        _restoreFocus(null, quest: treeFocus, revealQuest: false);
+        _restoreFocus(
+          opener,
+          quest: treeFocus.id,
+          questMode: treeFocus.mode,
+          revealQuest: false,
+        );
       } else if (opener == null || covered) {
         _restoreFocus(opener);
       }

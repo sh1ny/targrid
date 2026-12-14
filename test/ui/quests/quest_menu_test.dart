@@ -62,6 +62,7 @@ FocusNode _graphFocus(WidgetTester tester) => tester
 
 void main() {
   testWidgets('quest-tree: Several details compete for space', (tester) async {
+    final semantics = tester.ensureSemantics();
     tester.view.physicalSize = const Size(960, 720);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -126,6 +127,14 @@ void main() {
       tester.getRect(state).right,
       lessThanOrEqualTo(tester.getRect(detail).left),
     );
+    try {
+      expect(
+        find.bySemanticsLabel('External job, Therapist, Locked, Not saved'),
+        findsOneWidget,
+      );
+    } finally {
+      semantics.dispose();
+    }
     final detailText = tester.widget<Text>(detail).data!;
     expect(detailText, startsWith(' · Therapist · '));
     expect(
@@ -136,6 +145,7 @@ void main() {
     );
   });
   testWidgets('quest-tree: Marking a quest finished', (tester) async {
+    final semantics = tester.ensureSemantics();
     final (h, store) = await _mount(tester);
     await rightClick(tester, node('q'));
     expect(
@@ -160,6 +170,11 @@ void main() {
       find.descendant(of: node('q'), matching: find.textContaining('Saving…')),
       findsOneWidget,
     );
+    try {
+      expect(find.bySemanticsLabel('Debut, Locked, Saving…'), findsOneWidget);
+    } finally {
+      semantics.dispose();
+    }
     await tester.runAsync(() async {
       gate.release();
       await h.when(

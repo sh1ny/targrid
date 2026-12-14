@@ -265,6 +265,9 @@ class QuestsScreenState extends State<QuestsScreen> {
   /// Whether a quest menu is taking keyboard input.
   bool get menuOpen => _menu.currentState?.isOpen == true;
 
+  /// Whether Tree's graph, rather than a toolbar control, has keyboard focus.
+  bool get graphHasFocus => _graphFocus.hasPrimaryFocus;
+
   /// Opens Tree and focuses its search field when search is available.
   void focusSearch() {
     if (_showTree()) {
