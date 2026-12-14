@@ -1,0 +1,129 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: Progress shows the recorded player level and open Kappa work
+
+Progress SHALL show the same current-mode, current-wipe level as Settings, or Unknown. Open Kappa counts SHALL use affirmative Kappa flags and the same statuses and primary lock reasons as List and Tree. A quest SHALL count once in Available now, Active or its primary lock group. Done quests, including terminal failures, SHALL not count as open.
+
+#### Scenario: Open work agrees with the other views
+- **WHEN** Kappa quests include an available quest, a started quest, locks with multiple reasons, a restartable failure and a terminal quest
+- **THEN** Progress counts each open quest once using its List group, and counts each locked quest by the first checked reason or, if none, the first unchecked reason shown in List
+- **AND** an unchecked requirement is not described as failed, and non-required and unchecked Kappa flags do not contribute
+
+#### Scenario: Level is set or unset
+- **WHEN** Settings has a recorded level in the current wipe or the level is unset
+- **THEN** Progress shows that level or Unknown, respectively, and does not offer a level edit
+
+#### Scenario: Current progress cannot be evaluated
+- **WHEN** the current mode or wipe is unreadable or still loading
+- **THEN** Progress shows the level and open counts as unknown, keeps its existing reason, and does not show the previous mode's or wipe's values
+
+### Requirement: Progress tracks Collector items found separately from hand-ins
+
+Progress SHALL show Collector items from the current catalog in an expandable list, closed initially. The count SHALL include found marks and recorded complete hand-ins, once per item. A found mark SHALL NOT imply a hand-in. Show an unrecorded hand-in as Unknown and a recorded incomplete hand-in as recorded incomplete. A finished Collector quest SHALL be reported without claiming which items were marked.
+
+#### Scenario: Keep track of found items
+- **WHEN** the mode has a usable Collector list and the player has not marked any items and no hand-in is recorded complete
+- **THEN** the line reads "None marked yet", not zero items found
+- **WHEN** the player opens the list and marks one row found
+- **THEN** the count shows one of the catalog-derived total after the mark is saved, and the hand-in still reads Unknown
+
+#### Scenario: A recorded hand-in counts as found
+- **WHEN** the current wipe contains an explicitly complete Collector objective, with or without a found mark for the item
+- **THEN** that row counts once as found, shows its hand-in as recorded complete and cannot be unchecked
+- **WHEN** a found mark on that row is undone
+- **THEN** the recorded hand-in still counts the row as found
+
+#### Scenario: An incomplete record is not a missing record
+- **WHEN** the objective has an explicit incomplete record in the current wipe
+- **THEN** Progress says it is recorded incomplete, not Unknown, and that record does not count toward the found total
+
+#### Scenario: Catalog or progress is missing
+- **WHEN** the mode has no usable Collector item list
+- **THEN** Progress says the items are unavailable for this mode and offers no list action
+- **WHEN** a usable catalog is present but its local progress cannot be read
+- **THEN** Progress shows the found state as Unknown and offers no edits or compensation actions
+
+#### Scenario: Collector itself was recorded finished
+- **WHEN** the shared quest state has Collector recorded as finished
+- **THEN** the card shows that Collector is finished without implying its individual items were marked or their hand-ins recorded
+
+### Requirement: Collector shows an exact list of items
+
+A list SHALL be usable only when exactly one quest has the normalized name `collector` and has at least one objective that is not explicitly optional. Each such objective SHALL be a hand-in of one unit of one distinct item present in the mode's item data. An objective whose optional flag is unknown SHALL count as required.
+
+#### Scenario: A distinct item for every required objective
+- **WHEN** one Collector quest has two valid hand-ins, one with an unknown optional flag, and one explicitly optional objective
+- **THEN** the checklist has two rows with a total of two, excluding the explicitly optional objective
+
+#### Scenario: Collector list cannot be represented exactly
+- **WHEN** the quest is missing, ambiguous or has no required items, or a required objective has an unknown or different quantity, several items, a missing item or a repeated item
+- **THEN** Progress says the items are unavailable for this mode and shows no partial count or list
+
+### Requirement: Collector checklist order stays stable while it is open
+
+The open checklist SHALL show a picture or placeholder, item name and single checkbox action per row. It SHALL open with unmarked items before marked ones, alphabetical within each group. Marking, unmarking, Undo or Redo SHALL NOT move rows before reopening. The checklist SHALL use the existing item picture cache, acquiring pictures only while shown.
+
+#### Scenario: Open and mark an item by keyboard
+- **WHEN** the player opens the list and activates an unmarked row with the keyboard
+- **THEN** the row acts as one named checkbox and stays in its position with focus after the saved mark is read back
+- **WHEN** the player closes and opens the list again
+- **THEN** the row is in the marked group in alphabetical order
+
+#### Scenario: Undo and Redo by keyboard
+- **WHEN** the player activates Undo and then Redo on a row by keyboard
+- **THEN** repeated activation is ignored while the previous action is pending, no row moves, and focus stays on that row's action after each readback
+
+#### Scenario: Scope or list changes while open
+- **WHEN** the mode changes, the wipe is replaced or the listed items change
+- **THEN** the checklist closes and shows no earlier values
+- **WHEN** the first mark creates a wipe where there was none
+- **THEN** the checklist stays open in the same order
+
+#### Scenario: Scroll or resize with long item names
+- **WHEN** the checklist has long names and more rows than fit at 960 px or full width
+- **THEN** names and controls fit in one column at 960 px and two when the wide card can fit them, all rows are vertically reachable, and no fully clipped or collapsed item starts or keeps a picture request
+
+## MODIFIED Requirements
+
+### Requirement: Quests has a Progress view
+
+Quests SHALL first open on List. The top bar SHALL offer List, Tree and Progress in that order, using Geist. Progress SHALL show goal requirements and counts when available, followed by trader loyalty for the effective mode. Switching views SHALL preserve the tree's trader, selection, reward filter and scroll position. Progress SHALL NOT show Tree's toolbar or offer edits to quest state or trader loyalty. Manual Lightkeeper access and Collector found marks are the only progress edits in this view.
+
+#### Scenario: Switch views and return
+- **GIVEN** a quest is selected in Tree and its canvas is scrolled
+- **WHEN** the player opens Progress and then returns to Tree
+- **THEN** Progress displays the Kappa, Lightkeeper and loyalty sections, and Tree returns to the same selection and scroll position
+
+#### Scenario: Missing catalog
+- **WHEN** Progress has no catalog for the effective mode
+- **THEN** it says why rather than showing counts or trader levels for another mode
+
+#### Scenario: Unreadable progress with catalog data
+- **WHEN** Progress has the effective mode's catalog but its progress read fails
+- **THEN** the available catalog counts are still visible but finished counts and current loyalty are unknown, with a reason explaining that progress could not be read
+
+#### Scenario: The graph cannot be drawn
+- **WHEN** a prerequisite cycle makes Tree unavailable but the current mode's catalog and progress are present
+- **THEN** Progress still shows the goal requirements and trader rows drawn from those inputs
+
+#### Scenario: Graph error and unreadable progress
+- **WHEN** a prerequisite cycle makes Tree unavailable and the current mode's progress read has failed
+- **THEN** Progress shows available catalog required and unchecked counts, unknown finished counts and current loyalty, and the progress-unavailable reason
+
+#### Scenario: Open List and return to the mounted Tree
+- **WHEN** the player first opens Quests, opens Tree, selects a quest, visits List and returns to Tree
+- **THEN** List is the initial view, and Tree keeps its selected quest and canvas position
+
+### Requirement: Goal text distinguishes listed quests from unavailable requirements
+
+Kappa SHALL show recorded finishes out of listed quests and its unchecked quest count. It SHALL say that trader loyalty, player level and Collector’s item hand-ins are separate and do not count. Lightkeeper SHALL show its existing quest counts when requirement data is available, and "Requirements unavailable for this mode" instead of any quest counts when it is not. This view SHALL NOT offer a Lightkeeper path action.
+
+#### Scenario: Kappa counts recorded finishes only
+- **WHEN** a fixture lists four Kappa quests with one log finish, one manual finish, one failure and one without a recorded state
+- **THEN** Kappa shows "2 of 4 listed quests finished" and names the three excluded requirements
+
+#### Scenario: Lightkeeper root missing
+- **WHEN** the mode’s task catalog has no affirmative Lightkeeper flag and the current wipe has recorded quest finishes
+- **THEN** Lightkeeper says "Requirements unavailable for this mode" and shows no zero out of zero, unchecked quest count or path action
