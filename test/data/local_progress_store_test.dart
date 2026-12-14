@@ -192,6 +192,102 @@ void main() {
     },
   );
 
+  const foundTarget = ProgressTarget(
+    kind: ProgressEntityKind.collectorItem,
+    id: 'collector-item',
+    field: ProgressField.found,
+  );
+
+  ProgressEvent foundEvent(
+    ProgressScope scope, {
+    ProgressTarget target = foundTarget,
+    ProgressSource source = ProgressSource.manual,
+    ProgressValue value = const ProgressBoolean(true),
+  }) => ProgressEvent(
+    eventId: 'collector-found',
+    deviceId: 'fixture-device',
+    occurredAtMs: 42,
+    scope: scope,
+    source: source,
+    target: target,
+    value: value,
+  );
+
+  test('rejects invalid Collector marks without appending any event in their batch', () async {
+    final db = BlackgridDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final scope = _success(await db.createProgressCycle(GameMode.pvp)).scope;
+    final before = await _snapshot(db);
+    final invalid = [
+      foundEvent(scope, source: ProgressSource.log),
+      foundEvent(
+        scope,
+        source: ProgressSource.log,
+        value: const ProgressUnset(),
+      ),
+      foundEvent(scope, value: const ProgressInteger(1)),
+      foundEvent(
+        scope,
+        target: const ProgressTarget(
+          kind: ProgressEntityKind.objective,
+          id: 'collector-item',
+          field: ProgressField.found,
+        ),
+      ),
+    ];
+    for (final event in invalid) {
+      _failure<ProgressAppendResult, ProgressInvalidInput>(
+        await db.appendProgressEvents(scope, [_event(scope, 'valid'), event]),
+      );
+      expect(await _snapshot(db), before);
+    }
+  });
+
+  test('Collector marks round trip and an unrecognized register fails a wipe closed', () async {
+    final directory = await Directory.systemTemp.createTemp(
+      'collector-register-',
+    );
+    final file = File('${directory.path}/progress.sqlite');
+    var db = BlackgridDatabase(NativeDatabase(file));
+    addTearDown(() async {
+      await db.close();
+      await directory.delete(recursive: true);
+    });
+    final scope = _success(await db.createProgressCycle(GameMode.pvp)).scope;
+    final unaffected = _success(await db.createProgressCycle(GameMode.pve))
+        .scope;
+    final mark = foundEvent(scope);
+    expect(
+      ProgressEventCodec.encode(mark),
+      contains(
+        '"target":{"kind":"collectorItem","id":"collector-item","field":"found"}',
+      ),
+    );
+    _success(
+      await db.appendProgressEvents(scope, [_event(scope, 'valid'), mark]),
+    );
+    await db.close();
+    db = BlackgridDatabase(NativeDatabase(file));
+    expect(
+      _success(await db.readProgressHistory(scope)).events,
+      contains(mark),
+    );
+    // Keep the index and payload in agreement, but introduce a name this
+    // reader cannot decode, as an older reader cannot decode `found`.
+    await db.customStatement(
+      'UPDATE progress_events SET field = ?, canonical_payload = replace(canonical_payload, ?, ?) WHERE event_id = ?',
+      ['futureFound', '"field":"found"', '"field":"futureFound"', mark.eventId],
+    );
+    final rows = await _rows(db, 'progress_events');
+    await db.close();
+    db = BlackgridDatabase(NativeDatabase(file));
+    _failure<ProgressCurrentPage, ProgressUnavailable>(
+      await db.readProgressCurrent(scope),
+    );
+    expect(await _rows(db, 'progress_events'), rows);
+    _success(await db.readProgressCurrent(unaffected));
+  });
+
   test('missing unknown and mismatched scopes reject atomically', () async {
     final db = BlackgridDatabase(NativeDatabase.memory());
     addTearDown(db.close);

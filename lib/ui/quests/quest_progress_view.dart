@@ -385,7 +385,10 @@ class _LightkeeperAccess extends StatelessWidget {
     final event = current ? progress.winners[target] : null;
     final value = event?.value;
     final ready =
-        current && progress.disabledReason == null && !progress.pending(target);
+        current &&
+        progress.disabledReason == null &&
+        !progress.progressFirstWritePending &&
+        !progress.pending(target);
     final failure = current ? progress.failure(target) : null;
     final fence = progress.writeFence();
     final undo = event?.undoOf == null;

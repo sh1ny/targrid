@@ -101,6 +101,14 @@ final _families = <(ProgressTarget, List<ProgressValue>)>[
     ),
     [const ProgressInteger(42)],
   ),
+  (
+    const ProgressTarget(
+      kind: ProgressEntityKind.collectorItem,
+      id: 'collector-item',
+      field: ProgressField.found,
+    ),
+    [const ProgressBoolean(false), const ProgressBoolean(true)],
+  ),
 ];
 
 Iterable<List<T>> _permutations<T>(List<T> values) sync* {
@@ -125,9 +133,11 @@ void main() {
           deviceId: 'device',
           time: -42,
           scope: const ProgressScope(mode: GameMode.pve, cycleId: 'cycle'),
-          source: target.field == ProgressField.lightkeeperAccess
-              ? ProgressSource.manual
-              : ProgressSource.log,
+          source: switch (target.field) {
+            ProgressField.lightkeeperAccess ||
+            ProgressField.found => ProgressSource.manual,
+            _ => ProgressSource.log,
+          },
           target: target,
           value: value,
           undoOf: 'previous',

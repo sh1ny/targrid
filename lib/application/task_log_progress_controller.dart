@@ -422,7 +422,8 @@ class TaskLogProgressController extends ChangeNotifier
     if (fence != null &&
         (fence.mode != mode ||
             !fence.modeIsEffective() ||
-            _wipes[mode]?.cycleId != fence.cycleId)) {
+            _wipes[mode]?.cycleId != fence.cycleId ||
+            fence.targetIsEligible?.call() == false)) {
       throw _OperationFailure(
         'The active progress scope has changed.',
         const ProgressScopeChanged(),

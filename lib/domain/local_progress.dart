@@ -21,7 +21,16 @@ const progressMaxTimestampMs = 8640000000000000;
 const progressMaxInteger = 9007199254740991;
 
 /// The entity family owning a progress register.
-enum ProgressEntityKind { task, objective, station, player, trader }
+enum ProgressEntityKind {
+  task,
+  objective,
+  station,
+  player,
+  trader,
+
+  /// An item in the Collector checklist, not an inventory record.
+  collectorItem,
+}
 
 /// A field independently resolved within an entity.
 enum ProgressField {
@@ -33,6 +42,9 @@ enum ProgressField {
   edition,
   loyalty,
   lightkeeperAccess,
+
+  /// A manual Collector mark that does not satisfy its hand-in objective.
+  found,
 }
 
 /// The origin of a fact, with log winning equal-time ties over manual.
@@ -422,8 +434,11 @@ void _validateEvent(ProgressEvent event) {
     (ProgressEntityKind.player, ProgressField.faction) ||
     (ProgressEntityKind.player, ProgressField.edition) ||
     (ProgressEntityKind.trader, ProgressField.loyalty) => true,
-    (ProgressEntityKind.player, ProgressField.lightkeeperAccess) =>
-      event.source == ProgressSource.manual,
+    (ProgressEntityKind.player, ProgressField.lightkeeperAccess) ||
+    (
+      ProgressEntityKind.collectorItem,
+      ProgressField.found,
+    ) => event.source == ProgressSource.manual,
     _ => false,
   };
   if (!validTarget) throw const FormatException('Invalid progress target');
@@ -437,7 +452,8 @@ void _validateEvent(ProgressEvent event) {
           value <= progressMaxInteger,
     ProgressBoolean() =>
       target.field == ProgressField.complete ||
-          target.field == ProgressField.lightkeeperAccess,
+          target.field == ProgressField.lightkeeperAccess ||
+          target.field == ProgressField.found,
     ProgressTaskState() => target.field == ProgressField.state,
     ProgressText(:final value) => switch (target.field) {
       ProgressField.faction => value == 'bear' || value == 'usec',

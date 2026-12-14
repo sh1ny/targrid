@@ -17,10 +17,11 @@ typedef QuestUndoAnchor = ({
 
 /// Restricts a queued edit to the mode and wipe for which it was offered.
 final class ProgressWriteFence {
-  /// Creates a fence for [scope] with a live check of its mode epoch.
+  /// Creates a fence for [scope], optionally checking the target at write time.
   const ProgressWriteFence({
     required this.scope,
     required this.modeIsEffective,
+    this.targetIsEligible,
   });
 
   /// The scope captured when the action was offered.
@@ -28,6 +29,9 @@ final class ProgressWriteFence {
 
   /// Whether the mode has remained effective since the scope was captured.
   final bool Function() modeIsEffective;
+
+  /// Whether a catalog-dependent target is still eligible for this write.
+  final bool Function()? targetIsEligible;
 
   /// The effective mode when the action was offered.
   GameMode get mode => scope.mode;

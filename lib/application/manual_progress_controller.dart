@@ -6,6 +6,7 @@ import '../domain/local_progress.dart';
 import '../domain/local_progress_store.dart';
 import '../domain/objective_progress.dart';
 import '../domain/quest_state_aliases.dart';
+import 'collector_catalog.dart';
 import 'local_progress_access.dart';
 import 'progress_reader.dart';
 import 'quest_checklist.dart';
@@ -133,6 +134,9 @@ class ManualProgressController extends ChangeNotifier {
   final Map<(GameMode, ProgressTarget), int> _held = {};
   ProgressCatalog? _indexedCatalog;
   Map<String, TaskObjective> _objectiveIndex = const {};
+  CatalogSnapshot? _collectorItemSource;
+  ProgressCatalog? _collectorQuestSource;
+  CollectorCatalog? _collectorCatalog;
   final Map<(GameMode, ProgressTarget), _RowFailure> _failures = {};
 
   ProgressReadState get _read => _reader.state;
@@ -205,6 +209,21 @@ class ManualProgressController extends ChangeNotifier {
   ProgressCatalog? get progressCatalog =>
       catalog.quests?.catalog ?? catalog.snapshot?.progressCatalog;
 
+  /// The complete Collector item list for the effective mode, if known.
+  CollectorCatalog? get collectorCatalog {
+    final snapshot = catalog.snapshot;
+    final quests = progressCatalog;
+    if (!identical(_collectorItemSource, snapshot) ||
+        !identical(_collectorQuestSource, quests)) {
+      _collectorItemSource = snapshot;
+      _collectorQuestSource = quests;
+      _collectorCatalog = snapshot == null
+          ? null
+          : CollectorCatalog.read(quests, snapshot.items);
+    }
+    return _collectorCatalog;
+  }
+
   QuestStateAliases get _activeQuestAliases =>
       catalog.quests?.aliases ?? const QuestStateAliases.empty();
 
@@ -263,6 +282,15 @@ class ManualProgressController extends ChangeNotifier {
   /// Whether an action for this register and mode is in flight.
   bool pending(ProgressTarget target) => _pending.contains((_mode, target));
 
+  /// Whether a Progress action is already waiting to create the first wipe.
+  bool get progressFirstWritePending =>
+      !hasWipe &&
+      _pending.any((entry) => entry.$1 == _mode && _isProgressGoal(entry.$2));
+
+  static bool _isProgressGoal(ProgressTarget target) =>
+      target == playerLightkeeperAccessTarget ||
+      target.kind == ProgressEntityKind.collectorItem;
+
   /// The most recent action failure for this register and mode, if any.
   String? failure(ProgressTarget target) => _failures[(_mode, target)]?.message;
 
@@ -306,13 +334,52 @@ class ManualProgressController extends ChangeNotifier {
     bool hasAccess, {
     required ProgressWriteFence fence,
   }) async {
-    if (!_admitsFence(fence)) return const ProgressWriteDropped();
+    if (progressFirstWritePending || !_admitsFence(fence)) {
+      return const ProgressWriteDropped();
+    }
     return _append(
       playerLightkeeperAccessTarget,
       ProgressBoolean(hasAccess),
       fence: fence,
     );
   }
+
+  /// Records a found mark for a listed Collector item, without changing its hand-in.
+  Future<ProgressWriteOutcome> setCollectorFound(
+    String itemId,
+    bool found, {
+    required ProgressWriteFence fence,
+  }) async {
+    final guarded = _collectorFence(fence, itemId, allowHandedIn: false);
+    if (progressFirstWritePending || !_admitsFence(guarded)) {
+      return const ProgressWriteDropped();
+    }
+    return _append(
+      collectorFoundTarget(itemId),
+      ProgressBoolean(found),
+      fence: guarded,
+    );
+  }
+
+  ProgressWriteFence _collectorFence(
+    ProgressWriteFence fence,
+    String id, {
+    required bool allowHandedIn,
+  }) => ProgressWriteFence(
+    scope: fence.scope,
+    modeIsEffective: fence.modeIsEffective,
+    targetIsEligible: () {
+      if (fence.targetIsEligible?.call() == false) return false;
+      final catalog = collectorCatalog;
+      final entry = catalog?.byItem[id];
+      if (catalog == null || entry == null) return false;
+      if (value(questStateTarget(catalog.quest.id)) ==
+          const ProgressTaskState(ProgressTaskStatus.finished)) {
+        return false;
+      }
+      return allowHandedIn || readCollectorHandIn(entry, _winners) != true;
+    },
+  );
 
   /// Sets a listed trader's loyalty to one of its known levels.
   Future<void> setLoyalty(String traderId, int level) async {
@@ -522,7 +589,11 @@ class ManualProgressController extends ChangeNotifier {
     ProgressTarget target, {
     ShownChange? shown,
   }) async {
-    final fence = shown?.fence;
+    var fence = shown?.fence;
+    if (target.kind == ProgressEntityKind.collectorItem) {
+      if (fence == null) return const ProgressWriteDropped();
+      fence = _collectorFence(fence, target.id, allowHandedIn: true);
+    }
     if (fence != null && !_admitsFence(fence)) {
       return const ProgressWriteDropped();
     }
@@ -604,7 +675,8 @@ class ManualProgressController extends ChangeNotifier {
       fence.mode == _mode &&
       fence.modeIsEffective() &&
       fence.cycleId == activeCycleId &&
-      (retry || projectionCurrent);
+      (retry || projectionCurrent) &&
+      fence.targetIsEligible?.call() != false;
 
   Future<ProgressWriteOutcome> _append(
     ProgressTarget target,
@@ -638,7 +710,7 @@ class ManualProgressController extends ChangeNotifier {
         if (_disposed) return outcome;
         // Absolute edits must not be repeated against an old displayed value.
         if ((target.kind == ProgressEntityKind.objective ||
-                target == playerLightkeeperAccessTarget) &&
+                _isProgressGoal(target)) &&
             _mode == submittingMode &&
             _attachments > 0) {
           _held[key] = _reader.readsStarted + 1;
