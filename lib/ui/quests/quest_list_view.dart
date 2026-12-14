@@ -14,6 +14,7 @@ import '../ember/ember_tokens.dart';
 import '../ember/progress_bar.dart';
 import '../ember/theme_access.dart';
 import '../ember/view_states.dart';
+import '../picture_viewport.dart';
 import '../trader_badge.dart';
 import 'quest_availability_text.dart';
 import 'quest_progress_view.dart'
@@ -166,7 +167,7 @@ class QuestListViewState extends State<QuestListView> {
       );
       return Padding(
         padding: const EdgeInsets.all(12),
-        child: TraderPortraitViewport(
+        child: PictureViewport(
           child: compact
               ? main
               : Row(

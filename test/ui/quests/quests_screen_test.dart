@@ -195,6 +195,16 @@ void main() {
       await tester.tap(find.text('Progress'));
       await tester.pumpAndSettle();
       expect(treeLeases.every((lease) => lease.released), isTrue);
+      final scroll = find.byKey(const ValueKey('quest-progress-scroll'));
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('quest-progress-trader-therapist')),
+        140,
+        scrollable: find.descendant(
+          of: scroll,
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
       expect(cache.traderAcquires.skip(treeLeases.length), [
         ('therapist', 'https://assets.tarkov.dev/therapist-pvp.png'),
       ]);

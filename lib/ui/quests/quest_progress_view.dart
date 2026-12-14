@@ -17,8 +17,10 @@ import '../ember/progress_bar.dart';
 import '../ember/theme_access.dart';
 import '../ember/view_states.dart';
 import '../labels.dart';
+import '../picture_viewport.dart';
 import '../trader_badge.dart';
 import 'quest_availability_text.dart';
+import 'quest_collector_progress.dart';
 
 /// The missing-input pane shared by the Tree and Progress views.
 class QuestDataPlaceholder extends StatelessWidget {
@@ -79,7 +81,7 @@ class QuestProgressReadNotice extends StatelessWidget {
   );
 }
 
-/// Goal counts, manual Lightkeeper access and loyalty for the effective mode.
+/// Goals, Collector finds, manual Lightkeeper access and loyalty for the effective mode.
 class QuestProgressView extends StatefulWidget {
   /// Creates the pane using the existing Quests progress projection.
   const QuestProgressView({
@@ -92,7 +94,7 @@ class QuestProgressView extends StatefulWidget {
   /// Supplies the current catalog and recorded local progress.
   final QuestTreeController controller;
 
-  /// The shared cache for shown trader portraits.
+  /// The shared cache for shown item icons and trader portraits.
   final PictureCache? pictures;
 
   /// Opens the catalog settings when the mode has no quest data.
@@ -156,7 +158,7 @@ class _QuestProgressViewState extends State<QuestProgressView> {
         final rowHeight = (tableWidth < 530 * scale ? 65 : 46) * scale;
         return Padding(
           padding: EdgeInsets.symmetric(horizontal: inset),
-          child: TraderPortraitViewport(
+          child: PictureViewport(
             child: CustomScrollView(
               key: const ValueKey('quest-progress-scroll'),
               slivers: [
@@ -211,6 +213,8 @@ class _QuestProgressViewState extends State<QuestProgressView> {
                               ? goals.lightkeeper
                               : null,
                           progress: progress,
+                          isFinished: _isFinished,
+                          pictures: widget.pictures,
                         ),
                         const SizedBox(height: EmberSpace.sm),
                         const Text('Trader loyalty', style: EmberType.title),
@@ -349,6 +353,8 @@ class _GoalCards extends StatelessWidget {
     required this.openCounts,
     required this.lightkeeper,
     required this.progress,
+    required this.isFinished,
+    required this.pictures,
     required this.note,
   });
 
@@ -356,6 +362,8 @@ class _GoalCards extends StatelessWidget {
   final _KappaOpenCounts? openCounts;
   final QuestGoalProgress? lightkeeper;
   final ManualProgressController progress;
+  final bool Function(String id) isFinished;
+  final PictureCache? pictures;
   final TextStyle note;
 
   @override
@@ -363,6 +371,7 @@ class _GoalCards extends StatelessWidget {
     builder: (context, constraints) {
       final wide = constraints.maxWidth >= 1000;
       final flex = wide ? 1 : 0;
+      final collector = progress.collectorCatalog;
       return Flex(
         direction: wide ? Axis.horizontal : Axis.vertical,
         crossAxisAlignment: wide
@@ -382,10 +391,20 @@ class _GoalCards extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: EmberSpace.sm,
                 children: [
-                  _KappaOpenWork(openCounts, note),
                   Text(
                     "This count excludes trader loyalty, player level and Collector's item hand-ins.",
                     style: note,
+                  ),
+                  _KappaOpenWork(openCounts, note),
+                  QuestCollectorProgress(
+                    catalog: collector,
+                    progress: progress,
+                    scope: progress.writeScope,
+                    finished:
+                        collector != null && isFinished(collector.quest.id),
+                    multiColumn: wide,
+                    note: note,
+                    pictures: pictures,
                   ),
                 ],
               ),

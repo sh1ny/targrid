@@ -127,3 +127,19 @@ Kappa SHALL show recorded finishes out of listed quests and its unchecked quest 
 #### Scenario: Lightkeeper root missing
 - **WHEN** the mode’s task catalog has no affirmative Lightkeeper flag and the current wipe has recorded quest finishes
 - **THEN** Lightkeeper says "Requirements unavailable for this mode" and shows no zero out of zero, unchecked quest count or path action
+
+### Requirement: Progress cards show known quest counts
+
+Progress SHALL show Kappa and Lightkeeper in separate cards with their written counts and unchecked states. Headline bars SHALL represent known finishes out of a positive count of listed or required quests. The completion color applies only when all of those quests are finished and no flags are unchecked. It does not indicate an unlock. Manual Lightkeeper access SHALL remain independent of the requirement flags and follow the first-write guard defined in Manual progress.
+
+#### Scenario: Known goal counts
+- **WHEN** Progress has one recorded finish out of four listed Kappa quests and two recorded finishes out of two required Lightkeeper quests, with no unchecked flags
+- **THEN** the cards show the written counts, a quarter-length Kappa fill and a complete Lightkeeper fill
+
+#### Scenario: All listed quests finished with unchecked flags
+- **WHEN** all listed Kappa quests are finished but some goal flags are unchecked
+- **THEN** the fill shows the ratio of listed quests finished without the completion color, and the card still prints the unchecked count
+
+#### Scenario: A fraction cannot be shown
+- **WHEN** a goal has unknown finished progress, unavailable requirements, or zero known required quests
+- **THEN** that card shows the existing state or count in words without a progress bar

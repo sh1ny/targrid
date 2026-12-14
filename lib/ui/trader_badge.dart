@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/rendering.dart' show PaintingContext, RenderProxyBox;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid_progress/targrid_progress.dart';
@@ -9,91 +8,7 @@ import '../application/picture_cache.dart';
 import '../application/quest_state_projection.dart' show QuestDisplayState;
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
-
-/// Reconciles catalog picture leases after scrolling or surface layout.
-class TraderPortraitViewport extends StatefulWidget {
-  /// Wraps a surface outside its scrollable, if any.
-  const TraderPortraitViewport({super.key, required this.child});
-
-  /// The surface containing catalog picture consumers.
-  final Widget child;
-
-  @override
-  State<TraderPortraitViewport> createState() => _TraderPortraitViewportState();
-}
-
-class _TraderPortraitViewportState extends State<TraderPortraitViewport> {
-  final _consumers = <_VisiblePictureState<_VisibleCatalogPicture>>{};
-  bool _scheduled = false;
-
-  void _schedule() {
-    if (_scheduled || _consumers.isEmpty) return;
-    _scheduled = true;
-    SchedulerBinding.instance.addPostFrameCallback((_) {
-      _scheduled = false;
-      if (!mounted) return;
-      for (final consumer in _consumers) {
-        consumer._reconcile();
-      }
-    });
-    SchedulerBinding.instance.ensureVisualUpdate();
-  }
-
-  @override
-  Widget build(BuildContext context) => _ViewportScope(
-    viewport: this,
-    child: _TrackComposition(onFrame: _schedule, child: widget.child),
-  );
-}
-
-// A retained layer can move or be clipped without laying out or repainting
-// its child. Observe composition once for the surface, not once per badge.
-class _TrackComposition extends SingleChildRenderObjectWidget {
-  const _TrackComposition({required this.onFrame, required super.child});
-
-  final VoidCallback onFrame;
-
-  @override
-  _CompositionObserver createRenderObject(BuildContext context) =>
-      _CompositionObserver(onFrame);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _CompositionObserver renderObject,
-  ) => renderObject.onFrame = onFrame;
-}
-
-class _CompositionObserver extends RenderProxyBox {
-  _CompositionObserver(this.onFrame);
-
-  VoidCallback onFrame;
-  VoidCallback? _unsubscribe;
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    _unsubscribe?.call();
-    _unsubscribe = context.addCompositionCallback((_) => onFrame());
-    super.paint(context, offset);
-  }
-
-  @override
-  void detach() {
-    _unsubscribe?.call();
-    _unsubscribe = null;
-    super.detach();
-  }
-}
-
-class _ViewportScope extends InheritedWidget {
-  const _ViewportScope({required this.viewport, required super.child});
-
-  final _TraderPortraitViewportState viewport;
-
-  @override
-  bool updateShouldNotify(_ViewportScope oldWidget) =>
-      !identical(viewport, oldWidget.viewport);
-}
+import 'picture_viewport.dart';
 
 abstract class _VisibleCatalogPicture extends StatefulWidget {
   const _VisibleCatalogPicture({super.key, this.cache});
@@ -165,27 +80,14 @@ class QuestCatalogPicture extends _VisibleCatalogPicture {
 }
 
 abstract class _VisiblePictureState<T extends _VisibleCatalogPicture>
-    extends State<T> {
+    extends State<T>
+    with PictureVisibility<T> {
   PictureLease? _lease;
-  _TraderPortraitViewportState? _viewport;
-  bool _shown = false;
-  bool _scheduled = false;
 
   PictureView? get _picture => _lease?.value;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _shown = Visibility.of(context);
-    final viewport = context
-        .dependOnInheritedWidgetOfExactType<_ViewportScope>()
-        ?.viewport;
-    if (!identical(_viewport, viewport)) {
-      _viewport?._consumers.remove(this);
-      _viewport = viewport;
-    }
-    _syncRegistration();
-  }
+  bool get tracksPicture => widget.cache != null && widget._link != null;
 
   @override
   void didUpdateWidget(T oldWidget) {
@@ -194,62 +96,17 @@ abstract class _VisiblePictureState<T extends _VisibleCatalogPicture>
         widget._id != oldWidget._id ||
         widget._link != oldWidget._link) {
       _release();
-      _syncRegistration();
+      updatePictureTracking();
     }
   }
 
-  void _syncRegistration() {
-    if (!_shown || widget.cache == null || widget._link == null) {
-      _viewport?._consumers.remove(this);
-      _release();
-      return;
-    }
-    if (_viewport case final viewport?) {
-      viewport._consumers.add(this);
-      viewport._schedule();
-    } else if (!_scheduled) {
-      _scheduled = true;
-      SchedulerBinding.instance.addPostFrameCallback((_) {
-        _scheduled = false;
-        if (mounted) _reconcile();
-      });
-    }
-  }
-
-  // Bound work by the mounted badges on this surface, not by catalog size.
-  bool _intersectsClips() {
-    final box = context.findRenderObject();
-    if (box is! RenderBox ||
-        !box.attached ||
-        !box.hasSize ||
-        box.size.isEmpty) {
-      return false;
-    }
-    for (
-      RenderObject? child = box, parent = box.parent;
-      child != null && parent != null;
-      child = parent, parent = parent.parent
-    ) {
-      if (parent.describeApproximatePaintClip(child) case final clip?) {
-        final rect = MatrixUtils.transformRect(
-          box.getTransformTo(parent),
-          Offset.zero & box.size,
-        );
-        if (!clip.overlaps(rect)) return false;
-      }
-    }
-    return true;
-  }
-
-  void _reconcile() {
-    final cache = widget.cache;
-    if (!_shown ||
-        cache == null ||
-        widget._link == null ||
-        !_intersectsClips()) {
+  @override
+  void reconcilePictureVisibility(bool visible) {
+    if (!visible) {
       if (_lease != null) setState(_release);
     } else if (_lease == null) {
-      final lease = widget._acquire(cache)..addListener(_pictureChanged);
+      final lease = widget._acquire(widget.cache!)
+        ..addListener(_pictureChanged);
       setState(() => _lease = lease);
     }
   }
@@ -274,7 +131,6 @@ abstract class _VisiblePictureState<T extends _VisibleCatalogPicture>
 
   @override
   void dispose() {
-    _viewport?._consumers.remove(this);
     _release();
     super.dispose();
   }

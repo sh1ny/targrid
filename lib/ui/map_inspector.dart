@@ -16,8 +16,9 @@ import 'labels.dart';
 import 'listenable_selector.dart';
 import 'map_quests_section.dart';
 import 'marker_preferences.dart';
-import 'trader_badge.dart';
+import 'picture_viewport.dart';
 import 'pin_editor.dart';
+import 'trader_badge.dart';
 
 /// A working tab in the Map inspector.
 enum MapInspectorTab {
@@ -135,7 +136,7 @@ class _MapInspectorState extends State<MapInspector> {
           pinCount: pins.length,
         ),
         Expanded(
-          child: TraderPortraitViewport(
+          child: PictureViewport(
             child: SingleChildScrollView(
               key: ValueKey(tab),
               padding: const EdgeInsets.all(14),

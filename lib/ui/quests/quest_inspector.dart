@@ -13,6 +13,7 @@ import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import '../ember/view_states.dart';
 import '../labels.dart';
+import '../picture_viewport.dart';
 import '../trader_badge.dart';
 import 'quest_availability_text.dart';
 import 'quest_edit_feedback.dart';
@@ -49,7 +50,7 @@ class QuestInspector extends StatelessWidget {
   final ValueChanged<String> onOpenMap;
 
   @override
-  Widget build(BuildContext context) => TraderPortraitViewport(
+  Widget build(BuildContext context) => PictureViewport(
     child: ListenableBuilder(
       listenable: Listenable.merge([session, view]),
       builder: (context, _) {

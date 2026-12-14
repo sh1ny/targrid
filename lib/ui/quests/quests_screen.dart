@@ -15,6 +15,7 @@ import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import '../ember/view_states.dart';
 import '../labels.dart';
+import '../picture_viewport.dart';
 import '../trader_badge.dart';
 import 'quest_availability_text.dart';
 import 'quest_canvas.dart';
@@ -785,7 +786,7 @@ class QuestsScreenState extends State<QuestsScreen> {
                   viewport.maxHeight,
                   math.max(chain.size.height, grid.size.height),
                 );
-                final graph = TraderPortraitViewport(
+                final graph = PictureViewport(
                   child: ColoredBox(
                     key: _viewport,
                     color: colors.canvas,
