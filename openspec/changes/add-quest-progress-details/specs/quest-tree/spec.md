@@ -69,7 +69,7 @@ A list SHALL be usable only when exactly one quest has the normalized name `coll
 
 ### Requirement: Collector checklist order stays stable while it is open
 
-The open checklist SHALL show a picture or placeholder, item name and single checkbox action per row. It SHALL open with unmarked items before marked ones, alphabetical within each group. Marking, unmarking, Undo or Redo SHALL NOT move rows before reopening. The checklist SHALL use the existing item picture cache, acquiring pictures only while shown.
+The checklist SHALL open only with current progress, with unmarked items before marked ones and alphabetical within each group. Each row SHALL show a picture or placeholder, item name and one checkbox action. Edits and readback SHALL NOT change the open order. If progress becomes unreadable, keep any open list in place without edits. The checklist SHALL acquire pictures from the existing item cache only while shown.
 
 #### Scenario: Open and mark an item by keyboard
 - **WHEN** the player opens the list and activates an unmarked row with the keyboard
@@ -86,6 +86,14 @@ The open checklist SHALL show a picture or placeholder, item name and single che
 - **THEN** the checklist closes and shows no earlier values
 - **WHEN** the first mark creates a wipe where there was none
 - **THEN** the checklist stays open in the same order
+
+#### Scenario: Progress becomes readable after a failed read
+- **WHEN** the checklist is closed and the current progress cannot be read
+- **THEN** the line shows Unknown, stays focusable and announces why it cannot open
+- **WHEN** the same progress becomes readable
+- **THEN** the line can open the checklist using the saved marks to group the rows
+- **WHEN** a read fails and recovers while the checklist is already open for the same scope and items
+- **THEN** the rows stay in order, and edits stay disabled until progress is current again
 
 #### Scenario: Scroll or resize with long item names
 - **WHEN** the checklist has long names and more rows than fit at 960 px or full width

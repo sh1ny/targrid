@@ -31,6 +31,7 @@
 | `quest-tree` → Collector checklist order stays stable while it is open | Open and mark an item by keyboard | `test/ui/quests/quest_collector_progress_test.dart` | `the row keeps focus and only reopening reorders the marks`; `Collector announces one disclosure button with its state` | green |
 | `quest-tree` → Collector checklist order stays stable while it is open | Undo and Redo by keyboard | `test/ui/quests/quest_collector_progress_test.dart` | `keyboard Undo and Redo keep focus and row order through readback` | green |
 | `quest-tree` → Collector checklist order stays stable while it is open | Scope or list changes while open | `test/ui/quests/quest_collector_progress_test.dart` | `scope or catalog replacement closes the checklist but the first wipe does not` | green |
+| `quest-tree` → Collector checklist order stays stable while it is open | Progress becomes readable after a failed read | `test/ui/quests/quest_collector_progress_test.dart` | `unavailable catalog and unreadable marks explain different states` (retry while closed or open) | green |
 | `quest-tree` → Collector checklist order stays stable while it is open | Scroll or resize with long item names | `test/ui/quests/quest_collector_layout_test.dart` | `Collector rows wrap and scroll at 960 in light`; `Collector rows wrap and scroll at 1920 in dark` | green |
 | `quest-tree` → Quests has a Progress view | Switch views and return | `test/ui/quests/quest_progress_test.dart` | `Progress shows goals and loyalty and preserves the Tree selection and scroll` | green |
 | `quest-tree` → Quests has a Progress view | Missing catalog | `test/ui/quests/quest_progress_test.dart` | `Progress does not show facts from an earlier mode or wipe` | green |
@@ -81,3 +82,4 @@ The 960 × 920 light and 1,920 × 1,080 dark screenshots came from fixture widge
 ## Workflow follow-up
 
 - Run Claude pre-ship review. Ship and watch the PR, archive and sync on the PR branch, and verify CI on the archive head. Never merge.
+- Pre-ship fixes: 51 targeted Progress tests passed after the read-recovery change. All four fixture captures reproduced byte for byte.

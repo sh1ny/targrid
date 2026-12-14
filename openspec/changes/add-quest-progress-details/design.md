@@ -54,10 +54,11 @@ TIER: FULL
 
 - **Choice:** Use the existing Progress viewport and goal card placement. The box icon, label, count and chevron are one named expansion button. Each item name and checkbox forms a single focusable row action, with the same error and guarded compensation behavior as Lightkeeper. During readback or a first-write lock, any temporarily blocked Collector row or compensation action ignores activation and is announced as unavailable, but stays focusable. An active Undo or Redo is its own named action and does not toggle the row.
 - Freeze the order on open: unmarked, then marked; case-insensitive displayed name, exact item ID for ties. A different mode, replacement of an existing wipe or changed list identities closes the list. When the first edit creates a wipe from none, refresh the row facts and fences without moving or closing the rows. Wrap labels and use one column at 960 px and two when the wide card can fit them, in row-first reading and keyboard order. Do not add a nested scroll area. Use `ItemIcon` with the Progress viewport's existing clip check. Keep other item icon callers and the trader table unchanged. Only the first-write lock changes Lightkeeper's control; access meaning, persistence and compensation stay the same.
+- Open a closed list only after current progress can supply its order. While it cannot open, keep the line focusable and announce the reason. If a read fails while the list is open, keep its order and disable edits until progress is readable. The owner confirmed this during pre-ship review.
 - **Rejected:** Put the marks in a dialog, add a second scroll view, reorder on each tick, or acquire pictures for the entire expanded list. These change the approved design, move the focus target, or fetch pictures the player has not shown.
 - **Reversal cost:** Low; only the remembered order and expanded state are view-local.
 - **Important:** no; owner supplied the visible design and this chooses implementation ownership.
-- **Chosen by:** agent.
+- **Chosen by:** agent recommendation for the view. The owner confirmed the read-recovery rule on 2026-12-14.
 
 ### Decision summary
 
@@ -68,7 +69,7 @@ TIER: FULL
 | D1 | Kappa details | Shared states and first lock reason; one count per quest | New gate rules or one row per named prerequisite | Low | yes | user |
 | D2 | Storage | Independent manual item register and existing guarded writer | Objective completion, encoded settings or separate store | High | yes | user |
 | D3 | Checklist facts | Unique catalog items and nullable hand-in facts | Estimated quantities, implicit hand-ins or a partial list | Medium | yes | agent; shared-ID rule confirmed by user |
-| D4 | View state and pictures | Stable open order and existing cache with shared clip admission | Reorder on each tick or prefetch pictures | Low | no | agent |
+| D4 | View state and pictures | Stable open order and existing cache with shared clip admission | Reorder on each tick or prefetch pictures | Low | no | agent; read-recovery rule confirmed by user |
 
 ## Assumptions
 
