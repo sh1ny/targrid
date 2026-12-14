@@ -94,7 +94,14 @@ void main() {
       await tester.pump();
       visited.add(h.quests.focusedId);
     }
-    expect(visited, ['q0', 'q3', 'q6', 'q1', 'q4', 'q7', 'q2', 'q5']);
+    final visualOrder = [for (var i = 0; i < 8; i++) 'q$i']
+      ..sort((a, b) {
+        final first = tester.getTopLeft(node(a));
+        final second = tester.getTopLeft(node(b));
+        final column = first.dx.compareTo(second.dx);
+        return column == 0 ? first.dy.compareTo(second.dy) : column;
+      });
+    expect(visited, visualOrder);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
     expect(h.quests.focusedId, visited.last);

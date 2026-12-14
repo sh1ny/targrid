@@ -1,25 +1,36 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:targrid_progress/targrid_progress.dart'
+    show CatalogTraderLevels;
 
+import '../../application/picture_cache.dart';
+import '../../application/quest_state_projection.dart';
 import '../../application/quest_tree_controller.dart';
 import '../../application/quest_view_input.dart';
-import '../../domain/local_progress.dart';
 import '../ember/blackgrid_tokens.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
+import '../trader_badge.dart';
 import 'quest_tree_layout.dart';
 import 'quest_visuals.dart';
 
 /// The cached painted routes of one width-independent chain layout.
 class QuestEdgePaths {
   /// Builds paths only when the chain layout changes, not on progress updates.
-  QuestEdgePaths(List<QuestRoutedEdge> edges)
-    : _routes = edges.map(_PaintedEdge.new).toList(growable: false);
+  QuestEdgePaths(List<QuestRoutedEdge> edges) {
+    var remaining = 16384;
+    _routes = [];
+    for (final route in edges) {
+      final edge = _PaintedEdge(route, remaining);
+      remaining -= edge.pieces;
+      _routes.add(edge);
+    }
+  }
 
-  final List<_PaintedEdge> _routes;
+  late final List<_PaintedEdge> _routes;
 }
 
 class _PaintedEdge {
-  _PaintedEdge(this.route) {
+  _PaintedEdge(this.route, int remaining) {
     final segments = route.segments;
     final path = Path()
       ..moveTo(segments.first.start.dx, segments.first.start.dy);
@@ -38,7 +49,11 @@ class _PaintedEdge {
           path.lineTo(end.dx, end.dy);
       }
     }
-    stroke = route.edge.dashed ? dashQuestPath(path, on: 5, off: 4) : path;
+    final dashed = route.edge.dashed
+        ? boundedQuestDashes(path, on: 5, off: 4, limit: remaining)
+        : null;
+    stroke = dashed?.path ?? path;
+    pieces = dashed?.pieces ?? 0;
     final a = route.arrow;
     arrow = Path()
       ..moveTo(a.tip.dx, a.tip.dy)
@@ -46,6 +61,8 @@ class _PaintedEdge {
       ..lineTo(a.lower.dx, a.lower.dy)
       ..close();
   }
+
+  late final int pieces;
 
   final QuestRoutedEdge route;
   late final Path stroke;
@@ -84,8 +101,12 @@ class QuestGraphEdges extends CustomPainter {
     for (final path in paths._routes) {
       final edge = path.route.edge;
       final marked = _marked(edge);
-      var color = marked ? colors.accent : colors.inkSecondary;
-      if (controller.edgeDimmed(edge)) color = color.withValues(alpha: .45);
+      var color = marked ? colors.accent : colors.hairlineStrong;
+      if (controller.edgeDimmed(edge)) {
+        color = color.withValues(
+          alpha: color.a * (controller.selectedId == null ? .45 : .65),
+        );
+      }
       pen
         ..strokeWidth = marked ? 2 : 1.5
         ..color = color;
@@ -109,6 +130,11 @@ class QuestCanvasNode extends StatefulWidget {
     required this.name,
     required this.trader,
     required this.state,
+    required this.owner,
+    required this.pictures,
+    required this.detail,
+    this.fullLockReason,
+    required this.lockedBorder,
     required this.selected,
     required this.onPath,
     required this.focused,
@@ -128,8 +154,23 @@ class QuestCanvasNode extends StatefulWidget {
   /// A trader label only for external nodes.
   final String? trader;
 
-  /// The recorded state from the current projection.
-  final ProgressTaskStatus? state;
+  /// The shared display state, absent if current progress cannot be read.
+  final QuestDisplayState? state;
+
+  /// The trader record, if identified in the current catalog.
+  final CatalogTraderLevels? owner;
+
+  /// The shared cache for the optional trader portrait.
+  final PictureCache? pictures;
+
+  /// The compact lock reason, or recorded objective progress if unlocked.
+  final String? detail;
+
+  /// The full lock reason for the tooltip and accessibility hint.
+  final String? fullLockReason;
+
+  /// The dashed border shared by nodes of this size.
+  final Path lockedBorder;
 
   /// Whether this is the selected quest.
   final bool selected;
@@ -174,40 +215,36 @@ class _QuestCanvasNodeState extends State<QuestCanvasNode> {
   @override
   Widget build(BuildContext context) {
     final colors = context.ember;
-    final state = widget.state;
-    final finished = state == ProgressTaskStatus.finished;
-    final failed = state == ProgressTaskStatus.failed;
-    final external = widget.trader != null;
-    final color = widget.onPath
+    final display = widget.state ?? QuestDisplayState.locked;
+    final finished = display == QuestDisplayState.done;
+    final failed = display == QuestDisplayState.failed;
+    final locked = display == QuestDisplayState.locked;
+    final color = failed
+        ? colors.errInk
+        : widget.onPath
         ? colors.accentLine
-        : failed
-        ? colors.errLine
-        : finished && !external
+        : finished
         ? colors.hairline
         : colors.hairlineStrong;
     final fill = widget.selected
         ? colors.accentSoft
         : _hover
         ? colors.hover
-        : external
-        ? Colors.transparent
-        : finished || failed
+        : locked
+        ? colors.canvas
+        : finished
         ? colors.panel
         : colors.raised;
-    final stateWord = widget.saving
+    final feedback = widget.saving
         ? 'Saving…'
         : widget.notSaved
         ? 'Not saved'
-        : questStateWord(state);
+        : null;
     final trader = widget.trader;
     final tag = widget.reward;
-    final showState = widget.saving || widget.notSaved;
-    final stateStyle = EmberType.label.copyWith(
-      color: widget.notSaved ? colors.errInk : colors.inkSecondary,
-    );
-    final label = trader == null
-        ? '${widget.name}, $stateWord'
-        : '${widget.name}, $trader, $stateWord';
+    final meta = EmberType.label.copyWith(color: colors.inkSecondary);
+    final trailing = [?trader, ?widget.detail].join(' · ');
+    final label = [widget.name, ?trader, display.word, ?feedback].join(', ');
     return Opacity(
       opacity: widget.dimmed ? .32 : 1,
       child: Semantics(
@@ -217,6 +254,7 @@ class _QuestCanvasNodeState extends State<QuestCanvasNode> {
         container: true,
         explicitChildNodes: true,
         label: label,
+        hint: widget.fullLockReason ?? widget.detail,
         selected: widget.selected,
         button: true,
         onTap: widget.onSelect,
@@ -242,7 +280,8 @@ class _QuestCanvasNodeState extends State<QuestCanvasNode> {
                     painter: QuestBorder(
                       color: color,
                       radius: EmberRadius.m,
-                      dashed: external,
+                      dashed: locked,
+                      dashedGeometry: widget.lockedBorder,
                     ),
                     child: Stack(
                       fit: StackFit.expand,
@@ -259,87 +298,111 @@ class _QuestCanvasNodeState extends State<QuestCanvasNode> {
                           padding: const EdgeInsets.symmetric(horizontal: 10),
                           child: Row(
                             children: [
-                              QuestStateGlyph(state),
+                              if (widget.owner case final owner?)
+                                ExcludeSemantics(
+                                  child: TraderBadge(
+                                    name: owner.name,
+                                    trader: owner,
+                                    cache: widget.pictures,
+                                    state: widget.state,
+                                  ),
+                                )
+                              else
+                                const SizedBox(
+                                  width: 28,
+                                  child: Icon(
+                                    Icons.assignment_outlined,
+                                    size: 16,
+                                  ),
+                                ),
                               const SizedBox(width: 8),
                               Expanded(
-                                child: ExcludeSemantics(
-                                  child: Tooltip(
-                                    message: widget.name,
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        if (trader != null)
-                                          Row(
-                                            children: [
+                                child: Tooltip(
+                                  message: [
+                                    widget.name,
+                                    ?feedback,
+                                    display.word,
+                                    ?trader,
+                                    ?(widget.fullLockReason ?? widget.detail),
+                                  ].join(' · '),
+                                  excludeFromSemantics: true,
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: ExcludeSemantics(
+                                              child: Text(
+                                                widget.name,
+                                                key: const ValueKey(
+                                                  'quest-node-label',
+                                                ),
+                                                style: questNodeLabelStyle
+                                                    .copyWith(
+                                                      color: finished
+                                                          ? colors.inkTertiary
+                                                          : colors.ink,
+                                                    ),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                          ),
+                                          if (failed)
+                                            ExcludeSemantics(
+                                              child: Icon(
+                                                Icons.close,
+                                                size: 14,
+                                                color: colors.errInk,
+                                              ),
+                                            ),
+                                          if (tag != null)
+                                            ConstrainedBox(
+                                              constraints: const BoxConstraints(
+                                                maxWidth: 76,
+                                              ),
+                                              child: Semantics(
+                                                container: true,
+                                                excludeSemantics: true,
+                                                label: widget.rewardLabel,
+                                                child: _Badge(tag),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      ExcludeSemantics(
+                                        child: Row(
+                                          children: [
+                                            if (feedback != null)
+                                              Text(
+                                                '$feedback · ',
+                                                style: meta.copyWith(
+                                                  color: widget.notSaved
+                                                      ? colors.errInk
+                                                      : null,
+                                                ),
+                                              ),
+                                            Text(display.word, style: meta),
+                                            if (trailing.isNotEmpty)
                                               Expanded(
                                                 child: Text(
-                                                  trader,
-                                                  style: EmberType.label
-                                                      .copyWith(
-                                                        color:
-                                                            colors.inkTertiary,
-                                                      ),
+                                                  ' · $trailing',
+                                                  style: meta,
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,
                                                 ),
                                               ),
-                                              if (showState)
-                                                Flexible(
-                                                  child: Text(
-                                                    stateWord,
-                                                    style: stateStyle,
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
-                                        Text(
-                                          widget.name,
-                                          key: const ValueKey(
-                                            'quest-node-label',
-                                          ),
-                                          style: questNodeLabelStyle.copyWith(
-                                            color: finished
-                                                ? colors.inkTertiary
-                                                : external || failed
-                                                ? colors.inkSecondary
-                                                : colors.ink,
-                                          ),
-                                          maxLines:
-                                              external ||
-                                                  widget.saving ||
-                                                  widget.notSaved
-                                              ? 1
-                                              : 2,
-                                          overflow: TextOverflow.ellipsis,
+                                          ],
                                         ),
-                                        if (trader == null && showState)
-                                          Text(
-                                            stateWord,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: stateStyle,
-                                          ),
-                                      ],
-                                    ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
-                              if (tag != null) ...[
-                                const SizedBox(width: 5),
-                                Semantics(
-                                  container: true,
-                                  excludeSemantics: true,
-                                  label: widget.rewardLabel,
-                                  child: _Badge(tag),
-                                ),
-                              ],
                             ],
                           ),
                         ),
@@ -377,7 +440,14 @@ class _Badge extends StatelessWidget {
           children: [
             Icon(questRewardIcon, color: c.inkSecondary, size: 11),
             const SizedBox(width: 3),
-            Text(text, style: BlackgridType.label.copyWith(color: c.ink)),
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: BlackgridType.label.copyWith(color: c.ink),
+              ),
+            ),
           ],
         ),
       ),

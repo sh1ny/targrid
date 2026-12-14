@@ -383,10 +383,9 @@ class _TraderBadgeState extends _VisiblePictureState<TraderBadge> {
               Positioned(
                 right: -3,
                 bottom: -3,
-                child: CustomPaint(
+                child: QuestStateRing(
                   key: const ValueKey('trader-badge-ring'),
-                  size: const Size.square(12),
-                  painter: _QuestRing(state, colors),
+                  state: state,
                 ),
               ),
           ],
@@ -394,6 +393,21 @@ class _TraderBadgeState extends _VisiblePictureState<TraderBadge> {
       ),
     );
   }
+}
+
+/// The same quest-state indicator on a trader badge or in a legend.
+class QuestStateRing extends StatelessWidget {
+  /// Draws the indicator without replacing its accompanying state word.
+  const QuestStateRing({super.key, required this.state});
+
+  /// The state the adjacent label describes.
+  final QuestDisplayState state;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: const Size.square(12),
+    painter: _QuestRing(state, context.ember),
+  );
 }
 
 class _QuestRing extends CustomPainter {
