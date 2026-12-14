@@ -289,10 +289,10 @@ class QuestsScreenState extends State<QuestsScreen> {
   /// Returns focus to List's opening quest or region.
   void restoreListFocus(String? id) => _list.currentState?.restoreFocus(id);
 
-  /// Restores the opening quest when it is still drawn.
+  /// Restores focus to a drawn quest, optionally scrolling it into view.
   ///
   /// Returns false if the shell should focus the inspector toggle instead.
-  bool restoreQuestFocus(String id) {
+  bool restoreQuestFocus(String id, {bool reveal = true}) {
     if (!_showingTree || _q.view?.contains(id) != true || _navigation == null) {
       return false;
     }
@@ -300,7 +300,7 @@ class QuestsScreenState extends State<QuestsScreen> {
     _q.focusQuest(target);
     _graphFocus.requestFocus();
     _restoreOffsets();
-    _reveal(target);
+    if (reveal) _reveal(target);
     return true;
   }
 
@@ -632,7 +632,12 @@ class QuestsScreenState extends State<QuestsScreen> {
                   )
                 : Row(
                     children: [
-                      Flexible(child: picker),
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: picker,
+                        ),
+                      ),
                       const SizedBox(width: 12),
                       search,
                     ],
@@ -644,8 +649,8 @@ class QuestsScreenState extends State<QuestsScreen> {
           Align(
             alignment: Alignment.centerLeft,
             child: _RewardChip(
-              name:
-                  'Rewards ${q.itemName(item)} · ${formatCount(q.rewardMatches.length)} quests',
+              name: q.itemName(item),
+              count: q.rewardMatches.length,
               clear: q.clearRewardFilter,
             ),
           ),
@@ -1063,15 +1068,24 @@ class _TraderPicker extends StatelessWidget {
 }
 
 class _RewardChip extends StatelessWidget {
-  const _RewardChip({required this.name, required this.clear});
+  const _RewardChip({
+    required this.name,
+    required this.count,
+    required this.clear,
+  });
   final String name;
+  final int count;
   final VoidCallback clear;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.ember;
     return InputChip(
-      label: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      label: Text(
+        'Rewards $name · ${formatCount(count)} ${count == 1 ? 'quest' : 'quests'}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
       avatar: Icon(questRewardIcon, color: colors.inkSecondary, size: 14),
       onDeleted: clear,
       deleteButtonTooltipMessage: 'Clear reward filter',
@@ -1104,14 +1118,27 @@ class _Legend extends StatelessWidget {
       children: [
         for (final state in QuestDisplayState.values)
           entry(
-            CustomPaint(
-              size: const Size(22, 12),
-              painter: QuestBorder(
-                color: state == QuestDisplayState.failed
-                    ? colors.errInk
-                    : colors.inkTertiary,
-                radius: 4,
-                dashed: state == QuestDisplayState.locked,
+            SizedBox(
+              width: 22,
+              height: 14,
+              child: ColoredBox(
+                color: switch (state) {
+                  QuestDisplayState.done => colors.panel,
+                  QuestDisplayState.locked => colors.canvas,
+                  _ => colors.raised,
+                },
+                child: CustomPaint(
+                  foregroundPainter: QuestBorder(
+                    color: switch (state) {
+                      QuestDisplayState.failed => colors.errInk,
+                      QuestDisplayState.done => colors.hairline,
+                      _ => colors.hairlineStrong,
+                    },
+                    radius: 4,
+                    dashed: state == QuestDisplayState.locked,
+                  ),
+                  child: Center(child: QuestStateRing(state: state)),
+                ),
               ),
             ),
             state.word,

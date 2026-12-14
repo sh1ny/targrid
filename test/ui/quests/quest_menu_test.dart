@@ -1,12 +1,15 @@
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/local_progress.dart';
 import 'package:targrid/domain/local_progress_store.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:targrid_progress/targrid_progress.dart' show CatalogItemReward;
 
 import '../../support/pump_async.dart';
 import '../../support/quest_test_rig.dart';
+import '../../support/real_fonts.dart';
 import 'quest_widget_harness.dart';
 
 final _tasks = [quest('q', name: 'Debut'), quest('other', name: 'Other job')];
@@ -58,6 +61,80 @@ FocusNode _graphFocus(WidgetTester tester) => tester
     .focusNode!;
 
 void main() {
+  testWidgets('quest-tree: Several details compete for space', (tester) async {
+    tester.view.physicalSize = const Size(960, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.runAsync(loadRealFonts);
+    final store = QuestWidgetDatabase();
+    final h = QuestTestRig(database: store);
+    addPumpedTearDown(tester, h.close);
+    await tester.runAsync(() async {
+      await h.start(
+        questSnapshot(
+          traders: traders,
+          items: [marker],
+          tasks: [
+            quest(
+              'external',
+              name: 'External job',
+              finish: [const CatalogItemReward(itemId: 'marker', quantity: 2)],
+            ),
+            quest(
+              'target',
+              trader: 'mechanic',
+              prerequisites: [needs('external')],
+            ),
+          ],
+        ),
+        attach: true,
+      );
+      await mark(h, 'target', ProgressTaskStatus.started);
+    });
+    h.quests.switchTrader('mechanic');
+    h.quests.chooseReward('marker');
+    await pumpQuests(tester, h.quests);
+    store.appendFailure = const ProgressStorageFailure('disk full');
+    await rightClick(tester, node('external'));
+    await _activate(tester, h, 'Mark finished');
+
+    Finder inside(Finder item) =>
+        find.descendant(of: node('external'), matching: item);
+    final feedback = inside(find.textContaining('Not saved'));
+    final state = inside(find.text('Locked'));
+    final detail = inside(find.textContaining('Therapist'));
+    final reward = inside(find.text('×2'));
+    for (final finder in [feedback, state, detail, reward]) {
+      expect(finder, findsOneWidget);
+    }
+    for (final finder in [feedback, state]) {
+      expect(
+        tester.renderObject<RenderParagraph>(finder).didExceedMaxLines,
+        isFalse,
+      );
+      expect(
+        tester.getRect(node('external')).contains(tester.getCenter(finder)),
+        isTrue,
+      );
+    }
+    expect(
+      tester.getRect(feedback).right,
+      lessThanOrEqualTo(tester.getRect(state).left),
+    );
+    expect(
+      tester.getRect(state).right,
+      lessThanOrEqualTo(tester.getRect(detail).left),
+    );
+    final detailText = tester.widget<Text>(detail).data!;
+    expect(detailText, startsWith(' · Therapist · '));
+    expect(
+      tester
+          .widgetList<Tooltip>(inside(find.byType(Tooltip)))
+          .map((tip) => tip.message),
+      contains('External job · Not saved · Locked$detailText'),
+    );
+  });
   testWidgets('quest-tree: Marking a quest finished', (tester) async {
     final (h, store) = await _mount(tester);
     await rightClick(tester, node('q'));

@@ -364,6 +364,7 @@ class _BlackgridShellState extends State<BlackgridShell>
     GameMode? questMode,
     FocusNode? destination,
     bool inSettings = false,
+    bool revealQuest = true,
     ValueChanged<FocusNode>? onTarget,
   }) {
     final revision = _navigationRevision;
@@ -386,7 +387,7 @@ class _BlackgridShellState extends State<BlackgridShell>
           return;
         }
         if ((questMode == null || questMode == mode) &&
-            screen?.restoreQuestFocus(quest) == true) {
+            screen?.restoreQuestFocus(quest, reveal: revealQuest) == true) {
           return;
         }
       }
@@ -444,7 +445,7 @@ class _BlackgridShellState extends State<BlackgridShell>
           ? widget.services.questTree.focusedId
           : null;
       if (treeFocus != null) {
-        _restoreFocus(null, quest: treeFocus);
+        _restoreFocus(null, quest: treeFocus, revealQuest: false);
       } else if (opener == null || covered) {
         _restoreFocus(opener);
       }

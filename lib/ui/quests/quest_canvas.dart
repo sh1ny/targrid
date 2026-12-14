@@ -316,6 +316,7 @@ class _QuestCanvasNodeState extends State<QuestCanvasNode> {
                                 child: Tooltip(
                                   message: [
                                     widget.name,
+                                    ?feedback,
                                     display.word,
                                     if (trailing.isNotEmpty) trailing,
                                   ].join(' · '),
@@ -354,7 +355,10 @@ class _QuestCanvasNodeState extends State<QuestCanvasNode> {
                                               ),
                                             ),
                                           if (tag != null)
-                                            Flexible(
+                                            ConstrainedBox(
+                                              constraints: const BoxConstraints(
+                                                maxWidth: 76,
+                                              ),
                                               child: Semantics(
                                                 container: true,
                                                 excludeSemantics: true,

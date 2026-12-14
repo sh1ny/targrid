@@ -6,6 +6,7 @@ import 'package:targrid/domain/local_progress_store.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
 import 'package:targrid/ui/ember/view_states.dart';
 import 'package:targrid/ui/map_quests_section.dart';
+import 'package:targrid/ui/quests/quest_visuals.dart';
 import 'package:targrid/ui/trader_badge.dart';
 import 'package:targrid_progress/targrid_progress.dart';
 import 'package:flutter/services.dart';
@@ -60,6 +61,50 @@ Future<void> _start(
 }
 
 void main() {
+  testWidgets('quest-tree: Picker keeps all reward match counts', (
+    tester,
+  ) async {
+    final h = _rig();
+    await _start(tester, h, _graph());
+    h.quests.switchTrader('mechanic');
+    await pumpQuests(tester, h.quests);
+    h.quests.chooseReward('marker');
+    await tester.pumpAndSettle();
+    expect(find.text('Rewards MS2000 marker · 1 quest'), findsOneWidget);
+    final picker = find.byKey(const ValueKey('quest-trader-picker'));
+    final count = find.byKey(const ValueKey('quest-trader-picker-label'));
+    expect(
+      find.descendant(
+        of: count,
+        matching: find.byTooltip('1 rewarding quests'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    for (final (trader, matches) in [
+      ('mechanic', 1),
+      ('therapist', 0),
+      ('other', 0),
+    ]) {
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey('quest-trader-$trader')),
+          matching: find.byTooltip('$matches rewarding quests'),
+        ),
+        findsOneWidget,
+      );
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Clear reward filter'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Rewards MS2000 marker'), findsNothing);
+    expect(find.byTooltip('1 rewarding quests'), findsNothing);
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('0 rewarding quests'), findsNothing);
+  });
   for (final width in [960.0, 1081.0, 1920.0]) {
     testWidgets('recorded quest rings keep written state labels at $width', (
       tester,
@@ -596,7 +641,11 @@ void main() {
   testWidgets('quest-tree: Progress file locked', (tester) async {
     final store = QuestWidgetDatabase();
     final h = _rig(store: store);
-    await _start(tester, h, questSnapshot(tasks: [quest('locked')]));
+    await _start(
+      tester,
+      h,
+      questSnapshot(traders: traders, tasks: [quest('locked')]),
+    );
     await tester.runAsync(() async {
       await mark(h, 'locked', ProgressTaskStatus.finished);
       store.readFailure = const ProgressStorageFailure('Progress file locked.');
@@ -609,6 +658,38 @@ void main() {
       find.descendant(of: node('locked'), matching: find.text('Locked')),
       findsOneWidget,
     );
+    final locked = node('locked');
+    expect(
+      find.descendant(of: locked, matching: find.byType(TraderBadge)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: locked,
+        matching: find.byKey(const ValueKey('trader-badge-ring')),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(
+        of: locked,
+        matching: find.textContaining(h.manual.progressUnavailableReason!),
+      ),
+      findsOneWidget,
+    );
+    final border =
+        tester
+                .widget<CustomPaint>(
+                  find.descendant(
+                    of: locked,
+                    matching: find.byWidgetPredicate(
+                      (w) => w is CustomPaint && w.painter is QuestBorder,
+                    ),
+                  ),
+                )
+                .painter!
+            as QuestBorder;
+    expect(border.dashed, isTrue);
     await rightClick(tester, node('locked'));
     expect(
       tester

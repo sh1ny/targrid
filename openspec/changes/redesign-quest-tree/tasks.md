@@ -23,12 +23,12 @@
 | quest-tree → Selecting a quest traces its unlock path | Unknown prerequisites on the path | `test/ui/quests/quest_inspector_test.dart` | quest-tree: Unknown prerequisites on the path | green |
 | quest-tree → Selecting a quest traces its unlock path | Clearing the selection | `test/ui/quests/quests_screen_test.dart` | quest-tree: Clearing the selection | green |
 | quest-tree → Selecting a quest traces its unlock path | Selected quest leaves the data | `test/application/quest_tree_controller_test.dart` | quest-tree: Selected quest leaves the data | green |
-| quest-tree → Reward filter marks the quests that reward an item | Filter across traders | `test/application/quest_tree_controller_test.dart` | quest-tree: Filter across traders | green |
+| quest-tree → Reward filter marks the quests that reward an item | Filter across traders | `test/application/quest_tree_controller_test.dart`; `test/ui/quests/quests_screen_test.dart` | quest-tree: Filter across traders ; quest-tree: Picker keeps all reward match counts | green |
 | quest-tree → Reward filter marks the quests that reward an item | Quantity unknown | `test/application/quest_tree_controller_test.dart` | quest-tree: Quantity unknown | green |
 | quest-tree → Reward filter marks the quests that reward an item | Selection and filter together | `test/ui/quests/quests_screen_test.dart` | quest-tree: Selection and filter together | green |
 | quest-tree → Reward filter marks the quests that reward an item | Trader with no match | `test/ui/quests/quests_screen_test.dart` | quest-tree: Trader with no match | green |
 | quest-tree → Reward filter marks the quests that reward an item | Unknown reward phase | `test/application/quest_tree_controller_test.dart` | quest-tree: Unknown reward phase | green |
-| quest-tree → Reward filter marks the quests that reward an item | Clearing the filter | `test/application/quest_tree_controller_test.dart` | quest-tree: Clearing the filter | green |
+| quest-tree → Reward filter marks the quests that reward an item | Clearing the filter | `test/application/quest_tree_controller_test.dart`; `test/ui/quests/quests_screen_test.dart` | quest-tree: Clearing the filter ; quest-tree: Picker keeps all reward match counts | green |
 | quest-tree → The quest menu sets a quest's state by hand | Marking a quest finished | `test/ui/quests/quest_menu_test.dart` | quest-tree: Marking a quest finished | green |
 | quest-tree → The quest menu sets a quest's state by hand | Clear and undo | `test/ui/quests/quest_menu_test.dart` | quest-tree: Clear and undo | green |
 | quest-tree → The quest menu sets a quest's state by hand | Mark or Clear fails | `test/ui/quests/quest_menu_test.dart` | quest-tree: Mark or Clear fails | green |
@@ -47,7 +47,7 @@
 | quest-tree → Nodes show the recorded quest state | Missing progress and unchecked gates | `test/ui/quests/quests_screen_test.dart` | quest-tree: Progress file locked | green |
 | quest-tree → Nodes show the recorded quest state | Only recorded objective progress is shown | `test/ui/quests/quest_tree_evidence_test.dart` | Tree states and selected path | green |
 | quest-tree → Nodes show the recorded quest state | Long node text | `test/ui/quests/quest_tree_geometry_test.dart` | quest-tree: Long quest name | green |
-| quest-tree → Nodes show the recorded quest state | Several details compete for space | `test/ui/quests/quest_menu_test.dart` | quest-tree: Mark or Clear fails | green |
+| quest-tree → Nodes show the recorded quest state | Several details compete for space | `test/ui/quests/quest_menu_test.dart` | quest-tree: Several details compete for space | green |
 | quest-tree → Area states explain missing data | No quest data | `test/application/quest_tree_controller_test.dart` | quest-tree: No quest data | green |
 | quest-tree → Area states explain missing data | Unknown mode | `test/application/quest_tree_controller_test.dart` | quest-tree: Unknown mode | green |
 | quest-tree → Area states explain missing data | Loading | `test/application/quest_tree_controller_test.dart` | quest-tree: Loading | green |
@@ -64,7 +64,7 @@
 | quest-tree → Wide panes show the viewport in a minimap | Wide graph and scrolling | `test/ui/shell_quests_test.dart` | quest-tree: Wide graph and scrolling | green |
 | quest-tree → Wide panes show the viewport in a minimap | Narrow and wide pane boundary | `test/ui/quests/quest_tree_evidence_test.dart` | Tree states and selected path | green |
 | quest-tree → Tree drawing work stays bounded | Catalog or width changes outside Tree | `test/ui/shell_quests_test.dart` | quest-tree: Catalog or width changes outside Tree | green |
-| quest-tree → Tree drawing work stays bounded | Long conditional links exceed dash work | `test/ui/quests/quest_dash_test.dart; test/ui/quests/quest_inspector_test.dart` | conditional routes consume whole dash strokes within the budget; quest-tree: Prerequisite needing a status other than finished | green |
+| quest-tree → Tree drawing work stays bounded | Long conditional links exceed dash work | `test/ui/quests/quest_dash_test.dart; test/ui/quests/quest_inspector_test.dart` | quest-tree: Long conditional links exceed dash work; quest-tree: Prerequisite needing a status other than finished | green |
 | quest-tree → Tree drawing work stays bounded | Conditional link fits the budget | `test/ui/quests/quest_dash_test.dart` | conditional routes consume whole dash strokes within the budget | green |
 | quest-tree → Tree drawing work stays bounded | Settings covers Tree | `test/ui/shell_quests_test.dart` | quest-tree: Settings covers Tree | green |
 | trader-badges → Trader identity has a stable badge | Catalog portrait is displayed | `test/ui/shell_quests_test.dart; test/ui/trader_badge_test.dart` | portraits appear in the Quests toolbar and selected quest inspector; portrait replaces initials at the same size | green |

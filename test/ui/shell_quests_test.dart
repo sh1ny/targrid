@@ -275,6 +275,21 @@ void main() {
     final selected = node('gs13');
     expect(selected.hitTestable(), findsOneWidget);
     await clickNode(tester, selected);
+    final horizontal = tester
+        .widget<SingleChildScrollView>(
+          find.descendant(
+            of: _key('quest-viewport'),
+            matching: find.byWidgetPredicate(
+              (w) =>
+                  w is SingleChildScrollView &&
+                  w.scrollDirection == Axis.horizontal,
+            ),
+          ),
+        )
+        .controller!;
+    horizontal.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(selected.hitTestable(), findsNothing);
     final position = tester.getTopLeft(selected);
     final questState = tester.state(find.byType(QuestsScreen));
     await _nav(tester, 'map');
