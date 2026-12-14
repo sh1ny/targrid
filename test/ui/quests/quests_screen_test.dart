@@ -673,7 +673,19 @@ void main() {
     expect(
       find.descendant(
         of: locked,
-        matching: find.textContaining(h.manual.progressUnavailableReason!),
+        matching: find.text(' · Progress unavailable'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: locked,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Tooltip &&
+              widget.message?.endsWith(h.manual.progressUnavailableReason!) ==
+                  true,
+        ),
       ),
       findsOneWidget,
     );

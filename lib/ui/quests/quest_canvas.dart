@@ -133,6 +133,7 @@ class QuestCanvasNode extends StatefulWidget {
     required this.owner,
     required this.pictures,
     required this.detail,
+    this.fullLockReason,
     required this.lockedBorder,
     required this.selected,
     required this.onPath,
@@ -162,8 +163,11 @@ class QuestCanvasNode extends StatefulWidget {
   /// The shared cache for the optional trader portrait.
   final PictureCache? pictures;
 
-  /// The first lock reason, or recorded objective progress if unlocked.
+  /// The compact lock reason, or recorded objective progress if unlocked.
   final String? detail;
+
+  /// The full lock reason for the tooltip and accessibility hint.
+  final String? fullLockReason;
 
   /// The dashed border shared by nodes of this size.
   final Path lockedBorder;
@@ -250,7 +254,7 @@ class _QuestCanvasNodeState extends State<QuestCanvasNode> {
         container: true,
         explicitChildNodes: true,
         label: label,
-        hint: widget.detail,
+        hint: widget.fullLockReason ?? widget.detail,
         selected: widget.selected,
         button: true,
         onTap: widget.onSelect,
@@ -318,7 +322,8 @@ class _QuestCanvasNodeState extends State<QuestCanvasNode> {
                                     widget.name,
                                     ?feedback,
                                     display.word,
-                                    if (trailing.isNotEmpty) trailing,
+                                    ?trader,
+                                    ?(widget.fullLockReason ?? widget.detail),
                                   ].join(' · '),
                                   excludeFromSemantics: true,
                                   child: Column(

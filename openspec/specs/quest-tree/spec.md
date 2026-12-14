@@ -57,6 +57,7 @@ The pane SHALL draw each connected group of a trader's quests as a chain read le
 #### Scenario: Standalone quests
 - **WHEN** a trader view has quests with no edge in that view
 - **THEN** they appear only in the Standalone grid, under a label that gives their count, and the grid needs no horizontal scrolling at 960 by 720 logical pixels
+- **AND** the trader header and section counts use “1 quest” for one quest and “quests” otherwise
 
 #### Scenario: Trader with no chains
 - **GIVEN** a trader whose view has no edge: no quest needs another of its quests or a quest from another trader
@@ -137,6 +138,10 @@ Selecting a quest SHALL highlight its prerequisites and their links in the curre
 - **WHEN** the inspector shows the path
 - **THEN** it lists the known part and a note naming the quests whose prerequisites are not known, and never says the quest has no prerequisite
 
+#### Scenario: An unlock path has no recorded state for a quest
+- **WHEN** a prerequisite has no recorded state but the shared projection shows it as Available or Locked
+- **THEN** the inspector path row shows that state and still explains the state needed by the next quest
+
 #### Scenario: Clearing the selection
 - **GIVEN** a quest is selected
 - **WHEN** the player presses Escape with no menu open, or clicks empty canvas
@@ -148,7 +153,12 @@ Selecting a quest SHALL highlight its prerequisites and their links in the curre
 - **THEN** the selection clears and no path stays marked
 
 ### Requirement: Nodes show the recorded quest state
-Nodes SHALL match List's state word, trader badge ring and first lock reason. Without a lock reason they SHALL show the known recorded objective count. Done SHALL recede, Locked SHALL use dashes, and Failed SHALL keep its error mark and border. The legend SHALL explain these treatments. Saving… or Not saved SHALL precede state, external trader and lock reason or objective count, in that order, and be included in the accessible label. The reward badge SHALL sit on the name line.
+Nodes SHALL match List's state word, trader badge ring and first lock reason, shortened for Tree. Without a lock reason they SHALL show the known recorded objective count. Done SHALL recede, Locked SHALL use dashes, and Failed SHALL keep its error mark and border. The legend SHALL explain these treatments. Saving… or Not saved SHALL precede state, external trader and lock reason or objective count, in that order, and be in the accessible label. The reward badge SHALL sit on the name line.
+
+#### Scenario: Short lock reasons show the useful part first
+- **GIVEN** locked quests that need a player level, a named prerequisite, or a trader loyalty level
+- **THEN** Tree nodes use short forms such as “Level 20”, “After Check the reserve”, and “Prapor LL2”; the player and loyalty levels fit at 960, 1081 docked, and 1920 logical pixels with the bundled fonts
+- **AND** the tooltip, accessibility hint, menu, List, and inspector keep the full reason
 
 #### Scenario: Mixed recorded states and confirmed availability
 - **WHEN** a trader has Done, Active, Available, Locked and Failed quests

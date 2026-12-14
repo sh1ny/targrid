@@ -135,13 +135,15 @@ void main() {
     } finally {
       semantics.dispose();
     }
-    final detailText = tester.widget<Text>(detail).data!;
-    expect(detailText, startsWith(' · Therapist · '));
+    expect(tester.widget<Text>(detail).data, ' · Therapist · Level unknown');
     expect(
       tester
           .widgetList<Tooltip>(inside(find.byType(Tooltip)))
           .map((tip) => tip.message),
-      contains('External job · Not saved · Locked$detailText'),
+      contains(
+        'External job · Not saved · Locked · Therapist · '
+        'The required player level is unknown.',
+      ),
     );
   });
   testWidgets('quest-tree: Marking a quest finished', (tester) async {

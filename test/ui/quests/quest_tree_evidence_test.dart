@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid/domain/local_progress.dart';
@@ -81,7 +82,10 @@ void main() {
           tester,
           h,
           questSnapshot(
-            traders: traders,
+            traders: [
+              ...traders,
+              CatalogTraderLevels(id: 'prapor', name: 'Prapor'),
+            ],
             tasks: [
               listQuest('done', name: 'Supply inventory'),
               listQuest('open', name: 'Check the reserve'),
@@ -101,7 +105,24 @@ void main() {
                   needs('failed', [TaskStatus.failed]),
                 ],
               ),
-              listQuest('elsewhere', name: 'Deliver the samples'),
+              listQuest('brief', name: 'Briefing'),
+              listQuest(
+                'after',
+                name: 'File the report',
+                prerequisites: [needs('brief')],
+              ),
+              listQuest(
+                'elsewhere',
+                name: 'Deliver the samples',
+                traderRequirements: const [
+                  TraderRequirement(
+                    traderId: 'prapor',
+                    type: TraderRequirementType.level,
+                    comparison: Comparison.atLeast,
+                    value: 2,
+                  ),
+                ],
+              ),
             ],
           ),
         );
@@ -184,6 +205,51 @@ void main() {
           findsOneWidget,
         );
         expect(find.textContaining('1 of 2 objectives'), findsWidgets);
+        for (final (id, label, full) in [
+          ('locked', 'Level 20', 'Needs player level 20.'),
+          ('after', 'After Briefing', 'Requires Briefing finished.'),
+          ('elsewhere', 'Prapor LL2', 'Needs Prapor loyalty at least 2.'),
+        ]) {
+          final detail = find.descendant(
+            of: node(id),
+            matching: find.text(' · $label'),
+          );
+          expect(detail, findsOneWidget);
+          expect(
+            tester.renderObject<RenderParagraph>(detail).didExceedMaxLines,
+            isFalse,
+            reason: label,
+          );
+          expect(
+            tester.getSemantics(_key('quest-node-$id-semantics')).hint,
+            startsWith(full),
+          );
+          expect(
+            find.descendant(
+              of: node(id),
+              matching: find.byWidgetPredicate(
+                (widget) => widget is Tooltip && widget.message!.contains(full),
+              ),
+            ),
+            findsOneWidget,
+          );
+        }
+        expect(find.textContaining('Standalone · 1 quest ('), findsOneWidget);
+        expect(find.text('Chains · 7 quests'), findsOneWidget);
+        if (size.width > 960) {
+          for (final (id, state) in [
+            ('open', 'Available'),
+            ('locked', 'Locked'),
+          ]) {
+            final row = _key('quest-inspector-path-$id');
+            for (final word in [state, 'needed finished']) {
+              expect(
+                find.descendant(of: row, matching: find.text(word)),
+                findsOneWidget,
+              );
+            }
+          }
+        }
         expect(tester.takeException(), isNull);
       },
     );

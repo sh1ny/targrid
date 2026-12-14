@@ -28,15 +28,16 @@ String? questEntryWord(QuestReadState state) => switch (state.displayState) {
   _ => null,
 };
 
-/// Labels the locked quest's checked blockers before its unchecked facts.
+/// Labels checked blockers before unchecked facts, optionally for a Tree node.
 Iterable<String> questLockReasons(
   QuestStateProjection projection,
-  QuestReadState state,
-) sync* {
+  QuestReadState state, {
+  bool compact = false,
+}) sync* {
   if (state.group != QuestStatusGroup.locked) return;
   final availability = state.availability;
   if (availability == null) {
-    yield projection.unavailableReason!;
+    yield compact ? 'Progress unavailable' : projection.unavailableReason!;
     return;
   }
   String? trader(String id) {
@@ -50,16 +51,91 @@ Iterable<String> questLockReasons(
   }
 
   for (final reason in availability.checked) {
-    yield checkedQuestReason(
-      reason,
-      trader: trader,
-      quest: quest,
-      loyalty: (id) => projection.loyaltyByTrader[id]?.currentLevel,
-    );
+    yield compact
+        ? _compactChecked(reason, trader, quest)
+        : checkedQuestReason(
+            reason,
+            trader: trader,
+            quest: quest,
+            loyalty: (id) => projection.loyaltyByTrader[id]?.currentLevel,
+          );
   }
   for (final reason in availability.unchecked) {
-    yield uncheckedQuestReason(reason, trader: trader, quest: quest);
+    yield compact
+        ? _compactUnchecked(reason, trader, quest)
+        : uncheckedQuestReason(reason, trader: trader, quest: quest);
   }
+}
+
+String _compactChecked(
+  CheckedReason reason,
+  String? Function(String) trader,
+  String? Function(String) quest,
+) => switch (reason) {
+  Finished() => 'Finished',
+  Failed() => 'Failed',
+  LevelTooLow(:final required) => 'Level ${formatCount(required)}',
+  LoyaltyTooLow(:final traderId, :final comparison, :final required) =>
+    _compactLoyalty(trader(traderId), comparison, required),
+  PrerequisiteNotMet(:final taskId, :final needed) =>
+    '${switch (needed.length == 1 ? needed.single : null) {
+      TaskStatus.complete => 'After',
+      TaskStatus.active => 'Start',
+      TaskStatus.failed => 'Fail',
+      _ => 'Check',
+    }} ${quest(taskId) ?? 'a prerequisite'}',
+  AlternativeTaken(:final taskId) || AlternativeAccepted(:final taskId) =>
+    'Blocked by ${quest(taskId) ?? 'another quest'}',
+  WrongFaction(:final required) => '${required.name.toUpperCase()} only',
+  WrongGameMode() => 'Other game mode',
+  EditionNotPermitted() => 'Other edition',
+};
+
+String _compactUnchecked(
+  UncheckedReason reason,
+  String? Function(String) trader,
+  String? Function(String) quest,
+) => switch (reason) {
+  LevelUnset(:final required) => 'Level ${formatCount(required)}',
+  LevelRequirementUnknown() => 'Level unknown',
+  LoyaltyUnset(:final traderId, :final comparison, :final required) =>
+    _compactLoyalty(trader(traderId), comparison, required),
+  LoyaltyRequirementUnknown() => 'Loyalty unknown',
+  TraderRequirementsUnknown() => 'Trader gates unknown',
+  ReputationRequirement(:final traderId) =>
+    'Standing: ${trader(traderId) ?? 'trader'}',
+  PrerequisitesUnknown() => 'Prerequisites unknown',
+  PrerequisiteStatusUnknown(:final taskId) =>
+    'Check ${quest(taskId) ?? 'prerequisite'}',
+  ActivePrerequisiteFinished(:final taskId) =>
+    'Check ${quest(taskId) ?? 'active prerequisite'}',
+  AlternativesUnknown() => 'Alternatives unknown',
+  AlternativeStatusUnknown(:final taskId) =>
+    'Check ${quest(taskId) ?? 'alternative'}',
+  FactionUnset(:final required) => '${required.name.toUpperCase()} only',
+  FactionUnknown() => 'Faction unknown',
+  EditionUnset() || EditionUnrecognised() => 'Edition unchecked',
+  GlobalVariable() => 'Game condition unchecked',
+  TraderDialogue(:final traderIds) =>
+    traderIds != null && traderIds.length == 1
+        ? 'Talk to ${trader(traderIds.single) ?? 'trader'}'
+        : 'Trader dialogue',
+  OtherRequirementUnknownType() ||
+  OtherRequirementsUnknown() => 'Other gates unknown',
+  AvailabilityDelay() => 'Wait unchecked',
+  AvailabilityDelayUnknown() => 'Wait unknown',
+  PrestigeRequired() => 'Prestige unchecked',
+};
+
+String _compactLoyalty(String? trader, Comparison comparison, num level) {
+  final operator = switch (comparison) {
+    Comparison.atLeast || Comparison.unknown => '',
+    Comparison.greaterThan => '>',
+    Comparison.atMost => '≤',
+    Comparison.lessThan => '<',
+    Comparison.equal => '=',
+  };
+  return '${trader ?? 'Trader'} LL$operator${formatCount(level)}';
 }
 
 /// Describes a checked task result without exposing catalog identifiers.

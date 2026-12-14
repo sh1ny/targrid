@@ -351,6 +351,7 @@ class QuestInspector extends StatelessWidget {
           ? label
           : null,
       state: q.recordedState(task.id),
+      entryWord: q.questStates?.byId[task.id]?.displayState?.word,
       detail: needed,
       onPressed: () => onOpenQuest(task.id),
     );
@@ -563,6 +564,7 @@ class _QuestRow extends StatelessWidget {
     required this.name,
     this.contextLabel,
     required this.state,
+    this.entryWord,
     required this.detail,
     required this.onPressed,
   });
@@ -570,6 +572,7 @@ class _QuestRow extends StatelessWidget {
   final String name;
   final String? contextLabel;
   final ProgressTaskStatus? state;
+  final String? entryWord;
   final String detail;
   final VoidCallback onPressed;
 
@@ -599,7 +602,11 @@ class _QuestRow extends StatelessWidget {
                     runSpacing: 1,
                     children: [
                       if (contextLabel case final label?) _Note(label),
-                      _Note(questStateWord(state)),
+                      _Note(
+                        state == null
+                            ? entryWord ?? questStateWord(null)
+                            : questStateWord(state),
+                      ),
                       _Note(detail),
                     ],
                   ),

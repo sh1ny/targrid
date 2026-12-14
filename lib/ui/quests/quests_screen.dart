@@ -746,8 +746,8 @@ class QuestsScreenState extends State<QuestsScreen> {
       final counts = item != null && q.matchCount(trader.id) == 0
           ? 'No quests from $name reward ${q.itemName(item)}'
           : chain.linksOmitted
-          ? '${formatCount(local)} quests · ${formatCount(external)} from other traders · links not drawn'
-          : '${formatCount(local)} quests · ${formatCount(chain.chainQuestCount)} in chains · ${formatCount(chain.gridIds.length)} standalone'
+          ? '${_questCount(local)} · ${formatCount(external)} from other traders · links not drawn'
+          : '${_questCount(local)} · ${formatCount(chain.chainQuestCount)} in chains · ${formatCount(chain.gridIds.length)} standalone'
                 '${external == 0 ? '' : ' · ${formatCount(external)} from other traders'}';
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -839,7 +839,7 @@ class QuestsScreenState extends State<QuestsScreen> {
                                           if (chain.band case final band?)
                                             _band(
                                               band,
-                                              'Chains · ${formatCount(chain.chainQuestCount)} quests',
+                                              'Chains · ${_questCount(chain.chainQuestCount)}',
                                               meta,
                                               'chains',
                                             ),
@@ -848,7 +848,7 @@ class QuestsScreenState extends State<QuestsScreen> {
                                               band,
                                               chain.linksOmitted
                                                   ? 'All quests · ${formatCount(chain.gridIds.length)} (links not drawn)'
-                                                  : 'Standalone · ${formatCount(chain.gridIds.length)} quests (no prerequisite and nothing they unlock for this trader)',
+                                                  : 'Standalone · ${_questCount(chain.gridIds.length)} (no prerequisite and nothing they unlock for this trader)',
                                               meta,
                                               'grid',
                                             ),
@@ -926,6 +926,9 @@ class QuestsScreenState extends State<QuestsScreen> {
         ),
       );
 
+  String _questCount(int count) =>
+      '${formatCount(count)} ${count == 1 ? 'quest' : 'quests'}';
+
   Widget _node(String id, Rect rect, QuestViewInput view, String? item) {
     final q = _q;
     final task = q.task(id)!;
@@ -934,7 +937,7 @@ class QuestsScreenState extends State<QuestsScreen> {
     final state = projection?.byId[id];
     final reason = state == null
         ? null
-        : questLockReasons(projection!, state).firstOrNull;
+        : questLockReasons(projection!, state, compact: true).firstOrNull;
     final summary = reason == null ? projection?.objectiveSummary(task) : null;
     return Positioned.fromRect(
       rect: rect,
@@ -949,6 +952,9 @@ class QuestsScreenState extends State<QuestsScreen> {
         owner: projection?.traders[task.traderId],
         pictures: widget.pictures,
         lockedBorder: _lockedBorder,
+        fullLockReason: reason == null
+            ? null
+            : questLockReasons(projection!, state!).first,
         detail:
             reason ??
             (summary == null
