@@ -382,9 +382,9 @@ void main() {
     );
   });
 
-  for (final leaveList in [false, true]) {
+  for (final destination in ['stay', 'scanner', 'tree']) {
     testWidgets(
-      'Picking a raid alternate after the popup closes (leave List: $leaveList)',
+      'Picking a raid alternate after the popup closes ($destination)',
       (tester) async {
         final db = GatedDatabase(NativeDatabase.memory());
         final h = await pumpM1(tester, database: db);
@@ -422,10 +422,14 @@ void main() {
           await pumpUntilComplete(tester, () => db.saveEntered.future);
           await tester.pumpAndSettle();
           expect(option, findsNothing);
-          if (leaveList) {
-            await _tap(tester, 'nav-scanner');
-          } else {
-            expect(_key('quest-list-scroll'), findsOneWidget);
+          switch (destination) {
+            case 'scanner':
+              await _tap(tester, 'nav-scanner');
+            case 'tree':
+              await chooseQuestView(tester, QuestView.tree);
+              expect(node('three'), findsOneWidget);
+            case 'stay':
+              expect(_key('quest-list-scroll'), findsOneWidget);
           }
         } finally {
           gate.complete();
@@ -439,11 +443,15 @@ void main() {
         expect(_key('quest-list-scroll'), findsNothing);
         expect(
           find.byKey(const PageStorageKey('map')),
-          leaveList ? findsNothing : findsOneWidget,
+          destination == 'stay' ? findsOneWidget : findsNothing,
         );
         expect(
           find.byKey(const PageStorageKey('scanner')),
-          leaveList ? findsOneWidget : findsNothing,
+          destination == 'scanner' ? findsOneWidget : findsNothing,
+        );
+        expect(
+          node('three'),
+          destination == 'tree' ? findsOneWidget : findsNothing,
         );
       },
     );
