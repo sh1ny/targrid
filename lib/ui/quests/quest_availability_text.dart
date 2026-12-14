@@ -109,8 +109,9 @@ enum QuestLockBucket {
 /// Classifies the same first lock reason shown in List and Tree.
 QuestLockBucket? questPrimaryLockBucket(QuestReadState state) {
   final availability = state.availability;
-  if (state.group != QuestStatusGroup.locked || availability == null)
+  if (state.group != QuestStatusGroup.locked || availability == null) {
     return null;
+  }
   final (:checked, :unchecked) = _orderedLockFacts(availability).first;
   if (checked != null) {
     return switch (checked) {

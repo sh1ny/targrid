@@ -18,7 +18,6 @@ import 'map_quests_section.dart';
 import 'marker_preferences.dart';
 import 'picture_viewport.dart';
 import 'pin_editor.dart';
-import 'trader_badge.dart';
 
 /// A working tab in the Map inspector.
 enum MapInspectorTab {
