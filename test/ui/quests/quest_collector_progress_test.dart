@@ -6,6 +6,7 @@ import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/local_progress.dart';
 import 'package:targrid/domain/local_progress_store.dart';
 import 'package:targrid/ui/quests/quests_screen.dart' show QuestView;
+import 'package:targrid_progress/targrid_progress.dart' show CatalogTask;
 
 import '../../support/collector_fixture.dart';
 import '../../support/fake_item_icon_cache.dart';
@@ -82,6 +83,32 @@ CheckboxListTile _box(WidgetTester tester, String id) =>
     tester.widget<CheckboxListTile>(_check(id));
 
 void main() {
+  testWidgets('Collector announces one disclosure button with its state', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      await _openProgress(tester, expanded: false);
+      for (final expanded in [false, true]) {
+        final node = tester.getSemantics(_toggle);
+        expect(node.label, contains('Collector items found'));
+        expect(node.label, contains('None marked yet'));
+        expect(
+          node,
+          isSemantics(
+            isButton: true,
+            hasExpandedState: true,
+            isExpanded: expanded,
+            hasTapAction: true,
+          ),
+        );
+        await _toggleList(tester);
+      }
+    } finally {
+      semantics.dispose();
+    }
+  });
+
   testWidgets(
     'marking one item replaces None marked yet without changing Unknown hand-ins',
     (tester) async {
@@ -166,6 +193,54 @@ void main() {
       await _act(tester, rig, _check(collectorItemA));
       expect(rig.manual.winners, isEmpty);
       expect(find.text('None marked yet'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a shared hand-in record stays Unknown but a manual find counts',
+    (tester) async {
+      const shared = ProgressTarget(
+        kind: ProgressEntityKind.objective,
+        id: '$collectorItemA-hand-in',
+        field: ProgressField.complete,
+      );
+      final rig = await _openProgress(
+        tester,
+        snapshot: collectorSnapshot(
+          otherTasks: [
+            CatalogTask(
+              id: 'other-quest',
+              name: 'Another hand-in',
+              traderId: 'fence',
+              objectives: [
+                collectorHandIn(collectorItemB, objectiveId: shared.id),
+              ],
+            ),
+          ],
+        ),
+      );
+      late ProgressResult<ProgressEvent> result;
+      await pumpUntilComplete(tester, () async {
+        result = await rig.log.appendManual(
+          GameMode.pvp,
+          shared,
+          const ProgressBoolean(true),
+        );
+      });
+      expect(result, isA<ProgressSuccess<ProgressEvent>>());
+      await _finishReadback(tester, rig);
+      expect(rig.manual.value(shared), const ProgressBoolean(true));
+      final handIn = find.descendant(
+        of: _row(collectorItemA),
+        matching: find.text('Hand-in: Unknown'),
+      );
+      expect(handIn, findsOneWidget);
+      expect(find.text('None marked yet'), findsOneWidget);
+      expect(_box(tester, collectorItemA).value, isFalse);
+      await _act(tester, rig, _check(collectorItemA));
+      expect(handIn, findsOneWidget);
+      expect(find.text('1 of 2'), findsOneWidget);
+      expect(_box(tester, collectorItemA).value, isTrue);
     },
   );
 

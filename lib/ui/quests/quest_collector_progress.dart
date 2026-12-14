@@ -53,7 +53,14 @@ class QuestCollectorProgress extends StatefulWidget {
 }
 
 class _QuestCollectorProgressState extends State<QuestCollectorProgress> {
+  final _toggleFocus = FocusNode();
   List<String>? _order;
+
+  @override
+  void dispose() {
+    _toggleFocus.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(QuestCollectorProgress oldWidget) {
@@ -143,15 +150,20 @@ class _QuestCollectorProgressState extends State<QuestCollectorProgress> {
         ? 'None marked yet'
         : '${formatCount(count)} of ${formatCount(catalog.byItem.length)}';
     final order = _order;
+    void toggle() => _toggle(catalog, winners);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: EmberSpace.sm,
       children: [
-        Semantics(
+        _CollectorControl(
+          key: const ValueKey('collector-toggle'),
+          label: 'Collector items found. $caption',
+          focus: _toggleFocus,
           expanded: order != null,
+          activate: toggle,
           child: OutlinedButton(
-            key: const ValueKey('collector-toggle'),
-            onPressed: () => _toggle(catalog, winners),
+            focusNode: _toggleFocus,
+            onPressed: toggle,
             child: Row(
               spacing: EmberSpace.sm,
               children: [
@@ -392,17 +404,20 @@ class _CollectorRowState extends State<_CollectorRow> {
 // Expose one named semantic action independently of the visual control's focus.
 class _CollectorControl extends StatelessWidget {
   const _CollectorControl({
+    super.key,
     required this.label,
     required this.focus,
-    required this.pending,
     required this.activate,
     required this.child,
+    this.pending = false,
     this.checked,
+    this.expanded,
   });
 
   final String label;
   final FocusNode focus;
   final bool? checked;
+  final bool? expanded;
   final bool pending;
   final VoidCallback? activate;
   final Widget child;
@@ -415,6 +430,7 @@ class _CollectorControl extends StatelessWidget {
       label: label,
       button: checked == null ? true : null,
       checked: checked,
+      expanded: expanded,
       focusable: activate != null || pending,
       focused: focus.hasFocus,
       enabled: activate != null,
