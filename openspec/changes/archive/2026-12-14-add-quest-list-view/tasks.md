@@ -6,7 +6,7 @@
 |---|---|---|---|---|
 | quest-list → Every quest has exactly one status group | Catalog partitions once | `test/application/quest_state_projection_test.dart` | Catalog partitions once | green |
 | quest-list → Every quest has exactly one status group | Recorded failures keep their state | `test/application/quest_state_projection_test.dart` | Recorded failures keep their state | green |
-| quest-list → Every quest has exactly one status group | Missing record differs from unreadable progress | `test/application/quest_state_projection_test.dart` | Missing record differs from unreadable progress | green |
+| quest-list → Every quest has exactly one status group | Missing record differs from unreadable progress | `test/application/quest_state_projection_test.dart`; `test/ui/quests/quest_list_view_test.dart`; `test/ui/shell_quest_list_test.dart` | Missing record differs from unreadable progress; Available and locked rows omit only unrecorded state; The inspector becomes an overlay | green |
 | quest-list → Locked quests explain why | Season 1 locks name the requirement | `test/ui/quests/quest_availability_text_test.dart` | Season 1 locks name the requirement | green |
 | quest-list → Locked quests explain why | An unchecked gate is not proof of failure | `test/ui/quests/quest_availability_text_test.dart` | An unchecked gate is not proof of failure | green |
 | quest-list → Traders show local loyalty and available counts | Trader filter and rank zero | `test/ui/quests/quest_list_view_test.dart` | Trader filter and rank zero | green |
@@ -76,7 +76,7 @@
 | trader-badges → Trader identity has a stable badge | Portrait cannot be shown | `test/ui/trader_badge_test.dart` | missing and undecodable portraits leave initials | green |
 | trader-badges → Trader identity has a stable badge | No specific trader | `test/ui/quests/quest_list_view_test.dart` | No specific trader | green |
 | trader-badges → A badge ring describes a known quest state | The quest has a recorded state | `test/ui/quests/quests_screen_test.dart`; `test/ui/shell_quest_list_test.dart` | recorded quest rings keep written state labels at $width; The inspector becomes an overlay | green |
-| trader-badges → A badge ring describes a known quest state | Availability without a recorded state | `test/ui/quests/quest_list_view_test.dart` | Availability without a recorded state | green |
+| trader-badges → A badge ring describes a known quest state | Availability without a recorded state | `test/ui/quests/quest_list_view_test.dart` | Available and locked rows omit only unrecorded state | green |
 | trader-badges → A badge ring describes a known quest state | The badge has no known quest state | `test/ui/quests/quest_list_view_test.dart` | Unreadable roster | green |
 
 ## Owner approval

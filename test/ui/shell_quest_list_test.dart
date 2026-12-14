@@ -56,6 +56,8 @@ void main() {
     await _tap(tester, 'quest-list-row-q');
     expect(_key('inspector-scrim'), findsOneWidget);
     expect(_panel(find.text('Supply run')), findsOneWidget);
+    expect(_panel(find.text('State')), findsOneWidget);
+    expect(_panel(find.text('Unknown')), findsOneWidget);
     expect(
       FocusManager.instance.primaryFocus?.debugLabel,
       isNot('Quest List row q'),
