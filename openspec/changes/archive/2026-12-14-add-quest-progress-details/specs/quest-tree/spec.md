@@ -103,7 +103,7 @@ The checklist SHALL open only with current progress, with unmarked items before 
 
 ### Requirement: Quests has a Progress view
 
-Quests SHALL first open on List. The top bar SHALL offer List, Tree and Progress in that order, using Geist. Progress SHALL show goal requirements and counts when available, followed by trader loyalty for the effective mode. Switching views SHALL preserve the tree's trader, selection, reward filter and scroll position. Progress SHALL NOT show Tree's toolbar or offer edits to quest state or trader loyalty. Manual Lightkeeper access and Collector found marks are the only progress edits in this view.
+Quests SHALL first open on List. The top bar SHALL offer List, Tree and Progress in that order, using Geist. Progress SHALL show goal requirements and counts when available, followed by trader loyalty for the effective mode. Switching views SHALL preserve the tree's trader, selection, reward filter and scroll position. Progress SHALL NOT show Tree's toolbar or offer edits to quest state or trader loyalty. Only manual Lightkeeper access and Collector found marks can edit progress here.
 
 #### Scenario: Switch views and return
 - **GIVEN** a quest is selected in Tree and its canvas is scrolled
