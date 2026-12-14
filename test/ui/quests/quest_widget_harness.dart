@@ -59,7 +59,6 @@ TaskPrerequisite needs(
 ]) => TaskPrerequisite(taskId: id, statuses: statuses);
 
 Finder node(String id) => find.byKey(ValueKey('quest-node-$id'));
-Finder glyph(String state) => find.byKey(ValueKey('quest-state-$state'));
 
 Future<void> pumpQuests(
   WidgetTester tester,

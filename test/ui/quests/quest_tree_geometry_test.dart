@@ -17,7 +17,7 @@ import '../../support/quest_tree_fixtures.dart';
 import '../../support/real_fonts.dart';
 import 'quest_widget_harness.dart';
 
-const _sizes = [Size(960, 720), Size(1660, 870)];
+const _sizes = [Size(960, 720), Size(1081, 720), Size(1920, 1080)];
 const _modes = {
   'regular': GameMode.pvp,
   'pve': GameMode.pve,
@@ -113,10 +113,13 @@ void main() {
       final label = tester.renderObject<RenderParagraph>(
         find.descendant(of: node('long'), matching: find.text(longName)),
       );
-      expect(_boxes(label).map((box) => box.top.round()).toSet(), hasLength(2));
+      expect(_boxes(label).map((box) => box.top.round()).toSet(), hasLength(1));
       expect(label.didExceedMaxLines, isTrue);
       expect(
-        find.descendant(of: node('external'), matching: find.text('Therapist')),
+        find.descendant(
+          of: node('external'),
+          matching: find.textContaining('Therapist'),
+        ),
         findsOneWidget,
       );
       expect(

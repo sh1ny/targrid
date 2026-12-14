@@ -97,6 +97,7 @@ class QuestBorder extends CustomPainter {
     required this.color,
     required this.radius,
     required this.dashed,
+    this.dashedGeometry,
   });
 
   /// The stroke colour.
@@ -107,6 +108,9 @@ class QuestBorder extends CustomPainter {
 
   /// Whether the stroke is dashed.
   final bool dashed;
+
+  /// Precomputed dashes for a known, fixed node size.
+  final Path? dashedGeometry;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -119,7 +123,7 @@ class QuestBorder extends CustomPainter {
       ..style = PaintingStyle.stroke;
     if (dashed) {
       canvas.drawPath(
-        dashQuestPath(Path()..addRRect(rrect), on: 4, off: 3),
+        dashedGeometry ?? dashQuestPath(Path()..addRRect(rrect), on: 4, off: 3),
         pen,
       );
     } else {
@@ -131,7 +135,8 @@ class QuestBorder extends CustomPainter {
   bool shouldRepaint(QuestBorder oldDelegate) =>
       oldDelegate.color != color ||
       oldDelegate.radius != radius ||
-      oldDelegate.dashed != dashed;
+      oldDelegate.dashed != dashed ||
+      oldDelegate.dashedGeometry != dashedGeometry;
 }
 
 /// Splits a paint path into evenly spaced strokes, continuing around curves.

@@ -89,13 +89,13 @@ void main() {
       h.quests.openQuest('quality');
       await pumpQuests(tester, h.quests, inspector: true, pictures: cache);
       await tester.pumpAndSettle();
-      expect(cache.traderAcquires, List.filled(2, ('therapist', portrait)));
+      expect(cache.traderAcquires, List.filled(3, ('therapist', portrait)));
       expect(
         find.descendant(
           of: node('quality'),
           matching: find.byType(TraderBadge),
         ),
-        findsNothing,
+        findsOneWidget,
       );
       final inspector = find.byKey(const ValueKey('quest-inspector'));
       final ring = find.byKey(const ValueKey('trader-badge-ring'));
@@ -118,9 +118,9 @@ void main() {
         findsWidgets,
       );
       await rightClick(tester, node('quality'));
-      expect(cache.traderAcquires, List.filled(3, ('therapist', portrait)));
+      expect(cache.traderAcquires, List.filled(4, ('therapist', portrait)));
       expect(find.text('$word · Set by hand'), findsWidgets);
-      expect(ring, findsNWidgets(2));
+      expect(ring, findsNWidgets(3));
       expect(tester.takeException(), isNull);
     });
   }
@@ -145,11 +145,12 @@ void main() {
       await _start(tester, h, snapshot(GameMode.pvp, 'pvp'));
       await pumpQuests(tester, h.quests, pictures: cache);
       await tester.pumpAndSettle();
-      final treeLease = cache.leases.single;
+      final treeLeases = cache.leases.toList();
+      expect(treeLeases, hasLength(2));
       await tester.tap(find.text('Progress'));
       await tester.pumpAndSettle();
-      expect(treeLease.released, isTrue);
-      expect(cache.traderAcquires.skip(1), [
+      expect(treeLeases.every((lease) => lease.released), isTrue);
+      expect(cache.traderAcquires.skip(treeLeases.length), [
         ('therapist', 'https://assets.tarkov.dev/therapist-pvp.png'),
       ]);
       await tester.runAsync(() async {
@@ -162,8 +163,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(cache.traderAcquires.skip(before), [
         ('therapist', 'https://assets.tarkov.dev/therapist-pve.png'),
+        ('therapist', 'https://assets.tarkov.dev/therapist-pve.png'),
       ]);
-      expect(find.byKey(const ValueKey('trader-badge-ring')), findsNothing);
+      expect(find.byKey(const ValueKey('trader-badge-ring')), findsOneWidget);
     },
   );
   for (final brightness in Brightness.values) {
@@ -247,6 +249,8 @@ void main() {
     await pumpQuests(tester, h.quests);
     expect(node('quality'), findsOneWidget);
     expect(node('airmail'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('quest-trader-picker')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('quest-trader-mechanic')));
     await tester.pumpAndSettle();
     expect(find.text('Mechanic'), findsAtLeastNWidgets(2));
@@ -256,7 +260,7 @@ void main() {
     );
     expectTabularGeist(renderedTextStyle(tester, summary));
     final chipCount = find.descendant(
-      of: find.byKey(const ValueKey('quest-trader-mechanic')),
+      of: find.byKey(const ValueKey('quest-trader-picker-label')),
       matching: find.text('3'),
     );
     expectTabularGeist(renderedTextStyle(tester, chipCount));
@@ -269,7 +273,10 @@ void main() {
     h.quests.switchTrader('mechanic');
     await pumpQuests(tester, h.quests);
     expect(
-      find.descendant(of: node('quality'), matching: find.text('Therapist')),
+      find.descendant(
+        of: node('quality'),
+        matching: find.textContaining('Therapist'),
+      ),
       findsOneWidget,
     );
     expect(
@@ -302,7 +309,10 @@ void main() {
     h.quests.switchTrader('mechanic');
     await pumpQuests(tester, h.quests, inspector: true);
     expect(
-      find.descendant(of: node('hidden'), matching: find.text('Other trader')),
+      find.descendant(
+        of: node('hidden'),
+        matching: find.textContaining('Other trader'),
+      ),
       findsOneWidget,
     );
     await clickNode(tester, node('hidden'));
@@ -323,7 +333,7 @@ void main() {
     expect(
       tester.getSemantics(_nodeSemantics('airmail')),
       matchesSemantics(
-        label: 'Airmail, Unknown',
+        label: 'Airmail, Locked',
         isButton: true,
         hasSelectedState: true,
         isSelected: true,
@@ -371,13 +381,22 @@ void main() {
     });
     await pumpQuests(tester, h.quests);
     for (final (id, word) in [
-      ('start', 'Started'),
-      ('finish', 'Finished'),
+      ('start', 'Active'),
+      ('finish', 'Done'),
       ('fail', 'Failed'),
-      ('empty', 'Unknown'),
+      ('empty', 'Locked'),
     ]) {
       expect(
-        find.descendant(of: node(id), matching: glyph(word)),
+        find.descendant(
+          of: node(id),
+          matching: find.text(
+            word == 'Finished'
+                ? 'Done'
+                : word == 'Unknown'
+                ? 'Locked'
+                : word,
+          ),
+        ),
         findsOneWidget,
       );
     }
@@ -392,7 +411,7 @@ void main() {
     });
     await pumpQuests(tester, h.quests);
     expect(
-      find.descendant(of: node('q'), matching: glyph('Unknown')),
+      find.descendant(of: node('q'), matching: find.text('Locked')),
       findsOneWidget,
     );
   });
@@ -451,6 +470,8 @@ void main() {
         .right;
     expect(tester.getRect(node('m32')).right, lessThanOrEqualTo(right));
     expect(tester.getRect(node('m0')).right, lessThan(0));
+    await tester.tap(find.byKey(const ValueKey('quest-trader-picker')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('quest-trader-therapist')));
     await tester.pumpAndSettle();
     expect(
@@ -585,7 +606,7 @@ void main() {
     await pumpQuests(tester, h.quests);
     expect(find.text("Progress can't be read for PvP"), findsOneWidget);
     expect(
-      find.descendant(of: node('locked'), matching: glyph('Unknown')),
+      find.descendant(of: node('locked'), matching: find.text('Locked')),
       findsOneWidget,
     );
     await rightClick(tester, node('locked'));
@@ -645,7 +666,16 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.descendant(of: node('first'), matching: glyph(word)),
+          find.descendant(
+            of: node('first'),
+            matching: find.text(
+              word == 'Finished'
+                  ? 'Done'
+                  : word == 'Unknown'
+                  ? 'Locked'
+                  : word,
+            ),
+          ),
           findsOneWidget,
         );
       }
@@ -679,7 +709,7 @@ void main() {
     h.quests.switchTrader('mechanic');
     await pumpQuests(tester, h.quests);
     expect(
-      find.bySemanticsLabel('Quality Standard, Therapist, Unknown'),
+      find.bySemanticsLabel('Quality Standard, Therapist, Locked'),
       findsOneWidget,
     );
     await clickNode(tester, node('quality'));
@@ -687,7 +717,7 @@ void main() {
     expect(
       tester.getSemantics(_nodeSemantics('quality')),
       matchesSemantics(
-        label: 'Quality Standard, Therapist, Unknown',
+        label: 'Quality Standard, Therapist, Locked',
         isButton: true,
         hasSelectedState: true,
         isSelected: true,

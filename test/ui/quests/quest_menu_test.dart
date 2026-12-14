@@ -80,7 +80,7 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: node('q'), matching: find.text('Saving…')),
+      find.descendant(of: node('q'), matching: find.textContaining('Saving…')),
       findsOneWidget,
     );
     await tester.runAsync(() async {
@@ -91,7 +91,7 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: node('q'), matching: glyph('Finished')),
+      find.descendant(of: node('q'), matching: find.text('Done')),
       findsOneWidget,
     );
     await rightClick(tester, node('q'));
@@ -104,13 +104,13 @@ void main() {
     await rightClick(tester, node('q'));
     await _activate(tester, h, 'Clear state');
     expect(
-      find.descendant(of: node('q'), matching: glyph('Unknown')),
+      find.descendant(of: node('q'), matching: find.text('Locked')),
       findsOneWidget,
     );
     await rightClick(tester, node('q'));
     await _activate(tester, h, 'Undo last change');
     expect(
-      find.descendant(of: node('q'), matching: glyph('Finished')),
+      find.descendant(of: node('q'), matching: find.text('Done')),
       findsOneWidget,
     );
     await rightClick(tester, node('q'));
@@ -129,7 +129,10 @@ void main() {
       const Duration(seconds: 8),
     );
     expect(
-      find.descendant(of: node('q'), matching: find.text('Not saved')),
+      find.descendant(
+        of: node('q'),
+        matching: find.textContaining('Not saved'),
+      ),
       findsOneWidget,
     );
     final inspectorState = find.byKey(const ValueKey('quest-inspector-state'));
@@ -149,7 +152,10 @@ void main() {
     });
     await tester.pump();
     expect(
-      find.descendant(of: node('q'), matching: find.text('Not saved')),
+      find.descendant(
+        of: node('q'),
+        matching: find.textContaining('Not saved'),
+      ),
       findsOneWidget,
     );
     await tester.tap(find.text('Retry'));
@@ -377,7 +383,7 @@ void main() {
     );
     await _activate(tester, h, 'Clear state');
     expect(
-      find.descendant(of: node('q'), matching: glyph('Unknown')),
+      find.descendant(of: node('q'), matching: find.text('Locked')),
       findsOneWidget,
     );
   });

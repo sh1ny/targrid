@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:targrid/application/picture_cache.dart';
 import 'package:targrid/domain/catalog.dart';
@@ -12,6 +13,7 @@ import 'package:targrid/ui/scanner_inspector.dart';
 import 'package:targrid/ui/settings/settings_page.dart';
 import 'package:targrid/ui/settings/settings_section.dart';
 import 'package:targrid_progress/targrid_progress.dart';
+import 'package:flutter/rendering.dart' show OffsetLayer;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,6 +35,7 @@ Future<M1Harness> _mount(
   WidgetTester tester, {
   Size size = _wide,
   int parts = 13,
+  int standalone = 0,
 }) async {
   final h = await pumpM1(tester, size: size);
   await installQuestCatalog(
@@ -49,6 +52,8 @@ Future<M1Harness> _mount(
             name: 'Gunsmith Part $i',
             prerequisites: [if (i > 1) needs('gs${i - 1}')],
           ),
+        for (var i = 0; i < standalone; i++)
+          quest('grid$i', trader: 'mechanic'),
       ],
     ),
   );
@@ -71,8 +76,49 @@ Future<void> _ctrlF(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('quest-tree: Wide graph and scrolling', (tester) async {
+    final h = await _mount(
+      tester,
+      size: const Size(1920, 1080),
+      standalone: 80,
+    );
+    await _nav(tester, 'quests');
+    await _showTree(tester);
+    final mini = _key('quest-minimap');
+    final viewport = _key('quest-viewport');
+    expect(mini, findsOneWidget);
+    expect(tester.getSize(mini), const Size(168, 92));
+    expect(tester.getRect(viewport).overlaps(tester.getRect(mini)), isFalse);
+    h.services.questTree.switchTrader('mechanic');
+    await tester.pumpAndSettle();
+    final rect = tester.getRect(mini);
+    Future<List<int>> pixels() async {
+      final layer =
+          tester.binding.renderViews.single.debugLayer! as OffsetLayer;
+      final data = await tester.runAsync(() async {
+        final image = await layer.toImage(rect);
+        try {
+          return await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        } finally {
+          image.dispose();
+        }
+      });
+      return data!.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    }
+
+    final atStart = await pixels();
+    h.services.questTree.chooseQuest('gs13');
+    await tester.pumpAndSettle();
+    expect(node('gs13').hitTestable(), findsOneWidget);
+    final scrolledRight = await pixels();
+    expect(scrolledRight, isNot(atStart));
+    h.services.questTree.chooseQuest('grid79');
+    await tester.pumpAndSettle();
+    expect(node('grid79').hitTestable(), findsOneWidget);
+    expect(await pixels(), isNot(scrolledRight));
+  });
   testWidgets('quest-tree: Settings covers Tree', (tester) async {
-    await _mount(tester);
+    final h = await _mount(tester);
     await _nav(tester, 'quests');
     await _showTree(tester);
     const viewport = ValueKey('quest-viewport');
@@ -80,10 +126,19 @@ void main() {
     await tester.tap(_key('nav-settings'));
     await tester.pumpAndSettle();
     expect(find.byKey(viewport, skipOffstage: false), findsNothing);
+    tester.view.physicalSize = _compact;
+    await installQuestCatalog(
+      tester,
+      h,
+      questSnapshot(traders: traders, tasks: [quest('refreshed')]),
+    );
+    expect(find.byKey(viewport, skipOffstage: false), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
     expect(find.byKey(viewport), findsOneWidget);
-    expect(node('q'), findsOneWidget);
+    expect(node('refreshed'), findsOneWidget);
+    expect(node('q'), findsNothing);
+    expect(_key('quest-minimap'), findsNothing);
   });
 
   testWidgets('quest-tree: Catalog or width changes outside Tree', (
@@ -129,7 +184,9 @@ void main() {
       Future<void> checkPortrait(Finder region) async {
         final image = find.descendant(of: region, matching: find.byType(Image));
         await tester.runAsync(() async {
-          cache.leasesFor('therapist').last.value = ReadyPicture(portrait);
+          for (final lease in cache.leasesFor('therapist')) {
+            if (!lease.released) lease.value = ReadyPicture(portrait);
+          }
           await tester.pump();
           final stream = tester
               .widget<Image>(image)
@@ -158,7 +215,7 @@ void main() {
       expect(cache.traderAcquires, isEmpty);
       await _nav(tester, 'quests');
       await _showTree(tester);
-      final chip = _key('quest-trader-therapist');
+      final chip = _key('quest-trader-picker-label');
       expect(
         find.descendant(of: chip, matching: find.text('T')),
         findsOneWidget,

@@ -1,11 +1,12 @@
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart' show Listenable, ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../application/picture_cache.dart';
 import '../../application/quest_list_session.dart';
+import '../../application/quest_state_projection.dart';
 import '../../application/quest_tree_controller.dart';
 import '../../application/quest_view_input.dart';
 import '../../domain/number_text.dart';
@@ -15,6 +16,7 @@ import '../ember/theme_access.dart';
 import '../ember/view_states.dart';
 import '../labels.dart';
 import '../trader_badge.dart';
+import 'quest_availability_text.dart';
 import 'quest_canvas.dart';
 import 'quest_list_view.dart';
 import 'quest_navigation.dart';
@@ -23,6 +25,8 @@ import 'quest_progress_view.dart';
 import 'quest_search.dart';
 import 'quest_tree_layout.dart';
 import 'quest_visuals.dart';
+
+part 'quest_minimap.dart';
 
 /// The Quests views, in top-bar order.
 ///
@@ -244,7 +248,8 @@ class QuestsScreenState extends State<QuestsScreen> {
   QuestNavigation? _navigation;
   TextScaler? _scaler;
   (List<String>, Size, double, double)? _gridKey;
-  Size _nodeSize = const Size(188, 44);
+  Size _nodeSize = const Size(196, 50);
+  late Path _lockedBorder;
   QuestScrollRequest? _handledScroll;
   bool _scrollScheduled = false;
 
@@ -353,13 +358,35 @@ class QuestsScreenState extends State<QuestsScreen> {
     final scaler = MediaQuery.textScalerOf(context);
     if (scaler == _scaler) return;
     _scaler = scaler;
-    final text = TextPainter(
-      text: TextSpan(text: 'Ag\nAg', style: questNodeLabelStyle),
+    final name = TextPainter(
+      text: TextSpan(text: 'Ag', style: questNodeLabelStyle),
       textDirection: TextDirection.ltr,
       textScaler: scaler,
     )..layout();
-    _nodeSize = Size(188, math.max(44.0, text.height + 16));
-    text.dispose();
+    final meta = TextPainter(
+      text: const TextSpan(
+        text: 'Not saved · Available',
+        style: EmberType.label,
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+    )..layout();
+    _nodeSize = Size(
+      math.max(196, meta.width + 58),
+      math.max(50, name.height + meta.height + 16),
+    );
+    name.dispose();
+    meta.dispose();
+    _lockedBorder = dashQuestPath(
+      Path()..addRRect(
+        RRect.fromRectAndRadius(
+          (Offset.zero & _nodeSize).deflate(.5),
+          const Radius.circular(EmberRadius.m),
+        ),
+      ),
+      on: 4,
+      off: 3,
+    );
     _view = null;
   }
 
@@ -574,7 +601,6 @@ class QuestsScreenState extends State<QuestsScreen> {
   Widget _tree(BuildContext context) {
     final q = _q;
     final area = q.areaState;
-    _measureNode(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -588,7 +614,7 @@ class QuestsScreenState extends State<QuestsScreen> {
                 enabled: area is QuestReady,
               ),
             );
-            final chips = _TraderChips(
+            final picker = _TraderPicker(
               controller: q,
               pictures: widget.pictures,
             );
@@ -598,7 +624,7 @@ class QuestsScreenState extends State<QuestsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (q.traders.isNotEmpty) ...[
-                        chips,
+                        picker,
                         const SizedBox(height: 8),
                       ],
                       search,
@@ -606,7 +632,7 @@ class QuestsScreenState extends State<QuestsScreen> {
                   )
                 : Row(
                     children: [
-                      Expanded(child: chips),
+                      Flexible(child: picker),
                       const SizedBox(width: 12),
                       search,
                     ],
@@ -618,7 +644,8 @@ class QuestsScreenState extends State<QuestsScreen> {
           Align(
             alignment: Alignment.centerLeft,
             child: _RewardChip(
-              name: q.itemName(item),
+              name:
+                  'Rewards ${q.itemName(item)} · ${formatCount(q.rewardMatches.length)} quests',
               clear: q.clearRewardFilter,
             ),
           ),
@@ -691,7 +718,11 @@ class QuestsScreenState extends State<QuestsScreen> {
           instruction: 'Choose another trader to see their quests.',
         );
       }
-      _layout(view, constraints.maxWidth);
+      _measureNode(context);
+      final showMinimap = constraints.maxWidth >= _minimapPaneThreshold;
+      final canvasWidth =
+          constraints.maxWidth - (showMinimap ? _minimapStrip : 0);
+      _layout(view, canvasWidth);
       if (_savedX != null || _savedY != null) _scheduleScroll();
       final chain = _chain!;
       final grid = _grid!;
@@ -734,92 +765,94 @@ class QuestsScreenState extends State<QuestsScreen> {
             child: LayoutBuilder(
               builder: (context, viewport) {
                 final width = math.max(
-                  viewport.maxWidth,
+                  canvasWidth,
                   math.max(chain.size.width, grid.size.width),
                 );
                 final height = math.max(
                   viewport.maxHeight,
                   math.max(chain.size.height, grid.size.height),
                 );
-                return ColoredBox(
-                  key: _viewport,
-                  color: colors.canvas,
-                  child: QuestNodeMenu(
-                    key: _menu,
-                    controller: q,
-                    graphFocus: _graphFocus,
-                    pictures: widget.pictures,
-                    onShowDetails: widget.onShowDetails,
-                    child: Semantics(
-                      label: '$name quest graph',
-                      child: ScrollConfiguration(
-                        behavior: ScrollConfiguration.of(context)
-                            .copyWith(scrollbars: false),
-                        child: Scrollbar(
-                          controller: _horizontal,
-                          scrollbarOrientation: ScrollbarOrientation.bottom,
-                          thumbVisibility: width > viewport.maxWidth,
-                          notificationPredicate: (notice) =>
-                              notice.metrics.axis == Axis.horizontal,
+                final graph = TraderPortraitViewport(
+                  child: ColoredBox(
+                    key: _viewport,
+                    color: colors.canvas,
+                    child: QuestNodeMenu(
+                      key: _menu,
+                      controller: q,
+                      graphFocus: _graphFocus,
+                      pictures: widget.pictures,
+                      onShowDetails: widget.onShowDetails,
+                      child: Semantics(
+                        label: '$name quest graph',
+                        child: ScrollConfiguration(
+                          behavior: ScrollConfiguration.of(context)
+                              .copyWith(scrollbars: false),
                           child: Scrollbar(
-                            controller: _vertical,
+                            controller: _horizontal,
+                            scrollbarOrientation: ScrollbarOrientation.bottom,
+                            thumbVisibility: width > canvasWidth,
                             notificationPredicate: (notice) =>
-                                notice.metrics.axis == Axis.vertical,
-                            child: SingleChildScrollView(
-                              key: const ValueKey('quest-viewport'),
+                                notice.metrics.axis == Axis.horizontal,
+                            child: Scrollbar(
                               controller: _vertical,
+                              notificationPredicate: (notice) =>
+                                  notice.metrics.axis == Axis.vertical,
                               child: SingleChildScrollView(
-                                controller: _horizontal,
-                                scrollDirection: Axis.horizontal,
-                                child: GestureDetector(
-                                  behavior: HitTestBehavior.opaque,
-                                  onTap: () => q.selectQuest(null),
-                                  child: SizedBox(
-                                    width: width,
-                                    height: height,
-                                    child: Stack(
-                                      clipBehavior: Clip.none,
-                                      children: [
-                                        Positioned.fill(
-                                          child: IgnorePointer(
-                                            child: CustomPaint(
-                                              painter: QuestGraphEdges(
-                                                _edgePaths!,
-                                                q,
-                                                colors,
+                                key: const ValueKey('quest-viewport'),
+                                controller: _vertical,
+                                child: SingleChildScrollView(
+                                  controller: _horizontal,
+                                  scrollDirection: Axis.horizontal,
+                                  child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () => q.selectQuest(null),
+                                    child: SizedBox(
+                                      width: width,
+                                      height: height,
+                                      child: Stack(
+                                        clipBehavior: Clip.none,
+                                        children: [
+                                          Positioned.fill(
+                                            child: IgnorePointer(
+                                              child: CustomPaint(
+                                                painter: QuestGraphEdges(
+                                                  _edgePaths!,
+                                                  q,
+                                                  colors,
+                                                ),
                                               ),
                                             ),
                                           ),
-                                        ),
-                                        if (chain.band case final band?)
-                                          _band(
-                                            band,
-                                            'Chains · ${formatCount(chain.chainQuestCount)} quests',
-                                            meta,
-                                            'chains',
-                                          ),
-                                        if (grid.band case final band?)
-                                          _band(
-                                            band,
-                                            chain.linksOmitted
-                                                ? 'All quests · ${formatCount(chain.gridIds.length)} (links not drawn)'
-                                                : 'Standalone · ${formatCount(chain.gridIds.length)} quests (no prerequisite and nothing they unlock for this trader)',
-                                            meta,
-                                            'grid',
-                                          ),
-                                        for (final MapEntry(
-                                              key: id,
-                                              value: rect,
-                                            )
-                                            in chain.nodes.entries)
-                                          _node(id, rect, view, item),
-                                        for (final MapEntry(
-                                              key: id,
-                                              value: rect,
-                                            )
-                                            in grid.nodes.entries)
-                                          _node(id, rect, view, item),
-                                      ],
+                                          if (chain.band case final band?)
+                                            _band(
+                                              band,
+                                              'Chains · ${formatCount(chain.chainQuestCount)} quests',
+                                              meta,
+                                              'chains',
+                                            ),
+                                          if (grid.band case final band?)
+                                            _band(
+                                              band,
+                                              chain.linksOmitted
+                                                  ? 'All quests · ${formatCount(chain.gridIds.length)} (links not drawn)'
+                                                  : 'Standalone · ${formatCount(chain.gridIds.length)} quests (no prerequisite and nothing they unlock for this trader)',
+                                              meta,
+                                              'grid',
+                                            ),
+                                          for (final MapEntry(
+                                                key: id,
+                                                value: rect,
+                                              )
+                                              in chain.nodes.entries)
+                                            _node(id, rect, view, item),
+                                          for (final MapEntry(
+                                                key: id,
+                                                value: rect,
+                                              )
+                                              in grid.nodes.entries)
+                                            _node(id, rect, view, item),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -830,6 +863,29 @@ class QuestsScreenState extends State<QuestsScreen> {
                       ),
                     ),
                   ),
+                );
+                if (!showMinimap) return graph;
+                return Row(
+                  children: [
+                    Expanded(child: graph),
+                    SizedBox(
+                      width: _minimapStrip,
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: _QuestMinimap(
+                            chain: chain,
+                            grid: grid,
+                            extent: Size(width, height),
+                            viewport: Size(canvasWidth, viewport.maxHeight),
+                            horizontal: _horizontal,
+                            vertical: _vertical,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 );
               },
             ),
@@ -861,6 +917,12 @@ class QuestsScreenState extends State<QuestsScreen> {
     final q = _q;
     final task = q.task(id)!;
     final match = q.rewardMatches[id];
+    final projection = q.questStates;
+    final state = projection?.byId[id];
+    final reason = state == null
+        ? null
+        : questLockReasons(projection!, state).firstOrNull;
+    final summary = reason == null ? projection?.objectiveSummary(task) : null;
     return Positioned.fromRect(
       rect: rect,
       key: ValueKey(id),
@@ -870,7 +932,15 @@ class QuestsScreenState extends State<QuestsScreen> {
         trader: view.isExternal(id)
             ? q.owningTrader(task)?.name ?? 'Other trader'
             : null,
-        state: q.recordedState(id),
+        state: state?.displayState,
+        owner: projection?.traders[task.traderId],
+        pictures: widget.pictures,
+        lockedBorder: _lockedBorder,
+        detail:
+            reason ??
+            (summary == null
+                ? null
+                : '${formatCount(summary.done)} of ${formatCount(summary.total)} objectives'),
         selected: q.selectedId == id,
         onPath: q.onPath(id),
         focused: _graphFocus.hasPrimaryFocus && q.focusedId == id,
@@ -914,175 +984,78 @@ class _QuestPane extends StatelessWidget {
   }
 }
 
-class _TraderChips extends StatefulWidget {
-  const _TraderChips({required this.controller, required this.pictures});
+class _TraderPicker extends StatelessWidget {
+  const _TraderPicker({required this.controller, required this.pictures});
 
   final QuestTreeController controller;
   final PictureCache? pictures;
 
   @override
-  State<_TraderChips> createState() => _TraderChipsState();
-}
-
-class _TraderChipsState extends State<_TraderChips> {
-  final _focus = FocusNode(debugLabel: 'Quest traders');
-  var _cursor = 0;
-
-  @override
-  void dispose() {
-    _focus.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final q = widget.controller;
-    final traders = q.traders;
+    final q = controller;
+    final current = q.currentTrader;
+    if (current == null) return const SizedBox.shrink();
     final colors = context.ember;
-    if (traders.isEmpty) return const SizedBox.shrink();
-    final cursor = _cursor.clamp(0, traders.length - 1);
-    return FocusTraversalGroup(
-      child: Focus(
-        focusNode: _focus,
-        onFocusChange: (focused) => setState(() {
-          if (focused) _cursor = math.max(0, traders.indexOf(q.currentTrader!));
-        }),
-        onKeyEvent: (node, event) {
-          if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
-            return KeyEventResult.ignored;
-          }
-          switch (event.logicalKey) {
-            case LogicalKeyboardKey.arrowLeft || LogicalKeyboardKey.arrowRight:
-              setState(
-                () => _cursor =
-                    (cursor +
-                            (event.logicalKey == LogicalKeyboardKey.arrowLeft
-                                ? -1
-                                : 1))
-                        .clamp(0, traders.length - 1),
-              );
-              return KeyEventResult.handled;
-            case LogicalKeyboardKey.enter ||
-                LogicalKeyboardKey.numpadEnter ||
-                LogicalKeyboardKey.space:
-              q.switchTrader(traders[cursor].id);
-              return KeyEventResult.handled;
-            default:
-              return KeyEventResult.ignored;
-          }
-        },
-        child: Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            for (final (index, trader) in traders.indexed)
-              _chip(
-                context,
-                colors,
-                trader,
-                _focus.hasFocus && index == cursor,
-                () {
-                  q.switchTrader(trader.id);
-                  setState(() => _cursor = index);
-                },
-              ),
-          ],
+    Widget label(QuestTrader trader, {bool button = false}) => Row(
+      key: ValueKey(
+        button
+            ? 'quest-trader-picker-label'
+            : 'quest-trader-${trader.id ?? 'other'}',
+      ),
+      mainAxisSize: MainAxisSize.min,
+      spacing: 6,
+      children: [
+        if (trader.id != null)
+          TraderBadge(
+            name: trader.name,
+            trader: q.catalogTrader(trader.id),
+            cache: pictures,
+          ),
+        Flexible(
+          child: Text(
+            trader.name,
+            overflow: TextOverflow.ellipsis,
+            style: EmberType.control,
+          ),
         ),
-      ),
-    );
-  }
-
-  Widget _chip(
-    BuildContext context,
-    EmberColors colors,
-    QuestTrader trader,
-    bool focused,
-    VoidCallback pick,
-  ) {
-    final q = widget.controller;
-    final selected = q.currentTrader == trader;
-    final hits = q.matchCount(trader.id);
-    final hitCount = hits == 0 ? null : formatCount(hits);
-    const pill = StadiumBorder();
-    final shape = pill.copyWith(
-      side: BorderSide(
-        color: selected ? colors.inkSecondary : colors.hairlineStrong,
-      ),
-    );
-    return Semantics(
-      button: true,
-      selected: selected,
-      child: Material(
-        key: ValueKey('quest-trader-${trader.id ?? 'other'}'),
-        color: selected ? colors.raised : Colors.transparent,
-        shape: shape,
-        child: InkWell(
-          customBorder: pill,
-          canRequestFocus: false,
-          onTap: pick,
-          child: DecoratedBox(
-            decoration: ShapeDecoration(
-              shape: focused
-                  ? pill.copyWith(
-                      side: BorderSide(color: colors.focus, width: 2),
-                    )
-                  : pill,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (trader.id != null) ...[
-                    TraderBadge(
-                      name: trader.name,
-                      trader: q.catalogTrader(trader.id),
-                      cache: widget.pictures,
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  Text(
-                    trader.name,
-                    style: EmberType.label.copyWith(
-                      color: selected ? colors.ink : colors.inkSecondary,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    formatCount(trader.questCount),
-                    style: BlackgridType.label.copyWith(
-                      color: colors.inkTertiary,
-                    ),
-                  ),
-                  if (hitCount != null) ...[
-                    const SizedBox(width: 6),
-                    Tooltip(
-                      message: '$hitCount rewarding quests',
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            questRewardIcon,
-                            size: 11,
-                            color: colors.inkSecondary,
-                          ),
-                          const SizedBox(width: 3),
-                          Text(
-                            hitCount,
-                            style: BlackgridType.label.copyWith(
-                              color: colors.ink,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+        Text(formatCount(trader.questCount), style: BlackgridType.label),
+        if (q.rewardItemId != null)
+          Tooltip(
+            message: '${formatCount(q.matchCount(trader.id))} rewarding quests',
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 3,
+              children: [
+                Icon(questRewardIcon, size: 12, color: colors.inkSecondary),
+                Text(
+                  formatCount(q.matchCount(trader.id)),
+                  style: BlackgridType.label,
+                ),
+              ],
             ),
           ),
+        if (button) const Icon(Icons.arrow_drop_down, size: 16),
+      ],
+    );
+    return PopupMenuButton<QuestTrader>(
+      key: const ValueKey('quest-trader-picker'),
+      tooltip: 'Choose trader',
+      enabled: q.areaState is QuestReady,
+      initialValue: current,
+      onSelected: (trader) => q.switchTrader(trader.id),
+      itemBuilder: (context) => [
+        for (final trader in q.traders)
+          PopupMenuItem(value: trader, child: label(trader)),
+      ],
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.raised,
+          borderRadius: BorderRadius.circular(EmberRadius.m),
+          border: Border.all(color: colors.hairlineStrong),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: label(current, button: true),
         ),
       ),
     );
@@ -1129,19 +1102,20 @@ class _Legend extends StatelessWidget {
       spacing: 10,
       runSpacing: 4,
       children: [
-        for (final state in [null, ...questEditStates])
-          entry(QuestStateGlyph(state), questStateWord(state)),
-        entry(
-          CustomPaint(
-            size: const Size(22, 12),
-            painter: QuestBorder(
-              color: colors.inkTertiary,
-              radius: 4,
-              dashed: true,
+        for (final state in QuestDisplayState.values)
+          entry(
+            CustomPaint(
+              size: const Size(22, 12),
+              painter: QuestBorder(
+                color: state == QuestDisplayState.failed
+                    ? colors.errInk
+                    : colors.inkTertiary,
+                radius: 4,
+                dashed: state == QuestDisplayState.locked,
+              ),
             ),
+            state.word,
           ),
-          'Other trader',
-        ),
       ],
     );
   }
