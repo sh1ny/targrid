@@ -107,6 +107,7 @@ class _QuestCollectorProgressState extends State<QuestCollectorProgress> {
       setState(() => _order = null);
       return;
     }
+    if (winners == null) return;
     final rows =
         [
           for (final entry in catalog.byItem.values)
@@ -150,6 +151,11 @@ class _QuestCollectorProgressState extends State<QuestCollectorProgress> {
         ? 'None marked yet'
         : '${formatCount(count)} of ${formatCount(catalog.byItem.length)}';
     final order = _order;
+    final canToggle = order != null || current;
+    final unavailable = canToggle
+        ? null
+        : progress.progressUnavailableReason ??
+              'Local progress is still loading.';
     void toggle() => _toggle(catalog, winners);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -160,7 +166,9 @@ class _QuestCollectorProgressState extends State<QuestCollectorProgress> {
           label: 'Collector items found. $caption',
           focus: _toggleFocus,
           expanded: order != null,
-          activate: toggle,
+          retainFocus: !canToggle,
+          activate: canToggle ? toggle : null,
+          hint: unavailable,
           child: OutlinedButton(
             focusNode: _toggleFocus,
             onPressed: toggle,
@@ -302,7 +310,7 @@ class _CollectorRowState extends State<_CollectorRow> {
             label: '${item.name}. $handInText',
             focus: _markFocus,
             checked: found,
-            pending: pendingMark,
+            retainFocus: pendingMark,
             activate: canMark ? toggle : null,
             child: CheckboxListTile(
               focusNode: _markFocus,
@@ -367,7 +375,7 @@ class _CollectorRowState extends State<_CollectorRow> {
               child: _CollectorControl(
                 label: '$action ${item.name} found mark',
                 focus: _actionFocus,
-                pending: waiting,
+                retainFocus: waiting,
                 activate: ready ? () => compensate(mark) : null,
                 child: OutlinedButton(
                   key: ValueKey('collector-undo-$id'),
@@ -400,8 +408,8 @@ class _CollectorRowState extends State<_CollectorRow> {
   }
 }
 
-// A temporary write guard disables activation without dropping keyboard focus.
-// Expose one named semantic action independently of the visual control's focus.
+// Expose one named semantic action. A temporary guard disables activation
+// without dropping the visual control's keyboard focus.
 class _CollectorControl extends StatelessWidget {
   const _CollectorControl({
     super.key,
@@ -409,16 +417,18 @@ class _CollectorControl extends StatelessWidget {
     required this.focus,
     required this.activate,
     required this.child,
-    this.pending = false,
+    this.retainFocus = false,
     this.checked,
     this.expanded,
+    this.hint,
   });
 
   final String label;
   final FocusNode focus;
   final bool? checked;
   final bool? expanded;
-  final bool pending;
+  final bool retainFocus;
+  final String? hint;
   final VoidCallback? activate;
   final Widget child;
 
@@ -428,10 +438,11 @@ class _CollectorControl extends StatelessWidget {
     builder: (context, child) => Semantics(
       container: true,
       label: label,
+      hint: hint,
       button: checked == null ? true : null,
       checked: checked,
       expanded: expanded,
-      focusable: activate != null || pending,
+      focusable: activate != null || retainFocus,
       focused: focus.hasFocus,
       enabled: activate != null,
       onTap: activate,

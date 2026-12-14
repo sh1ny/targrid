@@ -175,24 +175,87 @@ void main() {
       );
       expect(find.text('Unavailable for this mode'), findsOneWidget);
       expect(_toggle, findsNothing);
-      await tester.runAsync(() async {
-        await rig.refresh(collectorSnapshot());
-        await rig.newWipe();
-        await rig.when(() => rig.manual.projectionCurrent);
+      await tester.runAsync(() => rig.refresh(collectorSnapshot()));
+      await _finishReadback(tester, rig);
+      await _toggleList(tester);
+      await _act(tester, rig, _check(collectorItemA));
+      await _toggleList(tester);
+
+      Future<void> failRead() async {
         store.readFailure = const ProgressStorageFailure('Read failed.');
         rig.reader.refreshManual();
-        await rig.when(() => rig.manual.progressUnavailableReason != null);
-      });
-      await tester.pumpAndSettle();
-      await _toggleList(tester);
-      expect(
-        find.descendant(of: _toggle, matching: find.text('Unknown')),
-        findsOneWidget,
+        await _finishReadback(tester, rig);
+        expect(find.text("Progress can't be read for PvP"), findsOneWidget);
+        expect(
+          find.descendant(of: _toggle, matching: find.text('Unknown')),
+          findsOneWidget,
+        );
+      }
+
+      await failRead();
+      final button = find.descendant(
+        of: _toggle,
+        matching: find.byType(OutlinedButton),
       );
-      expect(find.text('Hand-in: Unknown'), findsNWidgets(2));
-      await _act(tester, rig, _check(collectorItemA));
-      expect(rig.manual.winners, isEmpty);
-      expect(find.text('None marked yet'), findsNothing);
+      final focus = tester.widget<OutlinedButton>(button).focusNode!;
+      await _focus(tester, focus);
+      final semantics = tester.ensureSemantics();
+      try {
+        await tester.pump();
+        expect(
+          tester.getSemantics(_toggle),
+          isSemantics(
+            label: 'Collector items found. Unknown',
+            hint: 'Progress could not be read.',
+            isFocusable: true,
+            isFocused: true,
+            hasEnabledState: true,
+            isEnabled: false,
+            hasTapAction: false,
+          ),
+        );
+      } finally {
+        semantics.dispose();
+      }
+      await tester.tap(_toggle);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(_row(collectorItemA), findsNothing);
+
+      final read = QuestIoGate();
+      addTearDown(read.release);
+      store.readFailure = null;
+      store.nextRead = read;
+      try {
+        rig.reader.refreshManual();
+        await pumpUntilComplete(tester, () => read.entered);
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        expect(_row(collectorItemA), findsNothing);
+        expect(focus.hasFocus, isTrue);
+      } finally {
+        read.release();
+        await _finishReadback(tester, rig);
+      }
+      expect(rig.manual.projectionCurrent, isTrue);
+      expect(find.text('1 of 2'), findsOneWidget);
+      expect(focus.hasFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      final rowA = _row(collectorItemA);
+      final rowB = _row(collectorItemB);
+      expect(tester.getTopLeft(rowB).dy, lessThan(tester.getTopLeft(rowA).dy));
+      expect(_box(tester, collectorItemA).value, isTrue);
+
+      await failRead();
+      expect(tester.getTopLeft(rowB).dy, lessThan(tester.getTopLeft(rowA).dy));
+      expect(_box(tester, collectorItemA).onChanged, isNull);
+      expect(_undo(collectorItemA), findsNothing);
+      store.readFailure = null;
+      rig.reader.refreshManual();
+      await _finishReadback(tester, rig);
+      expect(tester.getTopLeft(rowB).dy, lessThan(tester.getTopLeft(rowA).dy));
+      expect(_box(tester, collectorItemA).value, isTrue);
     },
   );
 
