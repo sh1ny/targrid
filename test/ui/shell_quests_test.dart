@@ -89,6 +89,41 @@ Future<void> _ctrlF(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'Switching areas through Settings preserves only the latest graph focus',
+    (tester) async {
+      final h = await _mount(tester);
+      await _nav(tester, 'quests');
+      await _showTree(tester);
+      h.services.questTree.chooseQuest('gs2');
+      await tester.pumpAndSettle();
+      await clickNode(tester, node('gs2'));
+      bool graphFocus() => tester
+          .widget<Focus>(_key('quest-graph-focus'))
+          .focusNode!
+          .hasPrimaryFocus;
+      expect(graphFocus(), isTrue);
+
+      await _nav(tester, 'settings');
+      await _nav(tester, 'map');
+      await _nav(tester, 'quests');
+      expect(graphFocus(), isTrue);
+      expect(h.services.questTree.focusedId, 'gs2');
+
+      await _nav(tester, 'map');
+      await _nav(tester, 'settings');
+      await _nav(tester, 'quests');
+      expect(graphFocus(), isTrue);
+      await tester.tap(_search);
+      await tester.pumpAndSettle();
+      expect(graphFocus(), isFalse);
+
+      await _nav(tester, 'settings');
+      await _nav(tester, 'map');
+      await _nav(tester, 'quests');
+      expect(graphFocus(), isFalse);
+    },
+  );
   testWidgets('Returning to Tree keeps rail focus after leaving search', (
     tester,
   ) async {

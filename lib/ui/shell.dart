@@ -335,6 +335,7 @@ class _BlackgridShellState extends State<BlackgridShell>
       if (section != null) ++_navigationRevision;
       return;
     }
+    _rememberTreeFocus();
     ++_navigationRevision;
     setState(
       () => _settings = _SettingsView(
@@ -355,7 +356,12 @@ class _BlackgridShellState extends State<BlackgridShell>
       _area = area ?? open.backArea;
       _settings = null;
     });
-    _restoreFocus(area == null || area == open.backArea ? open.opener : null);
+    if (area == null || area == open.backArea) {
+      if (_area == _Workspace.quests) _treeFocusOnExit = null;
+      _restoreFocus(open.opener);
+    } else {
+      _restoreAreaFocus(area);
+    }
   }
 
   void _restoreFocus(
@@ -426,6 +432,39 @@ class _BlackgridShellState extends State<BlackgridShell>
     });
   }
 
+  void _rememberTreeFocus() {
+    if (_area != _Workspace.quests) return;
+    final quests = widget.services.questTree;
+    final id = quests.focusedId;
+    _treeFocusOnExit =
+        _questView.value == QuestView.tree &&
+            _questScreen.currentState?.graphHasFocus == true &&
+            id != null
+        ? (id: id, mode: quests.mode)
+        : null;
+  }
+
+  void _restoreAreaFocus(_Workspace area, {FocusNode? opener}) {
+    final covered = _inspectorOpen && _isOverlay;
+    final treeFocus =
+        area == _Workspace.quests &&
+            _questView.value == QuestView.tree &&
+            !covered
+        ? _treeFocusOnExit
+        : null;
+    if (area == _Workspace.quests) _treeFocusOnExit = null;
+    if (treeFocus != null) {
+      _restoreFocus(
+        opener,
+        quest: treeFocus.id,
+        questMode: treeFocus.mode,
+        revealQuest: false,
+      );
+    } else if (opener == null || covered) {
+      _restoreFocus(opener);
+    }
+  }
+
   void _selectArea(_Workspace area, {FocusNode? opener}) {
     if (area == _Workspace.quests && !_watchingQuestMaps) {
       _watchingQuestMaps = true;
@@ -435,37 +474,11 @@ class _BlackgridShellState extends State<BlackgridShell>
     if (_settings != null) {
       _closeSettings(area: area);
     } else if (area != _area) {
-      final quests = widget.services.questTree;
-      if (_area == _Workspace.quests) {
-        final id = quests.focusedId;
-        _treeFocusOnExit =
-            _questView.value == QuestView.tree &&
-                _questScreen.currentState?.graphHasFocus == true &&
-                id != null
-            ? (id: id, mode: quests.mode)
-            : null;
-      }
+      _rememberTreeFocus();
       _questInspectorOpener = null;
       ++_navigationRevision;
       setState(() => _area = area);
-      final covered = _inspectorOpen && _isOverlay;
-      final treeFocus =
-          area == _Workspace.quests &&
-              _questView.value == QuestView.tree &&
-              !covered
-          ? _treeFocusOnExit
-          : null;
-      if (area == _Workspace.quests) _treeFocusOnExit = null;
-      if (treeFocus != null) {
-        _restoreFocus(
-          opener,
-          quest: treeFocus.id,
-          questMode: treeFocus.mode,
-          revealQuest: false,
-        );
-      } else if (opener == null || covered) {
-        _restoreFocus(opener);
-      }
+      _restoreAreaFocus(area, opener: opener);
     }
   }
 
