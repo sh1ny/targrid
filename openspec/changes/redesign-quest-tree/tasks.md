@@ -86,9 +86,9 @@
 
 ## 3. Check the finished Tree in both themes
 
-- [ ] 3.1 Run the targeted Tree, List/Tree shell, badge and touched caller tests, then the pinned analyze and offline gates per the gaming check and CI policy. Run strict OpenSpec and the release-note check.
-- [ ] 3.2 [evidence] Capture and inspect the compact Tree at 960 px in one Ember theme, using the bundled fonts and fixture states Done, Active, Available, Locked and Failed and a selected path → evidence/tree-960.png
-- [ ] 3.3 [evidence] Capture and inspect the Tree at 1,920 px in the other Ember theme with the same fixture coverage and the minimap → evidence/tree-1920.png
+- [x] 3.1 Run the targeted Tree, List/Tree shell, badge and touched caller tests, then the pinned analyze and offline gates per the gaming check and CI policy. Run strict OpenSpec and the release-note check.
+- [x] 3.2 [evidence] Capture and inspect the compact Tree at 960 px in one Ember theme, using the bundled fonts and fixture states Done, Active, Available, Locked and Failed and a selected path → evidence/tree-960.png
+- [x] 3.3 [evidence] Capture and inspect the Tree at 1,920 px in the other Ember theme with the same fixture coverage and the minimap → evidence/tree-1920.png
 
 ## Workflow follow-up
 
