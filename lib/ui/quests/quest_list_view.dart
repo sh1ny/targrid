@@ -333,13 +333,13 @@ class _ListControls extends StatelessWidget {
             child: _PickerLabel(session.map?.name ?? 'Any map'),
           ),
           FilterChip(
-            checkmarkColor: context.ember.inkSecondary,
+            checkmarkColor: context.ember.ink,
             label: const Text('Kappa only'),
             selected: session.kappaOnly,
             onSelected: session.setKappaOnly,
           ),
           FilterChip(
-            checkmarkColor: context.ember.inkSecondary,
+            checkmarkColor: context.ember.ink,
             label: const Text('By map'),
             selected: session.groupByMap,
             onSelected: session.setGroupByMap,
@@ -617,10 +617,11 @@ class _QuestListRowState extends State<_QuestListRow> {
                           children: [
                             if (entryWord != null)
                               Text(entryWord, style: EmberType.label),
-                            Text(
-                              questRecordedSummary(row),
-                              style: EmberType.label,
-                            ),
+                            if (row.recordedState != null || entryWord == null)
+                              Text(
+                                questRecordedSummary(row),
+                                style: EmberType.label,
+                              ),
                             Text(
                               trader?.name ?? 'Other trader',
                               style: EmberType.label.copyWith(

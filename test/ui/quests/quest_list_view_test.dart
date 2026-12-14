@@ -39,7 +39,12 @@ final _catalog = questSnapshot(
         TaskObjective(id: 'o', mapIds: ['woods'], optional: false),
       ],
     ),
-    listQuest('second', name: 'Second Fence pickup', trader: 'fence'),
+    listQuest(
+      'second',
+      name: 'Second Fence pickup',
+      trader: 'fence',
+      restartable: true,
+    ),
     listQuest('other', name: 'Unassigned quest', trader: 'unlisted'),
     listQuest('locked', name: 'Locked quest', level: 20),
   ],
@@ -199,8 +204,17 @@ void main() {
     );
   });
 
-  testWidgets('Availability without a recorded state', (tester) async {
-    await _mount(tester, QuestTestRig());
+  testWidgets('Available and locked rows omit only unrecorded state', (
+    tester,
+  ) async {
+    final h = QuestTestRig();
+    await _mount(tester, h);
+    await tester.runAsync(() => mark(h, 'second', ProgressTaskStatus.failed));
+    await tester.pumpAndSettle();
+    expect(
+      _in('quest-list-row-second', find.text('Failed · Set by hand')),
+      findsOneWidget,
+    );
     expect(
       _in('quest-list-row-available', _key('trader-badge-ring')),
       findsOneWidget,
@@ -209,10 +223,7 @@ void main() {
       _in('quest-list-row-available', find.text('Available')),
       findsOneWidget,
     );
-    expect(
-      _in('quest-list-row-available', find.text('Unknown')),
-      findsOneWidget,
-    );
+    expect(_in('quest-list-row-available', find.text('Unknown')), findsNothing);
     await tester.tap(_key('quest-list-status-locked'));
     await tester.pumpAndSettle();
     expect(
@@ -220,7 +231,7 @@ void main() {
       findsOneWidget,
     );
     expect(_in('quest-list-row-locked', find.text('Locked')), findsOneWidget);
-    expect(_in('quest-list-row-locked', find.text('Unknown')), findsOneWidget);
+    expect(_in('quest-list-row-locked', find.text('Unknown')), findsNothing);
   });
 
   testWidgets('List filters keep one row under its selected map', (

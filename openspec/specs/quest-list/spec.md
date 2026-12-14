@@ -20,7 +20,7 @@ List SHALL put each quest in one of Available now, Active, Locked and Done. It S
 
 #### Scenario: Missing record differs from unreadable progress
 - **WHEN** a readable snapshot has no state for a quest, including after a Clear
-- **THEN** the recorded state is Unknown and the entry gates decide whether the quest is Available now or Locked
+- **THEN** the inspector shows Unknown as the recorded state, and the entry gates decide whether the List row shows Available or Locked without repeating Unknown
 - **AND** without a readable current snapshot List treats every catalog quest as Locked with a reason, shows no old recorded states or sources, and makes no availability claim
 
 ### Requirement: Locked quests explain why
