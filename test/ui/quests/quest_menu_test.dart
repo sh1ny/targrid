@@ -95,7 +95,7 @@ void main() {
       findsOneWidget,
     );
     await rightClick(tester, node('q'));
-    expect(find.text('Finished · Set by hand'), findsOneWidget);
+    expect(find.text('Done · Set by hand'), findsOneWidget);
   });
 
   testWidgets('quest-tree: Clear and undo', (tester) async {
@@ -370,7 +370,7 @@ void main() {
       );
     });
     await tester.pumpAndSettle();
-    expect(find.text('Started · From game logs'), findsOneWidget);
+    expect(find.text('Active · From game logs'), findsOneWidget);
     expect(
       tester.widget<MenuItemButton>(_entry('Clear state')).onPressed,
       isNotNull,

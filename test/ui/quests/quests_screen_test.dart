@@ -99,15 +99,22 @@ void main() {
       );
       final inspector = find.byKey(const ValueKey('quest-inspector'));
       final ring = find.byKey(const ValueKey('trader-badge-ring'));
-      expect(find.descendant(of: inspector, matching: ring), findsNothing);
+      expect(find.descendant(of: inspector, matching: ring), findsOneWidget);
+      expect(
+        find.descendant(of: inspector, matching: find.text('Locked')),
+        findsOneWidget,
+      );
       final (state, word) = width == 1081
           ? (ProgressTaskStatus.failed, 'Failed')
-          : (ProgressTaskStatus.finished, 'Finished');
+          : (ProgressTaskStatus.finished, 'Done');
       await tester.runAsync(() => mark(h, 'quality', state));
       await tester.pumpAndSettle();
       expect(find.descendant(of: inspector, matching: ring), findsOneWidget);
       expect(
-        find.descendant(of: inspector, matching: find.text(word)),
+        find.descendant(
+          of: inspector,
+          matching: find.text('$word · Set by hand'),
+        ),
         findsWidgets,
       );
       await rightClick(tester, node('quality'));
@@ -631,7 +638,7 @@ void main() {
             of: row,
             matching: find.text(
               surface == 'selected quest' && word == 'Finished'
-                  ? 'Finished · Set by hand'
+                  ? 'Done · Set by hand'
                   : word,
             ),
           ),

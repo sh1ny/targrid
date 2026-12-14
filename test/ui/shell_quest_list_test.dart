@@ -1,0 +1,553 @@
+import 'dart:async';
+
+import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:targrid/domain/catalog.dart';
+import 'package:targrid/domain/local_progress.dart';
+import 'package:targrid/ui/quests/quests_screen.dart'
+    show QuestsScreen, QuestView;
+import 'package:targrid/ui/settings/settings_section.dart';
+import 'package:targrid_progress/targrid_progress.dart';
+
+import '../application/support/gated_database.dart';
+import '../support/m1_harness.dart';
+import '../support/m1_widget_harness.dart';
+import '../support/pump_async.dart';
+import '../support/quest_list_fixtures.dart';
+import '../support/quest_shell_fixture.dart';
+import '../support/quest_test_rig.dart';
+import 'quests/quest_widget_harness.dart';
+
+Finder _key(String value) => find.byKey(ValueKey(value));
+Finder _panel(Finder child) =>
+    find.descendant(of: _key('shell-inspector'), matching: child);
+Future<void> _tap(WidgetTester tester, String key) async {
+  await tester.tap(_key(key));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openListWithMaps(WidgetTester tester, M1Harness h) async {
+  await tester.runAsync(() => tester.tap(_key('nav-quests')));
+  await tester.pumpAndSettle();
+  final list = tester.widget<QuestsScreen>(find.byType(QuestsScreen)).list;
+  final maps = h.services.maps;
+  await tester.runAsync(
+    () => list.updateMapInventory(maps.pack, loading: maps.inventoryLoading),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('The inspector becomes an overlay', (tester) async {
+    final h = await pumpM1(tester, size: const Size(960, 720));
+    await installQuestCatalog(
+      tester,
+      h,
+      questSnapshot(
+        traders: traders,
+        tasks: [listQuest('q', name: 'Supply run')],
+      ),
+    );
+    await _tap(tester, 'nav-quests');
+    expect(_key('quest-list-scroll'), findsOneWidget);
+    expect(node('q'), findsNothing);
+    await _tap(tester, 'quest-list-row-q');
+    expect(_key('inspector-scrim'), findsOneWidget);
+    expect(_panel(find.text('Supply run')), findsOneWidget);
+    expect(_panel(find.text('State')), findsOneWidget);
+    expect(_panel(find.text('Unknown')), findsOneWidget);
+    expect(
+      FocusManager.instance.primaryFocus?.debugLabel,
+      isNot('Quest List row q'),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'Quest List row q');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(_panel(find.text('Supply run')), findsOneWidget);
+
+    final q = h.services.questTree;
+    await tester.runAsync(
+      () => q.setState(
+        'q',
+        ProgressTaskStatus.finished,
+        fence: q.progress.writeFence(),
+      ),
+    );
+    await pumpUntilComplete(tester, () => h.services.localProgress.settled);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(_key('inspector-scrim'), findsNothing);
+    expect(_key('quest-list-row-q'), findsNothing);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'Quest List');
+    expect(_key('quest-list-scroll'), findsOneWidget);
+    await _tap(tester, 'quest-list-status-done');
+    final row = _key('quest-list-row-q');
+    expect(
+      find.descendant(of: row, matching: find.text('Done · Set by hand')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row, matching: _key('trader-badge-ring')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Closing a compact inspector keeps a visible row in place', (
+    tester,
+  ) async {
+    final h = await pumpM1(tester, size: const Size(960, 720));
+    await installQuestCatalog(
+      tester,
+      h,
+      questSnapshot(
+        traders: traders,
+        tasks: [
+          for (var i = 0; i < 12; i++)
+            listQuest(
+              'row-$i',
+              name: 'Supply run ${i.toString().padLeft(2, '0')}',
+            ),
+        ],
+      ),
+    );
+    await _tap(tester, 'nav-quests');
+    final row = _key('quest-list-row-row-2');
+    final original = tester.getTopLeft(row);
+    await _tap(tester, 'quest-list-row-row-2');
+    expect(_key('inspector-scrim'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(
+      FocusManager.instance.primaryFocus?.debugLabel,
+      'Quest List row row-2',
+    );
+    expect(tester.getTopLeft(row), original);
+  });
+
+  testWidgets('Tree destinations work from List', (tester) async {
+    final h = await pumpM1(tester);
+    await installQuestCatalog(
+      tester,
+      h,
+      questSnapshot(
+        traders: traders,
+        tasks: [listQuest('q', name: 'Supply run')],
+      ),
+    );
+    await _tap(tester, 'nav-quests');
+    await _tap(tester, 'quest-list-row-q');
+    expect(h.services.questTree.selectedId, isNull);
+    await tester.tap(_panel(find.text('Open in Tree')));
+    await tester.pumpAndSettle();
+    expect(node('q').hitTestable(), findsOneWidget);
+    expect(h.services.questTree.selectedId, 'q');
+    await _tap(tester, 'quest-view-list');
+    expect(_panel(find.text('Supply run')), findsOneWidget);
+    expect(node('q'), findsNothing);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(node('q'), findsOneWidget);
+    expect(
+      tester.widget<TextField>(_key('quest-search')).focusNode!.hasPrimaryFocus,
+      isTrue,
+    );
+  });
+
+  testWidgets('Open List and return to the mounted Tree', (tester) async {
+    final h = await pumpM1(tester);
+    await installQuestCatalog(
+      tester,
+      h,
+      questSnapshot(
+        traders: traders,
+        tasks: [
+          for (var i = 0; i < 13; i++)
+            listQuest(
+              'chain-$i',
+              prerequisites: [if (i > 0) needs('chain-${i - 1}')],
+            ),
+        ],
+      ),
+    );
+    await _tap(tester, 'nav-quests');
+    expect(_key('quest-list-scroll'), findsOneWidget);
+    expect(_panel(find.text('No quest selected')), findsOneWidget);
+    expect(
+      _panel(find.text('Choose a quest in List to see its details.')),
+      findsOneWidget,
+    );
+    await chooseQuestView(tester, QuestView.tree);
+    expect(
+      _panel(
+        find.text(
+          'Choose a quest on the Tree to see its prerequisites and rewards.',
+        ),
+      ),
+      findsOneWidget,
+    );
+    h.services.questTree.openQuest('chain-12');
+    await tester.pumpAndSettle();
+    final selected = node('chain-12');
+    expect(selected.hitTestable(), findsOneWidget);
+    final position = tester.getTopLeft(selected);
+
+    await chooseQuestView(tester, QuestView.list);
+    expect(selected, findsNothing);
+    expect(_panel(find.text('No quest selected')), findsOneWidget);
+    await chooseQuestView(tester, QuestView.tree);
+    expect(h.services.questTree.selectedId, 'chain-12');
+    expect(tester.getTopLeft(selected), position);
+  });
+
+  testWidgets('Locked quest has the same reason in both views', (tester) async {
+    final h = await pumpM1(tester);
+    await installQuestCatalog(
+      tester,
+      h,
+      questSnapshot(
+        traders: [
+          CatalogTraderLevels(id: 'fence', name: 'Fence', levels: [0, 1, 2]),
+          CatalogTraderLevels(
+            id: 'therapist',
+            name: 'Therapist',
+            levels: [1, 2],
+          ),
+        ],
+        tasks: [
+          listQuest(
+            'locked',
+            name: 'Restricted delivery',
+            trader: 'fence',
+            restartable: true,
+            traderRequirements: const [
+              TraderRequirement(
+                traderId: 'therapist',
+                type: TraderRequirementType.level,
+                comparison: Comparison.atLeast,
+                value: 2,
+              ),
+              TraderRequirement(
+                traderId: 'fence',
+                type: TraderRequirementType.level,
+                comparison: Comparison.atLeast,
+                value: 2,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    final quests = h.services.questTree;
+    await tester.runAsync(() async {
+      await quests.setState(
+        'locked',
+        ProgressTaskStatus.failed,
+        fence: quests.progress.writeFence(),
+      );
+      await quests.progress.setLoyalty('fence', 0);
+    });
+    await pumpUntilComplete(tester, () => h.services.localProgress.settled);
+
+    await _tap(tester, 'nav-quests');
+    await _tap(tester, 'quest-list-status-locked');
+    const reason = 'Requires Fence loyalty at least 2. Your loyalty is 0.';
+    const unchecked =
+        'Needs Therapist loyalty at least 2. Your loyalty is unchecked.';
+    const state = 'Failed · Set by hand';
+    final row = _key('quest-list-row-locked');
+    expect(
+      find.descendant(of: row, matching: find.text(reason)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row, matching: find.text(state)),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row, matching: find.text(unchecked)),
+      findsNothing,
+    );
+    void expectDetails() {
+      final checkedText = _panel(find.text(reason));
+      final uncheckedText = _panel(find.text(unchecked));
+      expect(checkedText, findsOneWidget);
+      expect(uncheckedText, findsOneWidget);
+      expect(
+        tester.getTopLeft(checkedText).dy,
+        lessThan(tester.getTopLeft(uncheckedText).dy),
+      );
+      expect(_panel(find.text(state)), findsOneWidget);
+    }
+
+    await _tap(tester, 'quest-list-row-locked');
+    expectDetails();
+
+    await chooseQuestView(tester, QuestView.tree);
+    await rightClick(tester, node('locked'));
+    expect(find.byTooltip(reason), findsOneWidget);
+    expect(find.byTooltip(unchecked), findsNothing);
+    expect(find.text(state), findsNWidgets(2));
+    expectDetails();
+  });
+
+  testWidgets('A graph cannot be drawn', (tester) async {
+    final h = await pumpM1(tester);
+    await installQuestCatalog(
+      tester,
+      h,
+      questSnapshot(
+        traders: traders,
+        tasks: [
+          listQuest(
+            'q',
+            name: 'Readable quest',
+            prerequisites: [needs('missing')],
+          ),
+        ],
+      ),
+    );
+    await _tap(tester, 'nav-quests');
+    await _tap(tester, 'quest-list-status-locked');
+    await _tap(tester, 'quest-list-row-q');
+    expect(_panel(find.text('Readable quest')), findsOneWidget);
+    expect(
+      _panel(find.text('The path and unlocks cannot be drawn.')),
+      findsOneWidget,
+    );
+    expect(_panel(find.text('Open in Tree')), findsNothing);
+    final controls = _panel(find.byType(SegmentedButton<ProgressTaskStatus>));
+    expect(
+      tester
+          .widget<SegmentedButton<ProgressTaskStatus>>(controls)
+          .onSelectionChanged,
+      isNotNull,
+    );
+    final mark = _panel(find.text('Started'));
+    await tester.ensureVisible(mark);
+    await tester.runAsync(() => tester.tap(mark));
+    await pumpUntilComplete(tester, () => h.services.localProgress.settled);
+    await tester.pumpAndSettle();
+    expect(_panel(find.text('Active · Set by hand')), findsOneWidget);
+  });
+
+  testWidgets('Catalog with no quests when changing from List to Tree', (
+    tester,
+  ) async {
+    final h = await pumpM1(tester);
+    await installQuestCatalog(
+      tester,
+      h,
+      questSnapshot(tasks: const [], traders: traders),
+    );
+    await _tap(tester, 'nav-quests');
+    expect(find.text('No quest data for PvP yet'), findsOneWidget);
+    await _tap(tester, 'quest-view-tree');
+    expect(find.text('No quest data for PvP yet'), findsOneWidget);
+    await _tap(tester, 'quest-view-list');
+    await tester.tap(find.text('Open item data in Settings'));
+    await tester.pumpAndSettle();
+    expect(
+      _key('settings-title-${SettingsSection.itemData.name}'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Quest identities are ambiguous', (tester) async {
+    final h = await pumpM1(tester);
+    await installQuestCatalog(
+      tester,
+      h,
+      questSnapshot(
+        traders: traders,
+        tasks: [
+          listQuest('duplicate', name: 'One quest'),
+          listQuest('duplicate', name: 'Conflicting quest'),
+        ],
+      ),
+    );
+    await _tap(tester, 'nav-quests');
+    expect(find.text("Quest data can't be shown"), findsOneWidget);
+    expect(_key('quest-list-row-duplicate'), findsNothing);
+    expect(_key('quest-next-raid'), findsNothing);
+    await tester.tap(find.text('Open item data in Settings'));
+    await tester.pumpAndSettle();
+    expect(
+      _key('settings-title-${SettingsSection.itemData.name}'),
+      findsOneWidget,
+    );
+  });
+
+  for (final destination in ['stay', 'scanner', 'tree']) {
+    testWidgets(
+      'Picking a raid alternate after the popup closes ($destination)',
+      (tester) async {
+        final db = GatedDatabase(NativeDatabase.memory());
+        final h = await pumpM1(tester, database: db);
+        await installQuestCatalog(
+          tester,
+          h,
+          questSnapshot(
+            traders: traders,
+            tasks: [
+              for (final (id, map) in [
+                ('one', 'woods'),
+                ('two', 'woods'),
+                ('three', 'customs'),
+              ])
+                listQuest(
+                  id,
+                  objectives: [
+                    TaskObjective(
+                      id: '$id-work',
+                      optional: false,
+                      mapIds: [map],
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        );
+        await _openListWithMaps(tester, h);
+        await tester.tap(find.byTooltip('Other ideas'));
+        await tester.pumpAndSettle();
+        final option = find.textContaining('Customs ·').hitTestable();
+        final gate = db.saveGate = Completer<void>();
+        try {
+          await tester.tap(option);
+          await pumpUntilComplete(tester, () => db.saveEntered.future);
+          await tester.pumpAndSettle();
+          expect(option, findsNothing);
+          switch (destination) {
+            case 'scanner':
+              await _tap(tester, 'nav-scanner');
+            case 'tree':
+              await chooseQuestView(tester, QuestView.tree);
+              expect(node('three'), findsOneWidget);
+            case 'stay':
+              expect(_key('quest-list-scroll'), findsOneWidget);
+          }
+        } finally {
+          gate.complete();
+        }
+        await pumpUntilComplete(
+          tester,
+          () => h.services.settings.writesSettled,
+        );
+        await tester.pumpAndSettle();
+        expect(h.services.settings.settings.selectedMap, 'customs');
+        expect(_key('quest-list-scroll'), findsNothing);
+        expect(
+          find.byKey(const PageStorageKey('map')),
+          destination == 'stay' ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.byKey(const PageStorageKey('scanner')),
+          destination == 'scanner' ? findsOneWidget : findsNothing,
+        );
+        expect(
+          node('three'),
+          destination == 'tree' ? findsOneWidget : findsNothing,
+        );
+      },
+    );
+  }
+
+  for (final entry in ['row', 'inspector', 'Next raid']) {
+    testWidgets('Map action with no marker on the destination ($entry)', (
+      tester,
+    ) async {
+      final h = await pumpM1(tester);
+      await installQuestCatalog(
+        tester,
+        h,
+        questSnapshot(
+          traders: traders,
+          tasks: [
+            listQuest(
+              'q',
+              name: 'Unpinned work',
+              objectives: [
+                TaskObjective(id: 'work', optional: false, mapIds: ['woods']),
+              ],
+            ),
+          ],
+        ),
+      );
+      await _openListWithMaps(tester, h);
+      if (entry == 'inspector') await _tap(tester, 'quest-list-row-q');
+      final button = entry == 'inspector'
+          ? _panel(_key('quest-inspector-map'))
+          : find.descendant(
+              of: _key(entry == 'row' ? 'quest-list-row-q' : 'quest-next-raid'),
+              matching: find.widgetWithText(TextButton, 'Map'),
+            );
+      expect(h.services.maps.selectedMapId, isNot('woods'));
+      await tester.runAsync(() => tester.tap(button));
+      await pumpUntilComplete(tester, () => h.services.settings.writesSettled);
+      await tester.pumpAndSettle();
+      expect(h.services.maps.selectedMapId, 'woods');
+      expect(h.services.maps.selection, isNull);
+      expect(_key('quest-list-scroll'), findsNothing);
+    });
+  }
+
+  testWidgets('Mode switches while catalog or progress reads are pending', (
+    tester,
+  ) async {
+    final store = QuestWidgetDatabase();
+    final h = await pumpM1(tester, database: store);
+    await installQuestCatalog(
+      tester,
+      h,
+      questSnapshot(
+        mode: GameMode.pve,
+        traders: traders,
+        tasks: [listQuest('new', name: 'New mode')],
+      ),
+    );
+    await tester.runAsync(() => h.recordPlayerLevel(1));
+    await installQuestCatalog(
+      tester,
+      h,
+      questSnapshot(
+        traders: traders,
+        tasks: [listQuest('old', name: 'Old mode')],
+      ),
+    );
+    await _tap(tester, 'nav-quests');
+    expect(_key('quest-list-row-old'), findsOneWidget);
+    final gate = QuestIoGate();
+    store.nextRead = gate;
+    try {
+      expect(
+        await tester.runAsync(() => h.services.setMode(GameMode.pve)),
+        isTrue,
+      );
+      await pumpUntilComplete(tester, () => gate.entered);
+      await tester.pump();
+      expect(_key('quest-list-row-old'), findsNothing);
+      expect(_key('quest-list-row-new'), findsNothing);
+      expect(
+        find.descendant(
+          of: _key('quest-next-raid-status'),
+          matching: find.text('Checking progress'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Available now · Unknown'), findsOneWidget);
+      expect(find.text('No quests match these filters'), findsNothing);
+      await _tap(tester, 'quest-list-status-locked');
+      expect(_key('quest-list-row-new'), findsOneWidget);
+    } finally {
+      gate.release();
+    }
+    await pumpUntilComplete(tester, () => h.services.localProgress.settled);
+  });
+}

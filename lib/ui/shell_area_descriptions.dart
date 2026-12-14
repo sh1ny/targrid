@@ -161,10 +161,12 @@ Widget _scannerContent(_BlackgridShellState shell) => ScannerScreen(
 Widget _questsContent(_BlackgridShellState shell) => QuestsScreen(
   key: shell._questScreen,
   controller: shell.widget.services.questTree,
+  list: shell._questList,
   pictures: shell.widget.services.pictures,
   view: shell._questView,
   onRequestView: shell._selectQuestView,
   onOpenItemData: () => shell._openSettings(section: SettingsSection.itemData),
+  onOpenMap: (map) => unawaited(shell._openPreparedMap(map)),
   onShowDetails: shell._showQuestDetails,
 );
 
@@ -198,11 +200,14 @@ Widget _questsPanel(
 ) => Material(
   color: context.ember.panel,
   child: QuestInspector(
-    controller: shell.widget.services.questTree,
+    session: shell._questList,
+    view: shell._questView,
     pictures: shell.widget.services.pictures,
+    onOpenMap: (map) => unawaited(shell._openPreparedMap(map)),
     onOpenQuest: (id) {
       if (covered) shell._setInspectorOpen(false);
       shell._questScreen.currentState?.openQuest(id);
+      if (covered) shell._restoreFocus(null, quest: id);
     },
   ),
 );

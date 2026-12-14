@@ -12,6 +12,18 @@ enum AvailabilityStatus {
   locked,
 }
 
+/// Whether the quest's availability gates allow it to be pursued now.
+enum QuestFinishNow {
+  /// The quest is started or its start gates are known to pass.
+  finishable,
+
+  /// A checked reason blocks taking the quest.
+  blocked,
+
+  /// The rules lack a fact needed to confirm that the quest can be taken.
+  unchecked,
+}
+
 /// An immutable task result with checked and unchecked reasons.
 final class TaskAvailability {
   /// Creates a result, snapshotting both reason collections.
@@ -38,6 +50,14 @@ final class TaskAvailability {
 
   /// Reasons that could not be evaluated from known input facts.
   final List<UncheckedReason> unchecked;
+
+  /// Whether gate readiness is confirmed, independent of objectives or inventory.
+  QuestFinishNow get finishNow {
+    if (checked.isNotEmpty) return QuestFinishNow.blocked;
+    return status == AvailabilityStatus.available && unchecked.isEmpty
+        ? QuestFinishNow.finishable
+        : QuestFinishNow.unchecked;
+  }
 
   @override
   bool operator ==(Object other) =>

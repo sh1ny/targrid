@@ -9,6 +9,7 @@ import '../domain/number_text.dart';
 import 'catalog_controller.dart';
 import 'local_progress_access.dart';
 import 'manual_progress_controller.dart';
+import 'quest_state_projection.dart';
 import 'quest_view_input.dart';
 
 /// Whether the Quests area has a graph to display.
@@ -164,10 +165,14 @@ final class QuestTreeController extends ChangeNotifier {
   QuestAreaState _areaState = const QuestNoMode();
   String? _graphError;
   QuestUnlockPath? _path;
+  (String, QuestUnlockPath)? _detailsPath;
   Set<String> _pathIds = const {};
   Map<String, QuestRewardMatch> _matches = const {};
   Map<String?, List<QuestRewardMatch>> _matchesByTrader = const {};
   QuestScrollRequest? _scrollRequest;
+  (ProgressCatalog?, WriteScope, Map<ProgressTarget, ProgressEvent>?, String?)?
+  _projectedInput;
+  QuestStateProjection? _questStates;
 
   /// The effective game mode in the area.
   GameMode get mode => _mode;
@@ -208,6 +213,18 @@ final class QuestTreeController extends ChangeNotifier {
 
   /// The full known path into the selected quest, across all traders.
   QuestUnlockPath? get unlockPath => _path;
+
+  /// Returns a path for a List selection without changing Tree's selection.
+  QuestUnlockPath? unlockPathFor(String id) {
+    final graph = _graph;
+    if (graph == null) return null;
+    if (id == selectedId) return _path;
+    final cached = _detailsPath;
+    if (cached != null && cached.$1 == id) return cached.$2;
+    final next = graph.unlockPath(id);
+    if (next != null) _detailsPath = (id, next);
+    return next;
+  }
 
   /// The reward item being filtered, if any.
   String? get rewardItemId => _session?.reward;
@@ -381,6 +398,41 @@ final class QuestTreeController extends ChangeNotifier {
     );
   }
 
+  /// The state and gate reasons for quests in the current effective catalog.
+  QuestStateProjection? get questStates {
+    final winners = _projectionCurrent ? progress.winners : null;
+    final unavailable = winners != null
+        ? null
+        : progress.progressUnavailableReason ?? 'Quest progress is updating.';
+    final input = (_source, _writeScope, winners, unavailable);
+    if (_projectedInput != input) {
+      _projectedInput = input;
+      final catalog = _source;
+      _questStates = catalog == null
+          ? null
+          : QuestStateProjection.build(
+              catalog: catalog,
+              mode: _mode,
+              winners: winners,
+              unavailableReason: unavailable,
+            );
+    }
+    return _questStates;
+  }
+
+  /// The shared quest readout and whether its state can be edited now.
+  QuestStateDetails? questState(String id) {
+    final state = questStates?.byId[id];
+    if (state == null) return null;
+    return (
+      state: state,
+      editDisabledReason:
+          progress.disabledReason ??
+          (!_projectionCurrent ? 'Progress is updating.' : null) ??
+          (saving(id) ? 'Saving…' : null),
+    );
+  }
+
   /// Reads a recorded state only from a current progress projection.
   ProgressTaskStatus? recordedState(String id) => _projectionCurrent
       ? switch (progress.value(_target(id))) {
@@ -388,10 +440,6 @@ final class QuestTreeController extends ChangeNotifier {
           _ => null,
         }
       : null;
-
-  /// Returns the source label of a known state.
-  String? sourceLabel(String id) =>
-      _projectionCurrent ? progress.sourceLabel(_target(id)) : null;
 
   /// Whether a progress edit for this quest is still running.
   bool saving(String id) => progress.pending(_target(id));
@@ -438,7 +486,7 @@ final class QuestTreeController extends ChangeNotifier {
     ProgressWriteFence fence, {
     required bool retry,
   }) async {
-    final quest = task(id);
+    final quest = _editableCatalogTask(id);
     if (quest == null) return null;
     final outcome = await progress.setTaskState(
       id,
@@ -466,7 +514,7 @@ final class QuestTreeController extends ChangeNotifier {
 
   /// Compensates or reapplies the exact manual record the control displayed.
   Future<QuestEditNotice?> undoOrRedo(String id, ShownChange shown) async {
-    final quest = task(id);
+    final quest = _editableCatalogTask(id);
     if (quest == null) return null;
     final outcome = await progress.undoOrRedo(_target(id), shown: shown);
     if (_disposed) return null;
@@ -481,6 +529,14 @@ final class QuestTreeController extends ChangeNotifier {
         break;
     }
     return null;
+  }
+
+  CatalogTask? _editableCatalogTask(String id) {
+    final source = _source;
+    if (source == null || source.tasks.length != source.tasksById.length) {
+      return null;
+    }
+    return source.tasksById[id];
   }
 
   void _clearFailure(String id, ProgressScope scope, int epoch) {
@@ -534,6 +590,7 @@ final class QuestTreeController extends ChangeNotifier {
 
   void _rebuild(ProgressCatalog? source) {
     _graph = null;
+    _detailsPath = null;
     _graphError = null;
     _rewards = null;
     _rewardItemIds = const {};

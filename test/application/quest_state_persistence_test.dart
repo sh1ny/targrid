@@ -54,7 +54,7 @@ void main() {
     await h.start(_snapshot, attach: true);
     expect(h.manual.scope, oldScope);
     expect(h.quests.recordedState(_quest), ProgressTaskStatus.started);
-    expect(h.quests.sourceLabel(_quest), 'Set by hand');
+    expect(h.quests.questStates!.byId[_quest]!.source, ProgressSource.manual);
   });
 
   test('quest-tree: Newer log record wins', () async {
@@ -68,7 +68,7 @@ void main() {
     await h.when(
       () => h.quests.recordedState(_quest) == ProgressTaskStatus.failed,
     );
-    expect(h.quests.sourceLabel(_quest), 'From game logs');
+    expect(h.quests.questStates!.byId[_quest]!.source, ProgressSource.log);
   });
 
   test('quest-tree: Older log record loses', () async {
@@ -93,6 +93,6 @@ void main() {
     h = open();
     await h.start(_snapshot, attach: true);
     expect(h.quests.recordedState(_quest), ProgressTaskStatus.started);
-    expect(h.quests.sourceLabel(_quest), 'Set by hand');
+    expect(h.quests.questStates!.byId[_quest]!.source, ProgressSource.manual);
   });
 }

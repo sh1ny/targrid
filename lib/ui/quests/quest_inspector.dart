@@ -1,7 +1,10 @@
 import 'package:targrid_progress/targrid_progress.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import '../../application/picture_cache.dart';
+import '../../application/quest_list_session.dart';
+import '../../application/quest_state_projection.dart';
 import '../../application/quest_tree_controller.dart';
 import '../../domain/local_progress.dart';
 import '../../domain/number_text.dart';
@@ -11,21 +14,30 @@ import '../ember/theme_access.dart';
 import '../ember/view_states.dart';
 import '../labels.dart';
 import '../trader_badge.dart';
+import 'quest_availability_text.dart';
 import 'quest_edit_feedback.dart';
 import 'quest_visuals.dart';
+import 'quests_screen.dart' show QuestView;
 
 /// The Quests area's selection or reward-filter details.
 class QuestInspector extends StatelessWidget {
   /// Creates the panel over the screen's shared controller.
   const QuestInspector({
     super.key,
-    required this.controller,
+    required this.session,
+    required this.view,
     required this.onOpenQuest,
+    required this.onOpenMap,
     this.pictures,
   });
 
-  /// Owns the selected quest, filter and progress projection.
-  final QuestTreeController controller;
+  /// The source of List selection and the shared quest state.
+  final QuestListSession session;
+
+  /// The visible Quests view, which determines the inspector's selection.
+  final ValueListenable<QuestView> view;
+
+  QuestTreeController get _controller => session.quests;
 
   /// The shared cache for shown trader portraits.
   final PictureCache? pictures;
@@ -33,41 +45,75 @@ class QuestInspector extends StatelessWidget {
   /// Shows Tree and reveals the requested quest.
   final ValueChanged<String> onOpenQuest;
 
+  /// Opens the resolved destination without targeting a quest marker.
+  final ValueChanged<String> onOpenMap;
+
   @override
   Widget build(BuildContext context) => TraderPortraitViewport(
     child: ListenableBuilder(
-      listenable: controller,
+      listenable: Listenable.merge([session, view]),
       builder: (context, _) {
+        final controller = _controller;
+        final forList = view.value == QuestView.list;
         final selected = controller.selectedId;
-        final task = selected == null ? null : controller.task(selected);
-        final item = controller.rewardItemId;
-        return SingleChildScrollView(
-          key: const ValueKey('quest-inspector'),
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: switch ((task, item)) {
-              (final CatalogTask task, _) => _details(context, task),
-              (_, final String item) => _rewardDetails(item),
-              _ => const [
-                EmberEmptyState(
-                  panel: true,
-                  icon: Icons.account_tree_outlined,
-                  title: 'No quest selected',
-                  instruction: 'Choose a quest on the Tree to see its prerequisites and rewards.',
+        final task = forList
+            ? session.selection?.task
+            : selected == null
+            ? null
+            : controller.task(selected);
+        final item = forList ? null : controller.rewardItemId;
+        return KeyedSubtree(
+          key: ValueKey((controller.mode, forList, task?.id, item)),
+          child: SingleChildScrollView(
+            key: const ValueKey('quest-inspector'),
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: switch ((task, item)) {
+                (final CatalogTask task, _) => _details(
+                  context,
+                  task,
+                  forList: forList,
                 ),
-              ],
-            },
+                (_, final String item) => _rewardDetails(item),
+                _ => [
+                  EmberEmptyState(
+                    panel: true,
+                    icon: Icons.account_tree_outlined,
+                    title: 'No quest selected',
+                    instruction: forList
+                        ? 'Choose a quest in List to see its details.'
+                        : 'Choose a quest on the Tree to see its prerequisites and rewards.',
+                  ),
+                ],
+              },
+            ),
           ),
         );
       },
     ),
   );
 
-  List<Widget> _details(BuildContext context, CatalogTask task) {
-    final q = controller;
-    final trader = q.owningTrader(task);
+  List<Widget> _details(
+    BuildContext context,
+    CatalogTask task, {
+    required bool forList,
+  }) {
+    final q = _controller;
+    final details = q.questState(task.id)!;
+    final state = details.state;
+    final trader = q.questStates!.traders[task.traderId];
+    final path = forList ? q.unlockPathFor(task.id) : q.unlockPath;
+    final map = session.plan
+        ?.placement(task.id, filteredMap: forList ? session.map : null)
+        .map;
     return [
+      QuestCatalogPicture(
+        key: const ValueKey('quest-inspector-picture'),
+        task: task,
+        cache: pictures,
+      ),
+      const SizedBox(height: 8),
       Text(task.name, style: EmberType.title),
       const SizedBox(height: 4),
       if (trader == null)
@@ -78,19 +124,34 @@ class QuestInspector extends StatelessWidget {
           children: [
             TraderBadge(
               name: trader.name,
-              trader: q.catalogTrader(trader.id),
+              trader: trader,
               cache: pictures,
-              state: q.recordedState(task.id),
+              state: state.displayState,
             ),
-            Flexible(child: _Note(trader.name)),
+            Flexible(
+              child: _Note(switch (state.loyalty?.currentLevel) {
+                final level? =>
+                  '${trader.name} · Loyalty level ${formatCount(level)}',
+                null => trader.name,
+              }),
+            ),
           ],
         ),
-      if (trader != null && q.view!.isExternal(task.id))
+      if (state.loyalty?.next case final next?)
+        _Note(
+          'Loyalty level ${formatCount(next.level)} needs '
+          'player level ${next.playerLevel == null ? 'unknown' : formatCount(next.playerLevel!)} '
+          'and standing ${next.uncheckedStanding?.toStringAsFixed(2) ?? 'unknown'} (unchecked).',
+        ),
+      if (forList && path != null ||
+          !forList && trader != null && q.view!.isExternal(task.id))
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton(
             onPressed: () => onOpenQuest(task.id),
-            child: Text("Open in ${trader.name}'s quests"),
+            child: Text(
+              forList ? 'Open in Tree' : "Open in ${trader!.name}'s quests",
+            ),
           ),
         ),
       const SizedBox(height: 8),
@@ -98,22 +159,31 @@ class QuestInspector extends StatelessWidget {
         spacing: 6,
         runSpacing: 4,
         children: [
-          _Flag('Kappa', task.kappaRequired),
-          _Flag(
-            'Lightkeeper',
-            q.progress.progressCatalog?.hasLightkeeperRequirements == true
-                ? task.lightkeeperRequired
-                : null,
-          ),
+          _Flag('Kappa', state.kappa),
+          _Flag('Lightkeeper', state.lightkeeper),
+          if (map != null)
+            OutlinedButton(
+              key: const ValueKey('quest-inspector-map'),
+              onPressed: () => onOpenMap(map.id),
+              child: Text('Map · ${map.name}'),
+            ),
         ],
       ),
+      if (task.objectives.isNotEmpty) _objectives(task, q.questStates!),
       _Section(
         'State',
         key: const ValueKey('quest-inspector-state'),
-        children: [_StateControls(q, task.id)],
+        children: [_StateControls(q, details)],
       ),
-      _path(context, task),
-      _unlocks(task),
+      if (path == null)
+        const _Section(
+          'Unlock path',
+          children: [_Note('The path and unlocks cannot be drawn.')],
+        )
+      else ...[
+        _path(context, task, path, forList: forList),
+        _unlocks(task),
+      ],
       _Section(
         'Rewards',
         children: [
@@ -135,11 +205,81 @@ class QuestInspector extends StatelessWidget {
     ];
   }
 
-  Widget _path(BuildContext context, CatalogTask selected) {
-    final q = controller;
-    final path = q.unlockPath!;
+  Widget _objectives(CatalogTask task, QuestStateProjection projection) {
+    final rows = <Widget>[];
+    final summary = projection.objectiveSummary(task);
+    for (final objective in task.objectives) {
+      final readout = projection.objectiveProgress(objective);
+      rows.add(
+        Padding(
+          key: ValueKey('quest-inspector-objective-${objective.id}'),
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
+            children: [
+              Icon(
+                readout.done == true
+                    ? Icons.check_circle_outline
+                    : Icons.radio_button_unchecked,
+                size: 16,
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 3,
+                  children: [
+                    Text(
+                      objective.description ??
+                          'Objective description not known',
+                      style: EmberType.body,
+                    ),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        if ((readout.count, readout.target) case (
+                          final count?,
+                          final target?,
+                        ))
+                          _Note(
+                            '${formatCount(count)} of ${formatCount(target)}',
+                          ),
+                        if (readout.done == true)
+                          const _Note('Complete')
+                        else if (readout.done == null)
+                          const _Note('Unknown')
+                        else if (readout.count == null)
+                          const _Note('Incomplete'),
+                        if (objective.optional == true) const _Note('Optional'),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return _Section(
+      'Objectives',
+      synopsis: summary == null
+          ? null
+          : '${formatCount(summary.done)} of ${formatCount(summary.total)} listed objectives complete',
+      children: rows,
+    );
+  }
+
+  Widget _path(
+    BuildContext context,
+    CatalogTask selected,
+    QuestUnlockPath path, {
+    required bool forList,
+  }) {
+    final q = _controller;
     final ids = path.taskIds;
     final checked = path.uncheckedTaskIds;
+    final occursOnPath = forList ? {selected.id, ...ids}.contains : q.onPath;
     return _Section(
       'Unlock path',
       synopsis: ids.isEmpty
@@ -152,7 +292,8 @@ class QuestInspector extends StatelessWidget {
                 ? 'Nothing; this quest has no prerequisite'
                 : "This quest's prerequisites are not known.",
           ),
-        for (final id in ids) _pathRow(q.task(id)!, selected),
+        for (final id in ids)
+          _pathRow(q.task(id)!, selected, occursOnPath, forList: forList),
         if (ids.isNotEmpty && checked.isNotEmpty)
           CustomPaint(
             painter: QuestBorder(
@@ -171,14 +312,21 @@ class QuestInspector extends StatelessWidget {
     );
   }
 
-  Widget _pathRow(CatalogTask task, CatalogTask selected) {
-    final q = controller;
+  Widget _pathRow(
+    CatalogTask task,
+    CatalogTask selected,
+    bool Function(String) occursOnPath, {
+    required bool forList,
+  }) {
+    final q = _controller;
     final trader = q.owningTrader(task);
-    final elsewhere = !q.view!.contains(task.id);
+    final elsewhere = forList
+        ? trader?.id != q.owningTrader(selected)?.id
+        : !q.view!.contains(task.id);
     final label = trader?.name ?? 'Other trader';
     final requirements = <(String, String?)>[
       for (final link in q.directUnlocks(task.id))
-        if (q.onPath(link.dependentTaskId))
+        if (occursOnPath(link.dependentTaskId))
           (
             q.task(link.dependentTaskId)!.name,
             _statuses(link.requirement.statuses),
@@ -209,7 +357,7 @@ class QuestInspector extends StatelessWidget {
   }
 
   Widget _unlocks(CatalogTask selected) {
-    final q = controller;
+    final q = _controller;
     final unlocks = q.directUnlocks(selected.id);
     return _Section(
       'Unlocks',
@@ -229,15 +377,15 @@ class QuestInspector extends StatelessWidget {
       _QuestRow(
         name: task.name,
         contextLabel: task.traderId != selected.traderId
-            ? controller.owningTrader(task)?.name ?? 'Other trader'
+            ? _controller.owningTrader(task)?.name ?? 'Other trader'
             : null,
-        state: controller.recordedState(task.id),
+        state: _controller.recordedState(task.id),
         detail: statuses == null ? 'status not known' : 'needs it $statuses',
         onPressed: () => onOpenQuest(task.id),
       );
 
   List<Widget> _rewardDetails(String item) {
-    final q = controller;
+    final q = _controller;
     return [
       Text(q.itemName(item), style: EmberType.title),
       const SizedBox(height: 4),
@@ -295,36 +443,40 @@ String _quantity(int? quantity) =>
     quantity == null ? 'amount unknown' : '×${formatCount(quantity)}';
 
 class _StateControls extends StatelessWidget {
-  const _StateControls(this.controller, this.id);
+  const _StateControls(this.controller, this.details);
 
   final QuestTreeController controller;
-  final String id;
+  final QuestStateDetails details;
 
   @override
   Widget build(BuildContext context) {
     final q = controller;
     final colors = context.ember;
-    final state = q.recordedState(id);
-    final source = q.sourceLabel(id);
+    final readout = details.state;
+    final id = readout.task.id;
+    final state = readout.recordedState;
     final fence = q.progress.writeFence();
     final shown = q.shownChange(id, fence);
-    final disabled = questEditDisabledReason(q, id);
+    final disabled = details.editDisabledReason;
     final failure = q.saveFailure(id);
     final stone = TextStyle(color: colors.inkSecondary);
     final selected = state == null ? const <ProgressTaskStatus>{} : {state};
-    final word = questStateWord(state);
+    final entryWord = questEntryWord(readout);
     void mark(ProgressTaskStatus? value) =>
         showQuestEditResult(context, q, q.setState(id, value, fence: fence));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (entryWord != null) Text(entryWord, style: EmberType.control),
+        for (final reason in questLockReasons(q.questStates!, readout))
+          _Note(reason),
         Row(
           children: [
             QuestStateGlyph(state),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
-                source == null ? word : '$word · $source',
+                questRecordedSummary(readout),
                 style: EmberType.control,
               ),
             ),
@@ -497,24 +649,24 @@ class _Phase extends StatelessWidget {
 }
 
 class _Flag extends StatelessWidget {
-  const _Flag(this.name, this.required);
+  const _Flag(this.name, this.membership);
 
   final String name;
-  final bool? required;
+  final QuestGoalMembership membership;
 
   @override
   Widget build(BuildContext context) {
     final color = context.ember;
-    final description = switch (required) {
-      true => 'required',
-      false => 'not required',
-      null => 'not checked',
+    final description = switch (membership) {
+      QuestGoalMembership.required => 'required',
+      QuestGoalMembership.notRequired => 'not required',
+      QuestGoalMembership.unchecked => 'not checked',
     };
     return CustomPaint(
       painter: QuestBorder(
         color: color.hairlineStrong,
         radius: EmberRadius.s,
-        dashed: required == null,
+        dashed: membership == QuestGoalMembership.unchecked,
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),

@@ -16,7 +16,7 @@ A change that names a GitHub issue resolves it through its PR: the PR descriptio
 
 ## Now: M14 - quests in the new frame
 
-The Quests area answers "what can I do now, and where". A list comes first, the tree is the second view, and progress is the third. Quest rows carry trader portraits and quest pictures.
+The Quests area answers "what can I do now, and where". List comes first, Tree is second and Progress is third. List rows show trader portraits. Quest pictures appear only in the inspector.
 
 Promoted to Now at the M13 close on 2026-12-11; the owner confirmed the exit criteria as written the same day.
 

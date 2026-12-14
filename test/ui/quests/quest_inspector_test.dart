@@ -56,7 +56,7 @@ void main() {
       'Mechanic',
       'Kappa: required',
       'Lightkeeper: not required',
-      'Started · Set by hand',
+      'Active · Set by hand',
       'Clear',
       'Undo last change',
       '12 known quests before this one',
@@ -264,9 +264,11 @@ void main() {
     h.quests.chooseQuest('chosen');
     await pumpQuests(tester, h.quests, inspector: true);
     expect(node('earliest'), findsNothing);
-    await tester.tap(
-      find.byKey(const ValueKey('quest-inspector-path-earliest')),
+    final earliest = find.byKey(
+      const ValueKey('quest-inspector-path-earliest'),
     );
+    await tester.ensureVisible(earliest);
+    await tester.tap(earliest);
     await tester.pumpAndSettle();
     expect(node('earliest').hitTestable(), findsOneWidget);
     expect(h.quests.selectedId, 'earliest');

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:targrid/application/quest_list_session.dart';
 import 'package:targrid/application/quest_tree_controller.dart';
 import 'package:targrid/data/database.dart';
 import 'package:targrid/domain/catalog.dart';
@@ -70,7 +71,9 @@ Future<void> pumpQuests(
   ValueChanged<String>? onShowDetails,
 }) async {
   final view = ValueNotifier(QuestView.tree);
+  final list = QuestListSession(quests: controller);
   addTearDown(view.dispose);
+  addTearDown(list.dispose);
   await tester.pumpWidget(
     MaterialApp(
       theme: blackgridTheme(brightness),
@@ -90,8 +93,10 @@ Future<void> pumpQuests(
                   Expanded(
                     child: QuestsScreen(
                       controller: controller,
+                      list: list,
                       pictures: pictures,
                       view: view,
+                      onOpenMap: (_) {},
                       onRequestView: (choice) => view.value = choice,
                       onOpenItemData: onOpenItemData ?? () {},
                       onShowDetails: onShowDetails ?? (_) {},
@@ -104,9 +109,11 @@ Future<void> pumpQuests(
               SizedBox(
                 width: 350,
                 child: QuestInspector(
-                  controller: controller,
+                  session: list,
+                  view: view,
                   pictures: pictures,
                   onOpenQuest: controller.openQuest,
+                  onOpenMap: (_) {},
                 ),
               ),
           ],
@@ -114,6 +121,19 @@ Future<void> pumpQuests(
       ),
     ),
   );
+}
+
+/// Selects a Quests view through its tab or the compact top-bar menu.
+Future<void> chooseQuestView(WidgetTester tester, QuestView view) async {
+  final tab = find.byKey(ValueKey('quest-view-${view.name}'));
+  if (tab.evaluate().isNotEmpty) {
+    await tester.tap(tab);
+  } else {
+    await tester.tap(find.byKey(const ValueKey('quest-view-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(view.label).hitTestable());
+  }
+  await tester.pumpAndSettle();
 }
 
 Future<void> rightClick(WidgetTester tester, Finder target) async {

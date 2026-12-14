@@ -187,7 +187,7 @@ void main() {
     final menu = key('quest-view-menu');
     Finder menuLabel(String label) =>
         find.descendant(of: menu, matching: find.text(label));
-    expect(menuLabel('Tree'), findsOneWidget);
+    expect(menuLabel('List'), findsOneWidget);
     await tester.tap(menu);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Progress').hitTestable());
@@ -492,13 +492,15 @@ void main() {
       final focused = FocusManager.instance.primaryFocus!;
       expect(focused.debugLabel, 'Settings');
       await press(tester, LogicalKeyboardKey.tab);
-      expect(FocusManager.instance.primaryFocus, isNot(same(focused)));
-      expect(
-        FocusManager.instance.primaryFocus?.context
-            ?.findAncestorWidgetOfExactType<Scrollable>()
-            ?.axisDirection,
-        isNot(AxisDirection.down),
-      );
+      final next = FocusManager.instance.primaryFocus!;
+      expect(next, isNot(same(focused)));
+      final rail = tester.element(key('shell-rail'));
+      var stillInRail = false;
+      next.context!.visitAncestorElements((ancestor) {
+        stillInRail = identical(ancestor, rail);
+        return !stillInRail;
+      });
+      expect(stillInRail, isFalse);
     },
   );
 

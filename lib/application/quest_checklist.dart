@@ -17,6 +17,36 @@ ProgressTarget objectiveCompleteRegister(String objectiveId) => ProgressTarget(
   field: ProgressField.complete,
 );
 
+/// Recorded objective completion and count, with a known counter target.
+typedef QuestObjectiveReadout = ({bool? done, int? count, int? target});
+
+/// Reads the objective registers without turning missing values into zero.
+QuestObjectiveReadout readQuestObjective(
+  TaskObjective objective,
+  Map<ProgressTarget, ProgressEvent>? winners,
+) {
+  final target = objectiveCounterTarget(objective);
+  final count = target == null || winners == null
+      ? null
+      : _recordedCount(winners, objective.id);
+  final complete =
+      switch (winners?[objectiveCompleteRegister(objective.id)]?.value) {
+        ProgressBoolean(:final value) => value,
+        _ => null,
+      };
+  return (
+    target: target,
+    count: count,
+    done: complete == null && count == null
+        ? null
+        : objectiveDone(
+            objective,
+            complete: complete ?? false,
+            count: count ?? 0,
+          ),
+  );
+}
+
 /// A task named only by its identity and display name.
 final class QuestTaskRef {
   /// Creates a task reference.
@@ -146,14 +176,10 @@ bool _isStarted(Map<ProgressTarget, ProgressEvent> winners, String taskId) =>
         ?.value ==
     const ProgressTaskState(ProgressTaskStatus.started);
 
-bool _completed(Map<ProgressTarget, ProgressEvent> winners, String id) =>
-    winners[objectiveCompleteRegister(id)]?.value ==
-    const ProgressBoolean(true);
-
-int _recordedCount(Map<ProgressTarget, ProgressEvent> winners, String id) =>
+int? _recordedCount(Map<ProgressTarget, ProgressEvent> winners, String id) =>
     switch (winners[objectiveCountRegister(id)]?.value) {
       ProgressInteger(:final value) => value,
-      _ => 0,
+      _ => null,
     };
 
 /// Derives the map checklist from the mode's catalog and winners.
@@ -239,20 +265,15 @@ QuestObjective _objectiveRow(
   Map<ProgressTarget, ProgressEvent> winners,
   List<QuestTaskRef>? listing,
 ) {
-  final target = objectiveCounterTarget(objective);
-  final count = target == null ? 0 : _recordedCount(winners, objective.id);
+  final readout = readQuestObjective(objective, winners);
   return QuestObjective(
     id: objective.id,
     description:
         objective.description ?? objective.rawType ?? objective.type.name,
     optional: objective.optional ?? false,
-    target: target,
-    count: count,
-    done: objectiveDone(
-      objective,
-      complete: _completed(winners, objective.id),
-      count: count,
-    ),
+    target: readout.target,
+    count: readout.count ?? 0,
+    done: readout.done ?? false,
     sharedWith: List.unmodifiable([
       for (final ref in listing ?? const <QuestTaskRef>[])
         if (ref.id != taskId) ref,
@@ -299,7 +320,7 @@ QuestMarkerFilter? buildQuestMarkerFilter({
         if (objectiveDone(
           objective,
           complete: done.contains(objective.id),
-          count: _recordedCount(winners, objective.id),
+          count: _recordedCount(winners, objective.id) ?? 0,
         )) {
           done.add(objective.id);
         }

@@ -6,9 +6,11 @@ import '../../application/picture_cache.dart';
 import '../../application/quest_tree_controller.dart';
 import '../../application/quest_view_input.dart';
 import '../../domain/local_progress.dart';
+import '../../domain/number_text.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import '../trader_badge.dart';
+import 'quest_availability_text.dart';
 import 'quest_edit_feedback.dart';
 import 'quest_visuals.dart';
 
@@ -175,11 +177,13 @@ class QuestNodeMenuState extends State<QuestNodeMenu> {
     final quest = q.task(id)!;
     final owner = q.owningTrader(quest);
     final trader = opened.view.isExternal(id) ? owner : null;
-    final disabled = questEditDisabledReason(q, id);
+    final details = q.questState(id)!;
+    final state = details.state;
+    final disabled = details.editDisabledReason;
     final failure = q.saveFailure(id);
-    final stateShown = q.recordedState(id);
-    final known = questStateWord(stateShown);
-    final source = q.sourceLabel(id);
+    final stateShown = state.recordedState;
+    final entryWord = questEntryWord(state);
+    final lock = questLockReasons(q.questStates!, state).firstOrNull;
     final shown = q.shownChange(id, opened.fence);
     final editStyle = MenuItemButton.styleFrom(
       minimumSize: const Size(0, 30),
@@ -216,7 +220,7 @@ class QuestNodeMenuState extends State<QuestNodeMenu> {
                       name: owner.name,
                       trader: q.catalogTrader(owner.id),
                       cache: widget.pictures,
-                      state: stateShown,
+                      state: state.displayState,
                     ),
                   Flexible(
                     child: Column(
@@ -225,12 +229,26 @@ class QuestNodeMenuState extends State<QuestNodeMenu> {
                       children: [
                         if (owner != null)
                           Text(owner.name, style: EmberType.label),
+                        if (entryWord != null)
+                          Text(entryWord, style: EmberType.control),
                         Text(
-                          source == null ? known : '$known · $source',
+                          questRecordedSummary(state),
                           style: EmberType.label.copyWith(
                             color: colors.inkTertiary,
                           ),
                         ),
+                        if (state.kappa == QuestGoalMembership.required)
+                          const Text('Kappa required', style: EmberType.label),
+                        if (state.lightkeeper == QuestGoalMembership.required)
+                          const Text(
+                            'Lightkeeper required',
+                            style: EmberType.label,
+                          ),
+                        if (state.loyalty?.currentLevel case final level?)
+                          Text(
+                            'Loyalty level ${formatCount(level)}',
+                            style: EmberType.label,
+                          ),
                       ],
                     ),
                   ),
@@ -240,6 +258,22 @@ class QuestNodeMenuState extends State<QuestNodeMenu> {
           ),
         ),
       ),
+      if (lock != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 260),
+            child: Tooltip(
+              message: lock,
+              child: Text(
+                lock,
+                style: EmberType.label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+        ),
       const Divider(height: 8),
       for (final (i, state) in questEditStates.indexed)
         MenuItemButton(

@@ -585,7 +585,7 @@ Targrid depends on the [tarkov.dev](https://tarkov.dev) project and its communit
 | Interactive map tiles | Map backgrounds for The Lab and Labyrinth. The Icebreaker tiles are by [TarkovBOT.eu](https://tarkovbot.eu/), hosted by tarkov.dev |
 | Map metadata and coordinates | Bounds, transforms and floor definitions |
 | Game data ([json.tarkov.dev](https://json.tarkov.dev)) | Items, prices, traders, quests, hideout, crafts and barters. Also extracts, transits, spawns, bosses, hazards, switches, locks and loot positions |
-| Item icons and trader portraits ([assets.tarkov.dev](https://assets.tarkov.dev)) | Targrid downloads item icons when an item is shown and trader portraits when a trader is shown in Quests or the Map inspector. The command palette never requests pictures. |
+| Item icons, trader portraits and quest pictures ([assets.tarkov.dev](https://assets.tarkov.dev)) | Targrid downloads item icons when an item is shown, trader portraits when a trader is shown in Quests or the Map inspector, and quest pictures only when shown in the Quests inspector. The command palette never requests pictures. |
 
 Thank you to the tarkov.dev team and contributors for maintaining the maps and the open game data.
 

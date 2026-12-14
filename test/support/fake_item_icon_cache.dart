@@ -51,6 +51,9 @@ class FakeItemIconCache implements PictureCache {
   /// Every trader ID and portrait link acquired, in order.
   final traderAcquires = <(String, String?)>[];
 
+  /// Every inspector quest picture requested from the cache.
+  final questAcquires = <(String, String?)>[];
+
   /// Stored views returned without holding a lease.
   final cached = <(String, String?), PictureView>{};
 
@@ -79,6 +82,14 @@ class FakeItemIconCache implements PictureCache {
   PictureLease acquireTrader(CatalogTraderLevels trader) {
     traderAcquires.add((trader.id, trader.portraitLink));
     final lease = FakeLease(trader.id);
+    leases.add(lease);
+    return lease;
+  }
+
+  @override
+  PictureLease acquireQuest(CatalogTask quest) {
+    questAcquires.add((quest.id, quest.pictureLink));
+    final lease = FakeLease(quest.id);
     leases.add(lease);
     return lease;
   }

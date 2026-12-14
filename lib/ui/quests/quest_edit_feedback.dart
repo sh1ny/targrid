@@ -8,12 +8,6 @@ import '../../application/quest_tree_controller.dart';
 const questEditHelp =
     'The game logs can change this later; the newest change wins.';
 
-/// Why this displayed quest cannot be edited right now, if it cannot.
-String? questEditDisabledReason(QuestTreeController q, String questId) =>
-    q.progress.disabledReason ??
-    (!q.projectionCurrent ? 'Progress is updating.' : null) ??
-    (q.saving(questId) ? 'Saving…' : null);
-
 /// Presents the outcome of the same fenced edit path from either surface.
 void showQuestEditResult(
   BuildContext context,

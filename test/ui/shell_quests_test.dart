@@ -60,6 +60,9 @@ Future<void> _nav(WidgetTester tester, String area) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> _showTree(WidgetTester tester) =>
+    chooseQuestView(tester, QuestView.tree);
+
 Future<void> _ctrlF(WidgetTester tester) async {
   await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
   await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
@@ -123,6 +126,7 @@ void main() {
 
       expect(cache.traderAcquires, isEmpty);
       await _nav(tester, 'quests');
+      await _showTree(tester);
       final chip = _key('quest-trader-therapist');
       expect(
         find.descendant(of: chip, matching: find.text('T')),
@@ -177,6 +181,7 @@ void main() {
     final zoomed = h.services.maps.transform;
     expect(zoomed, isNot(before));
     await _nav(tester, 'quests');
+    await _showTree(tester);
     h.services.questTree.chooseQuest('gs13');
     await tester.pumpAndSettle();
     final selected = node('gs13');
@@ -202,6 +207,7 @@ void main() {
     await _nav(tester, 'scanner');
     expect(find.byType(ScannerInspector), findsOneWidget);
     await _nav(tester, 'quests');
+    await _showTree(tester);
     expect(find.byType(QuestInspector), findsOneWidget);
     await clickNode(tester, node('q'));
     expect(
@@ -326,6 +332,7 @@ void main() {
   ) async {
     final h = await _mount(tester, size: _compact);
     await _nav(tester, 'quests');
+    await _showTree(tester);
     await clickNode(tester, node('q'));
     expect(_inspector, findsNothing);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
@@ -363,6 +370,7 @@ void main() {
     (tester) async {
       final h = await _mount(tester, size: _compact);
       await _nav(tester, 'quests');
+      await _showTree(tester);
       await rightClick(tester, node('q'));
       await tester.tap(find.widgetWithText(MenuItemButton, 'Show details'));
       await tester.pumpAndSettle();
@@ -390,6 +398,7 @@ void main() {
     (tester) async {
       final h = await _mount(tester, size: _compact);
       await _nav(tester, 'quests');
+      await _showTree(tester);
       await rightClick(tester, node('q'));
       await tester.tap(find.widgetWithText(MenuItemButton, 'Show details'));
       await tester.pumpAndSettle();

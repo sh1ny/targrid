@@ -5,8 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../application/manual_progress_controller.dart';
 import '../application/picture_cache.dart';
 import '../application/quest_checklist.dart';
+import '../application/quest_state_projection.dart' show QuestDisplayState;
 import '../domain/catalog.dart' show GameMode;
-import '../domain/local_progress.dart' show ProgressTaskStatus;
 import '../domain/number_text.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
@@ -225,7 +225,7 @@ class _TaskBlock extends StatelessWidget {
                   name: trader.name,
                   trader: trader,
                   cache: pictures,
-                  state: ProgressTaskStatus.started,
+                  state: QuestDisplayState.active,
                 ),
                 Flexible(
                   child: Wrap(
