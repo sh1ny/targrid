@@ -45,7 +45,7 @@
 | quest-tree → Nodes show the recorded quest state | States from the store | `test/ui/quests/quests_screen_test.dart` | quest-tree: States from the store | green |
 | quest-tree → Nodes show the recorded quest state | Cleared state | `test/ui/quests/quests_screen_test.dart` | quest-tree: Cleared state | green |
 | quest-tree → Nodes show the recorded quest state | Missing progress and unchecked gates | `test/ui/quests/quests_screen_test.dart` | quest-tree: Progress file locked | green |
-| quest-tree → Nodes show the recorded quest state | Only recorded objective progress is shown | `test/ui/quests/quest_tree_evidence_test.dart` | Tree states and selected path | green |
+| quest-tree → Nodes show the recorded quest state | Only recorded objective progress is shown | `test/ui/quests/quest_tree_evidence_test.dart` | Tree states and selected path; quest-tree: Only recorded objective progress is shown | green |
 | quest-tree → Nodes show the recorded quest state | Long node text | `test/ui/quests/quest_tree_geometry_test.dart` | quest-tree: Long quest name | green |
 | quest-tree → Nodes show the recorded quest state | Several details compete for space | `test/ui/quests/quest_menu_test.dart` | quest-tree: Several details compete for space | green |
 | quest-tree → Area states explain missing data | No quest data | `test/application/quest_tree_controller_test.dart` | quest-tree: No quest data | green |
@@ -62,7 +62,7 @@
 | quest-tree → Quest menu and labels work without a pointer | Picking by keyboard | `test/ui/quests/quest_menu_test.dart` | quest-tree: Picking by keyboard | green |
 | quest-tree → Quest menu and labels work without a pointer | Screen reader label | `test/ui/quests/quests_screen_test.dart` | quest-tree: Screen reader label | green |
 | quest-tree → Wide panes show the viewport in a minimap | Wide graph and scrolling | `test/ui/shell_quests_test.dart` | quest-tree: Wide graph and scrolling | green |
-| quest-tree → Wide panes show the viewport in a minimap | Narrow and wide pane boundary | `test/ui/quests/quest_tree_evidence_test.dart` | Tree states and selected path | green |
+| quest-tree → Wide panes show the viewport in a minimap | Narrow and wide pane boundary | `test/ui/shell_quests_test.dart` | quest-tree: Narrow and wide pane boundary | green |
 | quest-tree → Tree drawing work stays bounded | Catalog or width changes outside Tree | `test/ui/shell_quests_test.dart` | quest-tree: Catalog or width changes outside Tree | green |
 | quest-tree → Tree drawing work stays bounded | Long conditional links exceed dash work | `test/ui/quests/quest_dash_test.dart; test/ui/quests/quest_inspector_test.dart` | quest-tree: Long conditional links exceed dash work; quest-tree: Prerequisite needing a status other than finished | green |
 | quest-tree → Tree drawing work stays bounded | Conditional link fits the budget | `test/ui/quests/quest_dash_test.dart` | conditional routes consume whole dash strokes within the budget | green |

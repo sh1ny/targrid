@@ -28,6 +28,19 @@ import 'quests/quest_widget_harness.dart';
 Finder _key(String name) => find.byKey(ValueKey(name));
 Finder get _inspector => _key('shell-inspector');
 Finder get _search => _key('quest-search');
+
+ScrollController _treeHorizontal(WidgetTester tester) => tester
+    .widget<SingleChildScrollView>(
+      find.descendant(
+        of: _key('quest-viewport'),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is SingleChildScrollView &&
+              w.scrollDirection == Axis.horizontal,
+        ),
+      ),
+    )
+    .controller!;
 const _compact = Size(960, 720);
 const _wide = Size(1660, 870);
 
@@ -76,6 +89,47 @@ Future<void> _ctrlF(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('Tree uses the latest scroll after its position is replaced', (
+    tester,
+  ) async {
+    final h = await _mount(tester);
+    await _nav(tester, 'quests');
+    await _showTree(tester);
+    h.services.questTree.switchTrader('mechanic');
+    await tester.pumpAndSettle();
+    final horizontal = _treeHorizontal(tester);
+    horizontal.jumpTo(500);
+    final oldPosition = horizontal.position;
+    tester.view.physicalSize = _wide * 2;
+    tester.view.devicePixelRatio = 2;
+    await tester.pumpAndSettle();
+    expect(horizontal.position, isNot(same(oldPosition)));
+    horizontal.jumpTo(200);
+    tester.view.physicalSize = const Size(1661, 870) * 2;
+    await tester.pumpAndSettle();
+    expect(horizontal.offset, 200);
+  });
+  testWidgets('quest-tree: Narrow and wide pane boundary', (tester) async {
+    // At docked widths the rail, inspector, shell spacing and pane border
+    // use 446 pixels before the graph and its minimap share the pane.
+    final h = await _mount(tester, size: const Size(1525, 720));
+    await _nav(tester, 'quests');
+    await _showTree(tester);
+    final mini = _key('quest-minimap');
+    final viewport = _key('quest-viewport');
+    expect(tester.getSize(viewport).width, 1079);
+    expect(mini, findsNothing);
+    tester.view.physicalSize = const Size(1526, 720);
+    await tester.pumpAndSettle();
+    expect(mini, findsOneWidget);
+    expect(tester.getRect(viewport).overlaps(tester.getRect(mini)), isFalse);
+    h.services.questTree.chooseQuest('gs13');
+    await tester.pumpAndSettle();
+    final last = tester.getRect(node('gs13'));
+    final visible = tester.getRect(viewport);
+    expect(last.left, greaterThanOrEqualTo(visible.left));
+    expect(last.right, lessThanOrEqualTo(visible.right));
+  });
   testWidgets('quest-tree: Wide graph and scrolling', (tester) async {
     final h = await _mount(
       tester,
@@ -144,17 +198,28 @@ void main() {
   testWidgets('quest-tree: Catalog or width changes outside Tree', (
     tester,
   ) async {
-    await _mount(tester);
+    final h = await _mount(tester);
     await _nav(tester, 'quests');
     await _showTree(tester);
     const viewport = ValueKey('quest-viewport');
+    expect(_key('quest-minimap'), findsOneWidget);
     await chooseQuestView(tester, QuestView.progress);
     expect(find.byKey(viewport, skipOffstage: false), findsNothing);
-    await _showTree(tester);
+    await installQuestCatalog(
+      tester,
+      h,
+      questSnapshot(traders: traders, tasks: [quest('new-task')]),
+    );
     await _nav(tester, 'scanner');
+    tester.view.physicalSize = const Size(1525, 720);
+    await tester.pumpAndSettle();
     expect(find.byKey(viewport, skipOffstage: false), findsNothing);
     await _nav(tester, 'quests');
+    await _showTree(tester);
     expect(find.byKey(viewport), findsOneWidget);
+    expect(node('new-task').hitTestable(), findsOneWidget);
+    expect(node('q'), findsNothing);
+    expect(_key('quest-minimap'), findsNothing);
   });
 
   testWidgets(
@@ -275,18 +340,7 @@ void main() {
     final selected = node('gs13');
     expect(selected.hitTestable(), findsOneWidget);
     await clickNode(tester, selected);
-    final horizontal = tester
-        .widget<SingleChildScrollView>(
-          find.descendant(
-            of: _key('quest-viewport'),
-            matching: find.byWidgetPredicate(
-              (w) =>
-                  w is SingleChildScrollView &&
-                  w.scrollDirection == Axis.horizontal,
-            ),
-          ),
-        )
-        .controller!;
+    final horizontal = _treeHorizontal(tester);
     horizontal.jumpTo(0);
     await tester.pumpAndSettle();
     expect(selected.hitTestable(), findsNothing);

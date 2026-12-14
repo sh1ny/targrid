@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid/domain/local_progress.dart';
+import 'package:targrid/ui/ember/theme_access.dart';
 import 'package:targrid/ui/quests/quest_canvas.dart';
 import 'package:targrid/ui/quests/quest_visuals.dart';
 import 'package:targrid/ui/quests/quests_screen.dart' show QuestView;
@@ -17,6 +18,53 @@ import 'quest_widget_harness.dart';
 Finder _key(String name) => find.byKey(ValueKey(name));
 
 void main() {
+  testWidgets('quest-tree: Only recorded objective progress is shown', (
+    tester,
+  ) async {
+    final h = await pumpM1(tester, size: const Size(960, 720));
+    await installQuestCatalog(
+      tester,
+      h,
+      questSnapshot(
+        traders: traders,
+        tasks: [
+          listQuest('zero', objectives: [TaskObjective(id: 'zero-objective')]),
+          listQuest(
+            'unknown',
+            objectives: [TaskObjective(id: 'unknown-objective')],
+          ),
+        ],
+      ),
+    );
+    await tester.runAsync(
+      () => h.services.questTree.progress.setObjectiveComplete(
+        'zero-objective',
+        false,
+      ),
+    );
+    await pumpUntilComplete(tester, () => h.services.localProgress.settled);
+    await tester.tap(_key('nav-quests'));
+    await tester.pumpAndSettle();
+    await chooseQuestView(tester, QuestView.tree);
+    expect(
+      find.descendant(
+        of: node('zero'),
+        matching: find.textContaining('0 of 1 objectives'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: node('unknown'), matching: find.text('Available')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: node('unknown'),
+        matching: find.textContaining('objectives'),
+      ),
+      findsNothing,
+    );
+  });
   for (final (size, theme) in [
     (const Size(960, 720), Brightness.light),
     (const Size(1081, 720), Brightness.dark),
@@ -95,7 +143,20 @@ void main() {
             findsOneWidget,
           );
         }
-        for (final (id, dashed) in [('locked', true), ('failed', false)]) {
+        final colors = tester.element(node('active')).ember;
+        final links =
+            tester
+                    .widget<CustomPaint>(
+                      find.byWidgetPredicate(
+                        (w) => w is CustomPaint && w.painter is QuestGraphEdges,
+                      ),
+                    )
+                    .painter!
+                as QuestGraphEdges;
+        for (final (id, dashed, color) in [
+          ('locked', true, colors.accentLine),
+          ('failed', false, colors.errInk),
+        ]) {
           final border =
               tester
                       .widget<CustomPaint>(
@@ -109,8 +170,19 @@ void main() {
                       .painter!
                   as QuestBorder;
           expect(border.dashed, dashed);
-          expect(tester.widget<QuestCanvasNode>(node(id)).onPath, isTrue);
+          expect(border.color, color);
+          final link = links.routes.singleWhere(
+            (route) => route.edge.from == id,
+          );
+          expect(links.strokeWidth(link.edge), 2);
         }
+        expect(
+          find.descendant(
+            of: node('failed'),
+            matching: find.byIcon(Icons.close),
+          ),
+          findsOneWidget,
+        );
         expect(find.textContaining('1 of 2 objectives'), findsWidgets);
         expect(tester.takeException(), isNull);
       },

@@ -230,11 +230,17 @@ class QuestsScreenState extends State<QuestsScreen> {
   final _graphFocus = FocusNode(debugLabel: 'Quest graph');
   final _searchFocus = FocusNode(debugLabel: 'Quest search');
   late final _horizontal = ScrollController(
+    onAttach: (_) {
+      if (_savedX != null) _scheduleScroll();
+    },
     onDetach: (position) {
       _savedX = position.pixels;
     },
   );
   late final _vertical = ScrollController(
+    onAttach: (_) {
+      if (_savedY != null) _scheduleScroll();
+    },
     onDetach: (position) {
       _savedY = position.pixels;
     },
@@ -728,7 +734,6 @@ class QuestsScreenState extends State<QuestsScreen> {
       final canvasWidth =
           constraints.maxWidth - (showMinimap ? _minimapStrip : 0);
       _layout(view, canvasWidth);
-      if (_savedX != null || _savedY != null) _scheduleScroll();
       final chain = _chain!;
       final grid = _grid!;
       final meta = BlackgridType.label.copyWith(color: colors.inkTertiary);
