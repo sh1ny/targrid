@@ -1,0 +1,109 @@
+# quest-list Specification
+
+## Purpose
+Helps the player see which quests they can take or work on now, and find them by trader and map without reading the Tree.
+
+## Requirements
+
+### Requirement: Every quest has exactly one status group
+
+List SHALL put each quest in one of Available now, Active, Locked and Done. It SHALL preserve recorded state and source. Pending or failed edits SHALL NOT count as recorded states or gates. Only M11's gates with none unchecked can confirm Available now. A recorded start takes precedence. Locked means the List cannot confirm availability, not that every gate failure is proven. Unreadable progress SHALL NOT go to the evaluator as an empty snapshot.
+
+#### Scenario: Catalog partitions once
+- **WHEN** List reads a current progress snapshot with recorded starts, finishes and unstarted quests with both passing and failing gates
+- **THEN** each quest appears in exactly one of the four groups and each group count equals its membership
+
+#### Scenario: Recorded failures keep their state
+- **WHEN** a quest is recorded Failed and the catalog does not say it can restart
+- **THEN** the quest appears in Done with the word Failed, not Done, for its recorded state
+- **AND** a recorded Failed quest the catalog says can restart is evaluated under the existing entry gates and keeps Failed as its recorded state
+
+#### Scenario: Missing record differs from unreadable progress
+- **WHEN** a readable snapshot has no state for a quest, including after a Clear
+- **THEN** the recorded state is Unknown and the entry gates decide whether the quest is Available now or Locked
+- **AND** without a readable current snapshot List treats every catalog quest as Locked with a reason, shows no old recorded states or sources, and makes no availability claim
+
+### Requirement: Locked quests explain why
+
+Every locked quest SHALL show a written reason in its List row and the shared quest details. Known blockers and unchecked facts SHALL remain distinct. The details SHALL list all applicable reasons. Missing names SHALL use readable fallback wording rather than catalog IDs.
+
+#### Scenario: Season 1 locks name the requirement
+- **WHEN** different quests are gated by trader loyalty, unconfirmed dialogue, and a taken alternative
+- **THEN** their rows name the required trader and loyalty comparison, the trader to talk to if known, and the alternative quest if known, respectively
+- **AND** the details distinguish an alternative already taken from a lock based on a recorded start
+
+#### Scenario: An unchecked gate is not proof of failure
+- **WHEN** a quest has an unchecked gate, even though no known gate blocks it, or a checked name is missing from this catalog
+- **THEN** the row explains what could not be checked or names the kind of blocker without an ID, and the quest is not in Available now
+
+### Requirement: Traders show local loyalty and available counts
+
+List SHALL show All traders and the current catalog traders with their recorded loyalty and the number of quests in Available now. Trader and status counts SHALL use the same classification as the rows. A quest whose trader is missing or not listed SHALL remain reachable under Other and All traders.
+
+#### Scenario: Trader filter and rank zero
+- **WHEN** Fence has a recorded level of zero and two confirmed available quests, while another trader's level is unset
+- **THEN** Fence shows loyalty level 0 and two available; the other trader shows an unknown level
+- **AND** choosing Fence restricts the status counts and rows to Fence's quests
+
+#### Scenario: Unreadable roster
+- **WHEN** current local progress cannot be read but the catalog is available
+- **THEN** trader loyalty and available counts are unknown rather than carried over or displayed as zero
+
+### Requirement: List filters and map groups keep one row per quest
+
+List SHALL open on Available now with By map on. It SHALL offer Kappa only, a map filter, and a way to turn grouping off. A quest with more than one explicit map SHALL match a filter for any of those maps but SHALL NOT repeat in the same list. Unknown Kappa membership SHALL NOT match Kappa only.
+
+#### Scenario: Group and filter a quest with several maps
+- **WHEN** a quest with a known primary map also has an objective explicitly on another map
+- **THEN** it appears only once under the primary map with Any map selected, and only once under the selected map when filtered to the other map
+
+#### Scenario: Grouping without a known map
+- **WHEN** a quest has no known map or the chosen filters match nothing
+- **THEN** the quest remains reachable without a map filter under an explicit no-known-map group, or the List says that the filters matched no quests, respectively
+- **AND** no Map action is offered without a known destination
+
+### Requirement: List rows and details stay reachable at both widths
+
+With bundled Geist and Literata, List SHALL fit 960 × 720, 1,081 × 720 with the inspector docked, and 1,920 × 1,080 logical pixels without horizontal scrolling. The available pane width SHALL decide whether trader choices use a sidebar or a compact picker. Selecting a quest SHALL show it in the existing inspector without switching to Tree.
+
+#### Scenario: Compact and wide layouts
+- **WHEN** the player opens List at 960 × 720, at 1,081 × 720 with the inspector docked, and at 1,920 × 1,080, with a long quest name, a long lock reason and enough rows to scroll
+- **THEN** status and trader controls are reachable, the lock reason can be read in details, the last row can be reached by scrolling, and the List has no horizontal overflow
+
+#### Scenario: The inspector becomes an overlay
+- **WHEN** the player opens a quest from the 960 px List and closes the inspector without switching areas
+- **THEN** the inspector shows that quest, List stays selected, and focus returns to the row if it remains eligible or to the List region otherwise
+
+### Requirement: Quest details show catalog pictures and recorded objectives
+
+The inspector SHALL show the selected quest's catalog picture through the shared cache while visible. List rows SHALL NOT fetch quest pictures. The inspector SHALL list catalog objectives and their recorded progress without offering objective edits or inventing counts. A Map action SHALL navigate to a known map and SHALL NOT claim there is a marker there. The List row's Map button SHALL name its destination in its tooltip and accessible label, even when By map is off.
+
+#### Scenario: Recorded count and completion show next to unknowns
+- **WHEN** selected quest details have a known counter value of zero, a completed objective and an objective with no progress record
+- **THEN** zero and completed state are shown as recorded, and the unrecorded objective is marked Unknown
+
+#### Scenario: Picture missing or rebound
+- **WHEN** the picture is missing, refused or not ready, the inspector is hidden, or a different quest is selected
+- **THEN** the details remain usable, the old picture does not appear on the new quest, and a hidden or rebound picture releases its lease
+
+#### Scenario: Map action with no marker on the destination
+- **GIVEN** a quest has a resolved map but no marker there
+- **AND** the List row's Map button names the resolved map in its tooltip and accessible label
+- **WHEN** the player activates Map for that quest
+- **THEN** the app opens that map without selecting or claiming a quest marker
+
+### Requirement: List explains unavailable inputs
+
+List SHALL distinguish an unknown mode, pending quest data and a mode with no quest data. A graph that cannot be drawn SHALL NOT remove otherwise readable catalog rows or plan data supported by the same mode. List SHALL NOT borrow quest rows, counts or suggestions from another mode or wipe.
+
+#### Scenario: A graph cannot be drawn
+- **WHEN** the current mode's catalog is usable but a prerequisite graph cannot be drawn
+- **THEN** List still browses the catalog and the inspector says the path cannot be drawn rather than replacing it with a different quest's path
+
+#### Scenario: Mode switches while catalog or progress reads are pending
+- **WHEN** the effective mode or wipe changes before a read completes
+- **THEN** no previous mode's rows or previous wipe's states, counts or suggestions appear as current
+
+#### Scenario: Quest identities are ambiguous
+- **WHEN** a damaged catalog contains two rows with the same quest ID
+- **THEN** List gives an Item and map data recovery action and does not present either row or a suggestion from that catalog

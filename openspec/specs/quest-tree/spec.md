@@ -6,11 +6,11 @@ The Quests area draws each trader's quests as a prerequisite graph. The player c
 ## Requirements
 
 ### Requirement: Quests area shows one trader's quests
-The Quests area SHALL show a chip per trader with its number of quests. One chip is current. The graph pane SHALL show that trader's quests under the trader's name, with counts of quests in chains, standalone quests and quests from other traders. The current trader SHALL start as the first chip.
+The Tree view SHALL show a chip per trader with its number of quests. One chip is current. The graph pane SHALL show that trader's quests under the trader's name, with counts of quests in chains, standalone quests and quests from other traders. The current trader SHALL start as the first chip.
 
 #### Scenario: Default trader on first show
 - **GIVEN** the regular-mode catalog is loaded
-- **WHEN** the player opens Quests for the first time in the session
+- **WHEN** the player opens Tree for the first time in the session
 - **THEN** the first trader chip in catalog order is current, its quest count matches the catalog, and the pane title shows that trader's name
 
 #### Scenario: Switching trader keeps the area
@@ -214,11 +214,11 @@ The reward filter SHALL show a chip "Rewards <item> · N quests" with a clear bu
 - **THEN** no reward badge or filter dimming remains, and the trader chips lose their match counts; a selected quest keeps its path dimming
 
 ### Requirement: The quest menu sets a quest's state by hand
-Right-click, the Menu key or Shift F10 on a quest SHALL select it and open a menu. The menu shows the quest's name and state with its source, then: Mark started, Mark finished, Mark failed (a check on the current state), Clear state, the undo or redo of the newest manual change when that change is the winner, "Open in <trader>'s quests" for external quests, and Show details. A footnote says the game logs can change the state later.
+Right-click, the Menu key or Shift F10 on a quest SHALL select it and open a menu. The menu shows the quest's name, availability with its reason when locked, and recorded state with its source. It then offers: Mark started, Mark finished, Mark failed (a check on the current state), Clear state, the undo or redo of the newest manual change when that change is the winner, "Open in <trader>'s quests" for external quests, and Show details. A footnote says the game logs can change the state later.
 
 #### Scenario: Marking a quest finished
 - **WHEN** the player chooses Mark finished on an Unknown quest
-- **THEN** a manual finished record is appended through local progress, the node shows "Saving…" until it is written, then shows Finished, and the menu's header reads "Finished · Set by hand" when reopened
+- **THEN** a manual finished record is appended through local progress, the node shows "Saving…" until it is written, then shows Finished, and the menu's header reads "Done · Set by hand" when reopened
 
 #### Scenario: Clear and undo
 - **GIVEN** the quest's winner is a manual Finished record
@@ -277,21 +277,21 @@ A state set in the Quests area SHALL be the same record as one set in Settings' 
 #### Scenario: Survives a restart
 - **GIVEN** the player marks a quest started in the Quests area
 - **WHEN** the app restarts over the same progress database
-- **THEN** the quest shows Started with the source "Set by hand"
+- **THEN** the recorded state is Started, and the menu and inspector show "Active · Set by hand"
 
 #### Scenario: Newer log record wins
 - **GIVEN** a quest was marked finished by hand
 - **WHEN** a later game-log record says it failed
-- **THEN** the node shows Failed with the source "From game logs"
+- **THEN** the recorded state is Failed, and the menu and inspector show "Failed · From game logs"
 
 #### Scenario: Older log record loses
 - **GIVEN** a quest was marked started by hand after a log record said it failed
 - **WHEN** progress is reread
-- **THEN** the node still shows Started from "Set by hand"
+- **THEN** the recorded state stays Started, and the menu and inspector show "Active · Set by hand"
 
 ### Requirement: Inspector shows the selected quest
 
-With Quests shown, the inspector SHALL show the selected quest's name, trader, Kappa and Lightkeeper tags, state with source and controls, unlock path, the quests it unlocks with the status each needs, and its start and finish item rewards. An unknown flag SHALL read "not checked" with a dashed tag. If Lightkeeper requirements are unavailable for the mode, its tag SHALL read "Lightkeeper: not checked" with a dashed border, not "Lightkeeper: not required". With no selection and no reward filter it SHALL say "No quest selected". Goal counts and trader loyalty SHALL appear in the Progress pane, not in the inspector or the Tree pane.
+The Quests inspector SHALL show the quest selected in List or Tree. It SHALL show its trader, Kappa and Lightkeeper tags, availability and lock reasons, recorded state with source and controls, unlock path, direct unlocks with their required states, and start and finish item rewards. An unknown flag SHALL read "not checked" with a dashed tag. If Lightkeeper requirements are unavailable for the mode, its tag SHALL read "Lightkeeper: not checked" with a dashed border, not "Lightkeeper: not required". With no selection and no reward filter it SHALL say "No quest selected". Goal totals and the full trader loyalty list SHALL stay in Progress. A selected quest can show its trader's known loyalty and next level requirements without claiming standing is met.
 
 #### Scenario: Full details
 - **WHEN** Gunsmith Part 13 is selected
@@ -315,6 +315,10 @@ With Quests shown, the inspector SHALL show the selected quest's name, trader, K
 - **WHEN** an unlock edge accepts only active or failed
 - **THEN** its edge is dashed, and the inspector row says "needs it active" or "needs it failed"
 
+#### Scenario: Locked quest has the same reason in both views
+- **WHEN** a trader level locks a quest the player views in List and then opens from Tree
+- **THEN** the List row, node menu and quest inspector show the same availability and trader requirement, and the menu and inspector both preserve any recorded state and source
+
 ### Requirement: Unlock path rows show the status each quest needs
 Each row of the inspector's unlock path SHALL show the quest's recorded state and the status the path needs from it. The path SHALL NOT show a count of unfinished quests.
 
@@ -324,37 +328,37 @@ Each row of the inspector's unlock path SHALL show the quest's recorded state an
 - **THEN** Chemical Part 4's row names each quest with the status it needs, and no count of unfinished quests is shown
 
 ### Requirement: Area states explain missing data
-When it cannot draw a graph, the area SHALL say why in the pane, with the trader chips and search disabled. While the catalog loads it SHALL read "Loading quest data" and show static loading rows. With no task data for the mode it SHALL read "No quest data for <mode> yet" with an "Open item data in Settings" action. With an unknown mode it SHALL read "Choose a game mode" and point to the top bar. A trader with no quests SHALL name the trader and mode and suggest choosing another trader.
+When it cannot draw a graph, Tree SHALL say why in the pane, with the trader chips and search disabled. While the catalog loads it SHALL read "Loading quest data" and show static loading rows. With no task data for the mode it SHALL read "No quest data for <mode> yet" with an "Open item data in Settings" action. With an unknown mode it SHALL read "Choose a game mode" and point to the top bar. A trader with no quests SHALL name the trader and mode and suggest choosing another trader.
 
 #### Scenario: No quest data
 - **GIVEN** the effective mode has no task catalog
-- **WHEN** Quests is shown
+- **WHEN** Tree is shown
 - **THEN** the pane reads "No quest data for PvP yet", and its action opens Settings at Item and map data
 
 #### Scenario: Unknown mode
 - **GIVEN** the game mode is unknown
-- **WHEN** Quests is shown
+- **WHEN** Tree is shown
 - **THEN** the pane reads "Choose a game mode", points to the mode control in the top bar, and no chips or graph appear
 
 #### Scenario: Loading
-- **WHEN** a mode change is waiting for its catalog
+- **WHEN** a mode change is waiting for its catalog and Tree is shown
 - **THEN** the pane reads "Loading quest data" with static rows, and the previous mode's graph is not shown
 
 #### Scenario: Catalog with no quests
 - **GIVEN** the mode's catalog loads with an empty task list
-- **WHEN** Quests is shown
+- **WHEN** Tree is shown
 - **THEN** the pane reads "No quest data for <mode> yet" with its Settings action, and no chips appear
 
 #### Scenario: Refresh in the same mode
-- **WHEN** a refresh of the current mode's catalog is in progress
+- **WHEN** a refresh of the current mode's catalog is in progress and Tree is shown
 - **THEN** the current graph stays drawn until the new data arrives
 
 ### Requirement: An invalid graph is an error only in Quests
-When the mode's quest graph cannot be built, the area SHALL show an error banner "Quest prerequisites in this data can't be drawn". The banner gives the cause in plain words, says prices, item advice and quest progress are not affected, and offers "Open item data in Settings". Map, Scanner, their answers and Settings' progress panel SHALL keep working.
+When the mode's quest graph cannot be built, Tree SHALL show an error banner "Quest prerequisites in this data can't be drawn". The banner gives the cause in plain words, says prices, item advice and quest progress are not affected, and offers "Open item data in Settings". Map, Scanner, their answers and Settings' progress panel SHALL keep working.
 
 #### Scenario: Cycle in the data
 - **GIVEN** the catalog's prerequisites form a cycle
-- **WHEN** Quests is shown
+- **WHEN** Tree is shown
 - **THEN** the error banner shows with the cycle cause, no graph is drawn, and switching to Map shows the map and its quest checklist as before
 
 #### Scenario: Data fixed by a refresh
@@ -363,17 +367,18 @@ When the mode's quest graph cannot be built, the area SHALL show an error banner
 - **THEN** the banner disappears and the current trader's graph is drawn
 
 ### Requirement: Unreadable progress keeps the graph
-When local progress cannot be read for the mode, the area SHALL still draw the graph, show every quest as Unknown, and show a warning banner "Progress can't be read for <mode>" with the reason. State changes SHALL be disabled until progress can be read.
+When local progress cannot be read for the mode, Tree SHALL still draw the graph, show every quest as Unknown, and show a warning banner "Progress can't be read for <mode>" with the reason. State changes SHALL be disabled until progress can be read.
 
 #### Scenario: Progress file locked
 - **GIVEN** local progress reports it could not be loaded
-- **WHEN** Quests is shown
+- **WHEN** Tree is shown
 - **THEN** the graph is drawn, every node shows Unknown, the warning banner gives the reason, and the menu's state items are disabled
 
 #### Scenario: Read fails after a known state
-- **GIVEN** a quest is shown Finished
+- **GIVEN** a Tree node is shown Finished
 - **WHEN** the next progress read fails, and a later read succeeds
-- **THEN** the node, inspector, path rows and reward rows show Unknown with the banner while the read is failing, and Finished again after the good read
+- **THEN** the node, inspector, path rows and reward rows show Unknown with the banner while the read is failing
+- **AND** the node, path and reward rows show Finished and the inspector shows Done after the good read
 
 ### Requirement: Keyboard reaches every quest and action
 The graph SHALL be one tab stop from which every quest can be reached by keyboard. Down and Up step through all quests column by column, top to bottom, and Home and End go to the first and last. Right and Left follow an edge to the nearest dependent or prerequisite, or else move to the nearest quest in the next or previous column. Enter or Space selects. The trader chips SHALL be one tab stop.
@@ -406,7 +411,7 @@ The Menu key or Shift F10 SHALL open the quest menu with focus on its first enab
 
 ### Requirement: Quests has a Progress view
 
-Quests SHALL open on Tree by default and offer Progress next to it in the top bar, both as Geist view tabs. Progress SHALL show goal requirements and counts when available, followed by trader loyalty for the effective mode. Switching views SHALL preserve the tree's trader, selection, reward filter and scroll position. Progress SHALL NOT show Tree's toolbar or offer edits to quest state or trader loyalty. The manual Lightkeeper access control is the only progress edit in this view.
+Quests SHALL first open on List. The top bar SHALL offer List, Tree and Progress in that order, using Geist. Progress SHALL show goal requirements and counts when available, followed by trader loyalty for the effective mode. Switching views SHALL preserve the tree's trader, selection, reward filter and scroll position. Progress SHALL NOT show Tree's toolbar or offer edits to quest state or trader loyalty. The manual Lightkeeper access control is the only progress edit in this view.
 
 #### Scenario: Switch views and return
 - **GIVEN** a quest is selected in Tree and its canvas is scrolled
@@ -429,9 +434,13 @@ Quests SHALL open on Tree by default and offer Progress next to it in the top ba
 - **WHEN** a prerequisite cycle makes Tree unavailable and the current mode's progress read has failed
 - **THEN** Progress shows available catalog required and unchecked counts, unknown finished counts and current loyalty, and the progress-unavailable reason
 
+#### Scenario: Open List and return to the mounted Tree
+- **WHEN** the player first opens Quests, opens Tree, selects a quest, visits List and returns to Tree
+- **THEN** List is the initial view, and Tree keeps its selected quest and canvas position
+
 ### Requirement: Quest navigation from Progress returns to Tree
 
-When Progress is shown, Ctrl F or an inspector action that opens a quest SHALL show Tree before focusing search or revealing the quest. Switching to Progress without invoking navigation SHALL NOT move focus into Tree.
+When List or Progress is shown, Ctrl F or an inspector action that opens a quest in Tree SHALL show Tree before focusing search or revealing the quest. Switching views without invoking Tree navigation SHALL NOT move focus into Tree while it is hidden.
 
 #### Scenario: An inspector quest link returns to Tree
 - **GIVEN** Progress is shown and the inspector shows a quest-opening action
@@ -446,6 +455,11 @@ When Progress is shown, Ctrl F or an inspector action that opens a quest SHALL s
 #### Scenario: An ordinary switch keeps Tree hidden
 - **WHEN** the player switches to Progress without invoking Tree navigation
 - **THEN** Tree's toolbar and canvas are hidden and Tree cannot receive keyboard focus
+
+#### Scenario: Tree destinations work from List
+- **GIVEN** List is shown and the quest catalog is ready
+- **WHEN** the player presses Ctrl F or activates an inspector link to a quest in Tree
+- **THEN** Tree opens with search focused or with the requested quest selected and revealed, respectively
 
 ### Requirement: Loyalty lists requirements without verifying standing
 
@@ -518,11 +532,11 @@ Progress SHALL offer "I have Lightkeeper access" and show saved values as player
 - **THEN** the Lightkeeper goal shows that reason, no event is recorded and the previously shown access value remains
 
 ### Requirement: Quest recovery keeps the appropriate view available
-Quests SHALL distinguish unavailable task data, an invalid graph and unreadable saved progress. The Tree error SHALL keep its existing Item and map data action and the Progress view SHALL keep usable counts. An unreadable progress banner SHALL explain what is unavailable and where to check it. An empty inspector SHALL direct the player to pick a quest from the Tree.
+Quests SHALL distinguish unavailable task data, an invalid graph and unreadable saved progress. The Tree error SHALL keep its existing Item and map data action and the Progress view SHALL keep usable counts. An unreadable progress banner SHALL explain what is unavailable and where to check it. An empty inspector SHALL direct the player to pick a quest from List or Tree.
 
 #### Scenario: No quest selected
 - **WHEN** the quest inspector is open without a selection or reward filter
-- **THEN** it reads "No quest selected" and tells the player to choose one on the Tree
+- **THEN** it reads "No quest selected" and tells the player to choose one on List or Tree
 
 #### Scenario: Progress cannot be read with quest data present
 - **WHEN** the current mode's quest data is usable but its local progress read failed
