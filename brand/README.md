@@ -21,7 +21,7 @@ To start a new product on this system, copy `brand/` into the project and use `B
 ## Status
 
 - The CSS and the specimen were checked in a browser, in both themes.
-- For Dart, add `material_ui: 1.12.0` under `dependencies` in the consuming app's `pubspec.yaml`. Copy both Dart files from `flutter/`. In the consuming app, import `package:material_ui/material_ui.dart` for `MaterialApp` and `Theme.of`. Run `flutter pub get`, then `flutter analyze`. The kit was checked with Flutter 3.50.2 and Dart 3.14.2.
+- For Dart, add `material_ui: 1.13.0` under `dependencies` in the consuming app's `pubspec.yaml`. Copy both Dart files from `flutter/`. In the consuming app, import `package:material_ui/material_ui.dart` for `MaterialApp` and `Theme.of`. Run `flutter pub get`, then `flutter analyze`. The kit was checked with Flutter 3.50.3 and Dart 3.14.3.
 
 ## Licences
 

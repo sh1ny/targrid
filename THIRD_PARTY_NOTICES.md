@@ -1045,7 +1045,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ## Resolved selection
 
-Versions come from the committed `pubspec.lock` and the pinned Flutter 3.50.2 / Dart 3.14.2 toolchain. Some transitive packages supply native build hooks rather than application Dart code; they are included conservatively in this record. Verbatim license texts below were read from the resolved packages through the official Dart tooling.
+Versions come from the committed `pubspec.lock` and the pinned Flutter 3.50.3 / Dart 3.14.3 toolchain. Some transitive packages supply native build hooks rather than application Dart code; they are included conservatively in this record. Verbatim license texts below were read from the resolved packages through the official Dart tooling.
 
 | Input | Resolved version | Use | Source |
 | --- | --- | --- | --- |
@@ -1056,26 +1056,26 @@ Versions come from the committed `pubspec.lock` and the pinned Flutter 3.50.2 / 
 | convert | 3.1.2 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/convert/versions/3.1.2) |
 | crypto | 3.0.8 | Application dependency or native build hook| [pub.dev](https://pub.dev/packages/crypto/versions/3.0.8) |
 | cupertino_ui | 1.1.7 | Flutter Material dependency | [pub.dev](https://pub.dev/packages/cupertino_ui/versions/1.1.7) |
-| drift | 2.35.4 | Application dependency or native build hook| [pub.dev](https://pub.dev/packages/drift/versions/2.35.4) |
+| drift | 2.36.0 | Application dependency or native build hook| [pub.dev](https://pub.dev/packages/drift/versions/2.36.0) |
 | ffi | 2.2.0 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/ffi/versions/2.2.0) |
 | file | 7.0.1 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/file/versions/7.0.1) |
-| flutter | Flutter 3.50.2 | Framework / desktop runtime | [Flutter](https://github.com/flutter/flutter/tree/3.50.2) |
-| flutter_localizations | Flutter 3.50.2 | Flutter SDK localization | [Flutter](https://github.com/flutter/flutter/tree/3.50.2/packages/flutter_localizations) |
+| flutter | Flutter 3.50.3 | Framework / desktop runtime | [Flutter](https://github.com/flutter/flutter/tree/3.50.3) |
+| flutter_localizations | Flutter 3.50.3 | Flutter SDK localization | [Flutter](https://github.com/flutter/flutter/tree/3.50.3/packages/flutter_localizations) |
 | glob | 2.2.0 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/glob/versions/2.2.0) |
 | hooks | 2.2.0 | Application dependency or native build hook| [pub.dev](https://pub.dev/packages/hooks/versions/2.2.0) |
-| http | 1.6.0 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/http/versions/1.6.0) |
+| http | 1.7.0 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/http/versions/1.7.0) |
 | http_parser | 4.1.2 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/http_parser/versions/4.1.2) |
 | intl | 0.20.3 | Flutter localization dependency | [pub.dev](https://pub.dev/packages/intl/versions/0.20.3) |
 | listen | 1.0.1 | Flutter framework dependency | [pub.dev](https://pub.dev/packages/listen/versions/1.0.1) |
 | logging | 1.3.0 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/logging/versions/1.3.0) |
 | material_color_utilities | 0.13.0 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/material_color_utilities/versions/0.13.0) |
-| material_ui | 1.12.0 | Material widgets and theme | [pub.dev](https://pub.dev/packages/material_ui/versions/1.12.0) |
+| material_ui | 1.13.0 | Material widgets and theme | [pub.dev](https://pub.dev/packages/material_ui/versions/1.13.0) |
 | meta | 1.19.0 | Application dependency or native build hook| [pub.dev](https://pub.dev/packages/meta/versions/1.19.0) |
 | native_toolchain_c | 0.19.2 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/native_toolchain_c/versions/0.19.2) |
 | path | 1.9.1 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/path/versions/1.9.1) |
 | pub_semver | 2.2.1 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/pub_semver/versions/2.2.1) |
 | record_use | 1.1.1 | Application dependency or native build hook| [pub.dev](https://pub.dev/packages/record_use/versions/1.1.1) |
-| sky_engine | Flutter 3.50.2 | Engine / aggregate native notices | [Flutter](https://github.com/flutter/flutter/tree/3.50.2) |
+| sky_engine | Flutter 3.50.3 | Engine / aggregate native notices | [Flutter](https://github.com/flutter/flutter/tree/3.50.3) |
 | source_span | 1.10.2 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/source_span/versions/1.10.2) |
 | sqlite3 | 3.9.3 | Application dependency or native build hook| [pub.dev](https://pub.dev/packages/sqlite3/versions/3.9.3) |
 | stack_trace | 1.12.2 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/stack_trace/versions/1.12.2) |
@@ -1095,7 +1095,7 @@ Versions come from the committed `pubspec.lock` and the pinned Flutter 3.50.2 / 
 | vector_math | 2.4.4 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/vector_math/versions/2.4.4) |
 | web | 1.1.1 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/web/versions/1.1.1) |
 | yaml | 3.1.4 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/yaml/versions/3.1.4) |
-| drift_dev | 2.35.3 | Development / generation / tests| [pub.dev](https://pub.dev/packages/drift_dev/versions/2.35.3) |
+| drift_dev | 2.36.0 | Development / generation / tests| [pub.dev](https://pub.dev/packages/drift_dev/versions/2.36.0) |
 | build_runner | 2.17.1 | Development / generation / tests | [pub.dev](https://pub.dev/packages/build_runner/versions/2.17.1) |
 | test | 1.32.0 | Development / generation / tests | [pub.dev](https://pub.dev/packages/test/versions/1.32.0) |
 | flutter_lints | 6.0.0 | Development / generation / tests | [pub.dev](https://pub.dev/packages/flutter_lints/versions/6.0.0) |
