@@ -4,7 +4,7 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| quest-tree → Quests area shows one trader's quests | Singular quest counts | `test/ui/quests/quest_tree_evidence_test.dart` | Tree states and selected path | green |
+| quest-tree → Quests area shows one trader's quests | Singular quest counts | `test/ui/quests/quest_tree_evidence_test.dart` | Tree uses a singular count for a one-quest trader | green |
 | quest-tree → Quests area shows one trader's quests | Default trader on first show | `test/application/quest_tree_controller_test.dart` | quest-tree: Default trader on first show | green |
 | quest-tree → Quests area shows one trader's quests | Switching trader keeps the area | `test/ui/quests/quests_screen_test.dart` | quest-tree: Switching trader keeps the area | green |
 | quest-tree → Every quest is under one trader chip | Quest with no trader | `test/application/quest_tree_controller_test.dart` | quest-tree: Quest with no trader | green |

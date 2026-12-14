@@ -66,6 +66,22 @@ void main() {
       findsNothing,
     );
   });
+  testWidgets('Tree uses a singular count for a one-quest trader', (
+    tester,
+  ) async {
+    final h = await pumpM1(tester, size: const Size(960, 720));
+    await installQuestCatalog(
+      tester,
+      h,
+      questSnapshot(traders: traders, tasks: [listQuest('only')]),
+    );
+    await tester.tap(_key('nav-quests'));
+    await tester.pumpAndSettle();
+    await chooseQuestView(tester, QuestView.tree);
+    expect(find.text('1 quest · 0 in chains · 1 standalone'), findsOneWidget);
+    expect(find.textContaining('Standalone · 1 quest ('), findsOneWidget);
+    expect(find.textContaining('Chains ·'), findsNothing);
+  });
   for (final (size, theme) in [
     (const Size(960, 720), Brightness.light),
     (const Size(1081, 720), Brightness.dark),
