@@ -79,11 +79,12 @@ A prerequisite owned by another trader SHALL appear in the dependent trader's vi
 - **THEN** the label reads "Other trader" and the open action is absent
 
 ### Requirement: Selecting a quest traces its unlock path
-Selecting a quest SHALL mark it as selected, mark the members of its unlock path drawn in the current view and their prerequisite links with a 2 px Ember stroke, and dim the other quests and links. Outgoing links into quests not on the prerequisite path SHALL NOT be marked. The inspector SHALL list the full known path across traders. Only the selected quest SHALL use Ember fill. Path nodes SHALL use a 1 px Ember Thread border, distinct from the 2 px offset Ember outline reserved for focus. Locked path nodes keep the dash pattern in Ember Thread. Failed path nodes keep the error border and mark; their path links remain highlighted. Escape or a click on empty canvas SHALL clear the selection.
+Selecting a quest SHALL highlight its prerequisites and their links in the current view, dim everything off the path, and list the full known path across traders in the inspector. Only the selected quest SHALL use Ember fill. Path emphasis SHALL be distinct from keyboard focus and preserve Locked and Failed treatments. Escape or a click on empty canvas SHALL clear the selection.
 
 #### Scenario: Path highlight
 - **WHEN** the player selects Gunsmith Part 13
 - **THEN** Parts 1 to 12 and the 12 edges from Part 1 up to Part 13 (11 between Parts 1 and 12, and the edge into Part 13) are marked as the path, Part 13 is marked selected, and every other node and edge is dimmed
+- **AND** path links use a 2 px Ember stroke and path nodes use a 1 px Ember Thread border, distinct from the 2 px offset Ember outline reserved for focus
 
 #### Scenario: Locked and failed path nodes
 - **WHEN** a selected path includes a Locked prerequisite and a Failed prerequisite
@@ -199,7 +200,7 @@ Right-click, the Menu key or Shift F10 on a quest SHALL select it and open a men
 - **THEN** the menu closes, focus returns to the quest's node, and the quest stays selected
 
 ### Requirement: Nodes show the recorded quest state
-Each node SHALL use the same state word, trader badge ring and first lock reason as List. If there is no lock reason it SHALL show the recorded objective count when known. Done nodes SHALL recede, Locked nodes SHALL have dashed borders and Failed nodes SHALL keep an error mark and border. The legend SHALL explain the node treatments. Saving… or Not saved SHALL precede state, external trader and lock reason or objective count, in that order. The reward badge SHALL sit on the name line. The accessible label SHALL include save feedback.
+Nodes SHALL match List's state word, trader badge ring and first lock reason. Without a lock reason they SHALL show the known recorded objective count. Done SHALL recede, Locked SHALL use dashes, and Failed SHALL keep its error mark and border. The legend SHALL explain these treatments. Saving… or Not saved SHALL precede state, external trader and lock reason or objective count, in that order, and be included in the accessible label. The reward badge SHALL sit on the name line.
 
 #### Scenario: Mixed recorded states and confirmed availability
 - **WHEN** a trader has Done, Active, Available, Locked and Failed quests
