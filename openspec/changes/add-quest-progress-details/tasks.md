@@ -17,9 +17,9 @@
 | `manual-progress` → Collector found marks use guarded manual entries | Only one Progress action can create the first wipe | `test/application/collector_found_test.dart` | `the first Collector or Lightkeeper write excludes the other until readback` | green |
 | `manual-progress` → Collector found marks use guarded manual entries | An edit or Undo is stale | `test/application/collector_found_test.dart` | `queued edits drop when scope or item changes and reject a replaced winner` | green |
 | `manual-progress` → Collector found marks use guarded manual entries | Marking fails | `test/ui/quests/quest_collector_progress_test.dart` | `failed save or compensation preserves the row and count` | red |
-| `quest-tree` → Progress shows the recorded player level and open Kappa work | Open work agrees with the other views | `test/ui/quests/quest_progress_test.dart` | `Kappa open counts agree with the shared statuses and first lock reason` | red |
-| `quest-tree` → Progress shows the recorded player level and open Kappa work | Level is set or unset | `test/ui/quests/quest_progress_test.dart` | `Progress shows the Settings level or Unknown without an editor` | red |
-| `quest-tree` → Progress shows the recorded player level and open Kappa work | Current progress cannot be evaluated | `test/ui/quests/quest_progress_test.dart` | `reading another wipe never shows stale level or open Kappa counts` | red |
+| `quest-tree` → Progress shows the recorded player level and open Kappa work | Open work agrees with the other views | `test/ui/quests/quest_progress_test.dart` | `Kappa open counts agree with the shared statuses and first lock reason` | green |
+| `quest-tree` → Progress shows the recorded player level and open Kappa work | Level is set or unset | `test/ui/quests/quest_progress_test.dart` | `Progress shows the Settings level or Unknown without an editor` | green |
+| `quest-tree` → Progress shows the recorded player level and open Kappa work | Current progress cannot be evaluated | `test/ui/quests/quest_progress_test.dart` | `reading another wipe never shows stale level or open Kappa counts` | green |
 | `quest-tree` → Progress tracks Collector items found separately from hand-ins | Keep track of found items | `test/ui/quests/quest_collector_progress_test.dart` | `marking one item replaces None marked yet without changing Unknown hand-ins` | red |
 | `quest-tree` → Progress tracks Collector items found separately from hand-ins | A recorded hand-in counts as found | `test/ui/quests/quest_collector_progress_test.dart` | `recorded complete stays found once after undoing the manual mark` | red |
 | `quest-tree` → Progress tracks Collector items found separately from hand-ins | An incomplete record is not a missing record | `test/ui/quests/quest_collector_progress_test.dart` | `recorded incomplete is distinct from an unknown hand-in` | red |
@@ -36,7 +36,7 @@
 | `quest-tree` → Quests has a Progress view | Unreadable progress with catalog data | `test/ui/quests/quest_progress_test.dart` | `read failure leaves catalog counts and names the failure (false)` | green |
 | `quest-tree` → Quests has a Progress view | The graph cannot be drawn | `test/ui/quests/quest_progress_test.dart` | `invalid Tree does not hide Progress` | green |
 | `quest-tree` → Quests has a Progress view | Graph error and unreadable progress | `test/ui/quests/quest_progress_test.dart` | `read failure leaves catalog counts and names the failure (true)` | green |
-| `quest-tree` → Quests has a Progress view | Open List and return to the mounted Tree | `test/ui/quests/quest_progress_test.dart` | `Progress shows goals and loyalty and preserves the Tree selection and scroll` (also exercise initial List and a List round trip) | green |
+| `quest-tree` → Quests has a Progress view | Open List and return to the mounted Tree | `test/ui/shell_quests_test.dart` | `Quests opens on List and Tree keeps its selection after a List visit` | green |
 | `quest-tree` → Goal text distinguishes listed quests from unavailable requirements | Kappa counts recorded finishes only | `test/ui/quests/quest_progress_test.dart` | `Seasonal goals explain missing requirements and count only Kappa finishes` | green |
 | `quest-tree` → Goal text distinguishes listed quests from unavailable requirements | Lightkeeper root missing | `test/ui/quests/quest_progress_test.dart` | `Seasonal goals explain missing requirements and count only Kappa finishes` (check that the path action remains absent) | green |
 | `item-icons` → Icons download only for shown items | Showing an uncached item downloads its icon once | `test/application/item_icon_cache_test.dart` | `first acquire of an uncached item sends one GET and becomes ready` | green |
@@ -53,8 +53,8 @@
 
 ## 2. Show level and Kappa work in Progress
 
-- [ ] 2.1 Add failing cases for recorded and unknown level, shared first lock reasons, confirmed Available now versus Active, terminal and restartable failures, and stale progress. Update existing assertions that print ungrammatical singular counts with their replacements.
-- [ ] 2.2 Show level and summarize the shared projection using the shared reason presenter. Keep the existing headline finish count separate and carry C4 at its spec destination. Keep Lightkeeper manual access and X17 loyalty intact. Update the roadmap for the owner's Lightkeeper deferral and Collector checklist. Run Progress and shared quest-state consumers, including existing Tree preservation, List initial view, fallback and loyalty cases.
+- [x] 2.1 Add failing cases for recorded and unknown level, shared first lock reasons, confirmed Available now versus Active, terminal and restartable failures, and stale progress. Update existing assertions that print ungrammatical singular counts with their replacements.
+- [x] 2.2 Show level and summarize the shared projection using the shared reason presenter. Keep the existing headline finish count separate and carry C4 at its spec destination. Keep Lightkeeper manual access and X17 loyalty intact. Update the roadmap for the owner's Lightkeeper deferral and Collector checklist. Run Progress and shared quest-state consumers, including existing Tree preservation, List initial view, fallback and loyalty cases.
 
 ## 3. Add the inline Collector list and visible item pictures
 

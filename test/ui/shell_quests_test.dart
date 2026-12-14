@@ -90,6 +90,31 @@ Future<void> _ctrlF(WidgetTester tester) async {
 
 void main() {
   testWidgets(
+    'Quests opens on List and Tree keeps its selection after a List visit',
+    (tester) async {
+      final h = await _mount(tester);
+      await _nav(tester, 'quests');
+      expect(_key('quest-list-scroll'), findsOneWidget);
+      expect(_key('quest-viewport'), findsNothing);
+
+      await _showTree(tester);
+      h.services.questTree.chooseQuest('gs2');
+      await tester.pumpAndSettle();
+      final tree = _treeHorizontal(tester);
+      expect(tree.position.maxScrollExtent, greaterThan(0));
+      tree.jumpTo(tree.position.maxScrollExtent / 2);
+      await tester.pumpAndSettle();
+      final offset = tree.offset;
+
+      await chooseQuestView(tester, QuestView.list);
+      expect(_key('quest-list-scroll'), findsOneWidget);
+      await _showTree(tester);
+      expect(h.services.questTree.selectedId, 'gs2');
+      expect(_treeHorizontal(tester).offset, offset);
+    },
+  );
+
+  testWidgets(
     'Switching areas through Settings preserves only the latest graph focus',
     (tester) async {
       final h = await _mount(tester);
