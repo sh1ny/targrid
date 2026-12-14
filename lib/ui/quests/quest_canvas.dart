@@ -104,7 +104,7 @@ class QuestGraphEdges extends CustomPainter {
       var color = marked ? colors.accent : colors.hairlineStrong;
       if (controller.edgeDimmed(edge)) {
         color = color.withValues(
-          alpha: controller.selectedId == null ? .45 : .65,
+          alpha: color.a * (controller.selectedId == null ? .45 : .65),
         );
       }
       pen

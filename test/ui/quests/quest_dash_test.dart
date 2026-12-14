@@ -12,6 +12,50 @@ import '../../support/quest_test_rig.dart';
 import 'quest_widget_harness.dart';
 
 void main() {
+  for (final (theme, colors) in [
+    ('light', EmberColors.light),
+    ('dark', EmberColors.dark),
+  ]) {
+    for (final filter in ['path', 'reward']) {
+      test('$theme $filter dimming lowers painted link contrast', () async {
+        final h = QuestTestRig();
+        addTearDown(h.close);
+        await h.start(
+          questSnapshot(
+            traders: traders,
+            items: [marker],
+            tasks: [
+              quest('a'),
+              quest('b', prerequisites: [needs('a')]),
+              quest(
+                'other',
+                finish: [
+                  const CatalogItemReward(itemId: 'marker', quantity: 1),
+                ],
+              ),
+            ],
+          ),
+          attach: true,
+        );
+        final q = h.quests;
+        final route = layoutTraderQuests(
+          q.view!,
+          node: const Size(32, 24),
+        ).edges.single;
+        final painter = QuestGraphEdges(QuestEdgePaths([route]), q, colors);
+        final normal = await _linkContrast(painter, route, colors.canvas);
+        if (filter == 'path') {
+          q.selectQuest('other');
+        } else {
+          q.chooseReward('marker');
+        }
+        final dimmed = await _linkContrast(painter, route, colors.canvas);
+        expect(dimmed, greaterThan(0), reason: 'Link remains visible');
+        expect(dimmed, lessThan(normal));
+      });
+    }
+  }
+
   test('quest-tree: Long conditional links exceed dash work', () async {
     final h = QuestTestRig();
     addTearDown(h.close);
@@ -107,6 +151,39 @@ void main() {
     expect(pieces[1].getTangentForOffset(0)!.position, const Offset(9, 0));
     expect(boundedQuestDashes(route, on: 5, off: 4, limit: 1), isNull);
   });
+}
+
+Future<double> _linkContrast(
+  QuestGraphEdges painter,
+  QuestRoutedEdge route,
+  Color background,
+) async {
+  final segment = route.segments.single;
+  final center = Offset.lerp(segment.start, segment.end, .5)!;
+  // Sample the center of the solid gutter stroke, away from the arrowhead.
+  final recorder = PictureRecorder();
+  final canvas = Canvas(recorder)
+    ..drawColor(background, BlendMode.src)
+    ..translate(.5 - center.dx, .5 - center.dy);
+  painter.paint(canvas, const Size(1, 1));
+  final picture = recorder.endRecording();
+  try {
+    final image = await picture.toImage(1, 1);
+    try {
+      final rgba = (await image.toByteData(format: ImageByteFormat.rawRgba))!;
+      final pixel = Color.fromARGB(
+        rgba.getUint8(3),
+        rgba.getUint8(0),
+        rgba.getUint8(1),
+        rgba.getUint8(2),
+      );
+      return (pixel.computeLuminance() - background.computeLuminance()).abs();
+    } finally {
+      image.dispose();
+    }
+  } finally {
+    picture.dispose();
+  }
 }
 
 class _Strokes implements Canvas {
