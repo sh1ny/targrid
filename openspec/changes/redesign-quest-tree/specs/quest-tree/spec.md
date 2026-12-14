@@ -1,0 +1,342 @@
+# Spec Delta
+
+## MODIFIED Requirements
+
+### Requirement: Quests area shows one trader's quests
+The Tree view SHALL show one trader picker, with a quest count for each option. The graph pane SHALL show that trader's quests under the trader's name, with counts of quests in chains, standalone quests and quests from other traders. The current trader SHALL start as the first option.
+
+#### Scenario: Default trader on first show
+- **GIVEN** the regular-mode catalog is loaded
+- **WHEN** the player opens Tree for the first time in the session
+- **THEN** the first trader in catalog order is current, its quest count matches the catalog, and the pane title shows that trader's name
+
+#### Scenario: Switching trader keeps the area
+- **WHEN** the player picks Mechanic, opens Map, then returns to Quests
+- **THEN** Mechanic is still current, and the graph pane keeps its scroll position and selected quest
+
+### Requirement: Every quest is under one trader chip
+The options SHALL be the traders the effective mode's catalog lists that have at least one quest, in catalog order, then a final Other option for quests whose trader is missing or not listed. Every quest SHALL be under exactly one option.
+
+#### Scenario: Quest with no trader
+- **GIVEN** the catalog has a quest without a trader and a quest whose trader is not in the catalog's trader list
+- **WHEN** the area shows its options
+- **THEN** a final "Other" option lists both with their edges, and no quest is left out of every option
+
+#### Scenario: Link between two groups under Other
+- **GIVEN** a quest with no trader needs a quest whose trader is not listed
+- **WHEN** the Other option is current
+- **THEN** both quests are drawn as Other's own quests, joined by one edge, in catalog order
+
+#### Scenario: Search reaches an Other quest
+- **WHEN** the player picks from search a quest whose trader is not listed
+- **THEN** the Other option becomes current and the quest is selected and visible
+
+### Requirement: Quests view state is kept per mode
+The current trader, selected quest, focused quest and reward filter SHALL be kept per game mode for the session and SHALL NOT be persisted. A mode change SHALL show the new mode's state, pruned against its catalog.
+
+#### Scenario: Current trader missing after a mode change
+- **GIVEN** the current trader has no entry in the new mode's catalog
+- **WHEN** the effective mode changes
+- **THEN** the first trader of the new mode becomes current and no selection or reward filter from the old mode is shown
+
+#### Scenario: Mode round trip
+- **GIVEN** in PvP, Mechanic is current, Airmail is selected and a reward filter is active
+- **WHEN** the mode changes to PvE and back to PvP with the same catalog
+- **THEN** Mechanic is current, Airmail is selected and the filter is active again
+
+### Requirement: Nodes and edges never overlap
+The drawing SHALL keep every quest node, section label and edge apart: no two nodes overlap, no edge passes through a node, and an edge touches only its own two nodes at their facing sides. Quest names that do not fit SHALL be shortened with an ellipsis inside the node, and the full name SHALL be available as a tooltip and in the inspector. This SHALL hold with the real Geist and Literata fonts at 960 × 720, 1,081 × 720 with the inspector docked, and 1,920 × 1,080 logical pixels.
+
+#### Scenario: Every trader at both widths
+- **GIVEN** the frozen regular, PvE and PvP-season quest data and the real fonts
+- **WHEN** each trader's graph is laid out in the area at 960 × 720, 1,081 × 720 with the inspector docked, and 1,920 × 1,080 logical pixels
+- **THEN** no two node rectangles intersect, no edge's drawn bounds cross a node other than its endpoints, no section label intersects a node, and every name's painted text lies inside its node, and the picker and search are reachable
+
+#### Scenario: Edge spanning several columns
+- **GIVEN** a quest whose prerequisite is two or more columns earlier
+- **WHEN** the edge is drawn
+- **THEN** it passes through free slots in the columns between, and those slots hold no node
+
+#### Scenario: Long quest name
+- **WHEN** a quest name needs more than one line at the node width
+- **THEN** the node shows one line ending in an ellipsis, its height does not change, and hovering the node shows the full name
+
+### Requirement: Prerequisites from other traders appear in place
+A prerequisite owned by another trader SHALL appear in the dependent trader's view as a node with the owning trader's badge and written name when known. A dashed node border SHALL mean Locked, not another trader. Choosing "Open in <trader>'s quests" SHALL switch to that trader, select the quest and scroll it into view.
+
+#### Scenario: Cross-trader prerequisite
+- **GIVEN** Mechanic's Airmail needs Therapist's Quality Standard
+- **WHEN** Mechanic is current
+- **THEN** Quality Standard is a node badged and labelled "Therapist" with an edge to Airmail, and Mechanic's quest count does not include it
+
+#### Scenario: Opening the owning trader
+- **WHEN** the player chooses "Open in Therapist's quests" on that node
+- **THEN** Therapist becomes current, Quality Standard is selected and fully visible in the pane
+
+#### Scenario: Owning trader not in the catalog
+- **GIVEN** an external prerequisite whose trader has no catalog entry
+- **WHEN** it is drawn
+- **THEN** the label reads "Other trader" and the open action is absent
+
+### Requirement: Selecting a quest traces its unlock path
+Selecting a quest SHALL mark it as selected, mark the members of its unlock path drawn in the current view and their prerequisite links with a 2 px Ember stroke, and dim the other quests and links. Outgoing links into quests not on the prerequisite path SHALL NOT be marked. The inspector SHALL list the full known path across traders. Only the selected quest SHALL use Ember fill. Path nodes SHALL use a 1 px Ember Thread border, distinct from the 2 px offset Ember outline reserved for focus. Locked path nodes keep the dash pattern in Ember Thread. Failed path nodes keep the error border and mark; their path links remain highlighted. Escape or a click on empty canvas SHALL clear the selection.
+
+#### Scenario: Path highlight
+- **WHEN** the player selects Gunsmith Part 13
+- **THEN** Parts 1 to 12 and the 12 edges from Part 1 up to Part 13 (11 between Parts 1 and 12, and the edge into Part 13) are marked as the path, Part 13 is marked selected, and every other node and edge is dimmed
+
+#### Scenario: Locked and failed path nodes
+- **WHEN** a selected path includes a Locked prerequisite and a Failed prerequisite
+- **THEN** the Locked path node has a dashed Ember Thread border, the Failed path node retains its error border and mark, and both path links retain their path emphasis
+
+#### Scenario: Path through another trader
+- **GIVEN** A and B belong to Prapor, C belongs to Mechanic, and A unlocks B, which unlocks C
+- **WHEN** C is selected in Mechanic's view
+- **THEN** B and the edge B to C are marked as path, A is not drawn, and the inspector lists A then B, each with "Prapor" and A with "in Prapor's quests"
+
+#### Scenario: Unknown prerequisites on the path
+- **GIVEN** the selected quest, or a quest on its path, has an unknown prerequisite list
+- **WHEN** the inspector shows the path
+- **THEN** it lists the known part and a note naming the quests whose prerequisites are not known, and never says the quest has no prerequisite
+
+#### Scenario: Clearing the selection
+- **GIVEN** a quest is selected
+- **WHEN** the player presses Escape with no menu open, or clicks empty canvas
+- **THEN** no quest is selected and no path dimming remains; with a reward filter active, the filter dimming returns
+
+#### Scenario: Selected quest leaves the data
+- **GIVEN** a quest is selected
+- **WHEN** a catalog refresh removes that quest, or moves it to another trader so it is no longer drawn in the current view
+- **THEN** the selection clears and no path stays marked
+
+### Requirement: Reward filter marks the quests that reward an item
+The reward filter SHALL show a chip "Rewards <item> · N quests" with a clear button. It SHALL badge every rewarding quest in the view with the summed quantity and, while no quest is selected, dim the rest. The picker SHALL show the selected trader’s match count and every option’s match count, including zero, while a reward filter is active, and the pane SHALL scroll to the first match. With no quest selected, the inspector SHALL list all matches by trader, each grant with its phase and quantity.
+
+#### Scenario: Filter across traders
+- **WHEN** the filter for an item rewarded by 10 quests is applied
+- **THEN** the chip reads "Rewards <item name> · 10 quests", the picker options’ match counts add up to 10, and the inspector lists all 10 by trader
+
+#### Scenario: Quantity unknown
+- **GIVEN** a quest that grants the item once on start with quantity 1 and once on finish with an unknown quantity
+- **WHEN** it is badged and listed
+- **THEN** the badge reads "×?", the inspector lists "On start ×1" and "On finish, amount unknown", and the quest counts once in its trader’s count
+
+#### Scenario: Selection and filter together
+- **GIVEN** a reward filter is active
+- **WHEN** the player selects a quest, then clears the selection
+- **THEN** while selected, path dimming applies and badges stay on every match; after clearing, the non-matching quests dim again
+
+#### Scenario: Trader with no match
+- **GIVEN** a reward filter is active
+- **WHEN** the player picks a trader with no matching quest
+- **THEN** the pane does not scroll and its header reads "No quests from <trader> reward <item>"
+
+#### Scenario: Unknown reward phase
+- **GIVEN** a quest whose start rewards are unknown
+- **WHEN** a filter is applied
+- **THEN** that quest is not counted as a match from its start rewards, and its inspector Rewards section says "Start rewards are not known"
+
+#### Scenario: Clearing the filter
+- **WHEN** the player clears the chip, or picks a quest from search
+- **THEN** no reward badge or filter dimming remains, and the picker stops showing match counts; a selected quest keeps its path dimming
+
+### Requirement: The quest menu sets a quest's state by hand
+Right-click, the Menu key or Shift F10 on a quest SHALL select it and open a menu. The menu shows the quest's name, availability with its reason when locked, and recorded state with its source. It then offers: Mark started, Mark finished, Mark failed (a check on the current state), Clear state, the undo or redo of the newest manual change when that change is the winner, "Open in <trader>'s quests" for external quests, and Show details. A footnote says the game logs can change the state later.
+
+#### Scenario: Marking a quest finished
+- **WHEN** the player chooses Mark finished on a quest with no recorded state
+- **THEN** a manual finished record is appended through local progress, the node shows "Saving…" until it is written, then shows Done, and the menu's header reads "Done · Set by hand" when reopened
+
+#### Scenario: Clear and undo
+- **GIVEN** the quest's winner is a manual Finished record
+- **WHEN** the player chooses Clear state, then reopens the menu and chooses Undo last change
+- **THEN** the node shows its projected availability after the clear and Done after the undo
+
+#### Scenario: Mark or Clear fails
+- **WHEN** appending a Mark or Clear record fails, from the menu or the inspector
+- **THEN** the node and the inspector keep the previous state with a "Not saved" mark, and a toast reads "Couldn't save <quest>: <message>" with Retry, which repeats the same Mark or Clear in the same mode and wipe
+
+#### Scenario: Undo conflict
+- **WHEN** Undo last change fails because the newest record changed
+- **THEN** a toast reads "Couldn't undo <quest>: <message>" with no Retry and no "Not saved" mark, and reopening the menu offers the actions for the new newest record
+
+#### Scenario: Undo storage failure
+- **WHEN** Undo last change fails because local progress could not be written
+- **THEN** a toast reads "Couldn't undo <quest>: <message>", nothing changes, and the menu offers Undo last change again while local progress is still usable, or shows it disabled with the reason when it is not
+
+#### Scenario: First save creates the wipe, then fails
+- **GIVEN** PvE has no wipe
+- **WHEN** Mark started creates PvE's wipe and then fails to save the record, and local progress is still usable
+- **THEN** the "Not saved" mark and the toast appear, and Retry is accepted even before that wipe's progress has been read, and saves the record into that new wipe once the read ahead of it finishes
+
+#### Scenario: Scope changes while the menu is open
+- **GIVEN** the menu is open for a quest in PvP
+- **WHEN** the game mode, the active wipe or the catalog changes before a pick
+- **THEN** the menu closes and no record is appended
+
+#### Scenario: Stale pick after a mode change
+- **GIVEN** a Mark from the PvP menu is waiting behind another write
+- **WHEN** the effective mode changes to PvE before it runs, even if it changes back to PvP before then
+- **THEN** no record is appended in either mode
+
+#### Scenario: Undo acts on the change the player saw
+- **GIVEN** the menu offers Undo last change for a manual Finished record
+- **WHEN** a newer record replaces it before the pick takes effect
+- **THEN** nothing is undone or redone, and the menu shows the new record's actions when reopened
+
+#### Scenario: Stale pick after a wipe change
+- **GIVEN** PvP's active wipe changed and the progress read for the new wipe has not finished
+- **WHEN** a pick, an inspector control or a Retry made for the old wipe is submitted
+- **THEN** no record is appended to either wipe, and no failure, mark or Retry appears for the new wipe
+
+#### Scenario: Entries disabled
+- **GIVEN** local progress gives a reason entries cannot be made
+- **WHEN** the menu opens
+- **THEN** the state items and Clear are disabled, and the footnote shows that reason
+
+#### Scenario: Escape returns focus
+- **WHEN** the menu is open and the player presses Escape
+- **THEN** the menu closes, focus returns to the quest's node, and the quest stays selected
+
+### Requirement: Nodes show the recorded quest state
+Each node SHALL use the same state word, trader badge ring and first lock reason as List. If there is no lock reason it SHALL show the recorded objective count when known. Done nodes SHALL recede, Locked nodes SHALL have dashed borders and Failed nodes SHALL keep an error mark and border. The legend SHALL explain the node treatments. Saving… or Not saved SHALL precede state, external trader and lock reason or objective count, in that order. The reward badge SHALL sit on the name line. The accessible label SHALL include save feedback.
+
+#### Scenario: Mixed recorded states and confirmed availability
+- **WHEN** a trader has Done, Active, Available, Locked and Failed quests
+- **THEN** each node shows its projected word and matching treatment, and a known trader uses the same badge as List
+
+#### Scenario: States from the store
+- **GIVEN** progress records one quest started from logs, one finished by hand and one failed
+- **WHEN** their trader is shown
+- **THEN** their nodes show Active, Done and Failed respectively, as in List and the inspector
+
+#### Scenario: Cleared state
+- **GIVEN** a quest's newest record is a clear
+- **WHEN** its node is drawn
+- **THEN** it shows the projected availability without claiming a recorded state
+
+#### Scenario: Missing progress and unchecked gates
+- **WHEN** a quest's progress cannot be read or an entry gate cannot be checked
+- **THEN** the node does not say Available unless the shared projection confirms it, and shows its first lock explanation when locked
+- **AND** unreadable progress has no badge ring
+
+#### Scenario: Only recorded objective progress is shown
+- **WHEN** a node has no lock reason and its objective progress is recorded, has a recorded zero, or is entirely unrecorded
+- **THEN** it shows the recorded completed count out of the known total, including zero, or just its state when progress is unrecorded
+
+#### Scenario: Long node text
+- **WHEN** the quest name or secondary text does not fit
+- **THEN** text does not shift the node or enter a neighboring slot, and full text is available through the node tooltip and inspector
+
+
+
+#### Scenario: Several details compete for space
+- **WHEN** an external locked quest with a reward badge and a pending or failed save is drawn at 960 px with the bundled fonts
+- **THEN** Saving… or Not saved and Locked remain visible in that order; the trader name takes priority over the lock explanation in the remaining space, and the full text is available on inspection
+
+### Requirement: Area states explain missing data
+When it cannot draw a graph, Tree SHALL say why in the pane, with the trader picker and search disabled. While the catalog loads it SHALL read "Loading quest data" and show static loading rows. With no task data for the mode it SHALL read "No quest data for <mode> yet" with an "Open item data in Settings" action. With an unknown mode it SHALL read "Choose a game mode" and point to the top bar. A trader with no quests SHALL name the trader and mode and suggest choosing another trader.
+
+#### Scenario: No quest data
+- **GIVEN** the effective mode has no task catalog
+- **WHEN** Tree is shown
+- **THEN** the pane reads "No quest data for PvP yet", and its action opens Settings at Item and map data
+
+#### Scenario: Unknown mode
+- **GIVEN** the game mode is unknown
+- **WHEN** Tree is shown
+- **THEN** the pane reads "Choose a game mode", points to the mode control in the top bar, and no trader picker or graph appear
+
+#### Scenario: Loading
+- **WHEN** a mode change is waiting for its catalog and Tree is shown
+- **THEN** the pane reads "Loading quest data" with static rows, and the previous mode's graph is not shown
+
+#### Scenario: Catalog with no quests
+- **GIVEN** the mode's catalog loads with an empty task list
+- **WHEN** Tree is shown
+- **THEN** the pane reads "No quest data for <mode> yet" with its Settings action, and neither trader picker nor graph appears
+
+#### Scenario: Refresh in the same mode
+- **WHEN** a refresh of the current mode's catalog is in progress and Tree is shown
+- **THEN** the current graph stays drawn until the new data arrives
+
+### Requirement: Unreadable progress keeps the graph
+When local progress cannot be read for the mode, Tree SHALL still draw the graph, show nodes as Locked with the projected explanation and a dashed border but no ring, and show a warning banner "Progress can't be read for <mode>" with the reason. State changes SHALL be disabled until progress can be read.
+
+#### Scenario: Progress file locked
+- **GIVEN** local progress reports it could not be loaded
+- **WHEN** Tree is shown
+- **THEN** the graph is drawn, every node says Locked with a reason and a dashed border but no ring, the warning banner gives the reason, and the menu's state items are disabled
+
+#### Scenario: Read fails after a known state
+- **GIVEN** a Tree node is shown Done
+- **WHEN** the next progress read fails, and a later read succeeds
+- **THEN** the node shows Locked with an explanation, and the inspector’s recorded state, path rows and reward rows show Unknown with the banner while the read is failing
+- **AND** the node and inspector show Done, and the path and reward rows show Finished after the good read
+
+### Requirement: Keyboard reaches every quest and action
+The graph SHALL be one tab stop from which every quest can be reached by keyboard. Down and Up step through all quests column by column, top to bottom, and Home and End go to the first and last. Right and Left follow an edge to the nearest dependent or prerequisite, or else move to the nearest quest in the next or previous column. Enter or Space selects. The trader picker SHALL be one tab stop.
+
+#### Scenario: Moving along a chain
+- **GIVEN** the graph has focus on Gunsmith Part 3
+- **WHEN** the player presses Right, then Left twice
+- **THEN** focus moves to Part 4, back to Part 3, then to Part 2, and each focused node shows the focus outline and is scrolled into view
+
+#### Scenario: Every quest reachable
+- **GIVEN** a trader with a branching chain and a Standalone grid of several columns
+- **WHEN** the player focuses the graph, presses Home, then presses Down repeatedly
+- **THEN** focus visits every quest exactly once before it stops at the last one
+
+#### Scenario: No neighbour
+- **GIVEN** focus is on a quest in the rightmost column
+- **WHEN** the player presses Right
+- **THEN** focus stays on that quest
+
+#### Scenario: Focused Tree is hidden and shown again
+- **GIVEN** keyboard focus is on a node
+- **WHEN** the player opens Map and returns to Tree
+- **THEN** the next arrow key moves from that node and reveals the destination
+
+### Requirement: Quest menu and labels work without a pointer
+The Menu key or Shift F10 SHALL open the quest menu with focus on its first enabled item, and arrow keys and Enter SHALL pick an item. Each node SHALL announce its name, trader if external, and its projected state word.
+
+#### Scenario: Picking by keyboard
+- **WHEN** the player presses Shift F10 on a quest, then Down to Mark finished and Enter
+- **THEN** a manual finished record is appended for that quest
+
+#### Scenario: Screen reader label
+- **WHEN** focus reaches Therapist's locked Quality Standard in Mechanic's view
+- **THEN** its label reads "Quality Standard, Therapist, Locked"
+
+## ADDED Requirements
+
+### Requirement: Wide panes show the viewport in a minimap
+The Tree SHALL show a 168 × 92 logical px read-only minimap outside the scrolling canvas viewport when the available pane is at least 1,080 logical px wide. It SHALL show the drawing and its visible viewport, follow scrolling on both axes, and stay out of keyboard focus and the accessibility tree.
+
+#### Scenario: Wide graph and scrolling
+- **WHEN** the Tree opens in a 1920 × 1080 window with the inspector docked and the player scrolls either axis
+- **THEN** the minimap is visible and its viewport box moves to match the graph viewport
+
+#### Scenario: Narrow and wide pane boundary
+- **WHEN** the pane is below 1,080 logical px, including at a 960 × 720 window, or is at least 1,080 logical px wide
+- **THEN** it has no minimap below the threshold; at or above the threshold, the minimap and scrolling viewport do not overlap and the last node can scroll fully into view
+
+### Requirement: Tree drawing work stays bounded
+Tree SHALL only lay out or prepare its drawing when the Quests area and Tree tab are selected and Settings is closed. An inspector scrim does not hide the Tree. Conditional links that exceed the dash-work limit SHALL draw as plain strokes without dropping prerequisite facts from the inspector. This SHALL NOT replace the existing fallback for more than 2,000 gutter crossings.
+
+#### Scenario: Catalog or width changes outside Tree
+- **WHEN** a different area or Quests view is shown and the catalog or pane width changes
+- **THEN** the canvas does not do layout or path work until Tree is shown, then uses current inputs
+- **AND** returning to an unchanged view preserves its scroll and selection
+
+#### Scenario: Long conditional links exceed dash work
+- **WHEN** the graph fits the gutter budget but conditional links exceed the dash-work limit
+- **THEN** the links still draw as plain strokes where needed, and the inspector still names the required prerequisite states
+
+#### Scenario: Conditional link fits the budget
+- **WHEN** a link with known accepted states excluding Finished fits within the dash budget
+- **THEN** the link is dashed whether or not its destination is locked
+
+#### Scenario: Settings covers Tree
+- **WHEN** the catalog refreshes and the window resizes while Settings covers Tree
+- **THEN** no hidden canvas work runs; closing Settings draws the current catalog at the current width
