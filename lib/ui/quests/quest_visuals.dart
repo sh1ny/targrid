@@ -148,5 +148,33 @@ Path dashQuestPath(Path path, {required double on, required double off}) {
   return dashed;
 }
 
+/// Returns a complete dashed stroke, or null before extracting if it will not fit.
+({Path path, int pieces})? boundedQuestDashes(
+  Path path, {
+  required double on,
+  required double off,
+  required int limit,
+}) {
+  final step = on + off;
+  final metrics = path.computeMetrics().toList(growable: false);
+  var pieces = 0;
+  for (final metric in metrics) {
+    pieces += (metric.length / step).ceil();
+    if (pieces > limit) return null;
+  }
+  final dashed = Path();
+  for (final metric in metrics) {
+    final count = (metric.length / step).ceil();
+    for (var index = 0; index < count; index++) {
+      final distance = index * step;
+      dashed.addPath(
+        metric.extractPath(distance, math.min(metric.length, distance + on)),
+        Offset.zero,
+      );
+    }
+  }
+  return (path: dashed, pieces: pieces);
+}
+
 /// The neutral package icon shared by the reward badge and filter chip.
 const questRewardIcon = Icons.inventory_2_outlined;

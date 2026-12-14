@@ -225,8 +225,18 @@ class QuestsScreenState extends State<QuestsScreen> {
   final _menu = GlobalKey<QuestNodeMenuState>();
   final _graphFocus = FocusNode(debugLabel: 'Quest graph');
   final _searchFocus = FocusNode(debugLabel: 'Quest search');
-  final _horizontal = ScrollController();
-  final _vertical = ScrollController();
+  late final _horizontal = ScrollController(
+    onDetach: (position) {
+      _savedX = position.pixels;
+    },
+  );
+  late final _vertical = ScrollController(
+    onDetach: (position) {
+      _savedY = position.pixels;
+    },
+  );
+  double? _savedX;
+  double? _savedY;
   QuestViewInput? _view;
   QuestChainLayout? _chain;
   QuestStandaloneLayout? _grid;
@@ -284,6 +294,7 @@ class QuestsScreenState extends State<QuestsScreen> {
     final target = id;
     _q.focusQuest(target);
     _graphFocus.requestFocus();
+    _restoreOffsets();
     _reveal(target);
     return true;
   }
@@ -387,7 +398,8 @@ class QuestsScreenState extends State<QuestsScreen> {
     _scrollScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scrollScheduled = false;
-      if (!mounted || _navigation == null) return;
+      if (!mounted || _navigation == null || !_vertical.hasClients) return;
+      _restoreOffsets();
       _clamp(_horizontal);
       _clamp(_vertical);
       final request = _q.scrollRequest;
@@ -404,6 +416,13 @@ class QuestsScreenState extends State<QuestsScreen> {
         _reveal(id);
       }
     });
+  }
+
+  void _restoreOffsets() {
+    if (!_vertical.hasClients || !_horizontal.hasClients) return;
+    if (_savedX case final x?) _jump(_horizontal, x);
+    if (_savedY case final y?) _jump(_vertical, y);
+    _savedX = _savedY = null;
   }
 
   void _clamp(ScrollController controller) {
@@ -644,7 +663,23 @@ class QuestsScreenState extends State<QuestsScreen> {
     );
   }
 
-  Widget _ready(QuestViewInput view, QuestTrader trader) => LayoutBuilder(
+  Widget _ready(QuestViewInput view, QuestTrader trader) => Focus(
+    key: const ValueKey('quest-graph-focus'),
+    focusNode: _graphFocus,
+    onFocusChange: _focusChanged,
+    onKeyEvent: _graphKey,
+    child: Builder(
+      builder: (context) {
+        if (!Visibility.of(context)) return const SizedBox.shrink();
+        return _visibleGraph(view, trader);
+      },
+    ),
+  );
+
+  Widget _visibleGraph(
+    QuestViewInput view,
+    QuestTrader trader,
+  ) => LayoutBuilder(
     builder: (context, constraints) {
       final q = _q;
       final colors = context.ember;
@@ -657,6 +692,7 @@ class QuestsScreenState extends State<QuestsScreen> {
         );
       }
       _layout(view, constraints.maxWidth);
+      if (_savedX != null || _savedY != null) _scheduleScroll();
       final chain = _chain!;
       final grid = _grid!;
       final meta = BlackgridType.label.copyWith(color: colors.inkTertiary);
@@ -714,82 +750,76 @@ class QuestsScreenState extends State<QuestsScreen> {
                     graphFocus: _graphFocus,
                     pictures: widget.pictures,
                     onShowDetails: widget.onShowDetails,
-                    child: Focus(
-                      key: const ValueKey('quest-graph-focus'),
-                      focusNode: _graphFocus,
-                      onFocusChange: _focusChanged,
-                      onKeyEvent: _graphKey,
-                      child: Semantics(
-                        label: '$name quest graph',
-                        child: ScrollConfiguration(
-                          behavior: ScrollConfiguration.of(context)
-                              .copyWith(scrollbars: false),
+                    child: Semantics(
+                      label: '$name quest graph',
+                      child: ScrollConfiguration(
+                        behavior: ScrollConfiguration.of(context)
+                            .copyWith(scrollbars: false),
+                        child: Scrollbar(
+                          controller: _horizontal,
+                          scrollbarOrientation: ScrollbarOrientation.bottom,
+                          thumbVisibility: width > viewport.maxWidth,
+                          notificationPredicate: (notice) =>
+                              notice.metrics.axis == Axis.horizontal,
                           child: Scrollbar(
-                            controller: _horizontal,
-                            scrollbarOrientation: ScrollbarOrientation.bottom,
-                            thumbVisibility: width > viewport.maxWidth,
+                            controller: _vertical,
                             notificationPredicate: (notice) =>
-                                notice.metrics.axis == Axis.horizontal,
-                            child: Scrollbar(
+                                notice.metrics.axis == Axis.vertical,
+                            child: SingleChildScrollView(
+                              key: const ValueKey('quest-viewport'),
                               controller: _vertical,
-                              notificationPredicate: (notice) =>
-                                  notice.metrics.axis == Axis.vertical,
                               child: SingleChildScrollView(
-                                key: const ValueKey('quest-viewport'),
-                                controller: _vertical,
-                                child: SingleChildScrollView(
-                                  controller: _horizontal,
-                                  scrollDirection: Axis.horizontal,
-                                  child: GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
-                                    onTap: () => q.selectQuest(null),
-                                    child: SizedBox(
-                                      width: width,
-                                      height: height,
-                                      child: Stack(
-                                        clipBehavior: Clip.none,
-                                        children: [
-                                          Positioned.fill(
-                                            child: IgnorePointer(
-                                              child: CustomPaint(
-                                                painter: QuestGraphEdges(
-                                                  _edgePaths!,
-                                                  q,
-                                                  colors,
-                                                ),
+                                controller: _horizontal,
+                                scrollDirection: Axis.horizontal,
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () => q.selectQuest(null),
+                                  child: SizedBox(
+                                    width: width,
+                                    height: height,
+                                    child: Stack(
+                                      clipBehavior: Clip.none,
+                                      children: [
+                                        Positioned.fill(
+                                          child: IgnorePointer(
+                                            child: CustomPaint(
+                                              painter: QuestGraphEdges(
+                                                _edgePaths!,
+                                                q,
+                                                colors,
                                               ),
                                             ),
                                           ),
-                                          if (chain.band case final band?)
-                                            _band(
-                                              band,
-                                              'Chains · ${formatCount(chain.chainQuestCount)} quests',
-                                              meta,
-                                              'chains',
-                                            ),
-                                          if (grid.band case final band?)
-                                            _band(
-                                              band,
-                                              chain.linksOmitted
-                                                  ? 'All quests · ${formatCount(chain.gridIds.length)} (links not drawn)'
-                                                  : 'Standalone · ${formatCount(chain.gridIds.length)} quests (no prerequisite and nothing they unlock for this trader)',
-                                              meta,
-                                              'grid',
-                                            ),
-                                          for (final MapEntry(
-                                                key: id,
-                                                value: rect,
-                                              )
-                                              in chain.nodes.entries)
-                                            _node(id, rect, view, item),
-                                          for (final MapEntry(
-                                                key: id,
-                                                value: rect,
-                                              )
-                                              in grid.nodes.entries)
-                                            _node(id, rect, view, item),
-                                        ],
-                                      ),
+                                        ),
+                                        if (chain.band case final band?)
+                                          _band(
+                                            band,
+                                            'Chains · ${formatCount(chain.chainQuestCount)} quests',
+                                            meta,
+                                            'chains',
+                                          ),
+                                        if (grid.band case final band?)
+                                          _band(
+                                            band,
+                                            chain.linksOmitted
+                                                ? 'All quests · ${formatCount(chain.gridIds.length)} (links not drawn)'
+                                                : 'Standalone · ${formatCount(chain.gridIds.length)} quests (no prerequisite and nothing they unlock for this trader)',
+                                            meta,
+                                            'grid',
+                                          ),
+                                        for (final MapEntry(
+                                              key: id,
+                                              value: rect,
+                                            )
+                                            in chain.nodes.entries)
+                                          _node(id, rect, view, item),
+                                        for (final MapEntry(
+                                              key: id,
+                                              value: rect,
+                                            )
+                                            in grid.nodes.entries)
+                                          _node(id, rect, view, item),
+                                      ],
                                     ),
                                   ),
                                 ),

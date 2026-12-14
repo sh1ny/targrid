@@ -436,7 +436,16 @@ class _BlackgridShellState extends State<BlackgridShell>
       _questInspectorOpener = null;
       ++_navigationRevision;
       setState(() => _area = area);
-      if (opener == null || (_inspectorOpen && _isOverlay)) {
+      final covered = _inspectorOpen && _isOverlay;
+      final treeFocus =
+          area == _Workspace.quests &&
+              _questView.value == QuestView.tree &&
+              !covered
+          ? widget.services.questTree.focusedId
+          : null;
+      if (treeFocus != null) {
+        _restoreFocus(null, quest: treeFocus);
+      } else if (opener == null || covered) {
         _restoreFocus(opener);
       }
     }

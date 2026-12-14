@@ -71,6 +71,37 @@ Future<void> _ctrlF(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('quest-tree: Settings covers Tree', (tester) async {
+    await _mount(tester);
+    await _nav(tester, 'quests');
+    await _showTree(tester);
+    const viewport = ValueKey('quest-viewport');
+    expect(find.byKey(viewport), findsOneWidget);
+    await tester.tap(_key('nav-settings'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(viewport, skipOffstage: false), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(viewport), findsOneWidget);
+    expect(node('q'), findsOneWidget);
+  });
+
+  testWidgets('quest-tree: Catalog or width changes outside Tree', (
+    tester,
+  ) async {
+    await _mount(tester);
+    await _nav(tester, 'quests');
+    await _showTree(tester);
+    const viewport = ValueKey('quest-viewport');
+    await chooseQuestView(tester, QuestView.progress);
+    expect(find.byKey(viewport, skipOffstage: false), findsNothing);
+    await _showTree(tester);
+    await _nav(tester, 'scanner');
+    expect(find.byKey(viewport, skipOffstage: false), findsNothing);
+    await _nav(tester, 'quests');
+    expect(find.byKey(viewport), findsOneWidget);
+  });
+
   testWidgets(
     'portraits appear in the Quests toolbar and selected quest inspector',
     (tester) async {
@@ -186,6 +217,7 @@ void main() {
     await tester.pumpAndSettle();
     final selected = node('gs13');
     expect(selected.hitTestable(), findsOneWidget);
+    await clickNode(tester, selected);
     final position = tester.getTopLeft(selected);
     final questState = tester.state(find.byType(QuestsScreen));
     await _nav(tester, 'map');
@@ -197,6 +229,9 @@ void main() {
     expect(tester.state(find.byType(QuestsScreen)), same(questState));
     expect(h.services.questTree.selectedId, 'gs13');
     expect(tester.getTopLeft(selected), position);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pumpAndSettle();
+    expect(h.services.questTree.focusedId, 'gs12');
   });
 
   testWidgets('workspace-shell: Quests inspector follows the selection', (

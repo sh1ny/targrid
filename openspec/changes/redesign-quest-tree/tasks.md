@@ -58,15 +58,15 @@
 | quest-tree → Keyboard reaches every quest and action | Moving along a chain | `test/ui/quests/quests_screen_test.dart` | quest-tree: Moving along a chain | red |
 | quest-tree → Keyboard reaches every quest and action | Every quest reachable | `test/ui/quests/quests_screen_test.dart` | quest-tree: Every quest reachable | red |
 | quest-tree → Keyboard reaches every quest and action | No neighbour | `test/ui/quests/quests_screen_test.dart` | quest-tree: No neighbour | red |
-| quest-tree → Keyboard reaches every quest and action | Focused Tree is hidden and shown again | `test/ui/shell_quests_test.dart` | quest-tree: Focused Tree is hidden and shown again | red |
+| quest-tree → Keyboard reaches every quest and action | Focused Tree is hidden and shown again | `test/ui/shell_quests_test.dart` | quest-tree: Focused Tree is hidden and shown again | green |
 | quest-tree → Quest menu and labels work without a pointer | Picking by keyboard | `test/ui/quests/quests_screen_test.dart` | quest-tree: Picking by keyboard | red |
 | quest-tree → Quest menu and labels work without a pointer | Screen reader label | `test/ui/quests/quests_screen_test.dart` | quest-tree: Screen reader label | red |
 | quest-tree → Wide panes show the viewport in a minimap | Wide graph and scrolling | `test/ui/quests/quest_tree_geometry_test.dart` | quest-tree: Wide graph and scrolling | red |
 | quest-tree → Wide panes show the viewport in a minimap | Narrow and wide pane boundary | `test/ui/quests/quest_tree_geometry_test.dart` | quest-tree: Narrow and wide pane boundary | red |
-| quest-tree → Tree drawing work stays bounded | Catalog or width changes outside Tree | `test/ui/shell_quests_test.dart` | quest-tree: Catalog or width changes outside Tree | red |
+| quest-tree → Tree drawing work stays bounded | Catalog or width changes outside Tree | `test/ui/shell_quests_test.dart` | quest-tree: Catalog or width changes outside Tree | green |
 | quest-tree → Tree drawing work stays bounded | Long conditional links exceed dash work | `test/ui/shell_quests_test.dart` | quest-tree: Long conditional links exceed dash work | red |
 | quest-tree → Tree drawing work stays bounded | Conditional link fits the budget | `test/ui/shell_quests_test.dart` | quest-tree: Conditional link fits the budget | red |
-| quest-tree → Tree drawing work stays bounded | Settings covers Tree | `test/ui/shell_quests_test.dart` | quest-tree: Settings covers Tree | red |
+| quest-tree → Tree drawing work stays bounded | Settings covers Tree | `test/ui/shell_quests_test.dart` | quest-tree: Settings covers Tree | green |
 | trader-badges → Trader identity has a stable badge | Catalog portrait is displayed | `test/ui/quests/quests_screen_test.dart` | quest-tree: Catalog portrait is displayed | red |
 | trader-badges → Trader identity has a stable badge | Portrait cannot be shown | `test/ui/quests/quests_screen_test.dart` | quest-tree: Portrait cannot be shown | red |
 | trader-badges → Trader identity has a stable badge | No specific trader | `test/ui/quests/quests_screen_test.dart` | quest-tree: No specific trader | red |
@@ -76,8 +76,8 @@
 
 ## 1. Bound Tree rendering and keep keyboard state
 
-- [ ] 1.1 Add failing geometry and shell cases for hidden Settings, other areas and tabs, restoring both offsets and keyboard focus, and dash fallback at and just above its budget. Check prerequisite condition descriptions survive fallback.
-- [ ] 1.2 Implement D2 visibility, scroll and focus restoration and bounded reusable strokes. Run the mapped tests and the existing gutter fallback and navigation cases. Check C2 remains in the Tree delta.
+- [x] 1.1 Add failing geometry and shell cases for hidden Settings, other areas and tabs, restoring both offsets and keyboard focus, and dash fallback at and just above its budget. Check prerequisite condition descriptions survive fallback.
+- [x] 1.2 Implement D2 visibility, scroll and focus restoration and bounded reusable strokes. Run the mapped tests and the existing gutter fallback and navigation cases. Check C2 remains in the Tree delta.
 
 ## 2. Show shared state, trader selection, path and minimap
 

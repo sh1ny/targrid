@@ -12,14 +12,21 @@ import 'quest_visuals.dart';
 /// The cached painted routes of one width-independent chain layout.
 class QuestEdgePaths {
   /// Builds paths only when the chain layout changes, not on progress updates.
-  QuestEdgePaths(List<QuestRoutedEdge> edges)
-    : _routes = edges.map(_PaintedEdge.new).toList(growable: false);
+  QuestEdgePaths(List<QuestRoutedEdge> edges) {
+    var remaining = 16384;
+    _routes = [];
+    for (final route in edges) {
+      final edge = _PaintedEdge(route, remaining);
+      remaining -= edge.pieces;
+      _routes.add(edge);
+    }
+  }
 
-  final List<_PaintedEdge> _routes;
+  late final List<_PaintedEdge> _routes;
 }
 
 class _PaintedEdge {
-  _PaintedEdge(this.route) {
+  _PaintedEdge(this.route, int remaining) {
     final segments = route.segments;
     final path = Path()
       ..moveTo(segments.first.start.dx, segments.first.start.dy);
@@ -38,7 +45,11 @@ class _PaintedEdge {
           path.lineTo(end.dx, end.dy);
       }
     }
-    stroke = route.edge.dashed ? dashQuestPath(path, on: 5, off: 4) : path;
+    final dashed = route.edge.dashed
+        ? boundedQuestDashes(path, on: 5, off: 4, limit: remaining)
+        : null;
+    stroke = dashed?.path ?? path;
+    pieces = dashed?.pieces ?? 0;
     final a = route.arrow;
     arrow = Path()
       ..moveTo(a.tip.dx, a.tip.dy)
@@ -46,6 +57,8 @@ class _PaintedEdge {
       ..lineTo(a.lower.dx, a.lower.dy)
       ..close();
   }
+
+  late final int pieces;
 
   final QuestRoutedEdge route;
   late final Path stroke;
