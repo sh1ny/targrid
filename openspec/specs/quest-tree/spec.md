@@ -8,6 +8,10 @@ The Quests area draws each trader's quests as a prerequisite graph. The player c
 ### Requirement: Quests area shows one trader's quests
 The Tree view SHALL show one trader picker, with a quest count for each option. The graph pane SHALL show that trader's quests under the trader's name, with counts of quests in chains, standalone quests and quests from other traders. The current trader SHALL start as the first option.
 
+#### Scenario: Singular quest counts
+- **WHEN** a trader header or section counts one quest
+- **THEN** the count says “1 quest”, not “1 quests”
+
 #### Scenario: Default trader on first show
 - **GIVEN** the regular-mode catalog is loaded
 - **WHEN** the player opens Tree for the first time in the session
@@ -57,7 +61,6 @@ The pane SHALL draw each connected group of a trader's quests as a chain read le
 #### Scenario: Standalone quests
 - **WHEN** a trader view has quests with no edge in that view
 - **THEN** they appear only in the Standalone grid, under a label that gives their count, and the grid needs no horizontal scrolling at 960 by 720 logical pixels
-- **AND** the trader header and section counts use “1 quest” for one quest and “quests” otherwise
 
 #### Scenario: Trader with no chains
 - **GIVEN** a trader whose view has no edge: no quest needs another of its quests or a quest from another trader

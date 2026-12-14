@@ -78,18 +78,19 @@ String _compactChecked(
   LoyaltyTooLow(:final traderId, :final comparison, :final required) =>
     _compactLoyalty(trader(traderId), comparison, required),
   PrerequisiteNotMet(:final taskId, :final needed) =>
-    '${switch (needed.length == 1 ? needed.single : null) {
-      TaskStatus.complete => 'After',
-      TaskStatus.active => 'Start',
-      TaskStatus.failed => 'Fail',
-      _ => 'Check',
-    }} ${quest(taskId) ?? 'a prerequisite'}',
+    '${_prerequisiteAction(needed)} ${quest(taskId) ?? 'a prerequisite'}',
   AlternativeTaken(:final taskId) || AlternativeAccepted(:final taskId) =>
     'Blocked by ${quest(taskId) ?? 'another quest'}',
   WrongFaction(:final required) => '${required.name.toUpperCase()} only',
   WrongGameMode() => 'Other game mode',
   EditionNotPermitted() => 'Other edition',
 };
+
+String _prerequisiteAction(Set<TaskStatus> needed) {
+  if (needed.contains(TaskStatus.active)) return 'Start';
+  if (!needed.contains(TaskStatus.failed)) return 'After';
+  return needed.contains(TaskStatus.complete) ? 'Finish or fail' : 'Fail';
+}
 
 String _compactUnchecked(
   UncheckedReason reason,

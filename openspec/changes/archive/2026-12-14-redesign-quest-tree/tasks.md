@@ -4,6 +4,7 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
+| quest-tree → Quests area shows one trader's quests | Singular quest counts | `test/ui/quests/quest_tree_evidence_test.dart` | Tree states and selected path | green |
 | quest-tree → Quests area shows one trader's quests | Default trader on first show | `test/application/quest_tree_controller_test.dart` | quest-tree: Default trader on first show | green |
 | quest-tree → Quests area shows one trader's quests | Switching trader keeps the area | `test/ui/quests/quests_screen_test.dart` | quest-tree: Switching trader keeps the area | green |
 | quest-tree → Every quest is under one trader chip | Quest with no trader | `test/application/quest_tree_controller_test.dart` | quest-tree: Quest with no trader | green |
@@ -21,6 +22,7 @@
 | quest-tree → Selecting a quest traces its unlock path | Locked and failed path nodes | `test/ui/quests/quest_tree_evidence_test.dart` | Tree states and selected path | green |
 | quest-tree → Selecting a quest traces its unlock path | Path through another trader | `test/application/quest_tree_controller_test.dart` | quest-tree: Path through another trader | green |
 | quest-tree → Selecting a quest traces its unlock path | Unknown prerequisites on the path | `test/ui/quests/quest_inspector_test.dart` | quest-tree: Unknown prerequisites on the path | green |
+| quest-tree → Selecting a quest traces its unlock path | An unlock path has no recorded state for a quest | `test/ui/quests/quest_tree_evidence_test.dart` | Tree states and selected path | green |
 | quest-tree → Selecting a quest traces its unlock path | Clearing the selection | `test/ui/quests/quests_screen_test.dart` | quest-tree: Clearing the selection | green |
 | quest-tree → Selecting a quest traces its unlock path | Selected quest leaves the data | `test/application/quest_tree_controller_test.dart` | quest-tree: Selected quest leaves the data | green |
 | quest-tree → Reward filter marks the quests that reward an item | Filter across traders | `test/application/quest_tree_controller_test.dart`; `test/ui/quests/quests_screen_test.dart` | quest-tree: Filter across traders ; quest-tree: Picker keeps all reward match counts | green |
@@ -41,6 +43,7 @@
 | quest-tree → The quest menu sets a quest's state by hand | Stale pick after a wipe change | `test/ui/quests/quest_menu_test.dart` | quest-tree: Stale pick after a wipe change | green |
 | quest-tree → The quest menu sets a quest's state by hand | Entries disabled | `test/ui/quests/quest_menu_test.dart` | quest-tree: Entries disabled | green |
 | quest-tree → The quest menu sets a quest's state by hand | Escape returns focus | `test/ui/quests/quest_menu_test.dart` | quest-tree: Escape returns focus | green |
+| quest-tree → Nodes show the recorded quest state | Short lock reasons show the useful part first | `test/ui/quests/quest_tree_evidence_test.dart` | Tree states and selected path | green |
 | quest-tree → Nodes show the recorded quest state | Mixed recorded states and confirmed availability | `test/ui/quests/quest_tree_evidence_test.dart` | Tree states and selected path | green |
 | quest-tree → Nodes show the recorded quest state | States from the store | `test/ui/quests/quests_screen_test.dart` | quest-tree: States from the store | green |
 | quest-tree → Nodes show the recorded quest state | Cleared state | `test/ui/quests/quests_screen_test.dart` | quest-tree: Cleared state | green |
