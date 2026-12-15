@@ -139,8 +139,9 @@ class QuestListViewState extends State<QuestListView> {
       if (order == null ||
           render is! RenderBox ||
           !render.attached ||
-          !render.hasSize)
+          !render.hasSize) {
         continue;
+      }
       final viewport = RenderAbstractViewport.maybeOf(render);
       if (viewport == null) continue;
       final top = viewport.getOffsetToReveal(render, 0).offset;
@@ -201,8 +202,9 @@ class QuestListViewState extends State<QuestListView> {
   @override
   void dispose() {
     FocusManager.instance.removeListener(_primaryFocusChanged);
-    if (_observedReveal case final observed?)
+    if (_observedReveal case final observed?) {
       widget.session.cancelReveal(observed);
+    }
     _scroll.dispose();
     _region.dispose();
     super.dispose();

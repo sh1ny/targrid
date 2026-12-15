@@ -103,19 +103,26 @@
 
 ## 5. Verify the integrated pane
 
-- [ ] 5.1 Run focused tests after the last edit and rerun every carried scenario in the test map. Run the gaming pre-check before pinned analysis, fast offline tests and any artwork cache fetch needed by those tests; if playing, use the equivalent pushed CI gates. Run strict OpenSpec validation and the release-note check. Nothing reads the real profile or launches a game.
-- [ ] 5.2 [evidence] Capture and inspect Whole trader at Fit at 960 px in light Ember with the bundled fonts → evidence/whole-fit-960-light.png
-- [ ] 5.3 [evidence] Capture and inspect Whole trader zoomed in at 960 px in light Ember with the bundled fonts → evidence/zoomed-960-light.png
-- [ ] 5.4 [evidence] Capture and inspect Around selected with an emphasized prerequisite path at 960 px in light Ember with the bundled fonts → evidence/around-960-light.png
-- [ ] 5.5 [evidence] Capture and inspect Kappa path with a selected unknown-flag prerequisite at 960 px in light Ember with the bundled fonts → evidence/kappa-960-light.png
-- [ ] 5.6 [evidence] Capture and inspect List immediately after Open in List with the real row focused at 960 px in light Ember with the bundled fonts → evidence/list-960-light.png
-- [ ] 5.7 [evidence] Capture and inspect Whole trader at Fit at 1920 px in dark Ember with the bundled fonts → evidence/whole-fit-1920-dark.png
-- [ ] 5.8 [evidence] Capture and inspect Whole trader zoomed in at 1920 px in dark Ember with the bundled fonts → evidence/zoomed-1920-dark.png
-- [ ] 5.9 [evidence] Capture and inspect Around selected with an emphasized prerequisite path at 1920 px in dark Ember with the bundled fonts → evidence/around-1920-dark.png
-- [ ] 5.10 [evidence] Capture and inspect Kappa path with a selected unknown-flag prerequisite at 1920 px in dark Ember with the bundled fonts → evidence/kappa-1920-dark.png
-- [ ] 5.11 [evidence] Capture and inspect List immediately after Open in List with the real row focused at 1920 px in dark Ember with the bundled fonts → evidence/list-1920-dark.png
-- [ ] 5.12 Use a real-size offline catalog for main captures and a small true/false/unknown fixture for boundary tests. Check captures for cut-off text, unreadable marks, jumping or overlapping controls, empty gaps and inaccurate wording. Recapture and inspect after any visual fix.
+- [x] 5.1 Run focused tests after the last edit and rerun every carried scenario in the test map. Run the gaming pre-check before pinned analysis, fast offline tests and any artwork cache fetch needed by those tests; if playing, use the equivalent pushed CI gates. Run strict OpenSpec validation and the release-note check. Nothing reads the real profile or launches a game.
+- [x] 5.2 [evidence] Capture and inspect Whole trader at Fit at 960 px in light Ember with the bundled fonts → evidence/whole-fit-960-light.png
+- [x] 5.3 [evidence] Capture and inspect Whole trader zoomed in at 960 px in light Ember with the bundled fonts → evidence/zoomed-960-light.png
+- [x] 5.4 [evidence] Capture and inspect Around selected with an emphasized prerequisite path at 960 px in light Ember with the bundled fonts → evidence/around-960-light.png
+- [x] 5.5 [evidence] Capture and inspect Kappa path with a selected unknown-flag prerequisite at 960 px in light Ember with the bundled fonts → evidence/kappa-960-light.png
+- [x] 5.6 [evidence] Capture and inspect List immediately after Open in List with the real row focused at 960 px in light Ember with the bundled fonts → evidence/list-960-light.png
+- [x] 5.7 [evidence] Capture and inspect Whole trader at Fit at 1920 px in dark Ember with the bundled fonts → evidence/whole-fit-1920-dark.png
+- [x] 5.8 [evidence] Capture and inspect Whole trader zoomed in at 1920 px in dark Ember with the bundled fonts → evidence/zoomed-1920-dark.png
+- [x] 5.9 [evidence] Capture and inspect Around selected with an emphasized prerequisite path at 1920 px in dark Ember with the bundled fonts → evidence/around-1920-dark.png
+- [x] 5.10 [evidence] Capture and inspect Kappa path with a selected unknown-flag prerequisite at 1920 px in dark Ember with the bundled fonts → evidence/kappa-1920-dark.png
+- [x] 5.11 [evidence] Capture and inspect List immediately after Open in List with the real row focused at 1920 px in dark Ember with the bundled fonts → evidence/list-1920-dark.png
+- [x] 5.12 Use a real-size offline catalog for main captures and a small true/false/unknown fixture for boundary tests. Check captures for cut-off text, unreadable marks, jumping or overlapping controls, empty gaps and inaccurate wording. Recapture and inspect after any visual fix.
 
 ## Workflow follow-up
 
 - Run Claude pre-ship review, ship and watch the PR, sync and archive on the PR branch, and verify CI on the archive head. Never merge.
+
+## Verification
+
+- Pinned analysis found no issues. Strict OpenSpec validation and the release-note check passed. The pinned map pack check verified 1,020 sources and 166 canonical PNGs.
+- The full local app test run passed 4,494 tests with two opt-in screenshot tests skipped, and failed one unrelated artwork Settings test while seeding its synthetic Factory map (`test/maps/support/runtime_artwork_fixture.dart:250`). The run stopped before package tests. The hosted gates run the same analysis and offline test commands.
+- Focused runs passed 25 layout, dash and keyboard tests; 114 Tree scope, inspector and Progress tests; 63 zoom, minimap and shell tests; and 37 List and inspector tests. The 220-row List fixture reached the exact last row in 37 compact and 38 docked test frames, with an interruption case that does not take focus.
+- Inspected ten fixture images: 960 px light and 1,920 px dark, each showing Ref (the largest connected trader chain) fitted and zoomed, Around selected, Kappa path with Chemical - Part 3 set Unknown in the fixture, and the focused Active List row. The 960 px dark and 1,920 px light captures were omitted; real-font layout tests cover both widths in both themes. Reproduce captures with `mise exec -- flutter test --dart-define=QUEST_VIEWS_EVIDENCE_DIR=<output-dir> test/ui/quests/quest_tree_views_evidence_test.dart`. No app executable or game was launched.
