@@ -576,8 +576,6 @@ class QuestsScreenState extends State<QuestsScreen> {
   void _openMenu(String id, Offset globalPosition) {
     final render = _viewport.currentContext?.findRenderObject() as RenderBox?;
     if (render == null) return;
-    _q.selectQuest(id, holdMenuAnchor: true);
-    _graphFocus.requestFocus();
     _menu.currentState?.open(id, render.globalToLocal(globalPosition));
   }
 
@@ -920,8 +918,31 @@ class QuestsScreenState extends State<QuestsScreen> {
           Expanded(
             child: LayoutBuilder(
               builder: (context, viewport) {
+                final gridBand = grid.band;
+                final gridLabel = gridBand == null
+                    ? null
+                    : chain.linksOmitted
+                    ? 'All quests · ${formatCount(chain.gridIds.length)} (links not drawn)'
+                    : 'Standalone · ${_questCount(chain.gridIds.length)} (no links in this view)';
+                var drawnWidth = math.max(chain.size.width, grid.size.width);
+                if (gridBand != null && gridLabel != null) {
+                  final label = TextPainter(
+                    text: TextSpan(
+                      text: gridLabel,
+                      style: DefaultTextStyle.of(context).style.merge(meta),
+                    ),
+                    textDirection: Directionality.of(context),
+                    textScaler: MediaQuery.textScalerOf(context),
+                    maxLines: 1,
+                  )..layout();
+                  drawnWidth = math.max(
+                    drawnWidth,
+                    gridBand.left + label.width.ceil() + 16,
+                  );
+                  label.dispose();
+                }
                 final extent = Size(
-                  math.max(chain.size.width, grid.size.width),
+                  drawnWidth,
                   math.max(chain.size.height, grid.size.height),
                 );
                 _scale =
@@ -1006,13 +1027,11 @@ class QuestsScreenState extends State<QuestsScreen> {
                                                       meta,
                                                       'chains',
                                                     ),
-                                                  if (grid.band
-                                                      case final band?)
+                                                  if (gridBand != null &&
+                                                      gridLabel != null)
                                                     _band(
-                                                      band,
-                                                      chain.linksOmitted
-                                                          ? 'All quests · ${formatCount(chain.gridIds.length)} (links not drawn)'
-                                                          : 'Standalone · ${_questCount(chain.gridIds.length)} (no links in this view)',
+                                                      gridBand,
+                                                      gridLabel,
                                                       meta,
                                                       'grid',
                                                     ),

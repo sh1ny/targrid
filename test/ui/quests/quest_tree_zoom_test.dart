@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +14,33 @@ import '../../support/real_fonts.dart';
 import 'quest_widget_harness.dart';
 
 void main() {
+  testWidgets('Fit includes the whole standalone section label', (
+    tester,
+  ) async {
+    await tester.runAsync(loadRealFonts);
+    final rig = QuestTestRig();
+    addTearDown(rig.close);
+    await tester.runAsync(
+      () => rig.start(
+        questSnapshot(traders: traders, tasks: [quest('isolated')]),
+        attach: true,
+      ),
+    );
+    await pumpQuests(tester, rig.quests);
+    rig.quests.chooseQuest('isolated');
+    rig.quests.chooseTreeScope(QuestTreeScope.aroundSelected);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Fit'));
+    await tester.pumpAndSettle();
+    final label = tester.renderObject<RenderParagraph>(
+      find.text('Standalone · 1 quest (no links in this view)'),
+    );
+    expect(
+      label.size.width,
+      greaterThanOrEqualTo(label.getMaxIntrinsicWidth(double.infinity) - .5),
+    );
+  });
+
   testWidgets('mode loading retires only the outgoing camera', (tester) async {
     final rig = QuestTestRig();
     addTearDown(rig.close);

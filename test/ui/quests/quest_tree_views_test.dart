@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:targrid/application/quest_tree_controller.dart';
 import 'package:targrid/domain/local_progress.dart';
+import 'package:targrid/ui/quests/quest_canvas.dart';
 import 'package:targrid/ui/quests/quests_screen.dart';
 import 'package:targrid_progress/targrid_progress.dart';
 
@@ -278,6 +279,47 @@ void main() {
       }
     },
   );
+
+  testWidgets('quest-tree: Replacing an open Around selected menu', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1920, 1080);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final rig = await start(tester);
+    rig.quests.chooseQuest('target');
+    rig.quests.chooseTreeScope(QuestTreeScope.aroundSelected);
+    await tester.pumpAndSettle();
+    final state = tester.state<QuestsScreenState>(find.byType(QuestsScreen));
+    state.restoreQuestFocus('parent');
+    await tester.pumpAndSettle();
+    await tester.tap(node('parent'), buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Show details'), findsOneWidget);
+
+    for (final id in ['parent', 'next']) {
+      final target = node(id);
+      // Dispatch the node gesture before the old anchor's deferred release.
+      tester
+          .widget<QuestCanvasNode>(target)
+          .onMenu(TapDownDetails(globalPosition: tester.getCenter(target)));
+      await tester.pumpAndSettle();
+      expect(rig.quests.selectedId, id);
+      expect(
+        find.text('Show details'),
+        findsOneWidget,
+        reason: 'Reopened for $id',
+      );
+      expect(node('parent'), findsOneWidget);
+      expect(node('next'), findsOneWidget);
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Show details'), findsNothing);
+    expect(rig.quests.selectedId, 'next');
+    expect(node('unrelated'), findsOneWidget);
+  });
 
   testWidgets('quest-tree: Opening a menu in Around selected', (tester) async {
     final rig = await start(tester);

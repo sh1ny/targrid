@@ -58,6 +58,7 @@ class QuestNodeMenu extends StatefulWidget {
 class QuestNodeMenuState extends State<QuestNodeMenu> {
   final _anchor = MenuController();
   final _first = FocusNode(debugLabel: 'First quest menu item');
+  bool _opening = false;
   _OpenQuestMenu? _opened;
 
   QuestTreeController get _q => widget.controller;
@@ -91,9 +92,19 @@ class QuestNodeMenuState extends State<QuestNodeMenu> {
 
   /// Opens the menu at an offset in the graph viewport.
   void open(String id, Offset position) {
+    if (_anchor.isOpen && _opened?.id == id) return;
+    if (_anchor.isOpen) {
+      // The old overlay can finish closing after the replacement is queued.
+      _closed();
+      _anchor.close();
+    }
+    _q.selectQuest(id, holdMenuAnchor: true);
     final view = _q.view;
-    if (view == null || !view.contains(id)) return;
-    if (_anchor.isOpen) _anchor.close();
+    final treeAnchor = _q.treeMenuAnchor;
+    if (view == null || !view.contains(id)) {
+      _releaseAnchor(treeAnchor);
+      return;
+    }
     final fence = _q.progress.writeFence();
     final next = (
       id: id,
@@ -101,14 +112,15 @@ class QuestNodeMenuState extends State<QuestNodeMenu> {
       catalog: _q.catalogIdentity,
       request: _q.scrollRequest,
       fence: fence,
-      treeAnchor: _q.treeMenuAnchor,
+      treeAnchor: treeAnchor,
     );
+    _opening = true;
     setState(() => _opened = next);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _valid(next)) {
-        _anchor.open(position: position);
-        _first.requestFocus();
-      }
+      if (!mounted || !_valid(next)) return;
+      _anchor.open(position: position);
+      _opening = false;
+      _first.requestFocus();
     });
   }
 
@@ -124,11 +136,8 @@ class QuestNodeMenuState extends State<QuestNodeMenu> {
     final opened = _opened;
     if (opened == null) return;
     if (!_valid(opened)) {
-      if (_anchor.isOpen) {
-        _anchor.close();
-      } else {
-        _closed();
-      }
+      _closed();
+      if (_anchor.isOpen) _anchor.close();
     } else {
       setState(() {});
     }
@@ -137,6 +146,7 @@ class QuestNodeMenuState extends State<QuestNodeMenu> {
   void _closed() {
     final opened = _opened;
     if (opened == null) return;
+    _opening = false;
     setState(() => _opened = null);
     _releaseAnchor(opened.treeAnchor);
   }
@@ -164,7 +174,9 @@ class QuestNodeMenuState extends State<QuestNodeMenu> {
       controller: _anchor,
       childFocusNode: widget.graphFocus,
       useRootOverlay: true,
-      onClose: _closed,
+      onClose: () {
+        if (!_opening) _closed();
+      },
       style: MenuStyle(
         minimumSize: const WidgetStatePropertyAll(Size(220, 0)),
         elevation: const WidgetStatePropertyAll(10),

@@ -424,12 +424,14 @@ final class QuestTreeController extends ChangeNotifier {
   void selectQuest(String? id, {bool holdMenuAnchor = false}) {
     final state = _session;
     if (state == null || (id != null && view?.contains(id) != true)) return;
-    if (id == state.center && (id == null || id == state.focused)) return;
+    final sameSelection =
+        id == state.center && (id == null || id == state.focused);
+    if (sameSelection && !holdMenuAnchor) return;
     final around = treeScope == QuestTreeScope.aroundSelected;
-    final previous = state.center;
+    final drawnCenter = state.menuCenter?.center ?? state.center;
     state.menuCenter =
-        around && holdMenuAnchor && previous != null && id != null
-        ? (center: previous, token: Object())
+        around && holdMenuAnchor && drawnCenter != null && id != drawnCenter
+        ? (center: drawnCenter, token: Object())
         : null;
     state.center = id;
     if (id != null) state.focused = id;
