@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid/application/quest_tree_controller.dart';
+import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/ui/quests/quest_canvas.dart';
 
 import '../../support/quest_test_rig.dart';
@@ -10,6 +13,58 @@ import '../../support/real_fonts.dart';
 import 'quest_widget_harness.dart';
 
 void main() {
+  testWidgets('mode loading retires only the outgoing camera', (tester) async {
+    final rig = QuestTestRig();
+    addTearDown(rig.close);
+    CatalogSnapshot snapshot(GameMode mode) => questSnapshot(
+      mode: mode,
+      traders: traders,
+      tasks: [
+        for (var i = 0; i < 14; i++)
+          quest('q$i', prerequisites: i == 0 ? [] : [needs('q${i - 1}')]),
+      ],
+    );
+    await tester.runAsync(
+      () => rig.start(snapshot(GameMode.pvp), attach: true),
+    );
+    await pumpQuests(tester, rig.quests);
+    ScrollPosition horizontal() => tester
+        .stateList<ScrollableState>(
+          find.descendant(
+            of: find.byKey(const ValueKey('quest-viewport')),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .singleWhere((state) => state.axisDirection == AxisDirection.right)
+        .position;
+    horizontal().jumpTo(510);
+    await tester.pumpAndSettle();
+    Future<void> switchThroughLoading(GameMode mode) async {
+      final ready = Completer<CatalogSnapshot?>();
+      rig.catalogInputs.heldLoad = ready.future;
+      late Future<void> switching;
+      await tester.runAsync(() async {
+        switching = rig.use(mode);
+      });
+      await tester.pump();
+      expect(node('q0'), findsNothing);
+      await tester.runAsync(() async {
+        ready.complete(snapshot(mode));
+        await switching;
+      });
+      await tester.pumpAndSettle();
+    }
+
+    await switchThroughLoading(GameMode.pve);
+    expect(horizontal().pixels, 0);
+    horizontal().jumpTo(230);
+    await tester.pumpAndSettle();
+    await switchThroughLoading(GameMode.pvp);
+    expect(horizontal().pixels, 510);
+    await switchThroughLoading(GameMode.pve);
+    expect(horizontal().pixels, 230);
+  });
+
   for (final (width, height, theme) in [
     (960.0, 720.0, Brightness.light),
     (1081.0, 720.0, Brightness.dark),
@@ -61,12 +116,29 @@ void main() {
       final fit = find.byTooltip('Fit');
       final zoomIn = find.byTooltip('Zoom in');
       final zoomOut = find.byTooltip('Zoom out');
+      bool enabled(Finder tooltip) =>
+          tester
+              .widget<IconButton>(
+                find
+                    .descendant(of: tooltip, matching: find.byType(IconButton))
+                    .first,
+              )
+              .onPressed !=
+          null;
       expect(fit.hitTestable(), findsOneWidget);
       expect(zoomIn.hitTestable(), findsOneWidget);
       expect(zoomOut.hitTestable(), findsOneWidget);
       await tester.tap(fit);
       await tester.pumpAndSettle();
       expect(tester.getRect(root).width, lessThan(widthAt100 / 2));
+      expect(enabled(zoomOut), isFalse);
+      final fittedWidth = tester.getRect(root).width;
+      tester.view.physicalSize = Size(width - 100, height);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(root).width, lessThan(fittedWidth));
+      tester.view.physicalSize = Size(width, height);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(root).width, closeTo(fittedWidth, .5));
       expect(node('q18').hitTestable(), findsOneWidget);
       await tester.tap(node('q18').hitTestable());
       await tester.pump(kDoubleTapTimeout);
@@ -75,16 +147,26 @@ void main() {
       await tester.tap(zoomIn);
       await tester.pumpAndSettle();
       expect(tester.getRect(root).width, closeTo(widthAt100 / 2, .5));
+      await tester.tap(zoomIn);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(root).width, closeTo(widthAt100 * .5 * 1.25, .5));
+      await tester.tap(zoomOut);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(root).width, closeTo(widthAt100 / 2, .5));
+      expect(enabled(zoomOut), isFalse);
+      rig.quests.chooseTreeScope(QuestTreeScope.kappaPath);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(root).width, closeTo(widthAt100 / 2, .5));
+      rig.quests.chooseTreeScope(QuestTreeScope.wholeTrader);
+      await tester.pumpAndSettle();
+      final restoredPaths = paths();
       for (var i = 0; i < 8; i++) {
-        final button = tester.widget<IconButton>(
-          find.descendant(of: zoomIn, matching: find.byType(IconButton)).first,
-        );
-        if (button.onPressed == null) break;
+        if (!enabled(zoomIn)) break;
         await tester.tap(zoomIn);
         await tester.pumpAndSettle();
       }
       expect(tester.getRect(root).width, closeTo(widthAt100 * 2, .5));
-      expect(paths(), same(cachedPaths));
+      expect(paths(), same(restoredPaths));
       await tester.tap(fit);
       await tester.pumpAndSettle();
       rig.quests.chooseTreeScope(QuestTreeScope.kappaPath);

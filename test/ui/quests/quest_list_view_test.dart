@@ -206,6 +206,70 @@ void main() {
     );
   });
 
+  for (final interruption in ['grouping', 'selection', 'focus', 'mode']) {
+    testWidgets('quest-list: A pending reveal stops on $interruption', (
+      tester,
+    ) async {
+      final h = QuestTestRig();
+      CatalogSnapshot catalog(GameMode mode) => questSnapshot(
+        mode: mode,
+        traders: traders,
+        tasks: [for (var i = 0; i < 100; i++) listQuest('row-$i')],
+      );
+      final list = await _mount(tester, h, catalog: catalog(GameMode.pvp));
+      final scope = h.quests.writeScope;
+      expect(
+        list.openQuestInList('row-99', scope, isCurrent: () => true),
+        isTrue,
+      );
+      await tester.pump();
+      expect(list.reveal?.questId, 'row-99');
+      switch (interruption) {
+        case 'grouping':
+          list.setGroupByMap(false);
+        case 'selection':
+          list.selectQuest('row-1');
+        case 'focus':
+          final rowFocus = tester
+              .widgetList<InkWell>(find.byType(InkWell).hitTestable())
+              .map((row) => row.focusNode)
+              .whereType<FocusNode>()
+              .firstWhere(
+                (node) =>
+                    node.debugLabel?.startsWith('Quest List row ') == true,
+              );
+          rowFocus.requestFocus();
+          FocusManager.instance.applyFocusChangesIfNeeded();
+          await tester.pump();
+          // The first focus assigned to a shown List may be its default;
+          // moving from it to an explicit control must stop the handoff.
+          final control = tester
+              .widgetList<InkWell>(find.byType(InkWell).hitTestable())
+              .map((row) => row.focusNode)
+              .whereType<FocusNode>()
+              .firstWhere(
+                (node) =>
+                    node != rowFocus &&
+                    node.debugLabel?.startsWith('Quest List row ') == true,
+              );
+          control.requestFocus();
+          FocusManager.instance.applyFocusChangesIfNeeded();
+        case 'mode':
+          await tester.runAsync(() async {
+            await h.start(catalog(GameMode.pve));
+            await h.use(GameMode.pvp);
+          });
+          expect(h.quests.writeScope, isNot(scope));
+      }
+      await tester.pumpAndSettle();
+      expect(list.reveal, isNull);
+      expect(
+        FocusManager.instance.primaryFocus?.debugLabel,
+        isNot('Quest List row row-99'),
+      );
+    });
+  }
+
   testWidgets('Trader filter and rank zero', (tester) async {
     final h = QuestTestRig();
     await _mount(tester, h);

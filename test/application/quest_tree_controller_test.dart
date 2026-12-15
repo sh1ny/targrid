@@ -122,17 +122,21 @@ void main() {
     await h.start(_mixed());
     final q = h.quests;
     q.chooseQuest('airmail');
+    q.chooseTreeScope(QuestTreeScope.aroundSelected);
     q.focusQuest('quality');
     q.chooseReward('marker');
     await h.start(_mixed(mode: GameMode.pve));
+    expect(q.treeScope, QuestTreeScope.wholeTrader);
     q.chooseQuest('unlisted');
     expect(q.rewardItemId, isNull);
     await h.use(GameMode.pvp);
     expect(q.currentTrader?.id, 'mechanic');
+    expect(q.treeScope, QuestTreeScope.aroundSelected);
     expect(q.selectedId, 'airmail');
     expect(q.focusedId, 'quality');
     expect(q.rewardItemId, 'marker');
     await h.use(GameMode.pve);
+    expect(q.treeScope, QuestTreeScope.wholeTrader);
     expect(q.currentTrader?.name, 'Other');
     expect(q.selectedId, 'unlisted');
   });
@@ -238,13 +242,19 @@ void main() {
     expect(q.focusedId, isNull);
     expect(q.unlockPath, isNull);
     expect(q.rewardItemId, isNull);
+    q.chooseTreeScope(QuestTreeScope.aroundSelected);
+    expect(q.selectedId, 'airmail');
+    expect(q.view!.orderedIds, ['airmail']);
     await h.refresh(
       questSnapshot(
         traders: [_therapist],
-        tasks: [_quest('airmail', 'therapist')],
+        tasks: [_quest('another-quest', 'therapist')],
       ),
     );
     expect(q.currentTrader?.id, 'therapist');
+    expect(q.selectedId, isNull);
+    expect(q.hasRememberedCenter, isFalse);
+    expect(q.view!.orderedIds, isEmpty);
   });
 
   test('quest-tree: Path through another trader', () async {

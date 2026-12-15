@@ -20,6 +20,7 @@ typedef _OpenQuestMenu = ({
   ProgressCatalog? catalog,
   QuestScrollRequest? request,
   ProgressWriteFence fence,
+  Object? treeAnchor,
 });
 
 /// One window-clamped menu anchor for both pointer and keyboard graph picks.
@@ -83,6 +84,7 @@ class QuestNodeMenuState extends State<QuestNodeMenu> {
   @override
   void dispose() {
     _q.removeListener(_changed);
+    _releaseAnchor(_opened?.treeAnchor);
     _first.dispose();
     super.dispose();
   }
@@ -99,6 +101,7 @@ class QuestNodeMenuState extends State<QuestNodeMenu> {
       catalog: _q.catalogIdentity,
       request: _q.scrollRequest,
       fence: fence,
+      treeAnchor: _q.treeMenuAnchor,
     );
     setState(() => _opened = next);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -132,10 +135,17 @@ class QuestNodeMenuState extends State<QuestNodeMenu> {
   }
 
   void _closed() {
-    if (_opened == null) return;
+    final opened = _opened;
+    if (opened == null) return;
     setState(() => _opened = null);
+    _releaseAnchor(opened.treeAnchor);
+  }
+
+  void _releaseAnchor(Object? anchor) {
+    if (anchor == null) return;
+    final controller = _q;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _opened == null) _q.releaseTreeMenuAnchor();
+      controller.releaseTreeMenuAnchor(anchor);
     });
   }
 

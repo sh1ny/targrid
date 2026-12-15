@@ -76,9 +76,9 @@
 | quest-tree → The quest menu sets a quest's state by hand | Escape returns focus | `test/ui/quests/quest_menu_test.dart` | quest-tree: Escape returns focus | green |
 | quest-list → Inspector opens a quest in its real List group | Destination row is offscreen | `test/ui/shell_quest_list_test.dart` | quest-list: Destination row is offscreen | green |
 | quest-list → Inspector opens a quest in its real List group | Compatible filters and hidden saved map | `test/ui/quests/quest_list_view_test.dart` | quest-list: Compatible filters and hidden saved map | green |
-| quest-list → Inspector opens a quest in its real List group | Stale or superseded navigation | `test/ui/quests/quest_list_view_test.dart` | quest-list: Stale or superseded navigation | green |
+| quest-list → Inspector opens a quest in its real List group | Stale or superseded navigation | `test/ui/quests/quest_list_view_test.dart` | quest-list: Stale or superseded navigation; quest-list: A pending reveal stops on mode | green |
 | quest-list → Inspector opens a quest in its real List group | Target moves groups before the focus handoff | `test/ui/quests/quest_list_view_test.dart` | quest-list: Target moves groups before the focus handoff | green |
-| quest-list → Inspector opens a quest in its real List group | Player interrupts a pending reveal | `test/ui/shell_quest_list_test.dart` | quest-list: Destination row is offscreen (width/group/row cases) | green |
+| quest-list → Inspector opens a quest in its real List group | Player interrupts a pending reveal | `test/ui/shell_quest_list_test.dart`; `test/ui/quests/quest_list_view_test.dart` | quest-list: Destination row is offscreen (scroll); quest-list: A pending reveal stops on grouping, selection and focus | green |
 | quest-list → Inspector opens a quest in its real List group | End of a short or grouped list | `test/ui/shell_quest_list_test.dart` | quest-list: Destination row is offscreen (width/group/row cases) | green |
 
 ## 1. Compact chain geometry
@@ -123,6 +123,8 @@
 ## Verification
 
 - Pinned analysis found no issues. Strict OpenSpec validation and the release-note check passed. The pinned map pack check verified 1,020 sources and 166 canonical PNGs.
-- The full local app test run passed 4,494 tests with two opt-in screenshot tests skipped, and failed one unrelated artwork Settings test while seeding its synthetic Factory map (`test/maps/support/runtime_artwork_fixture.dart:250`). The run stopped before package tests. The hosted gates run the same analysis and offline test commands.
+- The full local app test run passed 4,494 tests with two opt-in screenshot tests skipped, and failed one unrelated artwork Settings test while seeding its synthetic Factory map (`test/maps/support/runtime_artwork_fixture.dart:250`). The run stopped before package tests; the pinned progress package passed all 166 tests when run separately. The hosted gates run the same analysis and offline test commands.
 - Focused runs passed 25 layout, dash and keyboard tests; 114 Tree scope, inspector and Progress tests; 63 zoom, minimap and shell tests; and 37 List and inspector tests. The 220-row List fixture reached the exact last row in 37 compact and 38 docked test frames, with an interruption case that does not take focus.
 - Inspected ten fixture images: 960 px light and 1,920 px dark, each showing Ref (the largest connected trader chain) fitted and zoomed, Around selected, Kappa path with Chemical - Part 3 set Unknown in the fixture, and the focused Active List row. The 960 px dark and 1,920 px light captures were omitted; real-font layout tests cover both widths in both themes. Reproduce captures with `mise exec -- flutter test --dart-define=QUEST_VIEWS_EVIDENCE_DIR=<output-dir> test/ui/quests/quest_tree_views_evidence_test.dart`. No app executable or game was launched.
+
+Pre-ship review: 112 focused tests passed after fixing per-mode camera restore and menu teardown. Added assertions for zoom steps and Fit on resize, per-mode scope, retained and retired Around selected centers, and canceled List reveals.

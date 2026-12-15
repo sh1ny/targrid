@@ -236,7 +236,7 @@ class QuestsScreenState extends State<QuestsScreen> {
       if (_savedX != null) _scheduleScroll();
     },
     onDetach: (position) {
-      _savedX = position.pixels;
+      _savedX ??= position.pixels;
     },
   );
   late final _vertical = ScrollController(
@@ -244,7 +244,7 @@ class QuestsScreenState extends State<QuestsScreen> {
       if (_savedY != null) _scheduleScroll();
     },
     onDetach: (position) {
-      _savedY = position.pixels;
+      _savedY ??= position.pixels;
     },
   );
   double? _savedX;
@@ -366,8 +366,8 @@ class QuestsScreenState extends State<QuestsScreen> {
   void _changed() {
     if (_cameraMode != _q.mode) {
       _camera.offset = Offset(
-        _horizontal.hasClients ? _horizontal.offset : _savedX ?? 0,
-        _vertical.hasClients ? _vertical.offset : _savedY ?? 0,
+        _savedX ?? (_horizontal.hasClients ? _horizontal.offset : 0),
+        _savedY ?? (_vertical.hasClients ? _vertical.offset : 0),
       );
       _cameraMode = _q.mode;
       final offset = _camera.offset;

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -280,7 +281,11 @@ void main() {
 
   testWidgets('quest-tree: Opening a menu in Around selected', (tester) async {
     final rig = await start(tester);
-    for (final keyboard in [false, true]) {
+    for (final (keyboard, hide) in [
+      (false, false),
+      (true, false),
+      (true, true),
+    ]) {
       rig.quests.chooseQuest('target');
       await tester.pumpAndSettle();
       await choose(tester, 'Around selected');
@@ -304,7 +309,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Show details'), findsOneWidget);
       expect(node('next'), findsOneWidget);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      if (hide) {
+        final screen = tester.widget<QuestsScreen>(find.byType(QuestsScreen));
+        final view = screen.view as ValueNotifier<QuestView>;
+        view.value = QuestView.progress;
+        await tester.pumpAndSettle();
+        view.value = QuestView.tree;
+      } else {
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      }
       await tester.pumpAndSettle();
       expect(node('next'), findsNothing);
       expect(rig.quests.selectedId, 'parent');

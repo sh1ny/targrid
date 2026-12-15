@@ -236,7 +236,7 @@ final class QuestTreeController extends ChangeNotifier {
     return switch (state.treeScope) {
       QuestTreeScope.wholeTrader => _views[state.trader!.id],
       QuestTreeScope.aroundSelected => _aroundView(
-        state.menuCenter?.$1 ?? state.center,
+        state.menuCenter?.center ?? state.center,
       ),
       QuestTreeScope.kappaPath => _kappaView(),
     };
@@ -426,7 +426,11 @@ final class QuestTreeController extends ChangeNotifier {
     if (state == null || (id != null && view?.contains(id) != true)) return;
     if (id == state.center && (id == null || id == state.focused)) return;
     final around = treeScope == QuestTreeScope.aroundSelected;
-    state.menuCenter = around && holdMenuAnchor ? (state.center,) : null;
+    final previous = state.center;
+    state.menuCenter =
+        around && holdMenuAnchor && previous != null && id != null
+        ? (center: previous, token: Object())
+        : null;
     state.center = id;
     if (id != null) state.focused = id;
     _updatePath(state);
@@ -436,10 +440,13 @@ final class QuestTreeController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Applies a deferred Around selected recenter when the menu closes.
-  void releaseTreeMenuAnchor() {
+  /// The identity of the menu currently holding Around selected's geometry.
+  Object? get treeMenuAnchor => _session?.menuCenter?.token;
+
+  /// Applies a deferred recenter only for the menu that owns [anchor].
+  void releaseTreeMenuAnchor(Object anchor) {
     final state = _session;
-    if (state == null || state.menuCenter == null) return;
+    if (_disposed || state == null || state.menuCenter?.token != anchor) return;
     state.menuCenter = null;
     _refreshVisibleSelection(state);
   }
@@ -703,6 +710,7 @@ final class QuestTreeController extends ChangeNotifier {
     final mode = progress.mode;
     final source = progress.progressCatalog;
     final rebuild = mode != _mode || !identical(_source, source);
+    if (mode != _mode) _sessions[_mode]?.menuCenter = null;
     _mode = mode;
     _snapshot = progress.catalog.snapshot;
     _status = progress.catalog.status;
@@ -905,7 +913,7 @@ final class _QuestSession {
   QuestTrader? trader;
   QuestTreeScope treeScope = QuestTreeScope.wholeTrader;
   String? center;
-  (String?,)? menuCenter;
+  ({String center, Object token})? menuCenter;
   String? focused;
   String? reward;
 }
