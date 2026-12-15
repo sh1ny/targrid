@@ -229,15 +229,19 @@ final class QuestTreeController extends ChangeNotifier {
   QuestTreeScope get treeScope =>
       _session?.treeScope ?? QuestTreeScope.wholeTrader;
 
+  /// The center of the drawn Around selected graph, even while a menu is open.
+  String? get drawnAroundCenter {
+    final session = _session;
+    return session?.menuCenter?.center ?? session?.center;
+  }
+
   /// The normalized drawing input for the current Tree scope.
   QuestViewInput? get view {
     final state = _session;
     if (state == null) return null;
     return switch (state.treeScope) {
       QuestTreeScope.wholeTrader => _views[state.trader!.id],
-      QuestTreeScope.aroundSelected => _aroundView(
-        state.menuCenter?.center ?? state.center,
-      ),
+      QuestTreeScope.aroundSelected => _aroundView(drawnAroundCenter),
       QuestTreeScope.kappaPath => _kappaView(),
     };
   }

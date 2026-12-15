@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:drift/native.dart';
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -80,18 +81,30 @@ void main() {
         final action = _panel(find.text('Open in List'));
         expect(action.hitTestable(), findsOneWidget);
         if (width == 960 && row == 219) {
-          await tester.tap(action);
-          await tester.pump();
-          expect(list.reveal?.questId, 'row-219');
-          await tester.drag(_key('quest-list-scroll'), const Offset(0, -40));
-          await tester.pumpAndSettle();
-          expect(list.reveal, isNull);
-          expect(
-            FocusManager.instance.primaryFocus?.debugLabel,
-            isNot('Quest List row row-219'),
-          );
-          await chooseQuestView(tester, QuestView.tree);
-          await _tap(tester, 'inspector-toggle');
+          for (final wheel in [false, true]) {
+            await tester.tap(action);
+            await tester.pump();
+            expect(list.reveal?.questId, 'row-219');
+            final viewport = _key('quest-list-scroll');
+            if (wheel) {
+              await tester.sendEventToBinding(
+                PointerScrollEvent(
+                  position: tester.getCenter(viewport),
+                  scrollDelta: const Offset(0, -80),
+                ),
+              );
+            } else {
+              await tester.drag(viewport, const Offset(0, -40));
+            }
+            await tester.pumpAndSettle();
+            expect(list.reveal, isNull);
+            expect(
+              FocusManager.instance.primaryFocus?.debugLabel,
+              isNot('Quest List row row-219'),
+            );
+            await chooseQuestView(tester, QuestView.tree);
+            await _tap(tester, 'inspector-toggle');
+          }
         }
         await tester.tap(action);
         final frames = await tester.pumpAndSettle();

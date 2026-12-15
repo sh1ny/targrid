@@ -321,6 +321,32 @@ void main() {
     expect(node('unrelated'), findsOneWidget);
   });
 
+  testWidgets('quest-tree: Opening the menu does not move the drawn graph', (
+    tester,
+  ) async {
+    final rig = await start(tester);
+    rig.quests.chooseQuest('target');
+    rig.quests.chooseTreeScope(QuestTreeScope.aroundSelected);
+    await tester.pumpAndSettle();
+    final warning = find.text(
+      'An unlock shown here can also need quests outside this view.',
+    );
+    expect(warning, findsOneWidget);
+    final state = tester.state<QuestsScreenState>(find.byType(QuestsScreen));
+    state.restoreQuestFocus('parent');
+    await tester.pumpAndSettle();
+    final parent = node('parent');
+    final original = tester.getRect(parent);
+    await tester.tap(parent, buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Show details'), findsOneWidget);
+    expect(tester.getRect(parent), original);
+    expect(warning, findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(warning, findsNothing);
+  });
+
   testWidgets('quest-tree: Opening a menu in Around selected', (tester) async {
     final rig = await start(tester);
     for (final (keyboard, hide) in [

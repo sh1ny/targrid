@@ -852,6 +852,14 @@ class QuestsScreenState extends State<QuestsScreen> {
           ? '${_questCount(local)}${whole ? ' · ${formatCount(external)} from other traders' : ''} · links not drawn'
           : '${_questCount(local)} · ${formatCount(chain.chainQuestCount)} in chains · ${formatCount(chain.gridIds.length)} standalone'
                 '${external == 0 ? '' : ' · ${formatCount(external)} from other traders'}';
+      final aroundNotice = switch ((scope, q.drawnAroundCenter)) {
+        (QuestTreeScope.aroundSelected, final center?) => _aroundNotice(
+          q,
+          view,
+          center,
+        ),
+        _ => null,
+      };
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -879,33 +887,11 @@ class QuestsScreenState extends State<QuestsScreen> {
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
               child: Text('Some prerequisites are unknown.', style: meta),
             ),
-          if ((scope, q.selectedId) case (
-            QuestTreeScope.aroundSelected,
-            final id?,
-          ))
-            if (view.edges.isEmpty ||
-                q.unlockPath!.uncheckedTaskIds.isNotEmpty ||
-                q
-                    .directUnlocks(id)
-                    .any(
-                      (edge) =>
-                          q
-                              .task(edge.dependentTaskId)!
-                              .prerequisites
-                              ?.any((row) => !view.contains(row.taskId)) ??
-                          true,
-                    ))
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-                child: Text(
-                  q.unlockPath!.uncheckedTaskIds.isNotEmpty
-                      ? 'Some prerequisites are unknown.'
-                      : view.edges.isEmpty
-                      ? 'No linked quests in this data.'
-                      : 'An unlock shown here can also need quests outside this view.',
-                  style: meta,
-                ),
-              ),
+          if (aroundNotice != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+              child: Text(aroundNotice, style: meta),
+            ),
           if (chain.linksOmitted)
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
@@ -1122,6 +1108,30 @@ class QuestsScreenState extends State<QuestsScreen> {
       );
     },
   );
+
+  String? _aroundNotice(
+    QuestTreeController q,
+    QuestViewInput view,
+    String center,
+  ) {
+    if (q.unlockPathFor(center)!.uncheckedTaskIds.isNotEmpty) {
+      return 'Some prerequisites are unknown.';
+    }
+    if (view.edges.isEmpty) return 'No linked quests in this data.';
+    final hasOutsidePrerequisite = q
+        .directUnlocks(center)
+        .any(
+          (edge) =>
+              q
+                  .task(edge.dependentTaskId)!
+                  .prerequisites
+                  ?.any((row) => !view.contains(row.taskId)) ??
+              true,
+        );
+    return hasOutsidePrerequisite
+        ? 'An unlock shown here can also need quests outside this view.'
+        : null;
+  }
 
   Widget _band(Rect band, String label, TextStyle style, String kind) =>
       Positioned(
