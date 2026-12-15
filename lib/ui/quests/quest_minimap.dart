@@ -4,12 +4,56 @@ const _minimapSize = Size(168, 92);
 const _minimapStrip = 188.0;
 const _minimapPaneThreshold = 1080.0;
 
+class _QuestTreeCamera {
+  double? manual = 1;
+  Offset offset = Offset.zero;
+}
+
+class _QuestZoomControls extends StatelessWidget {
+  const _QuestZoomControls({
+    required this.zoomIn,
+    required this.zoomOut,
+    required this.fit,
+  });
+
+  final VoidCallback? zoomIn;
+  final VoidCallback? zoomOut;
+  final VoidCallback fit;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: context.ember.panel,
+      border: Border.all(color: context.ember.hairlineStrong),
+      borderRadius: BorderRadius.circular(EmberRadius.m),
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _button('Zoom in', Icons.add, zoomIn),
+        _button('Zoom out', Icons.remove, zoomOut),
+        _button('Fit', Icons.fit_screen, fit),
+      ],
+    ),
+  );
+
+  Widget _button(String label, IconData icon, VoidCallback? action) => Tooltip(
+    message: label,
+    child: IconButton(
+      onPressed: action,
+      constraints: const BoxConstraints.tightFor(width: 38, height: 38),
+      icon: Icon(icon, size: 18, semanticLabel: label),
+    ),
+  );
+}
+
 class _QuestMinimap extends StatelessWidget {
   const _QuestMinimap({
     required this.chain,
     required this.grid,
     required this.extent,
     required this.viewport,
+    required this.cameraScale,
     required this.horizontal,
     required this.vertical,
   });
@@ -18,6 +62,7 @@ class _QuestMinimap extends StatelessWidget {
   final QuestStandaloneLayout grid;
   final Size extent;
   final Size viewport;
+  final double cameraScale;
   final ScrollController horizontal;
   final ScrollController vertical;
 
@@ -65,6 +110,8 @@ class _QuestMinimap extends StatelessWidget {
                       origin,
                       scale,
                       viewport,
+                      extent,
+                      cameraScale,
                       colors.inkSecondary,
                     ),
                   ),
@@ -117,6 +164,8 @@ class _MinimapViewport extends CustomPainter {
     this.origin,
     this.scale,
     this.viewport,
+    this.extent,
+    this.cameraScale,
     this.color,
   ) : super(repaint: Listenable.merge([horizontal, vertical]));
   final ScrollController horizontal;
@@ -125,6 +174,8 @@ class _MinimapViewport extends CustomPainter {
   final double scale;
   final Color color;
   final Size viewport;
+  final Size extent;
+  final double cameraScale;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -132,13 +183,20 @@ class _MinimapViewport extends CustomPainter {
     final x = horizontal.position;
     final y = vertical.position;
     if (!x.hasContentDimensions || !y.hasContentDimensions) return;
+    final visible = Rect.fromLTWH(
+      x.pixels / cameraScale,
+      y.pixels / cameraScale,
+      viewport.width / cameraScale,
+      viewport.height / cameraScale,
+    ).intersect(Offset.zero & extent);
+    if (visible.isEmpty) return;
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromLTWH(
-          origin.dx + x.pixels * scale,
-          origin.dy + y.pixels * scale,
-          viewport.width * scale,
-          viewport.height * scale,
+        Rect.fromLTRB(
+          origin.dx + visible.left * scale,
+          origin.dy + visible.top * scale,
+          origin.dx + visible.right * scale,
+          origin.dy + visible.bottom * scale,
         ),
         const Radius.circular(2),
       ),
@@ -155,5 +213,7 @@ class _MinimapViewport extends CustomPainter {
       origin != old.origin ||
       scale != old.scale ||
       viewport != old.viewport ||
+      extent != old.extent ||
+      cameraScale != old.cameraScale ||
       color != old.color;
 }

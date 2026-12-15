@@ -16,11 +16,11 @@
 | quest-tree → Kappa path shows catalog evidence without guessing | Known path | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Unknown flags and missing coverage | green |
 | quest-tree → Kappa path shows catalog evidence without guessing | Unknown flags and missing coverage | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Unknown flags and missing coverage | green |
 | quest-tree → Kappa path shows catalog evidence without guessing | A prerequisite list is unknown | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: A prerequisite list is unknown | green |
-| quest-tree → Tree zoom uses the drawn geometry | Zoomed graph | `test/ui/quests/quest_tree_zoom_test.dart` | quest-tree: Zoomed graph | red |
-| quest-tree → Tree zoom uses the drawn geometry | Bounds and layout | `test/ui/quests/quest_tree_zoom_test.dart` | quest-tree: Bounds and layout | red |
-| quest-tree → Tree zoom uses bounded manual steps | Graph fits below the manual minimum | `test/ui/quests/quest_tree_zoom_test.dart` | quest-tree: Graph fits below the manual minimum | red |
-| quest-tree → Tree zoom uses bounded manual steps | Manual step reaches a bound | `test/ui/quests/quest_tree_zoom_test.dart` | quest-tree: Manual step reaches a bound | red |
-| quest-tree → Tree zoom uses bounded manual steps | Switching views or resizing while fitted | `test/ui/quests/quest_tree_zoom_test.dart` | quest-tree: Switching views or resizing while fitted | red |
+| quest-tree → Tree zoom uses the drawn geometry | Zoomed graph | `test/ui/quests/quest_tree_zoom_test.dart` | quest-tree: Bounds and layout (all width/theme cases) | green |
+| quest-tree → Tree zoom uses the drawn geometry | Bounds and layout | `test/ui/quests/quest_tree_zoom_test.dart` | quest-tree: Bounds and layout (all width/theme cases) | green |
+| quest-tree → Tree zoom uses bounded manual steps | Graph fits below the manual minimum | `test/ui/quests/quest_tree_zoom_test.dart` | quest-tree: Bounds and layout (all width/theme cases) | green |
+| quest-tree → Tree zoom uses bounded manual steps | Manual step reaches a bound | `test/ui/quests/quest_tree_zoom_test.dart` | quest-tree: Bounds and layout (all width/theme cases) | green |
+| quest-tree → Tree zoom uses bounded manual steps | Switching views or resizing while fitted | `test/ui/quests/quest_tree_zoom_test.dart` | quest-tree: Bounds and layout (all width/theme cases) | green |
 | quest-tree → Chains start without empty rows | Alignment moves every first slot down | `test/ui/quests/quest_tree_layout_test.dart` | quest-tree: Alignment moves every first slot down | green |
 | quest-tree → Chains start without empty rows | Link crosses an empty slot | `test/ui/quests/quest_tree_layout_test.dart` | quest-tree: Link crosses an empty slot | green |
 | quest-tree → Reward search distinguishes drawing from match totals | Hidden and visible matches | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Hidden and visible matches | green |
@@ -93,8 +93,8 @@
 
 ## 3. Zoom and fit the active geometry
 
-- [ ] 3.1 Write failing real-font tests for 960 × 720, 1,081 × 720 and 1,920 × 1,080. Cover all three views, toolbar reachability in both themes, scaled text and hit targets, minimap extent and scroll, scale limits, Fit below 50%, mode and view transitions, and no new route/dash work on camera or status changes.
-- [ ] 3.2 Implement viewport zoom, Fit and named controls with the existing minimap and picture admission. Carry C4 at its delta requirement and update DESIGN.md X15. Rerun mapped viewport, geometry and shell tests, including hidden Settings, other areas and tabs.
+- [x] 3.1 Write failing real-font tests for 960 × 720, 1,081 × 720 and 1,920 × 1,080. Cover all three views, toolbar reachability in both themes, scaled text and hit targets, minimap extent and scroll, scale limits, Fit below 50%, mode and view transitions, and no new route/dash work on camera or status changes.
+- [x] 3.2 Implement viewport zoom, Fit and named controls with the existing minimap and picture admission. Carry C4 at its delta requirement and update DESIGN.md X15. Rerun mapped viewport, geometry and shell tests, including hidden Settings, other areas and tabs.
 
 ## 4. Open the selected quest in List
 
