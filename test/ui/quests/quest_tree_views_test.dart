@@ -216,7 +216,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Rewards MS2000 marker · 2 quests'), findsOneWidget);
     expect(
-      find.text('1 quest in this view reward MS2000 marker'),
+      find.text('MS2000 marker rewards in this view: 1 quest'),
       findsOneWidget,
     );
     expect(rig.quests.matchCount('therapist'), 1);
@@ -227,7 +227,7 @@ void main() {
     rig.quests.chooseReward('marker');
     await tester.pumpAndSettle();
     expect(
-      find.text('0 quests in this view reward MS2000 marker'),
+      find.text('MS2000 marker rewards in this view: 0 quests'),
       findsOneWidget,
     );
     expect(rig.quests.scrollRequest, isNull);

@@ -7,7 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid/application/quest_tree_controller.dart';
 import 'package:targrid/domain/catalog.dart';
+import 'package:targrid/domain/local_progress.dart';
 import 'package:targrid/ui/quests/quest_canvas.dart';
+import 'package:targrid_progress/targrid_progress.dart' show CatalogItemReward;
 
 import '../../support/quest_test_rig.dart';
 import '../../support/real_fonts.dart';
@@ -113,11 +115,15 @@ void main() {
       await tester.runAsync(
         () => rig.start(
           questSnapshot(
+            items: [marker],
             tasks: [
               for (var i = 0; i < 19; i++)
                 quest(
                   'q$i',
                   kappa: i < 3,
+                  finish: const [
+                    CatalogItemReward(itemId: 'marker', quantity: 1),
+                  ],
                   prerequisites: i == 0 ? [] : [needs('q${i - 1}')],
                 ),
             ],
@@ -141,6 +147,16 @@ void main() {
           .single
           .paths;
       final cachedPaths = paths();
+      await tester.runAsync(() => mark(rig, 'q0', ProgressTaskStatus.started));
+      await tester.pumpAndSettle();
+      expect(rig.quests.recordedState('q0'), ProgressTaskStatus.started);
+      expect(paths(), same(cachedPaths));
+      rig.quests.chooseReward('marker');
+      await tester.pumpAndSettle();
+      expect(paths(), same(cachedPaths));
+      rig.quests.clearRewardFilter();
+      await tester.pumpAndSettle();
+      expect(paths(), same(cachedPaths));
       final fit = find.byTooltip('Fit');
       final zoomIn = find.byTooltip('Zoom in');
       final zoomOut = find.byTooltip('Zoom out');

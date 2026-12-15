@@ -866,7 +866,7 @@ class QuestsScreenState extends State<QuestsScreen> {
                 Text(counts, style: meta),
                 if (!whole && item != null)
                   Text(
-                    '${_questCount(view.orderedIds.where(q.rewardMatches.containsKey).length)} in this view reward ${q.itemName(item)}',
+                    '${q.itemName(item)} rewards in this view: ${_questCount(view.orderedIds.where(q.rewardMatches.containsKey).length)}',
                     style: meta,
                   ),
                 if (unknown != 0) Text(unknownLabel, style: meta),
