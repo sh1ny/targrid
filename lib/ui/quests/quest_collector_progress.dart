@@ -6,6 +6,7 @@ import '../../application/collector_catalog.dart';
 import '../../application/local_progress_access.dart';
 import '../../application/manual_progress_controller.dart';
 import '../../application/picture_cache.dart';
+import '../../application/quest_checklist.dart';
 import '../../domain/local_progress.dart';
 import '../../domain/number_text.dart';
 import '../ember/ember_tokens.dart';
@@ -55,6 +56,7 @@ class QuestCollectorProgress extends StatefulWidget {
 class _QuestCollectorProgressState extends State<QuestCollectorProgress> {
   final _toggleFocus = FocusNode();
   List<String>? _order;
+  ({String itemId, String eventId, String? priorEventId})? _lastChange;
 
   @override
   void dispose() {
@@ -73,8 +75,13 @@ class _QuestCollectorProgressState extends State<QuestCollectorProgress> {
         before.modeEpoch != after.modeEpoch ||
         (before.cycleId != null && before.cycleId != after.cycleId) ||
         !_sameList(oldWidget.catalog, widget.catalog)) {
-      _order = null;
+      _close();
     }
+  }
+
+  void _close() {
+    _order = null;
+    _lastChange = null;
   }
 
   static bool _sameList(CollectorCatalog? before, CollectorCatalog? after) {
@@ -104,7 +111,7 @@ class _QuestCollectorProgressState extends State<QuestCollectorProgress> {
     Map<ProgressTarget, ProgressEvent>? winners,
   ) {
     if (_order != null) {
-      setState(() => _order = null);
+      setState(_close);
       return;
     }
     if (winners == null) return;
@@ -122,6 +129,24 @@ class _QuestCollectorProgressState extends State<QuestCollectorProgress> {
           return names == 0 ? a.id.compareTo(b.id) : names;
         });
     setState(() => _order = [for (final row in rows) row.id]);
+  }
+
+  Future<void> _recordChange(
+    List<String> opening,
+    String id,
+    Future<ProgressWriteOutcome> write, {
+    String? priorEventId,
+  }) async {
+    final outcome = await write;
+    if (outcome is ProgressWritten && mounted && identical(opening, _order)) {
+      setState(() {
+        _lastChange = (
+          itemId: id,
+          eventId: outcome.event.eventId,
+          priorEventId: priorEventId,
+        );
+      });
+    }
   }
 
   @override
@@ -157,6 +182,8 @@ class _QuestCollectorProgressState extends State<QuestCollectorProgress> {
         : progress.progressUnavailableReason ??
               'Local progress is still loading.';
     void toggle() => _toggle(catalog, winners);
+    final colors = context.ember;
+    final lastChange = _lastChange;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: EmberSpace.sm,
@@ -172,6 +199,12 @@ class _QuestCollectorProgressState extends State<QuestCollectorProgress> {
           child: OutlinedButton(
             focusNode: _toggleFocus,
             onPressed: toggle,
+            style: canToggle
+                ? null
+                : OutlinedButton.styleFrom(
+                    foregroundColor: colors.inkSecondary,
+                    side: BorderSide(color: colors.hairline),
+                  ),
             child: Row(
               spacing: EmberSpace.sm,
               children: [
@@ -188,7 +221,16 @@ class _QuestCollectorProgressState extends State<QuestCollectorProgress> {
             ),
           ),
         ),
-        if (order != null)
+        if (unavailable != null)
+          ExcludeSemantics(
+            child: Text('Unavailable: $unavailable', style: note),
+          ),
+        if (order != null) ...[
+          Text(
+            "Hand-ins are unknown unless you recorded them. "
+            "The game logs don't include them.",
+            style: note,
+          ),
           LayoutBuilder(
             builder: (context, constraints) {
               final size = EmberType.control.fontSize!;
@@ -203,7 +245,7 @@ class _QuestCollectorProgressState extends State<QuestCollectorProgress> {
                 policy: WidgetOrderTraversalPolicy(),
                 child: Wrap(
                   spacing: EmberSpace.sm,
-                  runSpacing: EmberSpace.sm,
+                  runSpacing: EmberSpace.xs,
                   children: [
                     for (final id in order)
                       SizedBox(
@@ -216,6 +258,20 @@ class _QuestCollectorProgressState extends State<QuestCollectorProgress> {
                           fence: fence,
                           winners: winners,
                           note: note,
+                          actionEventId: lastChange?.itemId == id
+                              ? lastChange?.eventId
+                              : null,
+                          pendingActionEventId: lastChange?.itemId == id
+                              ? lastChange?.priorEventId
+                              : null,
+                          recordChange: (write, {priorEventId}) => unawaited(
+                            _recordChange(
+                              order,
+                              id,
+                              write,
+                              priorEventId: priorEventId,
+                            ),
+                          ),
                         ),
                       ),
                   ],
@@ -223,6 +279,7 @@ class _QuestCollectorProgressState extends State<QuestCollectorProgress> {
               );
             },
           ),
+        ],
       ],
     );
   }
@@ -236,6 +293,9 @@ class _CollectorRow extends StatefulWidget {
     required this.fence,
     required this.winners,
     required this.note,
+    required this.actionEventId,
+    required this.pendingActionEventId,
+    required this.recordChange,
   });
 
   final CollectorCatalogItem entry;
@@ -244,6 +304,13 @@ class _CollectorRow extends StatefulWidget {
   final ProgressWriteFence fence;
   final Map<ProgressTarget, ProgressEvent>? winners;
   final TextStyle note;
+  final String? actionEventId;
+  final String? pendingActionEventId;
+  final void Function(
+    Future<ProgressWriteOutcome> write, {
+    String? priorEventId,
+  })
+  recordChange;
 
   @override
   State<_CollectorRow> createState() => _CollectorRowState();
@@ -270,7 +337,13 @@ class _CollectorRowState extends State<_CollectorRow> {
     final winners = widget.winners;
     final mark = winners?[target];
     final handIn = readCollectorHandIn(entry, winners);
-    final found = handIn == true || mark?.value == const ProgressBoolean(true);
+    final found = winners == null
+        ? null
+        : handIn == true || mark?.value == const ProgressBoolean(true);
+    final showHandIn =
+        handIn != null ||
+        (entry.objective.isShared &&
+            readQuestObjective(entry.objective, winners).done != null);
     final handInText = switch (handIn) {
       true => 'Hand-in: Recorded complete',
       false => 'Hand-in: Recorded incomplete',
@@ -288,17 +361,25 @@ class _CollectorRowState extends State<_CollectorRow> {
     final failure = winners == null ? null : progress.failure(target);
     final undo = mark?.undoOf == null;
     final action = undo ? 'Undo' : 'Redo';
+    final actionLabel = '$action ${item.name} found mark';
+    final showAction =
+        mark != null &&
+        (mark.eventId == widget.actionEventId ||
+            (waiting && mark.eventId == widget.pendingActionEventId));
     final pictures = widget.pictures;
     final fence = widget.fence;
-    const iconSize = 24.0;
+    const iconSize = 20.0;
+    const rowHeight = 44.0;
     final colors = context.ember;
-    void toggle() =>
-        unawaited(progress.setCollectorFound(id, !found, fence: fence));
-    void compensate(ProgressEvent event) => unawaited(
+    void toggle() => widget.recordChange(
+      progress.setCollectorFound(id, found == false, fence: fence),
+    );
+    void compensate(ProgressEvent event) => widget.recordChange(
       progress.undoOrRedo(
         target,
         shown: ShownChange(fence: fence, eventId: event.eventId, undo: undo),
       ),
+      priorEventId: event.eventId,
     );
     return Material(
       color: colors.raised,
@@ -306,89 +387,100 @@ class _CollectorRowState extends State<_CollectorRow> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _CollectorControl(
-            label: '${item.name}. $handInText',
-            focus: _markFocus,
-            checked: found,
-            retainFocus: pendingMark,
-            activate: canMark ? toggle : null,
-            child: CheckboxListTile(
-              focusNode: _markFocus,
-              value: found,
-              onChanged: canMark
-                  ? (_) => toggle()
-                  : pendingMark
-                  ? (_) {}
-                  : null,
-              controlAffinity: ListTileControlAffinity.leading,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: EmberSpace.sm,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(EmberRadius.m),
-              ),
-              title: Row(
-                spacing: EmberSpace.sm,
-                children: [
-                  if (pictures != null && item.iconLink != null)
-                    ShownPicture(
-                      size: iconSize,
-                      child: ItemIcon(
-                        key: ValueKey(id),
-                        cache: pictures,
-                        itemId: id,
-                        iconLink: item.iconLink,
-                        size: iconSize,
-                        color: colors.inkTertiary,
-                      ),
-                    )
-                  else
-                    Icon(
-                      Icons.inventory_2_outlined,
-                      size: iconSize,
-                      color: colors.inkTertiary,
+          Row(
+            children: [
+              Expanded(
+                child: _CollectorControl(
+                  label: found == null
+                      ? '${item.name}. Found: Unknown. $handInText'
+                      : '${item.name}. $handInText',
+                  focus: _markFocus,
+                  checkbox: true,
+                  checked: found,
+                  retainFocus: pendingMark,
+                  activate: canMark ? toggle : null,
+                  child: CheckboxListTile(
+                    focusNode: _markFocus,
+                    value: found,
+                    tristate: found == null,
+                    onChanged: canMark
+                        ? (_) => toggle()
+                        : pendingMark
+                        ? (_) {}
+                        : null,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    contentPadding: const EdgeInsets.only(left: EmberSpace.xs),
+                    minTileHeight: rowHeight,
+                    minVerticalPadding: EmberSpace.xs,
+                    minLeadingWidth: 0,
+                    horizontalTitleGap: EmberSpace.xs,
+                    visualDensity: VisualDensity.standard,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(EmberRadius.m),
                     ),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: EmberSpace.sm,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(item.name, style: EmberType.control),
-                          Text(handInText, style: widget.note),
-                        ],
-                      ),
+                    title: Row(
+                      spacing: EmberSpace.sm,
+                      children: [
+                        if (pictures != null && item.iconLink != null)
+                          ShownPicture(
+                            size: iconSize,
+                            child: ItemIcon(
+                              key: ValueKey(id),
+                              cache: pictures,
+                              itemId: id,
+                              iconLink: item.iconLink,
+                              size: iconSize,
+                              color: colors.inkTertiary,
+                            ),
+                          )
+                        else
+                          Icon(
+                            Icons.inventory_2_outlined,
+                            size: iconSize,
+                            color: colors.inkTertiary,
+                          ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(item.name, style: EmberType.control),
+                              if (showHandIn)
+                                Text(handInText, style: widget.note),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
-              ),
-            ),
-          ),
-          if (mark != null)
-            Padding(
-              padding: const EdgeInsets.only(
-                left: EmberSpace.sm,
-                bottom: EmberSpace.xs,
-              ),
-              child: _CollectorControl(
-                label: '$action ${item.name} found mark',
-                focus: _actionFocus,
-                retainFocus: waiting,
-                activate: ready ? () => compensate(mark) : null,
-                child: OutlinedButton(
-                  key: ValueKey('collector-undo-$id'),
-                  focusNode: _actionFocus,
-                  onPressed: ready
-                      ? () => compensate(mark)
-                      : waiting
-                      ? () {}
-                      : null,
-                  child: Text(action),
                 ),
               ),
-            ),
+              SizedBox(
+                width: rowHeight,
+                height: rowHeight,
+                child: showAction
+                    ? _CollectorControl(
+                        label: actionLabel,
+                        focus: _actionFocus,
+                        retainFocus: waiting,
+                        activate: ready ? () => compensate(mark) : null,
+                        child: IconButton(
+                          key: ValueKey('collector-undo-$id'),
+                          tooltip: actionLabel,
+                          iconSize: 18,
+                          focusNode: _actionFocus,
+                          onPressed: ready
+                              ? () => compensate(mark)
+                              : waiting
+                              ? () {}
+                              : null,
+                          icon: Icon(undo ? Icons.undo : Icons.redo),
+                        ),
+                      )
+                    : null,
+              ),
+            ],
+          ),
           if (failure != null)
             Padding(
               padding: const EdgeInsets.fromLTRB(
@@ -418,6 +510,7 @@ class _CollectorControl extends StatelessWidget {
     required this.activate,
     required this.child,
     this.retainFocus = false,
+    this.checkbox = false,
     this.checked,
     this.expanded,
     this.hint,
@@ -425,6 +518,7 @@ class _CollectorControl extends StatelessWidget {
 
   final String label;
   final FocusNode focus;
+  final bool checkbox;
   final bool? checked;
   final bool? expanded;
   final bool retainFocus;
@@ -439,8 +533,9 @@ class _CollectorControl extends StatelessWidget {
       container: true,
       label: label,
       hint: hint,
-      button: checked == null ? true : null,
-      checked: checked,
+      button: checkbox ? null : true,
+      checked: checkbox ? checked ?? false : null,
+      mixed: checkbox && checked == null ? true : null,
       expanded: expanded,
       focusable: activate != null || retainFocus,
       focused: focus.hasFocus,

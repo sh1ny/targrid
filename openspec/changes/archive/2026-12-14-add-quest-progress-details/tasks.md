@@ -70,14 +70,14 @@
 
 - [x] 4.1 Run the touched offline tests after the last edit. Run pinned analyze and offline gates per the gaming check and CI policy. Run strict OpenSpec validation and the release-note check. No fixture reads a real profile or launches a game.
 - [x] 4.2 [evidence] Capture Progress at 960 px in one Ember theme, with the Collector list closed, an unset level and several Kappa lock reasons → evidence/progress-960-closed.png
-- [x] 4.3 [evidence] Capture the same 960 px fixture with the list open, including Unknown hand-ins and item names that wrap → evidence/progress-960-open.png
+- [x] 4.3 [evidence] Capture the 44-item list open at 960 px with wrapped names, manually marked rows, one Undo, a recorded hand-in, and item pictures → evidence/progress-960-open.png
 - [x] 4.4 [evidence] Capture Progress at 1,920 px in the other Ember theme, with the list closed, a recorded level and several Kappa lock reasons → evidence/progress-1920-closed.png
-- [x] 4.5 [evidence] Capture the same 1,920 px fixture with the list open, using names that wrap and both recorded and Unknown hand-ins → evidence/progress-1920-open.png
+- [x] 4.5 [evidence] Capture the same 44-item list open in two columns at 1,920 px → evidence/progress-1920-open.png
 - [x] 4.6 Use the bundled fonts in all four fixture captures and inspect them for cut-off text, singular and plural labels, clarity of found versus handed in, and color roles. Recapture and inspect after any visual fix. Verify there is no Lightkeeper path action. No Tree screenshot is required because the chain is deferred.
 
 Verification: pinned analysis found no issues. `mise run test` passed 4,467 app tests and 166 progress-package tests. `mise run maps:check` verified the fixture artwork cache. Strict OpenSpec validation and the release-note check passed.
 
-The 960 × 920 light and 1,920 × 1,080 dark screenshots came from fixture widget tests and were inspected in both checklist states. The names wrap without truncation. Unknown, recorded incomplete and recorded complete hand-ins remain distinct. Lightkeeper has no path action. To recapture, run `mise exec -- flutter test --dart-define=COLLECTOR_EVIDENCE_DIR=<output-dir> test/ui/quests/quest_collector_layout_test.dart`. No app executable or game was launched.
+The 960 × 920 light and 1,920 × 1,080 dark screenshots came from a 44-item widget fixture and were inspected in both checklist states. The open views show three marks made through the UI, one Undo button, one recorded incomplete hand-in, three fixture pictures and one note for unrecorded hand-ins. Long names wrap without truncation. Lightkeeper has no path action. To recapture, run `mise exec -- flutter test --dart-define=COLLECTOR_EVIDENCE_DIR=<output-dir> test/ui/quests/quest_collector_layout_test.dart`. No app executable or game was launched.
 
 ## Workflow follow-up
 

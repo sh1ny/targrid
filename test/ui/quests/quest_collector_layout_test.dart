@@ -5,11 +5,14 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:targrid/application/picture_cache.dart';
 import 'package:targrid/domain/local_progress.dart';
+import 'package:targrid/ui/item_icon.dart' show readyItemIconKey;
 import 'package:targrid/ui/quests/quests_screen.dart' show QuestView;
 import 'package:targrid_progress/targrid_progress.dart';
 
 import '../../support/collector_fixture.dart';
+import '../../support/fake_item_icon_cache.dart';
 import '../../support/m1_widget_harness.dart';
 import '../../support/pump_async.dart';
 import '../../support/quest_list_fixtures.dart';
@@ -43,6 +46,74 @@ Future<void> _capture(WidgetTester tester, Size size, String name) async {
   });
 }
 
+// Tiny original fixture pictures, loaded through the same file image path
+// as cached item artwork. No catalog artwork downloads or profile access.
+Future<void> _showPictures(
+  WidgetTester tester,
+  FakeItemIconCache cache,
+  List<String> ids,
+) async {
+  final scratch = (await tester.runAsync(
+    () => Directory.systemTemp.createTemp('targrid-collector-evidence-'),
+  ))!;
+  addTearDown(() => scratch.delete(recursive: true));
+  await tester.runAsync(() async {
+    for (final (index, id) in ids.indexed) {
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      final paint = Paint();
+      void rect(Rect rect, int color, [double radius = 3]) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(rect, Radius.circular(radius)),
+          paint..color = Color(color),
+        );
+      }
+
+      if (index < 2) {
+        final body = index == 0 ? 0xFF8F895C : 0xFF5C7C92;
+        rect(const Rect.fromLTWH(20, 7, 24, 17), 0xFF302C25);
+        rect(const Rect.fromLTWH(4, 17, 56, 38), 0xFF302C25, 6);
+        rect(const Rect.fromLTWH(7, 20, 50, 30), body);
+        rect(const Rect.fromLTWH(7, 28, 50, 3), 0xFF302C25, 0);
+        rect(const Rect.fromLTWH(14, 25, 7, 12), 0xFFDDD2AA, 1);
+        rect(const Rect.fromLTWH(43, 25, 7, 12), 0xFFDDD2AA, 1);
+      } else {
+        rect(const Rect.fromLTWH(27, 1, 10, 14), 0xFFAC8041);
+        const center = Offset(32, 34);
+        canvas.drawCircle(center, 27, paint..color = const Color(0xFFAD8240));
+        canvas.drawCircle(center, 22, paint..color = const Color(0xFFDFD8BA));
+        canvas.drawPath(
+          Path()
+            ..moveTo(41, 18)
+            ..lineTo(35, 38)
+            ..lineTo(21, 48)
+            ..lineTo(29, 30)
+            ..close(),
+          paint..color = const Color(0xFF9C442F),
+        );
+      }
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(64, 64);
+      picture.dispose();
+      final bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+      image.dispose();
+      final file = await File('${scratch.path}/$id.png').writeAsBytes(
+        bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+      );
+      cache.leasesFor(id).last.value = ReadyPicture(file);
+    }
+    await tester.pump();
+    for (final id in ids) {
+      final element = tester.element(
+        find.descendant(of: _row(id), matching: find.byType(Image)),
+      );
+      await precacheImage((element.widget as Image).image, element);
+    }
+  });
+  await tester.pumpAndSettle();
+  expect(find.byKey(readyItemIconKey).hitTestable(), findsNWidgets(ids.length));
+}
+
 void main() {
   for (final (size, theme, level) in [
     (const Size(960, 920), Brightness.light, null),
@@ -61,26 +132,29 @@ void main() {
         });
         tester.platformDispatcher.platformBrightnessTestValue = theme;
         addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-        final shell = await pumpM1(tester, size: size);
+        final pictures = FakeItemIconCache();
+        final shell = await pumpM1(tester, size: size, itemIcons: pictures);
         const firstId = 'collector-alpha';
         const secondId = 'collector-beta';
+        const compassId = 'collector-compass';
+        final items = [
+          collectorItem(firstId, _first),
+          collectorItem(secondId, _second),
+          collectorItem(compassId, 'Brass survey compass'),
+          collectorItem('collector-dial', 'Enamel instrument dial'),
+          for (var index = 0; index < 39; index++)
+            collectorItem(
+              'collector-extra-$index',
+              'Field notebook ${index.toString().padLeft(2, '0')}',
+            ),
+          collectorItem('collector-kit', 'Wool repair kit'),
+        ];
         final wide = level != null;
         await installQuestCatalog(
           tester,
           shell,
           collectorSnapshot(
-            items: [
-              collectorItem(firstId, _first),
-              collectorItem(secondId, _second),
-              collectorItem('collector-compass', 'Brass survey compass'),
-              collectorItem('collector-dial', 'Enamel instrument dial'),
-              for (var index = 0; index < 12; index++)
-                collectorItem(
-                  'collector-extra-$index',
-                  'Field notebook ${index.toString().padLeft(2, '0')}',
-                ),
-              collectorItem('collector-kit', 'Wool repair kit'),
-            ],
+            items: items,
             otherTasks: [
               for (final (id, name) in [
                 ('ready', 'Check the reserve'),
@@ -126,11 +200,8 @@ void main() {
           if (level != null) {
             await progress.setLevel('$level');
             await progress.setLoyalty('fence', 1);
-            await progress.setObjectiveComplete(
-              'collector-compass-hand-in',
-              false,
-            );
           }
+          await progress.setObjectiveComplete('$compassId-hand-in', false);
           await shell.services.localProgress.settled;
         });
         await tester.tap(_key('nav-quests'));
@@ -159,15 +230,30 @@ void main() {
 
         await tester.tap(toggle);
         await tester.pumpAndSettle();
-        if (wide) {
-          await pumpUntilComplete(tester, () async {
-            await shell.services.manualProgress.setObjectiveComplete(
-              'collector-dial-hand-in',
-              true,
-            );
-            await shell.services.localProgress.settled;
-          });
+        List<Rect> bounds() => [
+          for (final item in items) tester.getRect(_row(item.id)),
+        ];
+        final original = bounds();
+        for (final (index, name) in [
+          _first,
+          _second,
+          'Brass survey compass',
+        ].indexed) {
+          await tester.tap(find.text(name));
+          await pumpUntilComplete(
+            tester,
+            () => shell.services.localProgress.settled,
+          );
           await tester.pumpAndSettle();
+          expect(find.text('${index + 1} of 44'), findsOneWidget);
+          expect(bounds(), original);
+        }
+        expect(_key('collector-undo-$compassId').hitTestable(), findsOneWidget);
+        expect(_key('collector-undo-$firstId'), findsNothing);
+        expect(_key('collector-undo-$secondId'), findsNothing);
+        if (_captureDir.isNotEmpty) {
+          await _showPictures(tester, pictures, [firstId, secondId, compassId]);
+          expect(bounds(), original);
         }
         final first = tester.getRect(_row(firstId));
         final second = tester.getRect(_row(secondId));
@@ -203,21 +289,22 @@ void main() {
             isNotEmpty,
           );
         }
+        final compact = tester.getSize(_row('collector-dial')).height;
+        expect(compact, inInclusiveRange(44, 48));
+        expect(find.text('Hand-in: Unknown'), findsNothing);
         expect(
-          find.text('Hand-in: Unknown').hitTestable(),
-          findsAtLeastNWidgets(2),
+          find
+              .text(
+                "Hand-ins are unknown unless you recorded them. "
+                "The game logs don't include them.",
+              )
+              .hitTestable(),
+          findsOneWidget,
         );
-        if (wide) {
-          expect(
-            find.text('Hand-in: Recorded incomplete').hitTestable(),
-            findsOneWidget,
-          );
-          expect(
-            find.text('Hand-in: Recorded complete').hitTestable(),
-            findsOneWidget,
-          );
-          expect(find.text('1 of 17'), findsOneWidget);
-        }
+        expect(
+          find.text('Hand-in: Recorded incomplete').hitTestable(),
+          findsOneWidget,
+        );
         await _capture(tester, size, 'progress-${size.width.toInt()}-open');
 
         final scroll = find.descendant(

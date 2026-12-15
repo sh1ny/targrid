@@ -21,13 +21,14 @@ Progress SHALL show the same current-mode, current-wipe level as Settings, or Un
 
 ### Requirement: Progress tracks Collector items found separately from hand-ins
 
-Progress SHALL offer an initially closed checklist of current-mode Collector items. Count found marks and recorded complete hand-ins once per item. A mark SHALL NOT imply a hand-in. Use Unknown if a hand-in lacks a record or shares an objective ID with another task; a manual mark still counts. Show an attributable incomplete record as recorded incomplete. Report a finished Collector quest without claiming which items were marked.
+Progress SHALL offer an initially closed checklist of current-mode Collector items. Count found marks and attributable complete hand-ins once per item. A mark SHALL NOT imply a hand-in. Accessible row names include the hand-in state. An open list explains unrecorded hand-ins once. Only records get row text: recorded complete, recorded incomplete or Unknown if the objective ID is shared. Report Collector finished without claiming which items were marked.
 
 #### Scenario: Keep track of found items
 - **WHEN** the mode has a usable Collector list and the player has not marked any items and no hand-in is recorded complete
 - **THEN** the line reads "None marked yet", not zero items found
 - **WHEN** the player opens the list and marks one row found
-- **THEN** the count shows one of the catalog-derived total after the mark is saved, and the hand-in still reads Unknown
+- **THEN** the count shows one of the catalog-derived total after the mark is saved
+- **AND** unrecorded hand-ins are named Unknown for assistive technology and explained once under the Collector header: "Hand-ins are unknown unless you recorded them. The game logs don't include them."
 
 #### Scenario: A recorded hand-in counts as found
 - **WHEN** the current wipe contains an explicitly complete objective whose ID belongs only to Collector, with or without a found mark for the item
@@ -69,13 +70,19 @@ A list SHALL be usable only when exactly one quest has the normalized name `coll
 
 ### Requirement: Collector checklist order stays stable while it is open
 
-The checklist SHALL open only with current progress, with unmarked items before marked ones and alphabetical within each group. Each row SHALL show a picture or placeholder, item name and one checkbox action. Edits and readback SHALL NOT change the open order. If progress becomes unreadable, keep any open list in place without edits. The checklist SHALL acquire pictures from the existing item cache only while shown.
+The checklist SHALL open only with current progress, unmarked items first, alphabetically within each group. A row shows a picture or placeholder, a wrapping name and one checkbox. Plain one-line rows are 44–48 px high. The right edge reserves space for the named Undo or Redo icon button. Marks and compensation SHALL NOT move rows or rewrap names; errors may add a line. Acquire pictures only while shown.
 
 #### Scenario: Open and mark an item by keyboard
 - **WHEN** the player opens the list and activates an unmarked row with the keyboard
 - **THEN** the row acts as one named checkbox and stays in its position with focus after the saved mark is read back
 - **WHEN** the player closes and opens the list again
 - **THEN** the row is in the marked group in alphabetical order
+
+#### Scenario: Only the last changed row offers compensation
+- **WHEN** the player saves a mark or unmark and then saves another on a different row in the same open list
+- **THEN** only the second row has an Undo icon button, with a tooltip and accessible name, without changing any row's position, height or wrapping
+- **WHEN** the player reopens the checklist
+- **THEN** no row offers compensation until another mark is changed
 
 #### Scenario: Undo and Redo by keyboard
 - **WHEN** the player activates Undo and then Redo on a row by keyboard
@@ -88,12 +95,12 @@ The checklist SHALL open only with current progress, with unmarked items before 
 - **THEN** the checklist stays open in the same order
 
 #### Scenario: Progress becomes readable after a failed read
-- **WHEN** the checklist is closed and the current progress cannot be read
-- **THEN** the line shows Unknown, stays focusable and announces why it cannot open
+- **WHEN** the checklist is closed and current progress is loading or cannot be read
+- **THEN** the line shows Unknown, looks unavailable, stays focusable and shows and announces why it cannot open
 - **WHEN** the same progress becomes readable
 - **THEN** the line can open the checklist using the saved marks to group the rows
 - **WHEN** a read fails and recovers while the checklist is already open for the same scope and items
-- **THEN** the rows stay in order, and edits stay disabled until progress is current again
+- **THEN** the rows stay in order, their found checkboxes are indeterminate and named "Found: Unknown", and edits stay disabled until progress is current again
 
 #### Scenario: Scroll or resize with long item names
 - **WHEN** the checklist has long names and more rows than fit at 960 px or full width

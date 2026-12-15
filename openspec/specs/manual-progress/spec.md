@@ -275,7 +275,7 @@ Checking or unchecking access SHALL record a manual Boolean in the displayed mod
 
 ### Requirement: Collector found marks use guarded manual entries
 
-Progress SHALL accept a manual Boolean found mark only for a listed Collector item, in the mode and wipe shown. It SHALL offer guarded Undo and Redo for the shown mark. Edits and actions SHALL stay disabled for that mark until applicable saved progress is read back. A failed operation SHALL leave the last shown value and report its reason.
+Progress SHALL accept manual Boolean found marks only for listed Collector items in the mode and wipe shown. Only the last row with a saved change since opening SHALL offer guarded Undo or Redo of that change. Edits and compensation SHALL await readback. A failed operation SHALL leave the previous saved value and report why.
 
 #### Scenario: Mark, unmark and compensate
 - **WHEN** the player marks a listed item, unmarks it, undoes the unmark and redoes it

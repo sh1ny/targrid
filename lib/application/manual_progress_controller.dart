@@ -55,11 +55,14 @@ sealed class ProgressWriteOutcome {
 
 /// The edit committed, possibly creating its wipe.
 final class ProgressWritten extends ProgressWriteOutcome {
-  /// Creates an outcome naming the scope of the committed event.
-  const ProgressWritten(this.scope) : super._();
+  /// Creates an outcome for the committed event.
+  const ProgressWritten(this.event) : super._();
+
+  /// The exact event written, before it is read back into the projection.
+  final ProgressEvent event;
 
   /// The scope of the committed event.
-  final ProgressScope scope;
+  ProgressScope get scope => event.scope;
 }
 
 /// A store operation failed after the edit was admitted.
@@ -706,7 +709,7 @@ class ManualProgressController extends ChangeNotifier {
     final ProgressWriteOutcome outcome;
     switch (result) {
       case ProgressSuccess<ProgressEvent>(:final value):
-        outcome = ProgressWritten(value.scope);
+        outcome = ProgressWritten(value);
         if (_disposed) return outcome;
         // Absolute edits must not be repeated against an old displayed value.
         if ((target.kind == ProgressEntityKind.objective ||

@@ -21,6 +21,9 @@ final _access = find.widgetWithText(
 );
 final _progress = find.byKey(const ValueKey('quest-progress-scroll'));
 
+const _handInNote =
+    "Hand-ins are unknown unless you recorded them. The game logs don't include them.";
+
 Finder _row(String id) => find.byKey(ValueKey('collector-row-$id'));
 Finder _check(String id) =>
     find.descendant(of: _row(id), matching: find.byType(CheckboxListTile));
@@ -117,14 +120,57 @@ void main() {
       expect(find.text('None marked yet'), findsOneWidget);
       expect(find.text('Alpha token'), findsNothing);
       await _toggleList(tester);
-      expect(find.text('Hand-in: Unknown'), findsNWidgets(2));
+      expect(find.text(_handInNote), findsOneWidget);
+      expect(find.text('Hand-in: Unknown'), findsNothing);
       await _act(tester, rig, find.text('Alpha token'));
       expect(find.text('1 of 2'), findsOneWidget);
-      expect(find.text('Hand-in: Unknown'), findsNWidgets(2));
+      expect(find.text(_handInNote), findsOneWidget);
+      expect(find.text('Hand-in: Unknown'), findsNothing);
       expect(_box(tester, collectorItemA).value, isTrue);
       expect(_box(tester, collectorItemB).value, isFalse);
     },
   );
+
+  testWidgets('only the last saved change gets Undo without moving rows', (
+    tester,
+  ) async {
+    final rig = await _openProgress(tester);
+    final rows = [_row(collectorItemA), _row(collectorItemB)];
+    List<Rect> bounds() => [
+      for (final finder in [
+        ...rows,
+        find.text('Alpha token'),
+        find.text('Beta token'),
+      ])
+        tester.getRect(finder),
+    ];
+
+    Future<void> tap(Finder control) async {
+      await tester.tap(control);
+      await _finishReadback(tester, rig);
+    }
+
+    final original = bounds();
+    await tap(find.text('Alpha token'));
+    expect(bounds(), original);
+    expect(_undo(collectorItemA), findsOneWidget);
+    expect(_undo(collectorItemB), findsNothing);
+    await tap(find.text('Beta token'));
+    expect(bounds(), original);
+    expect(_undo(collectorItemA), findsNothing);
+    expect(_undo(collectorItemB), findsOneWidget);
+    expect(find.byTooltip('Undo Beta token found mark'), findsOneWidget);
+
+    await tap(_undo(collectorItemB));
+    expect(bounds(), original);
+    expect(find.byTooltip('Redo Beta token found mark'), findsOneWidget);
+    expect(find.text('1 of 2'), findsOneWidget);
+    await _toggleList(tester);
+    await _toggleList(tester);
+    expect(_undo(collectorItemA), findsNothing);
+    expect(_undo(collectorItemB), findsNothing);
+    expect(_box(tester, collectorItemA).value, isTrue);
+  });
 
   testWidgets(
     'recorded complete stays found once after undoing the manual mark',
@@ -159,7 +205,8 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(find.text('Hand-in: Recorded incomplete'), findsOneWidget);
-    expect(find.text('Hand-in: Unknown'), findsOneWidget);
+    expect(find.text(_handInNote), findsOneWidget);
+    expect(find.text('Hand-in: Unknown'), findsNothing);
     expect(find.text('None marked yet'), findsOneWidget);
   });
 
@@ -193,6 +240,10 @@ void main() {
       }
 
       await failRead();
+      expect(
+        find.text('Unavailable: Progress could not be read.'),
+        findsOneWidget,
+      );
       final button = find.descendant(
         of: _toggle,
         matching: find.byType(OutlinedButton),
@@ -250,12 +301,59 @@ void main() {
       await failRead();
       expect(tester.getTopLeft(rowB).dy, lessThan(tester.getTopLeft(rowA).dy));
       expect(_box(tester, collectorItemA).onChanged, isNull);
+      expect(_box(tester, collectorItemA).tristate, isTrue);
+      expect(_box(tester, collectorItemA).value, isNull);
+      final unknown = tester.ensureSemantics();
+      try {
+        await tester.pump();
+        expect(
+          find.bySemanticsLabel(
+            'Alpha token. Found: Unknown. Hand-in: Unknown',
+          ),
+          findsOneWidget,
+        );
+      } finally {
+        unknown.dispose();
+      }
       expect(_undo(collectorItemA), findsNothing);
       store.readFailure = null;
       rig.reader.refreshManual();
       await _finishReadback(tester, rig);
       expect(tester.getTopLeft(rowB).dy, lessThan(tester.getTopLeft(rowA).dy));
       expect(_box(tester, collectorItemA).value, isTrue);
+    },
+  );
+
+  testWidgets(
+    'a closed Collector explains why it cannot open during readback',
+    (tester) async {
+      final store = QuestWidgetDatabase();
+      final rig = await _openProgress(tester, store: store, expanded: false);
+      final read = QuestIoGate();
+      addTearDown(read.release);
+      store.nextRead = read;
+      try {
+        await pumpUntilComplete(tester, () async {
+          await rig.newWipe();
+          await read.entered;
+        });
+        await tester.pump();
+        expect(
+          find.text('Unavailable: Local progress is still loading.'),
+          findsOneWidget,
+        );
+        await _toggleList(tester);
+        expect(_row(collectorItemA), findsNothing);
+      } finally {
+        read.release();
+        await _finishReadback(tester, rig);
+      }
+      expect(
+        find.text('Unavailable: Local progress is still loading.'),
+        findsNothing,
+      );
+      await _toggleList(tester);
+      expect(_row(collectorItemA), findsOneWidget);
     },
   );
 
@@ -361,7 +459,7 @@ void main() {
       await _act(tester, rig, _check(collectorItemA));
       final action = _undo(collectorItemA);
       await tester.ensureVisible(action);
-      final focus = tester.widget<OutlinedButton>(action).focusNode!;
+      final focus = tester.widget<IconButton>(action).focusNode!;
       await _focus(tester, focus);
       final gate = QuestIoGate();
       addTearDown(gate.release);
@@ -421,7 +519,7 @@ void main() {
       expect(rig.manual.pending(collectorFoundTarget(collectorItemB)), isFalse);
       append.release();
       await pumpUntilComplete(tester, () => read.entered);
-      expect(_box(tester, collectorItemA).value, isFalse);
+      expect(_box(tester, collectorItemA).value, isNull);
       expect(sibling.hasFocus, isTrue);
     } finally {
       append.release();
@@ -476,21 +574,33 @@ void main() {
       await _toggleList(tester);
       expect(_row(collectorItemA), findsNothing);
       expect(_row(collectorItemB), findsOneWidget);
-      await tester.runAsync(() async {
-        await rig.start(collectorSnapshot(mode: GameMode.pve));
-        await rig.when(() => rig.manual.projectionCurrent);
-      });
-      await tester.pumpAndSettle();
-      expect(_row(collectorItemB), findsNothing);
     },
   );
+
+  testWidgets('mode alone closes an open checklist with the same items', (
+    tester,
+  ) async {
+    final rig = await _openProgress(tester);
+    expect(_row(collectorItemA), findsOneWidget);
+    expect(rig.manual.activeCycleId, isNull);
+    await tester.runAsync(
+      () => rig.start(collectorSnapshot(mode: GameMode.pve)),
+    );
+    await _finishReadback(tester, rig);
+    expect(rig.manual.projectionCurrent, isTrue);
+    expect(rig.manual.activeCycleId, isNull);
+    expect(_row(collectorItemA), findsNothing);
+    await _toggleList(tester);
+    expect(_row(collectorItemA), findsOneWidget);
+    expect(_row(collectorItemB), findsOneWidget);
+  });
 
   testWidgets('collapsed and fully clipped Collector rows hold no item icons', (
     tester,
   ) async {
     final cache = FakeItemIconCache();
     final items = [
-      for (var index = 0; index < 12; index++)
+      for (var index = 0; index < 18; index++)
         collectorItem(
           'token-$index',
           'Token ${index.toString().padLeft(2, '0')}',
@@ -509,15 +619,15 @@ void main() {
     final first = cache.leasesFor('token-0').last;
     expect(cache.acquires, contains(('token-0', items.first.iconLink)));
     expect(first.released, isFalse);
-    expect(cache.leasesFor('token-11'), isEmpty);
+    expect(cache.leasesFor('token-17'), isEmpty);
     await tester.scrollUntilVisible(
-      _row('token-11'),
+      _row('token-17'),
       150,
       scrollable: _scroll(),
     );
     await tester.pumpAndSettle();
     expect(first.released, isTrue);
-    expect(cache.leasesFor('token-11').last.released, isFalse);
+    expect(cache.leasesFor('token-17').last.released, isFalse);
     tester.state<ScrollableState>(_scroll()).position.jumpTo(0);
     await tester.pumpAndSettle();
     await _toggleList(tester);
