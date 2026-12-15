@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:targrid/application/picture_cache.dart';
 import 'package:targrid/application/quest_state_projection.dart';
 import 'package:targrid/ui/ember/ember_tokens.dart';
+import 'package:targrid/ui/picture_viewport.dart';
 import 'package:targrid/ui/trader_badge.dart';
 import 'package:targrid_progress/targrid_progress.dart';
 
@@ -30,7 +31,7 @@ void main() {
     cache: cache,
   );
   Widget host(Widget child) => MaterialApp(
-    home: Center(child: TraderPortraitViewport(child: child)),
+    home: Center(child: PictureViewport(child: child)),
   );
 
   Future<void> showFile(WidgetTester tester, List<int> bytes) async {

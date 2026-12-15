@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:targrid/application/manual_progress_controller.dart'
+    show playerLevelTarget;
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/local_progress.dart';
 import 'package:targrid/domain/local_progress_store.dart';
@@ -56,10 +58,10 @@ Future<void> _tree(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _showFence(WidgetTester tester) async {
+Future<void> _showTrader(WidgetTester tester, {String id = 'fence'}) async {
   final scroll = find.byKey(const ValueKey('quest-progress-scroll'));
   await tester.scrollUntilVisible(
-    find.byKey(const ValueKey('quest-progress-trader-fence')),
+    find.byKey(ValueKey('quest-progress-trader-$id')),
     140,
     scrollable: find.descendant(of: scroll, matching: find.byType(Scrollable)),
   );
@@ -132,6 +134,164 @@ ScrollPosition _horizontal(WidgetTester tester) => tester
     .position;
 
 void main() {
+  testWidgets(
+    'Kappa open counts agree with the shared statuses and first lock reason',
+    (tester) async {
+      final rig = _rig();
+      CatalogTask entry(
+        String id, {
+        int? level = 1,
+        bool? kappa = true,
+        bool restartable = false,
+        List<TaskPrerequisite> prerequisites = const [],
+      }) => CatalogTask(
+        id: id,
+        name: id,
+        traderId: 'fence',
+        faction: TaskFaction.any,
+        minPlayerLevel: level,
+        kappaRequired: kappa,
+        restartable: restartable,
+        lightkeeperRequired: false,
+        availableDelaySecondsMin: 0,
+        availableDelaySecondsMax: 0,
+        traderRequirements: const [],
+        prerequisites: prerequisites,
+        alternatives: const [],
+        otherRequirements: const [],
+      );
+
+      await tester.runAsync(() async {
+        await rig.start(
+          questSnapshot(
+            traders: [_fence],
+            tasks: [
+              entry('available'),
+              entry('active', level: 50),
+              entry(
+                'level lock',
+                level: 30,
+                prerequisites: [needs('available')],
+              ),
+              entry(
+                'prerequisite lock',
+                level: null,
+                prerequisites: [needs('available')],
+              ),
+              entry('unchecked level', level: null),
+              entry('can restart', restartable: true),
+              entry('terminal failure'),
+              entry('finished'),
+              entry('not Kappa', kappa: false),
+              entry('membership unknown', kappa: null),
+            ],
+          ),
+          attach: true,
+        );
+        await rig.manual.setLevel('20');
+        await rig.when(
+          () =>
+              rig.manual.projectionCurrent &&
+              rig.manual.value(playerLevelTarget) == const ProgressInteger(20),
+        );
+        await mark(rig, 'active', ProgressTaskStatus.started);
+        await mark(rig, 'can restart', ProgressTaskStatus.failed);
+        await mark(rig, 'terminal failure', ProgressTaskStatus.failed);
+        await mark(rig, 'finished', ProgressTaskStatus.finished);
+      });
+      await pumpQuests(tester, rig.quests);
+      await _progress(tester);
+
+      for (final (label, count) in [
+        ('Available now', '2'),
+        ('Active', '1'),
+        ('Need a higher level', '1'),
+        ('Prerequisite quests', '1'),
+        ('Player level unchecked', '1'),
+      ]) {
+        expect(_inProgress(label), findsOneWidget);
+        final row = find
+            .ancestor(of: _inProgress(label), matching: find.byType(Row))
+            .first;
+        expect(
+          find.descendant(of: row, matching: find.text(count)),
+          findsOneWidget,
+          reason: label,
+        );
+      }
+      expect(_inProgress('1 of 8 listed quests finished'), findsOneWidget);
+      expect(_inProgress('Show the path'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Progress shows the Settings level or Unknown without an editor',
+    (tester) async {
+      final rig = _rig();
+      await tester.runAsync(() => rig.start(_snapshot(), attach: true));
+      await pumpQuests(tester, rig.quests);
+      await _progress(tester);
+      expect(_inProgress('Level: Unknown'), findsOneWidget);
+      await tester.runAsync(() async {
+        await rig.manual.setLevel('34');
+        await rig.when(
+          () =>
+              rig.manual.projectionCurrent &&
+              rig.manual.value(playerLevelTarget) == const ProgressInteger(34),
+        );
+      });
+      await tester.pumpAndSettle();
+      expect(_inProgress('Level 34'), findsOneWidget);
+      expect(
+        find.descendant(of: _pane, matching: find.byType(TextField)),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'reading another wipe never shows stale level or open Kappa counts',
+    (tester) async {
+      final store = QuestWidgetDatabase();
+      final rig = _rig(database: store);
+      await tester.runAsync(() async {
+        await rig.start(_snapshot(), attach: true);
+        await rig.manual.setLevel('42');
+        await rig.when(
+          () =>
+              rig.manual.projectionCurrent &&
+              rig.manual.value(playerLevelTarget) == const ProgressInteger(42),
+        );
+        await mark(rig, 'a', ProgressTaskStatus.started);
+      });
+      await pumpQuests(tester, rig.quests);
+      await _progress(tester);
+      expect(_inProgress('Level 42'), findsOneWidget);
+      expect(_inProgress('Active'), findsOneWidget);
+      final read = QuestIoGate();
+      addTearDown(read.release);
+      store.nextRead = read;
+      late Future<void> change;
+      await tester.runAsync(() async {
+        change = rig.newWipe();
+        await read.entered;
+      });
+      try {
+        await tester.pump();
+        expect(_inProgress('Level 42'), findsNothing);
+        expect(_inProgress('Level: Unknown'), findsOneWidget);
+        expect(_inProgress('Active'), findsNothing);
+        expect(_inProgress('Open quests: Unknown'), findsOneWidget);
+      } finally {
+        read.release();
+        await tester.runAsync(() async {
+          await change;
+          await rig.log.settled;
+        });
+      }
+    },
+  );
+
   testWidgets('goal cards show partial and complete recorded quest counts', (
     tester,
   ) async {
@@ -178,7 +338,7 @@ void main() {
     await pumpQuests(tester, rig.quests);
     await _progress(tester);
 
-    expect(_inProgress('1 of 1 listed quests finished'), findsOneWidget);
+    expect(_inProgress('1 of 1 listed quest finished'), findsOneWidget);
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('quest-progress-goal-Kappa')),
@@ -219,7 +379,7 @@ void main() {
         expect(
           _inProgress(
             unreadable
-                ? 'Finished quests unknown · 1 listed quests'
+                ? 'Finished quests unknown · 1 listed quest'
                 : '0 of 0 listed quests finished',
           ),
           findsOneWidget,
@@ -227,7 +387,7 @@ void main() {
         expect(
           _inProgress(
             unreadable
-                ? 'Finished quests unknown · 1 required quests'
+                ? 'Finished quests unknown · 1 required quest'
                 : 'Requirements unavailable for this mode',
           ),
           findsOneWidget,
@@ -456,9 +616,9 @@ void main() {
       expect(_inProgress('Kappa'), findsOneWidget);
       expect(_inProgress('Lightkeeper'), findsOneWidget);
       expect(_inProgress('1 of 8 listed quests finished'), findsOneWidget);
-      expect(_inProgress('1 of 1 required quests finished'), findsOneWidget);
+      expect(_inProgress('1 of 1 required quest finished'), findsOneWidget);
       expect(_inProgress('7 unchecked'), findsOneWidget);
-      await _showFence(tester);
+      await _showTrader(tester);
       expect(_inProgress('LL0'), findsOneWidget);
 
       await _tree(tester);
@@ -497,6 +657,7 @@ void main() {
 
     final fence = find.byKey(const ValueKey('quest-progress-trader-fence'));
     final missing = find.byKey(const ValueKey('quest-progress-trader-missing'));
+    await _showTrader(tester);
     expect(
       find.descendant(of: fence, matching: find.text('LL0')),
       findsOneWidget,
@@ -522,6 +683,7 @@ void main() {
         fill,
       );
     }
+    await _showTrader(tester, id: 'missing');
     expect(
       find.descendant(of: missing, matching: find.text('Unknown')),
       findsOneWidget,
@@ -547,7 +709,7 @@ void main() {
       await pumpQuests(tester, rig.quests);
       await tester.runAsync(() => _recordLoyalty(rig, 0));
       await _progress(tester);
-      await _showFence(tester);
+      await _showTrader(tester);
       expect(_inProgress('LL1'), findsOneWidget);
       expect(_inProgress('Player level: 15'), findsOneWidget);
       expect(_inProgress('Standing: 0.20 · Unchecked'), findsOneWidget);
@@ -574,7 +736,7 @@ void main() {
     await tester.runAsync(() => rig.start(_snapshot(), attach: true));
     await pumpQuests(tester, rig.quests);
     await _progress(tester);
-    await _showFence(tester);
+    await _showTrader(tester);
     expect(_inProgress('Unknown'), findsOneWidget);
     expect(_inProgress('LL1'), findsNothing);
     expect(_inProgress('No next loyalty level'), findsNothing);
@@ -612,8 +774,8 @@ void main() {
     });
     await pumpQuests(tester, rig.quests);
     await _progress(tester);
-    expect(_inProgress('1 of 1 listed quests finished'), findsOneWidget);
-    await _showFence(tester);
+    expect(_inProgress('1 of 1 listed quest finished'), findsOneWidget);
+    await _showTrader(tester);
     expect(_inProgress('LL0'), findsOneWidget);
     await _tapAccess(tester, rig, _accessBox);
     expect(tester.widget<CheckboxListTile>(_accessBox).value, isTrue);
@@ -628,10 +790,10 @@ void main() {
     });
     addTearDown(read.release);
     await tester.pump();
-    await _showFence(tester);
+    await _showTrader(tester);
     expect(_inProgress('LL0'), findsNothing);
     expect(_inProgress('Unknown'), findsOneWidget);
-    expect(_inProgress('1 of 1 listed quests finished'), findsNothing);
+    expect(_inProgress('1 of 1 listed quest finished'), findsNothing);
     expect(tester.widget<CheckboxListTile>(_accessBox).value, isFalse);
     expect(tester.widget<CheckboxListTile>(_accessBox).onChanged, isNull);
     await tester.runAsync(() async {
@@ -705,8 +867,8 @@ void main() {
 
     void expectGoalCounts() {
       for (final (name, count) in [
-        ('Kappa', '1 of 1 listed quests finished'),
-        ('Lightkeeper', '0 of 1 required quests finished'),
+        ('Kappa', '1 of 1 listed quest finished'),
+        ('Lightkeeper', '0 of 1 required quest finished'),
       ]) {
         final goalRow = find.ancestor(
           of: _inProgress(name),
@@ -769,9 +931,9 @@ void main() {
       findsOneWidget,
     );
     await _progress(tester);
-    expect(_inProgress('0 of 1 listed quests finished'), findsOneWidget);
-    expect(_inProgress('0 of 1 required quests finished'), findsOneWidget);
-    await _showFence(tester);
+    expect(_inProgress('0 of 1 listed quest finished'), findsOneWidget);
+    expect(_inProgress('0 of 1 required quest finished'), findsOneWidget);
+    await _showTrader(tester);
     expect(_inProgress('LL0'), findsOneWidget);
   });
 
@@ -793,16 +955,16 @@ void main() {
         await pumpQuests(tester, rig.quests);
         await _progress(tester);
         expect(
-          _inProgress('Finished quests unknown · 1 required quests'),
+          _inProgress('Finished quests unknown · 1 required quest'),
           findsOneWidget,
         );
         expect(
-          _inProgress('Finished quests unknown · 1 listed quests'),
+          _inProgress('Finished quests unknown · 1 listed quest'),
           findsOneWidget,
         );
         expect(tester.widget<CheckboxListTile>(_accessBox).onChanged, isNull);
         expect(_inProgress('1 unchecked'), findsNWidgets(2));
-        await _showFence(tester);
+        await _showTrader(tester);
         expect(_inProgress('Unknown'), findsOneWidget);
         expect(
           _inProgress('Check Local progress in Settings.'),

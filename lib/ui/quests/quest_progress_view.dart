@@ -6,6 +6,7 @@ import 'package:targrid_progress/targrid_progress.dart';
 
 import '../../application/manual_progress_controller.dart';
 import '../../application/picture_cache.dart';
+import '../../application/quest_state_projection.dart';
 import '../../application/quest_tree_controller.dart';
 import '../../domain/catalog.dart';
 import '../../domain/local_progress.dart';
@@ -16,7 +17,10 @@ import '../ember/progress_bar.dart';
 import '../ember/theme_access.dart';
 import '../ember/view_states.dart';
 import '../labels.dart';
+import '../picture_viewport.dart';
 import '../trader_badge.dart';
+import 'quest_availability_text.dart';
+import 'quest_collector_progress.dart';
 
 /// The missing-input pane shared by the Tree and Progress views.
 class QuestDataPlaceholder extends StatelessWidget {
@@ -77,8 +81,8 @@ class QuestProgressReadNotice extends StatelessWidget {
   );
 }
 
-/// Goal counts, manual Lightkeeper access and loyalty for the effective mode.
-class QuestProgressView extends StatelessWidget {
+/// Goals, Collector finds, manual Lightkeeper access and loyalty for the effective mode.
+class QuestProgressView extends StatefulWidget {
   /// Creates the pane using the existing Quests progress projection.
   const QuestProgressView({
     super.key,
@@ -90,28 +94,46 @@ class QuestProgressView extends StatelessWidget {
   /// Supplies the current catalog and recorded local progress.
   final QuestTreeController controller;
 
-  /// The shared cache for shown trader portraits.
+  /// The shared cache for shown item icons and trader portraits.
   final PictureCache? pictures;
 
   /// Opens the catalog settings when the mode has no quest data.
   final VoidCallback onOpenItemData;
 
+  @override
+  State<QuestProgressView> createState() => _QuestProgressViewState();
+}
+
+class _QuestProgressViewState extends State<QuestProgressView> {
+  QuestStateProjection? _summaryInput;
+  _KappaOpenCounts? _openCounts;
+
   bool _isFinished(String id) =>
-      controller.recordedState(id) == ProgressTaskStatus.finished;
+      widget.controller.recordedState(id) == ProgressTaskStatus.finished;
 
   @override
   Widget build(BuildContext context) {
+    final controller = widget.controller;
     final progress = controller.progress;
     final catalog = progress.progressCatalog;
     if (catalog == null) {
       return QuestDataPlaceholder(
         mode: progress.mode,
         loading: controller.catalogLoading,
-        onOpenItemData: onOpenItemData,
+        onOpenItemData: widget.onOpenItemData,
       );
     }
 
     final current = progress.projectionCurrent;
+    final level = switch (current ? progress.value(playerLevelTarget) : null) {
+      ProgressInteger(:final value) => 'Level ${formatCount(value)}',
+      _ => 'Level: Unknown',
+    };
+    final projection = controller.questStates;
+    if (!identical(_summaryInput, projection)) {
+      _summaryInput = projection;
+      _openCounts = _countOpenKappa(projection);
+    }
     final goals = countQuestGoalProgress(
       catalog,
       isFinished: current ? _isFinished : null,
@@ -136,7 +158,7 @@ class QuestProgressView extends StatelessWidget {
         final rowHeight = (tableWidth < 530 * scale ? 65 : 46) * scale;
         return Padding(
           padding: EdgeInsets.symmetric(horizontal: inset),
-          child: TraderPortraitViewport(
+          child: PictureViewport(
             child: CustomScrollView(
               key: const ValueKey('quest-progress-scroll'),
               slivers: [
@@ -151,15 +173,48 @@ class QuestProgressView extends StatelessWidget {
                           QuestProgressReadNotice(mode: progress.mode)
                         else if (!current)
                           Text('Loading local progress…', style: note),
-                        const Text('Your progress', style: EmberType.headline),
+                        Row(
+                          spacing: EmberSpace.sm,
+                          children: [
+                            const Expanded(
+                              child: Text(
+                                'Your progress',
+                                style: EmberType.headline,
+                              ),
+                            ),
+                            Flexible(
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: context.ember.raised,
+                                    borderRadius: BorderRadius.circular(
+                                      EmberRadius.s,
+                                    ),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: EmberSpace.sm,
+                                      vertical: EmberSpace.xs,
+                                    ),
+                                    child: Text(level, style: note),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                         const SizedBox(height: EmberSpace.sm),
                         _GoalCards(
                           note: note,
                           kappa: goals.kappa,
+                          openCounts: _openCounts,
                           lightkeeper: catalog.hasLightkeeperRequirements
                               ? goals.lightkeeper
                               : null,
                           progress: progress,
+                          isFinished: _isFinished,
+                          pictures: widget.pictures,
                         ),
                         const SizedBox(height: EmberSpace.sm),
                         const Text('Trader loyalty', style: EmberType.title),
@@ -196,7 +251,7 @@ class QuestProgressView extends StatelessWidget {
                       return _Loyalty(
                         key: ValueKey('quest-progress-trader-${trader.id}'),
                         trader: trader,
-                        pictures: pictures,
+                        pictures: widget.pictures,
                         loyalty: traderLoyaltyProgress(
                           trader,
                           current
@@ -230,17 +285,85 @@ int? _recordedLoyalty(ManualProgressController progress, String id) =>
       _ => null,
     };
 
+typedef _KappaOpenCounts = ({int available, int active, List<int> locks});
+
+_KappaOpenCounts? _countOpenKappa(QuestStateProjection? projection) {
+  if (projection == null || projection.unavailableReason != null) return null;
+  var available = 0;
+  var active = 0;
+  final locks = List<int>.filled(QuestLockBucket.values.length, 0);
+  for (final quest in projection.byId.values) {
+    if (quest.kappa != QuestGoalMembership.required) continue;
+    switch (quest.group) {
+      case QuestStatusGroup.availableNow:
+        available++;
+      case QuestStatusGroup.active:
+        active++;
+      case QuestStatusGroup.locked:
+        if (questPrimaryLockBucket(quest) case final bucket?) {
+          locks[bucket.index]++;
+        }
+      case QuestStatusGroup.done:
+        break;
+    }
+  }
+  return (available: available, active: active, locks: locks);
+}
+
+class _KappaOpenWork extends StatelessWidget {
+  const _KappaOpenWork(this.counts, this.note);
+
+  final _KappaOpenCounts? counts;
+  final TextStyle note;
+
+  @override
+  Widget build(BuildContext context) {
+    final counts = this.counts;
+    if (counts == null) return Text('Open quests: Unknown', style: note);
+    final rows = [
+      if (counts.available > 0)
+        ('Available now', counts.available, Icons.bolt_outlined),
+      if (counts.active > 0)
+        ('Active', counts.active, Icons.play_circle_outline),
+      for (final bucket in QuestLockBucket.values)
+        if (counts.locks[bucket.index] > 0)
+          (bucket.label, counts.locks[bucket.index], Icons.lock_outline),
+    ];
+    if (rows.isEmpty) return Text('No open listed quests', style: note);
+    return Column(
+      spacing: EmberSpace.xs,
+      children: [
+        for (final (label, amount, icon) in rows)
+          Row(
+            spacing: EmberSpace.sm,
+            children: [
+              Icon(icon, size: 14, color: context.ember.inkSecondary),
+              Expanded(child: Text(label, style: EmberType.control)),
+              Text(formatCount(amount), style: BlackgridType.control),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
 class _GoalCards extends StatelessWidget {
   const _GoalCards({
     required this.kappa,
+    required this.openCounts,
     required this.lightkeeper,
     required this.progress,
+    required this.isFinished,
+    required this.pictures,
     required this.note,
   });
 
   final QuestGoalProgress kappa;
+  final _KappaOpenCounts? openCounts;
   final QuestGoalProgress? lightkeeper;
   final ManualProgressController progress;
+  final bool Function(String id) isFinished;
+  final PictureCache? pictures;
   final TextStyle note;
 
   @override
@@ -248,6 +371,7 @@ class _GoalCards extends StatelessWidget {
     builder: (context, constraints) {
       final wide = constraints.maxWidth >= 1000;
       final flex = wide ? 1 : 0;
+      final collector = progress.collectorCatalog;
       return Flex(
         direction: wide ? Axis.horizontal : Axis.vertical,
         crossAxisAlignment: wide
@@ -263,9 +387,26 @@ class _GoalCards extends StatelessWidget {
               goal: kappa,
               note: note,
               questLabel: 'listed',
-              detail: Text(
-                "This count excludes trader loyalty, player level and Collector's item hand-ins.",
-                style: note,
+              detail: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: EmberSpace.sm,
+                children: [
+                  Text(
+                    "This count excludes trader loyalty, player level and Collector's item hand-ins.",
+                    style: note,
+                  ),
+                  _KappaOpenWork(openCounts, note),
+                  QuestCollectorProgress(
+                    catalog: collector,
+                    progress: progress,
+                    scope: progress.writeScope,
+                    finished:
+                        collector != null && isFinished(collector.quest.id),
+                    multiColumn: wide,
+                    note: note,
+                    pictures: pictures,
+                  ),
+                ],
               ),
             ),
           ),
@@ -306,6 +447,7 @@ class _Goal extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.ember;
     final value = goal;
+    final questNoun = value?.flags.requiredCount == 1 ? 'quest' : 'quests';
     return DecoratedBox(
       decoration: BoxDecoration(
         color: colors.canvas,
@@ -333,7 +475,7 @@ class _Goal extends StatelessWidget {
                       ),
                       TextSpan(
                         text:
-                            ' of ${formatCount(flags.requiredCount)} $questLabel quests finished',
+                            ' of ${formatCount(flags.requiredCount)} $questLabel $questNoun finished',
                       ),
                     ],
                   ),
@@ -351,8 +493,8 @@ class _Goal extends StatelessWidget {
               ] else
                 Text(
                   finishedCount == null
-                      ? 'Finished quests unknown · ${formatCount(flags.requiredCount)} $questLabel quests'
-                      : '${formatCount(finishedCount)} of ${formatCount(flags.requiredCount)} $questLabel quests finished',
+                      ? 'Finished quests unknown · ${formatCount(flags.requiredCount)} $questLabel $questNoun'
+                      : '${formatCount(finishedCount)} of ${formatCount(flags.requiredCount)} $questLabel $questNoun finished',
                   style: BlackgridType.control,
                 ),
               Text(
@@ -385,7 +527,10 @@ class _LightkeeperAccess extends StatelessWidget {
     final event = current ? progress.winners[target] : null;
     final value = event?.value;
     final ready =
-        current && progress.disabledReason == null && !progress.pending(target);
+        current &&
+        progress.disabledReason == null &&
+        !progress.progressFirstWritePending &&
+        !progress.pending(target);
     final failure = current ? progress.failure(target) : null;
     final fence = progress.writeFence();
     final undo = event?.undoOf == null;

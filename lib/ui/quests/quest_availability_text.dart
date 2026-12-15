@@ -50,21 +50,103 @@ Iterable<String> questLockReasons(
     return name == id ? null : name;
   }
 
+  for (final (:checked, :unchecked) in _orderedLockFacts(availability)) {
+    if (checked != null) {
+      yield compact
+          ? _compactChecked(checked, trader, quest)
+          : checkedQuestReason(
+              checked,
+              trader: trader,
+              quest: quest,
+              loyalty: (id) => projection.loyaltyByTrader[id]?.currentLevel,
+            );
+    } else {
+      yield compact
+          ? _compactUnchecked(unchecked!, trader, quest)
+          : uncheckedQuestReason(unchecked!, trader: trader, quest: quest);
+    }
+  }
+}
+
+Iterable<({CheckedReason? checked, UncheckedReason? unchecked})>
+_orderedLockFacts(TaskAvailability availability) sync* {
   for (final reason in availability.checked) {
-    yield compact
-        ? _compactChecked(reason, trader, quest)
-        : checkedQuestReason(
-            reason,
-            trader: trader,
-            quest: quest,
-            loyalty: (id) => projection.loyaltyByTrader[id]?.currentLevel,
-          );
+    yield (checked: reason, unchecked: null);
   }
   for (final reason in availability.unchecked) {
-    yield compact
-        ? _compactUnchecked(reason, trader, quest)
-        : uncheckedQuestReason(reason, trader: trader, quest: quest);
+    yield (checked: null, unchecked: reason);
   }
+}
+
+/// Headings for counts of quests with the same primary lock reason.
+enum QuestLockBucket {
+  playerLevel('Need a higher level'),
+  traderLevel('Need a trader level'),
+  prerequisite('Prerequisite quests'),
+  alternative('Blocked by another quest'),
+  faction('Other faction'),
+  mode('Other game mode'),
+  edition('Other game edition'),
+  playerLevelUnchecked('Player level unchecked'),
+  traderLevelUnchecked('Trader level unchecked'),
+  standing('Standing unchecked'),
+  prerequisiteUnchecked('Prerequisites unchecked'),
+  alternativeUnchecked('Alternative quests unchecked'),
+  factionUnchecked('Faction unchecked'),
+  editionUnchecked('Edition unchecked'),
+  dialogue('Talk to a trader'),
+  delay('Wait unchecked'),
+  condition('In-game condition unchecked'),
+  prestige('Prestige unchecked'),
+  other('Other requirements unchecked');
+
+  const QuestLockBucket(this.label);
+
+  /// The summary label for this kind of lock.
+  final String label;
+}
+
+/// Classifies the same first lock reason shown in List and Tree.
+QuestLockBucket? questPrimaryLockBucket(QuestReadState state) {
+  final availability = state.availability;
+  if (state.group != QuestStatusGroup.locked || availability == null) {
+    return null;
+  }
+  final (:checked, :unchecked) = _orderedLockFacts(availability).first;
+  if (checked != null) {
+    return switch (checked) {
+      Finished() || Failed() => null,
+      LevelTooLow() => QuestLockBucket.playerLevel,
+      LoyaltyTooLow() => QuestLockBucket.traderLevel,
+      PrerequisiteNotMet() => QuestLockBucket.prerequisite,
+      AlternativeTaken() ||
+      AlternativeAccepted() => QuestLockBucket.alternative,
+      WrongFaction() => QuestLockBucket.faction,
+      WrongGameMode() => QuestLockBucket.mode,
+      EditionNotPermitted() => QuestLockBucket.edition,
+    };
+  }
+  return switch (unchecked!) {
+    LevelUnset() ||
+    LevelRequirementUnknown() => QuestLockBucket.playerLevelUnchecked,
+    LoyaltyUnset() ||
+    LoyaltyRequirementUnknown() ||
+    TraderRequirementsUnknown() => QuestLockBucket.traderLevelUnchecked,
+    ReputationRequirement() => QuestLockBucket.standing,
+    PrerequisitesUnknown() ||
+    PrerequisiteStatusUnknown() ||
+    ActivePrerequisiteFinished() => QuestLockBucket.prerequisiteUnchecked,
+    AlternativesUnknown() ||
+    AlternativeStatusUnknown() => QuestLockBucket.alternativeUnchecked,
+    FactionUnset() || FactionUnknown() => QuestLockBucket.factionUnchecked,
+    EditionUnset() || EditionUnrecognised() => QuestLockBucket.editionUnchecked,
+    TraderDialogue() => QuestLockBucket.dialogue,
+    AvailabilityDelay() || AvailabilityDelayUnknown() => QuestLockBucket.delay,
+    GlobalVariable() => QuestLockBucket.condition,
+    PrestigeRequired() => QuestLockBucket.prestige,
+    OtherRequirementUnknownType() ||
+    OtherRequirementsUnknown() => QuestLockBucket.other,
+  };
 }
 
 String _compactChecked(
