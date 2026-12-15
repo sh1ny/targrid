@@ -97,178 +97,53 @@ Future<QuestListSession> _mount(
 }
 
 void main() {
-  testWidgets('quest-list: Compatible filters and hidden saved map', (
+  testWidgets('quest-list: A pending reveal stops when focus moves', (
     tester,
   ) async {
     final h = QuestTestRig();
-    final list = await _mount(
-      tester,
-      h,
-      lookup: QuestMapLookup(
-        loadSource: (_) async => preparedJsonBytes({
-          'data': {'maps': <String, Object?>{}},
-        }),
-      ),
+    CatalogSnapshot catalog(GameMode mode) => questSnapshot(
+      mode: mode,
+      traders: traders,
+      tasks: [for (var i = 0; i < 100; i++) listQuest('row-$i')],
     );
-    await tester.runAsync(() => list.updateMapInventory(_pack, loading: false));
-    final woods = list.plan!.maps.single;
-    list.selectTrader((all: false, id: 'fence'));
-    list.setKappaOnly(true);
-    list.selectMap(woods);
-    expect(
-      list.openQuestInList(
-        'available',
-        h.quests.writeScope,
-        isCurrent: () => true,
-      ),
-      isTrue,
-    );
-    expect(list.map, woods);
-    await tester.runAsync(() => list.updateMapInventory(null, loading: true));
-    expect(list.map, isNull);
-    expect(
-      list.openQuestInList(
-        'available',
-        h.quests.writeScope,
-        isCurrent: () => true,
-      ),
-      isTrue,
-    );
-    await tester.runAsync(() => list.updateMapInventory(_pack, loading: false));
-    await tester.pumpAndSettle();
-    expect(list.map, isNull);
-    expect(list.trader.id, 'fence');
-    expect(list.kappaOnly, isTrue);
-    expect(list.selection?.task.id, 'available');
-  });
-
-  testWidgets('quest-list: Stale or superseded navigation', (tester) async {
-    final h = QuestTestRig();
-    final list = await _mount(tester, h);
+    final list = await _mount(tester, h, catalog: catalog(GameMode.pvp));
     final scope = h.quests.writeScope;
     expect(
-      list.openQuestInList('available', scope, isCurrent: () => true),
+      list.openQuestInList('row-99', scope, isCurrent: () => true),
       isTrue,
     );
-    final first = list.reveal;
-    expect(
-      list.openQuestInList('locked', scope, isCurrent: () => true),
-      isTrue,
-    );
-    list.cancelReveal(first);
-    expect(list.reveal?.questId, 'locked');
-    expect(
-      list.openQuestInList('retired', scope, isCurrent: () => true),
-      isFalse,
-    );
+    await tester.pump();
+    expect(list.reveal?.questId, 'row-99');
+    final rowFocus = tester
+        .widgetList<InkWell>(find.byType(InkWell).hitTestable())
+        .map((row) => row.focusNode)
+        .whereType<FocusNode>()
+        .firstWhere(
+          (node) => node.debugLabel?.startsWith('Quest List row ') == true,
+        );
+    rowFocus.requestFocus();
+    FocusManager.instance.applyFocusChangesIfNeeded();
+    await tester.pump();
+    // The first focus assigned to a shown List may be its default;
+    // moving from it to an explicit control must stop the handoff.
+    final control = tester
+        .widgetList<InkWell>(find.byType(InkWell).hitTestable())
+        .map((row) => row.focusNode)
+        .whereType<FocusNode>()
+        .firstWhere(
+          (node) =>
+              node != rowFocus &&
+              node.debugLabel?.startsWith('Quest List row ') == true,
+        );
+    control.requestFocus();
+    FocusManager.instance.applyFocusChangesIfNeeded();
     await tester.pumpAndSettle();
-    expect(
-      FocusManager.instance.primaryFocus?.debugLabel,
-      'Quest List row locked',
-    );
-    expect(
-      list.openQuestInList('available', scope, isCurrent: () => false),
-      isTrue,
-    );
-    await tester.pumpAndSettle();
-    expect(
-      FocusManager.instance.primaryFocus?.debugLabel,
-      isNot('Quest List row available'),
-    );
-  });
-
-  testWidgets('quest-list: Target moves groups before the focus handoff', (
-    tester,
-  ) async {
-    final h = QuestTestRig();
-    final list = await _mount(tester, h);
-    await tester.runAsync(() => mark(h, 'locked', ProgressTaskStatus.started));
-    final scope = h.quests.writeScope;
-    final expectedGroup = list.status;
-    expect(
-      list.openQuestInList(
-        'available',
-        h.quests.writeScope,
-        isCurrent: () => true,
-      ),
-      isTrue,
-    );
-    await tester.runAsync(
-      () => mark(h, 'available', ProgressTaskStatus.finished),
-    );
-    expect(h.quests.writeScope, scope);
     expect(list.reveal, isNull);
-    await tester.pumpAndSettle();
-    expect(list.status, expectedGroup);
     expect(
       FocusManager.instance.primaryFocus?.debugLabel,
-      isNot('Quest List row available'),
+      isNot('Quest List row row-99'),
     );
   });
-
-  for (final interruption in ['grouping', 'selection', 'focus', 'mode']) {
-    testWidgets('quest-list: A pending reveal stops on $interruption', (
-      tester,
-    ) async {
-      final h = QuestTestRig();
-      CatalogSnapshot catalog(GameMode mode) => questSnapshot(
-        mode: mode,
-        traders: traders,
-        tasks: [for (var i = 0; i < 100; i++) listQuest('row-$i')],
-      );
-      final list = await _mount(tester, h, catalog: catalog(GameMode.pvp));
-      final scope = h.quests.writeScope;
-      expect(
-        list.openQuestInList('row-99', scope, isCurrent: () => true),
-        isTrue,
-      );
-      await tester.pump();
-      expect(list.reveal?.questId, 'row-99');
-      switch (interruption) {
-        case 'grouping':
-          list.setGroupByMap(false);
-        case 'selection':
-          list.selectQuest('row-1');
-        case 'focus':
-          final rowFocus = tester
-              .widgetList<InkWell>(find.byType(InkWell).hitTestable())
-              .map((row) => row.focusNode)
-              .whereType<FocusNode>()
-              .firstWhere(
-                (node) =>
-                    node.debugLabel?.startsWith('Quest List row ') == true,
-              );
-          rowFocus.requestFocus();
-          FocusManager.instance.applyFocusChangesIfNeeded();
-          await tester.pump();
-          // The first focus assigned to a shown List may be its default;
-          // moving from it to an explicit control must stop the handoff.
-          final control = tester
-              .widgetList<InkWell>(find.byType(InkWell).hitTestable())
-              .map((row) => row.focusNode)
-              .whereType<FocusNode>()
-              .firstWhere(
-                (node) =>
-                    node != rowFocus &&
-                    node.debugLabel?.startsWith('Quest List row ') == true,
-              );
-          control.requestFocus();
-          FocusManager.instance.applyFocusChangesIfNeeded();
-        case 'mode':
-          await tester.runAsync(() async {
-            await h.start(catalog(GameMode.pve));
-            await h.use(GameMode.pvp);
-          });
-          expect(h.quests.writeScope, isNot(scope));
-      }
-      await tester.pumpAndSettle();
-      expect(list.reveal, isNull);
-      expect(
-        FocusManager.instance.primaryFocus?.debugLabel,
-        isNot('Quest List row row-99'),
-      );
-    });
-  }
 
   testWidgets('Trader filter and rank zero', (tester) async {
     final h = QuestTestRig();

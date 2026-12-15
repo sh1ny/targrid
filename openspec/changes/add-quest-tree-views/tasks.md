@@ -75,10 +75,10 @@
 | quest-tree → The quest menu sets a quest's state by hand | Entries disabled | `test/ui/quests/quest_menu_test.dart` | quest-tree: Entries disabled | green |
 | quest-tree → The quest menu sets a quest's state by hand | Escape returns focus | `test/ui/quests/quest_menu_test.dart` | quest-tree: Escape returns focus | green |
 | quest-list → Inspector opens a quest in its real List group | Destination row is offscreen | `test/ui/shell_quest_list_test.dart` | quest-list: Destination row is offscreen | green |
-| quest-list → Inspector opens a quest in its real List group | Compatible filters and hidden saved map | `test/ui/quests/quest_list_view_test.dart` | quest-list: Compatible filters and hidden saved map | green |
-| quest-list → Inspector opens a quest in its real List group | Stale or superseded navigation | `test/ui/quests/quest_list_view_test.dart` | quest-list: Stale or superseded navigation; quest-list: A pending reveal stops on mode | green |
-| quest-list → Inspector opens a quest in its real List group | Target moves groups before the focus handoff | `test/ui/quests/quest_list_view_test.dart` | quest-list: Target moves groups before the focus handoff | green |
-| quest-list → Inspector opens a quest in its real List group | Player interrupts a pending reveal | `test/ui/shell_quest_list_test.dart`; `test/ui/quests/quest_list_view_test.dart` | quest-list: Destination row is offscreen (scroll); quest-list: A pending reveal stops on grouping, selection and focus | green |
+| quest-list → Inspector opens a quest in its real List group | Compatible filters and hidden saved map | `test/application/quest_list_session_test.dart` | quest-list: Compatible filters and hidden saved map | green |
+| quest-list → Inspector opens a quest in its real List group | Stale or superseded navigation | `test/application/quest_list_session_test.dart` | quest-list: Stale or superseded navigation; quest-list: A mode round trip invalidates pending navigation | green |
+| quest-list → Inspector opens a quest in its real List group | Target moves groups before the focus handoff | `test/application/quest_list_session_test.dart` | quest-list: Target moves groups before the focus handoff | green |
+| quest-list → Inspector opens a quest in its real List group | Player interrupts a pending reveal | `test/ui/shell_quest_list_test.dart`; `test/ui/quests/quest_list_view_test.dart`; `test/application/quest_list_session_test.dart` | quest-list: Destination row is offscreen (drag and wheel); quest-list: A pending reveal stops when focus moves; quest-list: Grouping and selection changes cancel pending navigation | green |
 | quest-list → Inspector opens a quest in its real List group | End of a short or grouped list | `test/ui/shell_quest_list_test.dart` | quest-list: Destination row is offscreen (width/group/row cases) | green |
 
 ## 1. Compact chain geometry
