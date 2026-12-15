@@ -9,6 +9,7 @@ import '../../application/quest_list_session.dart';
 import '../../application/quest_state_projection.dart';
 import '../../application/quest_tree_controller.dart';
 import '../../application/quest_view_input.dart';
+import '../../domain/catalog.dart' show GameMode;
 import '../../domain/number_text.dart';
 import '../ember/blackgrid_tokens.dart';
 import '../ember/ember_tokens.dart';
@@ -235,7 +236,7 @@ class QuestsScreenState extends State<QuestsScreen> {
       if (_savedX != null) _scheduleScroll();
     },
     onDetach: (position) {
-      _savedX = position.pixels;
+      _savedX ??= position.pixels;
     },
   );
   late final _vertical = ScrollController(
@@ -243,7 +244,7 @@ class QuestsScreenState extends State<QuestsScreen> {
       if (_savedY != null) _scheduleScroll();
     },
     onDetach: (position) {
-      _savedY = position.pixels;
+      _savedY ??= position.pixels;
     },
   );
   double? _savedX;
@@ -259,6 +260,13 @@ class QuestsScreenState extends State<QuestsScreen> {
   late Path _lockedBorder;
   QuestScrollRequest? _handledScroll;
   bool _scrollScheduled = false;
+  final _cameras = <GameMode, _QuestTreeCamera>{};
+  var _cameraMode = GameMode.unknown;
+  var _scale = 1.0;
+  Offset? _zoomAnchor;
+
+  _QuestTreeCamera get _camera =>
+      _cameras.putIfAbsent(_cameraMode, _QuestTreeCamera.new);
 
   QuestTreeController get _q => widget.controller;
   bool get _showingTree => widget.view.value == QuestView.tree;
@@ -285,9 +293,13 @@ class QuestsScreenState extends State<QuestsScreen> {
   }
 
   /// Opens Tree and reveals a quest requested by the inspector.
-  void openQuest(String id) {
+  void openQuest(String id, {bool owningTrader = false}) {
     _showTree();
-    _q.openQuest(id);
+    if (owningTrader) {
+      _q.openInTrader(id);
+    } else {
+      _q.openQuest(id);
+    }
   }
 
   bool _showTree() {
@@ -317,6 +329,7 @@ class QuestsScreenState extends State<QuestsScreen> {
   @override
   void initState() {
     super.initState();
+    _cameraMode = _q.mode;
     _attach(_q);
   }
 
@@ -351,6 +364,18 @@ class QuestsScreenState extends State<QuestsScreen> {
   }
 
   void _changed() {
+    if (_cameraMode != _q.mode) {
+      _camera.offset = Offset(
+        _savedX ?? (_horizontal.hasClients ? _horizontal.offset : 0),
+        _savedY ?? (_vertical.hasClients ? _vertical.offset : 0),
+      );
+      _cameraMode = _q.mode;
+      final offset = _camera.offset;
+      _savedX = offset.dx;
+      _savedY = offset.dy;
+      _zoomAnchor = null;
+      _scheduleScroll();
+    }
     if (!identical(_view, _q.view)) _discardGraph();
     setState(() {});
   }
@@ -437,6 +462,17 @@ class QuestsScreenState extends State<QuestsScreen> {
       _scrollScheduled = false;
       if (!mounted || _navigation == null || !_vertical.hasClients) return;
       _restoreOffsets();
+      if (_zoomAnchor case final anchor?) {
+        _zoomAnchor = null;
+        _jump(
+          _horizontal,
+          anchor.dx * _scale - _horizontal.position.viewportDimension / 2,
+        );
+        _jump(
+          _vertical,
+          anchor.dy * _scale - _vertical.position.viewportDimension / 2,
+        );
+      }
       _clamp(_horizontal);
       _clamp(_vertical);
       final request = _q.scrollRequest;
@@ -446,11 +482,15 @@ class QuestsScreenState extends State<QuestsScreen> {
       if (request.firstReward) {
         final view = _q.view!;
         final target = _navigation!.firstVisual(
-          (id) => !view.isExternal(id) && _q.rewardMatches.containsKey(id),
+          (id) =>
+              (_q.treeScope != QuestTreeScope.wholeTrader ||
+                  !view.isExternal(id)) &&
+              _q.rewardMatches.containsKey(id),
         );
         if (target != null) _reveal(target);
       } else if (request.questId case final id?) {
         _reveal(id);
+        if (request.focus && _showingTree) _graphFocus.requestFocus();
       }
     });
   }
@@ -477,11 +517,26 @@ class QuestsScreenState extends State<QuestsScreen> {
     if (next != position.pixels) controller.jumpTo(next);
   }
 
+  void _zoom(double? manual) {
+    if (manual != null && _horizontal.hasClients && _vertical.hasClients) {
+      final x = _horizontal.position;
+      final y = _vertical.position;
+      _zoomAnchor = Offset(
+        (x.pixels + x.viewportDimension / 2) / _scale,
+        (y.pixels + y.viewportDimension / 2) / _scale,
+      );
+    } else {
+      _zoomAnchor = null;
+    }
+    setState(() => _camera.manual = manual);
+    _scheduleScroll();
+  }
+
   void _reveal(String id) {
     final rect = _nodeRect(id);
     if (rect == null) return;
-    _revealAxis(_horizontal, rect.left, rect.right);
-    _revealAxis(_vertical, rect.top, rect.bottom);
+    _revealAxis(_horizontal, rect.left * _scale, rect.right * _scale);
+    _revealAxis(_vertical, rect.top * _scale, rect.bottom * _scale);
   }
 
   void _revealAxis(ScrollController controller, double start, double end) {
@@ -521,7 +576,6 @@ class QuestsScreenState extends State<QuestsScreen> {
   void _openMenu(String id, Offset globalPosition) {
     final render = _viewport.currentContext?.findRenderObject() as RenderBox?;
     if (render == null) return;
-    _pick(id);
     _menu.currentState?.open(id, render.globalToLocal(globalPosition));
   }
 
@@ -530,14 +584,17 @@ class QuestsScreenState extends State<QuestsScreen> {
         _menu.currentState?.isOpen == true) {
       return KeyEventResult.ignored;
     }
-    final navigation = _navigation;
-    final current = _q.focusedId ?? navigation?.first;
-    if (current == null || navigation == null) return KeyEventResult.ignored;
     final key = event.logicalKey;
-    if (key == LogicalKeyboardKey.escape) {
-      if (_q.selectedId == null) return KeyEventResult.ignored;
+    if (key == LogicalKeyboardKey.escape && _q.hasRememberedCenter) {
       _q.selectQuest(null);
       return KeyEventResult.handled;
+    }
+    final navigation = _navigation;
+    final current = _q.focusedId ?? navigation?.first;
+    if (current == null ||
+        navigation == null ||
+        _q.view?.contains(current) != true) {
+      return KeyEventResult.ignored;
     }
     if (key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.numpadEnter ||
@@ -556,8 +613,8 @@ class QuestsScreenState extends State<QuestsScreen> {
           current,
           render.localToGlobal(
             Offset(
-              rect.left - _horizontal.offset,
-              rect.bottom - _vertical.offset,
+              rect.left * _scale - _horizontal.offset,
+              rect.bottom * _scale - _vertical.offset,
             ),
           ),
         );
@@ -628,15 +685,39 @@ class QuestsScreenState extends State<QuestsScreen> {
               controller: q,
               pictures: widget.pictures,
             );
+            final graphControls = Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (q.traders.isNotEmpty) picker,
+                if (area is QuestReady)
+                  SegmentedButton<QuestTreeScope>(
+                    showSelectedIcon: false,
+                    style: SegmentedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, EmberSize.segment),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: EmberType.control,
+                      selectedBackgroundColor: context.ember.segmentOn,
+                    ),
+                    segments: [
+                      for (final scope in QuestTreeScope.values)
+                        ButtonSegment(value: scope, label: Text(scope.label)),
+                    ],
+                    selected: {q.treeScope},
+                    onSelectionChanged: (scopes) =>
+                        q.chooseTreeScope(scopes.single),
+                  ),
+              ],
+            );
             return MediaQuery.sizeOf(context).width <= 960 ||
-                    constraints.maxWidth < 610
+                    constraints.maxWidth < 850
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (q.traders.isNotEmpty) ...[
-                        picker,
-                        const SizedBox(height: 8),
-                      ],
+                      graphControls,
+                      const SizedBox(height: 8),
                       search,
                     ],
                   )
@@ -645,7 +726,7 @@ class QuestsScreenState extends State<QuestsScreen> {
                       Expanded(
                         child: Align(
                           alignment: Alignment.centerLeft,
-                          child: picker,
+                          child: graphControls,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -725,18 +806,39 @@ class QuestsScreenState extends State<QuestsScreen> {
     builder: (context, constraints) {
       final q = _q;
       final colors = context.ember;
-      final name = trader.name;
+      final scope = q.treeScope;
+      final whole = scope == QuestTreeScope.wholeTrader;
+      final name = whole ? trader.name : scope.label;
+      final unknown = scope == QuestTreeScope.kappaPath
+          ? q.unknownKappaOutside
+          : 0;
+      final unknownLabel =
+          '${_questCount(unknown)} with unknown Kappa status not shown.';
       if (view.localIds.isEmpty) {
         return EmberEmptyState(
           icon: Icons.account_tree_outlined,
-          title: 'No quests from $name in ${modeLabel(q.mode)}',
-          instruction: 'Choose another trader to see their quests.',
+          title: switch (scope) {
+            QuestTreeScope.wholeTrader =>
+              'No quests from $name in ${modeLabel(q.mode)}',
+            QuestTreeScope.aroundSelected => 'No quest selected',
+            QuestTreeScope.kappaPath =>
+              'No quests are marked for Kappa in this mode',
+          },
+          instruction: switch (scope) {
+            QuestTreeScope.wholeTrader =>
+              'Choose another trader to see their quests.',
+            QuestTreeScope.aroundSelected => 'Choose a quest in Whole trader.',
+            QuestTreeScope.kappaPath =>
+              unknown == 0
+                  ? 'Choose Whole trader to see the catalog quests.'
+                  : unknownLabel,
+          },
         );
       }
       _measureNode(context);
       final showMinimap = constraints.maxWidth >= _minimapPaneThreshold;
-      final canvasWidth =
-          constraints.maxWidth - (showMinimap ? _minimapStrip : 0);
+      final strip = showMinimap ? _minimapStrip : 44.0;
+      final canvasWidth = math.max(1.0, constraints.maxWidth - strip);
       _layout(view, canvasWidth);
       final chain = _chain!;
       final grid = _grid!;
@@ -744,12 +846,20 @@ class QuestsScreenState extends State<QuestsScreen> {
       final local = view.localIds.length;
       final external = view.externalIds.length;
       final item = q.rewardItemId;
-      final counts = item != null && q.matchCount(trader.id) == 0
+      final counts = whole && item != null && q.matchCount(trader.id) == 0
           ? 'No quests from $name reward ${q.itemName(item)}'
           : chain.linksOmitted
-          ? '${_questCount(local)} · ${formatCount(external)} from other traders · links not drawn'
+          ? '${_questCount(local)}${whole ? ' · ${formatCount(external)} from other traders' : ''} · links not drawn'
           : '${_questCount(local)} · ${formatCount(chain.chainQuestCount)} in chains · ${formatCount(chain.gridIds.length)} standalone'
                 '${external == 0 ? '' : ' · ${formatCount(external)} from other traders'}';
+      final aroundNotice = switch ((scope, q.drawnAroundCenter)) {
+        (QuestTreeScope.aroundSelected, final center?) => _aroundNotice(
+          q,
+          view,
+          center,
+        ),
+        _ => null,
+      };
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -762,10 +872,26 @@ class QuestsScreenState extends State<QuestsScreen> {
               children: [
                 Text(name, style: EmberType.title),
                 Text(counts, style: meta),
+                if (!whole && item != null)
+                  Text(
+                    '${q.itemName(item)} rewards in this view: ${_questCount(view.orderedIds.where(q.rewardMatches.containsKey).length)}',
+                    style: meta,
+                  ),
+                if (unknown != 0) Text(unknownLabel, style: meta),
                 const _Legend(),
               ],
             ),
           ),
+          if (scope == QuestTreeScope.kappaPath && q.kappaPathIncomplete)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+              child: Text('Some prerequisites are unknown.', style: meta),
+            ),
+          if (aroundNotice != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+              child: Text(aroundNotice, style: meta),
+            ),
           if (chain.linksOmitted)
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
@@ -778,14 +904,46 @@ class QuestsScreenState extends State<QuestsScreen> {
           Expanded(
             child: LayoutBuilder(
               builder: (context, viewport) {
-                final width = math.max(
-                  canvasWidth,
-                  math.max(chain.size.width, grid.size.width),
-                );
-                final height = math.max(
-                  viewport.maxHeight,
+                final gridBand = grid.band;
+                final gridLabel = gridBand == null
+                    ? null
+                    : chain.linksOmitted
+                    ? 'All quests · ${formatCount(chain.gridIds.length)} (links not drawn)'
+                    : 'Standalone · ${_questCount(chain.gridIds.length)} (no links in this view)';
+                var drawnWidth = math.max(chain.size.width, grid.size.width);
+                if (gridBand != null && gridLabel != null) {
+                  final label = TextPainter(
+                    text: TextSpan(
+                      text: gridLabel,
+                      style: DefaultTextStyle.of(context).style.merge(meta),
+                    ),
+                    textDirection: Directionality.of(context),
+                    textScaler: MediaQuery.textScalerOf(context),
+                    maxLines: 1,
+                  )..layout();
+                  drawnWidth = math.max(
+                    drawnWidth,
+                    gridBand.left + label.width.ceil() + 16,
+                  );
+                  label.dispose();
+                }
+                final extent = Size(
+                  drawnWidth,
                   math.max(chain.size.height, grid.size.height),
                 );
+                _scale =
+                    _camera.manual ??
+                    math.min(
+                      1,
+                      math.min(
+                        canvasWidth / extent.width,
+                        viewport.maxHeight / extent.height,
+                      ),
+                    );
+                final scale = _scale;
+                final drawn = extent * scale;
+                final width = math.max(canvasWidth, drawn.width);
+                final height = math.max(viewport.maxHeight, drawn.height);
                 final graph = PictureViewport(
                   child: ColoredBox(
                     key: _viewport,
@@ -823,49 +981,63 @@ class QuestsScreenState extends State<QuestsScreen> {
                                     child: SizedBox(
                                       width: width,
                                       height: height,
-                                      child: Stack(
-                                        clipBehavior: Clip.none,
-                                        children: [
-                                          Positioned.fill(
-                                            child: IgnorePointer(
-                                              child: CustomPaint(
-                                                painter: QuestGraphEdges(
-                                                  _edgePaths!,
-                                                  q,
-                                                  colors,
-                                                ),
+                                      child: Align(
+                                        alignment: Alignment.topLeft,
+                                        child: SizedBox.fromSize(
+                                          size: drawn,
+                                          child: FittedBox(
+                                            fit: BoxFit.fill,
+                                            alignment: Alignment.topLeft,
+                                            child: SizedBox.fromSize(
+                                              size: extent,
+                                              child: Stack(
+                                                clipBehavior: Clip.none,
+                                                children: [
+                                                  Positioned.fill(
+                                                    child: IgnorePointer(
+                                                      child: CustomPaint(
+                                                        painter:
+                                                            QuestGraphEdges(
+                                                              _edgePaths!,
+                                                              q,
+                                                              colors,
+                                                            ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  if (chain.band
+                                                      case final band?)
+                                                    _band(
+                                                      band,
+                                                      'Chains · ${_questCount(chain.chainQuestCount)}',
+                                                      meta,
+                                                      'chains',
+                                                    ),
+                                                  if (gridBand != null &&
+                                                      gridLabel != null)
+                                                    _band(
+                                                      gridBand,
+                                                      gridLabel,
+                                                      meta,
+                                                      'grid',
+                                                    ),
+                                                  for (final MapEntry(
+                                                        key: id,
+                                                        value: rect,
+                                                      )
+                                                      in chain.nodes.entries)
+                                                    _node(id, rect, item),
+                                                  for (final MapEntry(
+                                                        key: id,
+                                                        value: rect,
+                                                      )
+                                                      in grid.nodes.entries)
+                                                    _node(id, rect, item),
+                                                ],
                                               ),
                                             ),
                                           ),
-                                          if (chain.band case final band?)
-                                            _band(
-                                              band,
-                                              'Chains · ${_questCount(chain.chainQuestCount)}',
-                                              meta,
-                                              'chains',
-                                            ),
-                                          if (grid.band case final band?)
-                                            _band(
-                                              band,
-                                              chain.linksOmitted
-                                                  ? 'All quests · ${formatCount(chain.gridIds.length)} (links not drawn)'
-                                                  : 'Standalone · ${_questCount(chain.gridIds.length)} (no prerequisite and nothing they unlock for this trader)',
-                                              meta,
-                                              'grid',
-                                            ),
-                                          for (final MapEntry(
-                                                key: id,
-                                                value: rect,
-                                              )
-                                              in chain.nodes.entries)
-                                            _node(id, rect, view, item),
-                                          for (final MapEntry(
-                                                key: id,
-                                                value: rect,
-                                              )
-                                              in grid.nodes.entries)
-                                            _node(id, rect, view, item),
-                                        ],
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -878,23 +1050,51 @@ class QuestsScreenState extends State<QuestsScreen> {
                     ),
                   ),
                 );
-                if (!showMinimap) return graph;
                 return Row(
                   children: [
                     Expanded(child: graph),
                     SizedBox(
-                      width: _minimapStrip,
+                      width: strip,
                       child: Align(
-                        alignment: Alignment.bottomCenter,
+                        alignment: Alignment.bottomRight,
                         child: Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: _QuestMinimap(
-                            chain: chain,
-                            grid: grid,
-                            extent: Size(width, height),
-                            viewport: Size(canvasWidth, viewport.maxHeight),
-                            horizontal: _horizontal,
-                            vertical: _vertical,
+                          padding: EdgeInsets.only(
+                            bottom: 10,
+                            right: showMinimap ? 10 : 4,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              _QuestZoomControls(
+                                zoomIn: scale < 2
+                                    ? () => _zoom(
+                                        scale < .5
+                                            ? .5
+                                            : math.min(2, scale * 1.25),
+                                      )
+                                    : null,
+                                zoomOut: scale > .5
+                                    ? () => _zoom((scale / 1.25).clamp(.5, 2.0))
+                                    : null,
+                                fit: () => _zoom(null),
+                              ),
+                              if (showMinimap) ...[
+                                const SizedBox(height: 8),
+                                _QuestMinimap(
+                                  chain: chain,
+                                  grid: grid,
+                                  extent: extent,
+                                  viewport: Size(
+                                    canvasWidth,
+                                    viewport.maxHeight,
+                                  ),
+                                  cameraScale: scale,
+                                  horizontal: _horizontal,
+                                  vertical: _vertical,
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                       ),
@@ -908,6 +1108,30 @@ class QuestsScreenState extends State<QuestsScreen> {
       );
     },
   );
+
+  String? _aroundNotice(
+    QuestTreeController q,
+    QuestViewInput view,
+    String center,
+  ) {
+    if (q.unlockPathFor(center)!.uncheckedTaskIds.isNotEmpty) {
+      return 'Some prerequisites are unknown.';
+    }
+    if (view.edges.isEmpty) return 'No linked quests in this data.';
+    final hasOutsidePrerequisite = q
+        .directUnlocks(center)
+        .any(
+          (edge) =>
+              q
+                  .task(edge.dependentTaskId)!
+                  .prerequisites
+                  ?.any((row) => !view.contains(row.taskId)) ??
+              true,
+        );
+    return hasOutsidePrerequisite
+        ? 'An unlock shown here can also need quests outside this view.'
+        : null;
+  }
 
   Widget _band(Rect band, String label, TextStyle style, String kind) =>
       Positioned(
@@ -930,7 +1154,7 @@ class QuestsScreenState extends State<QuestsScreen> {
   String _questCount(int count) =>
       '${formatCount(count)} ${count == 1 ? 'quest' : 'quests'}';
 
-  Widget _node(String id, Rect rect, QuestViewInput view, String? item) {
+  Widget _node(String id, Rect rect, String? item) {
     final q = _q;
     final task = q.task(id)!;
     final match = q.rewardMatches[id];
@@ -946,7 +1170,7 @@ class QuestsScreenState extends State<QuestsScreen> {
       child: QuestCanvasNode(
         key: ValueKey('quest-node-$id'),
         name: task.name,
-        trader: view.isExternal(id)
+        trader: q.showsNodeTrader(id)
             ? q.owningTrader(task)?.name ?? 'Other trader'
             : null,
         state: state?.displayState,

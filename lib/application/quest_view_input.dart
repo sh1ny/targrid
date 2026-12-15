@@ -35,6 +35,33 @@ final class QuestViewInput {
         (pairs[pair] ??= []).add(edge.requirement.statuses);
       }
     }
+    return QuestViewInput._normalize(local, external, pairs, catalogOrder);
+  }
+
+  /// Builds the induced graph of the given IDs in catalog order.
+  factory QuestViewInput.fromSelection(
+    Set<String> ids,
+    ProgressCatalog catalog,
+    Map<String, int> catalogOrder,
+  ) {
+    final pairs = <(String, String), List<List<TaskStatus>?>>{};
+    for (final id in ids) {
+      final task = catalog.tasksById[id]!;
+      for (final row in task.prerequisites ?? const <TaskPrerequisite>[]) {
+        if (ids.contains(row.taskId)) {
+          (pairs[(row.taskId, id)] ??= []).add(row.statuses);
+        }
+      }
+    }
+    return QuestViewInput._normalize(ids, {}, pairs, catalogOrder);
+  }
+
+  factory QuestViewInput._normalize(
+    Set<String> local,
+    Set<String> external,
+    Map<(String, String), List<List<TaskStatus>?>> pairs,
+    Map<String, int> catalogOrder,
+  ) {
     external.removeAll(local);
     final order = [...local, ...external]
       ..sort((a, b) => catalogOrder[a]!.compareTo(catalogOrder[b]!));

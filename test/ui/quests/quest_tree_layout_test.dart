@@ -98,6 +98,43 @@ void main() {
     expect(nodes['late']!.top - nodes['early']!.bottom, 28);
   });
 
+  test('quest-tree: Alignment moves every first slot down', () {
+    final layout = _chains(
+      _synthetic([
+        _task('root'),
+        _task('left', ['root']),
+        _task('middle', ['root']),
+        _task('right', ['root']),
+        _task('other-root'),
+        _task('other-end', ['other-root']),
+        _task('standalone'),
+      ]),
+    );
+
+    expect(layout.nodes['left']!.top, layout.band!.bottom);
+    expect(layout.nodes['root']!.center.dy, layout.nodes['middle']!.center.dy);
+    expect(layout.nodes['other-root']!.top, layout.nodes['right']!.bottom + 28);
+    expect(layout.gridTop, layout.nodes['other-end']!.bottom + 28);
+  });
+
+  test('quest-tree: Link crosses an empty slot', () {
+    final layout = _chains(
+      _synthetic([
+        _task('root'),
+        _task('middle', ['root']),
+        _task('end', ['middle', 'root']),
+        _task('other', ['root']),
+      ]),
+    );
+    final route = layout.edges.singleWhere(
+      (route) => route.edge.from == 'root' && route.edge.to == 'end',
+    );
+    final slot = route.segments.whereType<QuestStraightSegment>().single;
+    expect(layout.nodes.values.any(slot.slot.overlaps), isFalse);
+    expect(route.segments.first.start, layout.nodes['root']!.centerRight);
+    expect(route.arrow.tip, layout.nodes['end']!.centerLeft);
+  });
+
   test('quest-tree: Standalone quests', () {
     final layout = _chains(
       _synthetic([

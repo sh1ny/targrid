@@ -559,6 +559,23 @@ void main() {
     expect(h.quests.selectedId, 'q');
   });
 
+  testWidgets('quest-tree: Escape restores graph focus after a right click', (
+    tester,
+  ) async {
+    final (h, _) = await _mount(tester);
+    await clickNode(tester, node('other'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(_graphFocus(tester).hasPrimaryFocus, isFalse);
+    await rightClick(tester, node('q'));
+    expect(_entry('Mark started'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(_entry('Mark started'), findsNothing);
+    expect(_graphFocus(tester).hasPrimaryFocus, isTrue);
+    expect(h.quests.focusedId, 'q');
+  });
+
   testWidgets('quest-tree: Picking by keyboard', (tester) async {
     final (h, _) = await _mount(tester);
     await _showFromKey(tester, LogicalKeyboardKey.f10, shift: true);

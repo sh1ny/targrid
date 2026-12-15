@@ -4,6 +4,7 @@ import 'package:targrid_progress/targrid_progress.dart';
 import '../domain/catalog.dart';
 import '../maps/prepared_map.dart';
 import '../maps/quest_map_lookup.dart';
+import 'local_progress_access.dart' show WriteScope;
 import 'quest_list_plan.dart';
 import 'quest_state_projection.dart';
 import 'quest_tree_controller.dart';
@@ -16,6 +17,17 @@ const QuestTraderFilter allQuestTraders = (id: null, all: true);
 
 /// The filter for quests without a known trader.
 const QuestTraderFilter otherQuestTraders = (id: null, all: false);
+
+/// An admitted List destination, valid only during the shell's handoff.
+final class QuestListReveal {
+  QuestListReveal._(this.questId, this._scope, this._group, this._isCurrent);
+
+  /// The exact row to reveal and focus.
+  final String questId;
+  final WriteScope _scope;
+  final QuestStatusGroup _group;
+  final bool Function() _isCurrent;
+}
 
 /// Session-only List controls, independent of the selected trader or Tree node.
 final class QuestListSession extends ChangeNotifier {
@@ -35,6 +47,63 @@ final class QuestListSession extends ChangeNotifier {
   QuestListPlan? _plan;
   (QuestListPlan?, QuestTraderFilter, QuestMap?, bool)? _rowsKey;
   List<List<QuestReadState>> _byGroup = const [];
+  QuestListReveal? _reveal;
+
+  /// The admitted destination if its scope, filters and shell still match.
+  QuestListReveal? get reveal {
+    final request = _reveal;
+    if (request == null) return null;
+    final current = plan;
+    final row = current?.projection.byId[request.questId];
+    final filter = map;
+    if (!request._isCurrent() ||
+        quests.writeScope != request._scope ||
+        _controls.selected != request.questId ||
+        status != request._group ||
+        current == null ||
+        row == null ||
+        row.group != request._group ||
+        !_matchesTrader(current, row, trader) ||
+        !_matchesKappa(row, kappaOnly) ||
+        (filter != null && !current.matchesMap(row.task.id, filter))) {
+      _reveal = null;
+      return null;
+    }
+    return request;
+  }
+
+  /// Selects the quest and changes only controls that would hide its row.
+  bool openQuestInList(
+    String id,
+    WriteScope scope, {
+    required bool Function() isCurrent,
+  }) {
+    if (quests.writeScope != scope) return false;
+    final current = plan;
+    final row = current?.projection.byId[id];
+    if (current == null || row == null) return false;
+    final controls = _controls;
+    if (!_matchesTrader(current, row, trader)) {
+      controls.trader = allQuestTraders;
+    }
+    if (!_matchesKappa(row, kappaOnly)) controls.kappaOnly = false;
+    if (controls.mapId != null) {
+      final filter = map;
+      if (filter == null || !current.matchesMap(id, filter)) {
+        controls.mapId = null;
+      }
+    }
+    controls.status = row.group;
+    controls.selected = id;
+    _reveal = QuestListReveal._(id, scope, row.group, isCurrent);
+    _changed();
+    return true;
+  }
+
+  /// Cancels a pending handoff, optionally only for [request].
+  void cancelReveal([QuestListReveal? request]) {
+    if (request == null || identical(request, _reveal)) _reveal = null;
+  }
 
   _Controls get _controls => _byMode.putIfAbsent(quests.mode, _Controls.new);
 
@@ -117,30 +186,35 @@ final class QuestListSession extends ChangeNotifier {
 
   /// Changes the status without changing the selected quest.
   void selectStatus(QuestStatusGroup status) {
+    cancelReveal();
     _controls.status = status;
     _changed();
   }
 
   /// Filters List and the status counts to a trader or all traders.
   void selectTrader(QuestTraderFilter trader) {
+    cancelReveal();
     _controls.trader = trader;
     _changed();
   }
 
   /// Filters to a known map, or clears the map filter.
   void selectMap(QuestMap? map) {
+    cancelReveal();
     _controls.mapId = map?.id;
     _changed();
   }
 
   /// Toggles the confirmed Kappa filter.
   void setKappaOnly(bool value) {
+    cancelReveal();
     _controls.kappaOnly = value;
     _changed();
   }
 
   /// Toggles the map headings for the same filtered quests.
   void setGroupByMap(bool value) {
+    cancelReveal();
     _controls.groupByMap = value;
     _changed();
   }
@@ -148,6 +222,7 @@ final class QuestListSession extends ChangeNotifier {
   /// Selects the quest for the shared inspector without changing Tree state.
   void selectQuest(String id) {
     if (plan?.projection.byId.containsKey(id) != true) return;
+    cancelReveal();
     _controls.selected = id;
     _changed();
   }
@@ -172,13 +247,10 @@ final class QuestListSession extends ChangeNotifier {
         (_) => <QuestReadState>[],
       );
       for (final row in plan.projection.byId.values) {
-        final owner = row.task.traderId;
-        if (!filteredTrader.all &&
-            filteredTrader.id !=
-                (plan.projection.traders.containsKey(owner) ? owner : null)) {
+        if (!_matchesTrader(plan, row, filteredTrader) ||
+            !_matchesKappa(row, kappa)) {
           continue;
         }
-        if (kappa && row.kappa != QuestGoalMembership.required) continue;
         if (filteredMap != null && !plan.matchesMap(row.task.id, filteredMap)) {
           continue;
         }
@@ -188,6 +260,20 @@ final class QuestListSession extends ChangeNotifier {
     }
     return _byGroup[group.index];
   }
+
+  bool _matchesTrader(
+    QuestListPlan plan,
+    QuestReadState row,
+    QuestTraderFilter filter,
+  ) {
+    final owner = row.task.traderId;
+    return filter.all ||
+        filter.id ==
+            (plan.projection.traders.containsKey(owner) ? owner : null);
+  }
+
+  bool _matchesKappa(QuestReadState row, bool only) =>
+      !only || row.kappa == QuestGoalMembership.required;
 
   void _changed() => notifyListeners();
 

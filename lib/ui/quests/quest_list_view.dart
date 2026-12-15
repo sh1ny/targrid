@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart'
+    show RenderAbstractViewport, ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid_progress/targrid_progress.dart';
 
@@ -55,6 +57,121 @@ class QuestListView extends StatefulWidget {
 class QuestListViewState extends State<QuestListView> {
   final _region = FocusNode(debugLabel: 'Quest List');
   final _rowFocus = <String, FocusNode>{};
+  final _scroll = ScrollController();
+  QuestListReveal? _observedReveal;
+  FocusNode? _focusBeforeReveal;
+  Map<String, int> _ordinals = const {};
+  bool _frameScheduled = false;
+  int _stepsRemaining = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_primaryFocusChanged);
+  }
+
+  void _primaryFocusChanged() {
+    final request = _observedReveal;
+    if (request == null) return;
+    final primary = FocusManager.instance.primaryFocus;
+    final before = _focusBeforeReveal;
+    if (before == null || before.context == null || !before.canRequestFocus) {
+      // Removing Tree or its compact inspector can detach the old focus
+      // before Flutter assigns the workspace's fallback focus.
+      _focusBeforeReveal = primary;
+    } else if (primary != _focusBeforeReveal) {
+      widget.session.cancelReveal(request);
+      _endReveal();
+    }
+  }
+
+  void _endReveal() {
+    _observedReveal = null;
+    _focusBeforeReveal = null;
+    _ordinals = const {};
+  }
+
+  void _scheduleReveal() {
+    if (_frameScheduled) return;
+    _frameScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _frameScheduled = false;
+      if (mounted) _advanceReveal();
+    });
+  }
+
+  void _advanceReveal() {
+    final session = widget.session;
+    final request = session.reveal;
+    if (request == null || !_scroll.hasClients) {
+      _endReveal();
+      return;
+    }
+    final target = _ordinals[request.questId];
+    final position = _scroll.position;
+    if (target == null ||
+        !position.hasContentDimensions ||
+        position.viewportDimension <= 0) {
+      session.cancelReveal(request);
+      _endReveal();
+      return;
+    }
+    if (!identical(_observedReveal, request)) {
+      _observedReveal = request;
+      _focusBeforeReveal = FocusManager.instance.primaryFocus;
+      _stepsRemaining = _ordinals.length + 2;
+    }
+    final node = _rowFocus[request.questId];
+    final context = node?.context;
+    if (node != null && context != null && node.canRequestFocus) {
+      session.cancelReveal(request);
+      _endReveal();
+      restoreFocus(request.questId);
+      return;
+    }
+
+    // Mounted cache children and a kept-alive old focus may be outside the
+    // viewport. Use only visible row positions to decide which way to scan.
+    var step = position.viewportDimension * .8;
+    for (final MapEntry(key: id, value: focus) in _rowFocus.entries) {
+      final order = _ordinals[id];
+      final render = focus.context?.findRenderObject();
+      if (order == null ||
+          render is! RenderBox ||
+          !render.attached ||
+          !render.hasSize) {
+        continue;
+      }
+      final viewport = RenderAbstractViewport.maybeOf(render);
+      if (viewport == null) continue;
+      final top = viewport.getOffsetToReveal(render, 0).offset;
+      if (top >= position.pixels + position.viewportDimension ||
+          top + render.size.height <= position.pixels) {
+        continue;
+      }
+      if (order > target) {
+        step = -step;
+        break;
+      }
+    }
+    final next = (position.pixels + step).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (next == position.pixels || _stepsRemaining-- == 0) {
+      session.cancelReveal(request);
+      _endReveal();
+      return;
+    }
+    position.jumpTo(next);
+    _scheduleReveal();
+  }
+
+  void _setRevealOrdinals(Iterable<QuestReadState> rows) {
+    if (widget.session.reveal == null) return;
+    _ordinals = {for (final (i, row) in rows.indexed) row.task.id: i};
+    _scheduleReveal();
+  }
 
   /// Restores the row when still visible, or focuses the List region.
   void restoreFocus(String? id) {
@@ -84,6 +201,11 @@ class QuestListViewState extends State<QuestListView> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_primaryFocusChanged);
+    if (_observedReveal case final observed?) {
+      widget.session.cancelReveal(observed);
+    }
+    _scroll.dispose();
     _region.dispose();
     super.dispose();
   }
@@ -138,32 +260,45 @@ class QuestListViewState extends State<QuestListView> {
       );
       final progressNotice =
           session.quests.progress.progressUnavailableReason != null;
-      final main = CustomScrollView(
-        key: const ValueKey('quest-list-scroll'),
-        slivers: [
-          SliverToBoxAdapter(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: 8,
-              children: [
-                if (progressNotice)
-                  QuestProgressReadNotice(mode: session.quests.mode),
-                _ListControls(
-                  session,
-                  plan,
-                  traderPicker: compact ? traders : null,
+      final main = Listener(
+        onPointerSignal: (_) => session.cancelReveal(),
+        onPointerDown: (_) => session.cancelReveal(),
+        child: NotificationListener<UserScrollNotification>(
+          onNotification: (notice) {
+            if (notice.direction != ScrollDirection.idle) {
+              session.cancelReveal();
+            }
+            return false;
+          },
+          child: CustomScrollView(
+            key: const ValueKey('quest-list-scroll'),
+            controller: _scroll,
+            slivers: [
+              SliverToBoxAdapter(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: 8,
+                  children: [
+                    if (progressNotice)
+                      QuestProgressReadNotice(mode: session.quests.mode),
+                    _ListControls(
+                      session,
+                      plan,
+                      traderPicker: compact ? traders : null,
+                    ),
+                    _NextRaid(
+                      plan,
+                      widget.onOpenMap,
+                      progressNotice: progressNotice,
+                    ),
+                  ],
                 ),
-                _NextRaid(
-                  plan,
-                  widget.onOpenMap,
-                  progressNotice: progressNotice,
-                ),
-              ],
-            ),
+              ),
+              const SliverToBoxAdapter(child: SizedBox(height: 8)),
+              ..._rowSlivers(plan),
+            ],
           ),
-          const SliverToBoxAdapter(child: SizedBox(height: 8)),
-          ..._rowSlivers(plan),
-        ],
+        ),
       );
       return Padding(
         padding: const EdgeInsets.all(12),
@@ -244,18 +379,25 @@ class QuestListViewState extends State<QuestListView> {
       },
     );
 
-    if (!session.groupByMap) return [rowSliver(rows)];
+    if (!session.groupByMap) {
+      _setRevealOrdinals(rows);
+      return [rowSliver(rows)];
+    }
     final groups = <QuestMapPlacement, List<QuestReadState>>{};
     for (final row in rows) {
       final placement = plan.placement(row.task.id, filteredMap: filter);
       (groups[placement] ??= []).add(row);
     }
+    final placements = [
+      for (final map in plan.maps) (map: map, multiple: false),
+      (map: null, multiple: true),
+      (map: null, multiple: false),
+    ];
+    _setRevealOrdinals(
+      placements.expand((placement) => groups[placement] ?? const []),
+    );
     return [
-      for (final placement in [
-        for (final map in plan.maps) (map: map, multiple: false),
-        (map: null, multiple: true),
-        (map: null, multiple: false),
-      ])
+      for (final placement in placements)
         if (groups[placement] case final section?) ...[
           SliverToBoxAdapter(
             child: Padding(

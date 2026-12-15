@@ -2,6 +2,7 @@ import 'package:targrid_progress/targrid_progress.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
+import '../../application/local_progress_access.dart' show WriteScope;
 import '../../application/picture_cache.dart';
 import '../../application/quest_list_session.dart';
 import '../../application/quest_state_projection.dart';
@@ -30,7 +31,15 @@ class QuestInspector extends StatelessWidget {
     required this.onOpenQuest,
     required this.onOpenMap,
     this.pictures,
+    this.onOpenOwningTrader,
+    this.onOpenInList,
   });
+
+  /// Opens Whole trader for an inspector quest when supplied by the shell.
+  final ValueChanged<String>? onOpenOwningTrader;
+
+  /// Opens the shown quest in List if its inspector scope is still current.
+  final void Function(String, WriteScope, QuestView)? onOpenInList;
 
   /// The source of List selection and the shared quest state.
   final QuestListSession session;
@@ -102,6 +111,8 @@ class QuestInspector extends StatelessWidget {
   }) {
     final q = _controller;
     final details = q.questState(task.id)!;
+    final scope = q.writeScope;
+    final shownView = view.value;
     final state = details.state;
     final trader = q.questStates!.traders[task.traderId];
     final path = forList ? q.unlockPathFor(task.id) : q.unlockPath;
@@ -145,11 +156,13 @@ class QuestInspector extends StatelessWidget {
           'and standing ${next.uncheckedStanding?.toStringAsFixed(2) ?? 'unknown'} (unchecked).',
         ),
       if (forList && path != null ||
-          !forList && trader != null && q.view!.isExternal(task.id))
+          !forList && trader != null && q.showsNodeTrader(task.id))
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton(
-            onPressed: () => onOpenQuest(task.id),
+            onPressed: () => (forList
+                ? onOpenQuest
+                : onOpenOwningTrader ?? q.openInTrader)(task.id),
             child: Text(
               forList ? 'Open in Tree' : "Open in ${trader!.name}'s quests",
             ),
@@ -160,8 +173,20 @@ class QuestInspector extends StatelessWidget {
         spacing: 6,
         runSpacing: 4,
         children: [
-          _Flag('Kappa', state.kappa),
+          _Flag(
+            'Kappa',
+            state.kappa,
+            kappaPath:
+                !forList &&
+                view.value == QuestView.tree &&
+                q.treeScope == QuestTreeScope.kappaPath,
+          ),
           _Flag('Lightkeeper', state.lightkeeper),
+          if ((forList, onOpenInList) case (false, final action?))
+            OutlinedButton(
+              onPressed: () => action(task.id, scope, shownView),
+              child: const Text('Open in List'),
+            ),
           if (map != null)
             OutlinedButton(
               key: const ValueKey('quest-inspector-map'),
@@ -657,18 +682,20 @@ class _Phase extends StatelessWidget {
 }
 
 class _Flag extends StatelessWidget {
-  const _Flag(this.name, this.membership);
+  const _Flag(this.name, this.membership, {this.kappaPath = false});
 
   final String name;
   final QuestGoalMembership membership;
+  final bool kappaPath;
 
   @override
   Widget build(BuildContext context) {
     final color = context.ember;
     final description = switch (membership) {
       QuestGoalMembership.required => 'required',
-      QuestGoalMembership.notRequired => 'not required',
-      QuestGoalMembership.unchecked => 'not checked',
+      QuestGoalMembership.notRequired =>
+        kappaPath ? 'not itself marked for Kappa' : 'not required',
+      QuestGoalMembership.unchecked => kappaPath ? 'Unknown' : 'not checked',
     };
     return CustomPaint(
       painter: QuestBorder(

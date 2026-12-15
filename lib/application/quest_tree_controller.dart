@@ -98,7 +98,14 @@ final class QuestRewardMatch {
 
 /// A one-time request to reveal a quest after the pane lays out.
 final class QuestScrollRequest {
-  QuestScrollRequest._(this.questId, {this.firstReward = false});
+  QuestScrollRequest._(
+    this.questId, {
+    this.firstReward = false,
+    this.focus = false,
+  });
+
+  /// Whether this explicit jump also transfers keyboard focus to the graph.
+  final bool focus;
 
   /// The quest to reveal, or null for the first local reward match.
   final String? questId;
@@ -132,6 +139,18 @@ final class QuestEditNotice {
   final QuestRetry? retry;
 }
 
+/// The graph scope within the Tree tab.
+enum QuestTreeScope {
+  wholeTrader('Whole trader'),
+  aroundSelected('Around selected'),
+  kappaPath('Kappa path');
+
+  const QuestTreeScope(this.label);
+
+  /// The toolbar label and narrowed graph heading.
+  final String label;
+}
+
 /// Owns the Quests area's graph and the view shared with its inspector.
 ///
 /// Trader, selection, focus and reward filter are kept per mode for this
@@ -156,6 +175,11 @@ final class QuestTreeController extends ChangeNotifier {
   QuestRewardIndex? _rewards;
   Set<String> _rewardItemIds = const {};
   Map<String?, QuestViewInput> _views = const {};
+  Map<String, int> _catalogOrder = const {};
+  (String?, QuestViewInput)? _around;
+  QuestViewInput? _kappa;
+  int _unknownKappaOutside = 0;
+  bool _kappaPathIncomplete = false;
   Map<String?, QuestTrader> _chips = const {};
   List<QuestTrader> _traders = const [];
   late WriteScope _writeScope;
@@ -201,12 +225,94 @@ final class QuestTreeController extends ChangeNotifier {
   /// The chip whose quests are shown.
   QuestTrader? get currentTrader => _session?.trader;
 
-  /// The current trader's normalized graph input.
-  QuestViewInput? get view =>
-      currentTrader == null ? null : _views[currentTrader!.id];
+  /// The current scope within Tree.
+  QuestTreeScope get treeScope =>
+      _session?.treeScope ?? QuestTreeScope.wholeTrader;
 
-  /// The selected quest in the current view, if any.
-  String? get selectedId => _session?.selected;
+  /// The center of the drawn Around selected graph, even while a menu is open.
+  String? get drawnAroundCenter {
+    final session = _session;
+    return session?.menuCenter?.center ?? session?.center;
+  }
+
+  /// The normalized drawing input for the current Tree scope.
+  QuestViewInput? get view {
+    final state = _session;
+    if (state == null) return null;
+    return switch (state.treeScope) {
+      QuestTreeScope.wholeTrader => _views[state.trader!.id],
+      QuestTreeScope.aroundSelected => _aroundView(drawnAroundCenter),
+      QuestTreeScope.kappaPath => _kappaView(),
+    };
+  }
+
+  /// The selected quest when drawn, independently of the remembered center.
+  String? get selectedId {
+    final id = _session?.center;
+    return id != null && view?.contains(id) == true ? id : null;
+  }
+
+  /// Whether there is a selection or an off-view center to clear.
+  bool get hasRememberedCenter => _session?.center != null;
+
+  /// Unknown flags omitted from Kappa path.
+  int get unknownKappaOutside {
+    _kappaView();
+    return _unknownKappaOutside;
+  }
+
+  /// Whether a shown Kappa task has an unknown prerequisite list.
+  bool get kappaPathIncomplete {
+    _kappaView();
+    return _kappaPathIncomplete;
+  }
+
+  /// Whether to identify this node's trader in writing.
+  bool showsNodeTrader(String id) =>
+      treeScope != QuestTreeScope.wholeTrader || view?.isExternal(id) == true;
+
+  QuestViewInput _aroundView(String? center) {
+    final cached = _around;
+    if (cached != null && cached.$1 == center) return cached.$2;
+    final ids = <String>{};
+    if (center != null) {
+      ids
+        ..add(center)
+        ..addAll(_graph!.unlockPath(center)!.taskIds)
+        ..addAll(directUnlocks(center).map((edge) => edge.dependentTaskId));
+    }
+    final result = QuestViewInput.fromSelection(ids, _source!, _catalogOrder);
+    _around = (center, result);
+    return result;
+  }
+
+  QuestViewInput _kappaView() {
+    if (_kappa case final cached?) return cached;
+    final catalog = _source!;
+    final ids = <String>{};
+    final stack = <CatalogTask>[
+      for (final task in catalog.tasks)
+        if (questGoalMembership(task.kappaRequired) ==
+            QuestGoalMembership.required)
+          task,
+    ];
+    while (stack.isNotEmpty) {
+      final task = stack.removeLast();
+      if (!ids.add(task.id)) continue;
+      final rows = task.prerequisites;
+      if (rows == null) {
+        _kappaPathIncomplete = true;
+        continue;
+      }
+      for (final row in rows) {
+        stack.add(catalog.tasksById[row.taskId]!);
+      }
+    }
+    _unknownKappaOutside = catalog.tasks
+        .where((task) => task.kappaRequired == null && !ids.contains(task.id))
+        .length;
+    return _kappa = QuestViewInput.fromSelection(ids, catalog, _catalogOrder);
+  }
 
   /// The node with remembered keyboard focus, if any.
   String? get focusedId => _session?.focused;
@@ -270,42 +376,85 @@ final class QuestTreeController extends ChangeNotifier {
 
   /// Whether the node should recede under the path or reward filter.
   bool nodeDimmed(String id) => selectedId != null
-      ? !_pathIds.contains(id)
+      ? !_pathIds.contains(id) && !_nearUnlocks.contains(id)
       : rewardItemId != null && !_matches.containsKey(id);
 
   /// Whether the edge should recede under the path or reward filter.
   bool edgeDimmed(QuestViewEdge edge) =>
       nodeDimmed(edge.from) || nodeDimmed(edge.to);
 
+  Set<String> _nearUnlocks = const {};
+
+  /// Changes only the graph scope, retaining the chosen Whole trader.
+  void chooseTreeScope(QuestTreeScope scope) {
+    final state = _session;
+    if (state == null || state.treeScope == scope) return;
+    state.treeScope = scope;
+    state.menuCenter = null;
+    _refreshVisibleSelection(state);
+  }
+
+  void _refreshVisibleSelection(
+    _QuestSession state, {
+    bool preferReward = false,
+  }) {
+    final selected = selectedId;
+    state.focused = selected;
+    _updatePath(state);
+    _scrollRequest = state.reward != null && (preferReward || selected == null)
+        ? _rewardScroll(state.trader!.id)
+        : selected == null
+        ? null
+        : QuestScrollRequest._(selected);
+    notifyListeners();
+  }
+
   /// Opens a trader chip while keeping a selection still drawn there.
   void switchTrader(String? id) {
     final state = _session;
     final trader = _chips[id];
-    if (state == null || trader == null || state.trader == trader) return;
-    final next = _views[id]!;
-    state.trader = trader;
-    if (state.selected case final selected? when !next.contains(selected)) {
-      state.selected = null;
+    if (state == null ||
+        trader == null ||
+        (state.trader == trader && treeScope == QuestTreeScope.wholeTrader)) {
+      return;
     }
-    state.focused = state.selected;
-    _updatePath(state);
-    _scrollRequest = switch ((state.reward, state.selected)) {
-      (final String _, _) => _rewardScroll(id),
-      (_, final String selected) => QuestScrollRequest._(selected),
-      _ => null,
-    };
-    notifyListeners();
+    state.trader = trader;
+    state.treeScope = QuestTreeScope.wholeTrader;
+    state.menuCenter = null;
+    _refreshVisibleSelection(state, preferReward: true);
   }
 
   /// Selects a drawn quest, or clears selection while leaving focus in place.
-  void selectQuest(String? id) {
+  void selectQuest(String? id, {bool holdMenuAnchor = false}) {
     final state = _session;
     if (state == null || (id != null && view?.contains(id) != true)) return;
-    if (id == state.selected && (id == null || id == state.focused)) return;
-    state.selected = id;
+    final sameSelection =
+        id == state.center && (id == null || id == state.focused);
+    if (sameSelection && !holdMenuAnchor) return;
+    final around = treeScope == QuestTreeScope.aroundSelected;
+    final drawnCenter = state.menuCenter?.center ?? state.center;
+    state.menuCenter =
+        around && holdMenuAnchor && drawnCenter != null && id != drawnCenter
+        ? (center: drawnCenter, token: Object())
+        : null;
+    state.center = id;
     if (id != null) state.focused = id;
     _updatePath(state);
+    if (around && !holdMenuAnchor) {
+      _scrollRequest = id == null ? null : QuestScrollRequest._(id);
+    }
     notifyListeners();
+  }
+
+  /// The identity of the menu currently holding Around selected's geometry.
+  Object? get treeMenuAnchor => _session?.menuCenter?.token;
+
+  /// Applies a deferred recenter only for the menu that owns [anchor].
+  void releaseTreeMenuAnchor(Object anchor) {
+    final state = _session;
+    if (_disposed || state == null || state.menuCenter?.token != anchor) return;
+    state.menuCenter = null;
+    _refreshVisibleSelection(state);
   }
 
   /// Remembers a drawn node as the graph's keyboard focus.
@@ -318,25 +467,38 @@ final class QuestTreeController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Jumps to a quest in its own trader view without clearing the filter.
+  /// Jumps to a quest without clearing the filter.
   void openQuest(String id) => _jumpToQuest(id, clearFilter: false);
+
+  /// Opens Whole trader for the requested quest's owner.
+  void openInTrader(String id) =>
+      _jumpToQuest(id, clearFilter: false, wholeTrader: true);
 
   /// Picks a quest search result, clearing any reward filter.
   void chooseQuest(String id) => _jumpToQuest(id, clearFilter: true);
 
-  void _jumpToQuest(String id, {required bool clearFilter}) {
+  void _jumpToQuest(
+    String id, {
+    required bool clearFilter,
+    bool wholeTrader = false,
+  }) {
     final state = _session;
     final quest = task(id);
     if (state == null || quest == null) return;
+    if (wholeTrader ||
+        (treeScope == QuestTreeScope.kappaPath && view?.contains(id) != true)) {
+      state.treeScope = QuestTreeScope.wholeTrader;
+    }
+    state.menuCenter = null;
     state.trader = owningTrader(quest) ?? _chips[null]!;
-    state.selected = id;
+    state.center = id;
     state.focused = id;
     if (clearFilter && state.reward != null) {
       state.reward = null;
       _updateMatches(state);
     }
     _updatePath(state);
-    _scrollRequest = QuestScrollRequest._(id);
+    _scrollRequest = QuestScrollRequest._(id, focus: true);
     notifyListeners();
   }
 
@@ -554,6 +716,7 @@ final class QuestTreeController extends ChangeNotifier {
     final mode = progress.mode;
     final source = progress.progressCatalog;
     final rebuild = mode != _mode || !identical(_source, source);
+    if (mode != _mode) _sessions[_mode]?.menuCenter = null;
     _mode = mode;
     _snapshot = progress.catalog.snapshot;
     _status = progress.catalog.status;
@@ -581,6 +744,7 @@ final class QuestTreeController extends ChangeNotifier {
       } else {
         _path = null;
         _pathIds = const {};
+        _nearUnlocks = const {};
         _matches = const {};
         _matchesByTrader = const {};
       }
@@ -597,6 +761,10 @@ final class QuestTreeController extends ChangeNotifier {
     _chips = const {};
     _traders = const [];
     _views = const {};
+    _around = null;
+    _kappa = null;
+    _unknownKappaOutside = 0;
+    _kappaPathIncomplete = false;
     if (source == null || source.tasks.isEmpty) return;
 
     final QuestGraph graph;
@@ -636,6 +804,7 @@ final class QuestTreeController extends ChangeNotifier {
         items.add(grant.itemId);
       }
     }
+    _catalogOrder = order;
     _rewardItemIds = items;
     _chips = {
       for (final trader in listed.values)
@@ -658,11 +827,13 @@ final class QuestTreeController extends ChangeNotifier {
     final previous = state.trader;
     state.trader =
         (previous == null ? null : _chips[previous.id]) ?? _traders.first;
-    final view = _views[state.trader!.id]!;
-    if (state.selected case final selected? when !view.contains(selected)) {
-      state.selected = null;
+    state.menuCenter = null;
+    if (state.center case final center?
+        when !_source!.tasksById.containsKey(center)) {
+      state.center = null;
     }
-    if (state.focused case final focused? when !view.contains(focused)) {
+    final drawn = view!;
+    if (state.focused case final focused? when !drawn.contains(focused)) {
       state.focused = null;
     }
     if (state.reward case final reward? when !_rewardItemIds.contains(reward)) {
@@ -671,12 +842,16 @@ final class QuestTreeController extends ChangeNotifier {
   }
 
   void _updatePath(_QuestSession state) {
-    if (state.selected case final id?) {
+    if (selectedId case final id?) {
       _path = _graph!.unlockPath(id);
       _pathIds = {id, ..._path!.taskIds};
+      _nearUnlocks = state.treeScope == QuestTreeScope.aroundSelected
+          ? {for (final edge in directUnlocks(id)) edge.dependentTaskId}
+          : const {};
     } else {
       _path = null;
       _pathIds = const {};
+      _nearUnlocks = const {};
     }
   }
 
@@ -725,9 +900,12 @@ final class QuestTreeController extends ChangeNotifier {
     });
   }
 
-  QuestScrollRequest? _rewardScroll(String? trader) => matchCount(trader) == 0
-      ? null
-      : QuestScrollRequest._(null, firstReward: true);
+  QuestScrollRequest? _rewardScroll(String? trader) =>
+      (treeScope == QuestTreeScope.wholeTrader
+          ? matchCount(trader) != 0
+          : view!.orderedIds.any(_matches.containsKey))
+      ? QuestScrollRequest._(null, firstReward: true)
+      : null;
 
   @override
   void dispose() {
@@ -739,7 +917,9 @@ final class QuestTreeController extends ChangeNotifier {
 
 final class _QuestSession {
   QuestTrader? trader;
-  String? selected;
+  QuestTreeScope treeScope = QuestTreeScope.wholeTrader;
+  String? center;
+  ({String center, Object token})? menuCenter;
   String? focused;
   String? reward;
 }

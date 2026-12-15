@@ -192,13 +192,19 @@ QuestChainLayout layoutTraderQuests(QuestViewInput view, {required Size node}) {
     }
     _orderColumns(columns, scratchSlots);
     _assignRows(columns, scratchRows);
+    // Alignment can move every occupied slot down. Keep pass-through slots
+    // in the same coordinate system as the real nodes when trimming the gap.
+    final firstRow = columns
+        .where((column) => column.isNotEmpty)
+        .map((column) => column.first.row)
+        .reduce(math.min);
 
     for (final (index, column) in columns.indexed) {
       final x = _pad + index * (node.width + _gutter);
       for (final slot in column) {
         slot.rect = Rect.fromLTWH(
           x,
-          top + slot.row * (node.height + _rowGap),
+          top + (slot.row - firstRow) * (node.height + _rowGap),
           node.width,
           node.height,
         );

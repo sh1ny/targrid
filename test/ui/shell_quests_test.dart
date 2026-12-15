@@ -200,7 +200,11 @@ void main() {
     await _showTree(tester);
     final mini = _key('quest-minimap');
     final viewport = _key('quest-viewport');
-    expect(tester.getSize(viewport).width, 1079);
+    expect(tester.getSize(viewport).width, 1079 - 44);
+    expect(
+      tester.getRect(viewport).overlaps(tester.getRect(find.byTooltip('Fit'))),
+      isFalse,
+    );
     expect(mini, findsNothing);
     tester.view.physicalSize = const Size(1526, 720);
     await tester.pumpAndSettle();
@@ -244,6 +248,13 @@ void main() {
     }
 
     final atStart = await pixels();
+    await tester.tap(find.byTooltip('Fit'));
+    await tester.pumpAndSettle();
+    final fitted = await pixels();
+    expect(fitted, isNot(atStart));
+    await tester.tap(find.byTooltip('Zoom in'));
+    await tester.pumpAndSettle();
+    expect(await pixels(), isNot(fitted));
     h.services.questTree.chooseQuest('gs13');
     await tester.pumpAndSettle();
     expect(node('gs13').hitTestable(), findsOneWidget);
