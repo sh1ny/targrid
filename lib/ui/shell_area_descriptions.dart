@@ -204,6 +204,7 @@ Widget _questsPanel(
     view: shell._questView,
     pictures: shell.widget.services.pictures,
     onOpenMap: (map) => unawaited(shell._openPreparedMap(map)),
+    onOpenInList: shell._openQuestInList,
     onOpenOwningTrader: (id) {
       if (covered) shell._setInspectorOpen(false);
       shell._questScreen.currentState?.openQuest(id, owningTrader: true);

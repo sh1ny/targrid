@@ -9,6 +9,7 @@ import '../application/catalog_controller.dart';
 import '../application/command_palette_results.dart';
 import '../application/command_palette_sources.dart';
 import '../application/live_map_data_controller.dart';
+import '../application/local_progress_access.dart' show WriteScope;
 import '../application/quest_list_session.dart';
 import '../application/quest_tree_controller.dart' show QuestReady;
 import '../application/progress_reader.dart';
@@ -89,6 +90,43 @@ class _BlackgridShellState extends State<BlackgridShell>
     if (_questView.value == view) return;
     ++_navigationRevision;
     _questView.value = view;
+  }
+
+  void _openQuestInList(String id, WriteScope scope, QuestView shownView) {
+    final quests = widget.services.questTree;
+    if (_area != _Workspace.quests ||
+        _settings != null ||
+        _questView.value != shownView ||
+        shownView == QuestView.list ||
+        quests.selectedId != id ||
+        !_inspectorOpen) {
+      return;
+    }
+    final revision = _navigationRevision + 1;
+    if (!_questList.openQuestInList(
+      id,
+      scope,
+      isCurrent: () =>
+          mounted &&
+          revision == _navigationRevision &&
+          _area == _Workspace.quests &&
+          _questView.value == QuestView.list &&
+          _settings == null &&
+          !_x22Open &&
+          _windowFocused &&
+          _frameRouteCurrent &&
+          !(_inspectorOpen && _isOverlay),
+    )) {
+      return;
+    }
+    _selectQuestView(QuestView.list);
+    if (_isOverlay) {
+      setState(() {
+        _inspectorOpen = false;
+        _questInspectorOpener = null;
+        _inspectorOpener = null;
+      });
+    }
   }
 
   void _syncQuestMaps() {

@@ -74,12 +74,12 @@
 | quest-tree → The quest menu sets a quest's state by hand | Stale pick after a wipe change | `test/ui/quests/quest_menu_test.dart` | quest-tree: Stale pick after a wipe change | green |
 | quest-tree → The quest menu sets a quest's state by hand | Entries disabled | `test/ui/quests/quest_menu_test.dart` | quest-tree: Entries disabled | green |
 | quest-tree → The quest menu sets a quest's state by hand | Escape returns focus | `test/ui/quests/quest_menu_test.dart` | quest-tree: Escape returns focus | green |
-| quest-list → Inspector opens a quest in its real List group | Destination row is offscreen | `test/ui/shell_quest_list_test.dart` | quest-list: Destination row is offscreen | red |
-| quest-list → Inspector opens a quest in its real List group | Compatible filters and hidden saved map | `test/ui/shell_quest_list_test.dart` | quest-list: Compatible filters and hidden saved map | red |
-| quest-list → Inspector opens a quest in its real List group | Stale or superseded navigation | `test/ui/shell_quest_list_test.dart` | quest-list: Stale or superseded navigation | red |
-| quest-list → Inspector opens a quest in its real List group | Target moves groups before the focus handoff | `test/ui/shell_quest_list_test.dart` | quest-list: Target moves groups before the focus handoff | red |
-| quest-list → Inspector opens a quest in its real List group | Player interrupts a pending reveal | `test/ui/shell_quest_list_test.dart` | quest-list: Player interrupts a pending reveal | red |
-| quest-list → Inspector opens a quest in its real List group | End of a short or grouped list | `test/ui/shell_quest_list_test.dart` | quest-list: End of a short or grouped list | red |
+| quest-list → Inspector opens a quest in its real List group | Destination row is offscreen | `test/ui/shell_quest_list_test.dart` | quest-list: Destination row is offscreen | green |
+| quest-list → Inspector opens a quest in its real List group | Compatible filters and hidden saved map | `test/ui/quests/quest_list_view_test.dart` | quest-list: Compatible filters and hidden saved map | green |
+| quest-list → Inspector opens a quest in its real List group | Stale or superseded navigation | `test/ui/quests/quest_list_view_test.dart` | quest-list: Stale or superseded navigation | green |
+| quest-list → Inspector opens a quest in its real List group | Target moves groups before the focus handoff | `test/ui/quests/quest_list_view_test.dart` | quest-list: Target moves groups before the focus handoff | green |
+| quest-list → Inspector opens a quest in its real List group | Player interrupts a pending reveal | `test/ui/shell_quest_list_test.dart` | quest-list: Destination row is offscreen (width/group/row cases) | green |
+| quest-list → Inspector opens a quest in its real List group | End of a short or grouped list | `test/ui/shell_quest_list_test.dart` | quest-list: Destination row is offscreen (width/group/row cases) | green |
 
 ## 1. Compact chain geometry
 
@@ -98,8 +98,8 @@
 
 ## 4. Open the selected quest in List
 
-- [ ] 4.1 Write failing List and shell tests for actual group, filters individually and together, compatible controls, saved unresolved map, first/last rows, grouped and ungrouped List, docked versus overlay focus, stale mode round trip, newer requests, user interruption and an updated group. Use a catalog-sized group for a long reveal and record work steps, not elapsed time.
-- [ ] 4.2 Implement validated, last-wins navigation through the shared inspector, shell and List session, with exact row focus and cancellation. Carry C3 at its delta requirement and update DESIGN.md X15. Run the mapped List, inspector and shell tests, including existing focus restoration.
+- [x] 4.1 Write failing List and shell tests for actual group, filters individually and together, compatible controls, saved unresolved map, first/last rows, grouped and ungrouped List, docked versus overlay focus, stale mode round trip, newer requests, user interruption and an updated group. Use a catalog-sized group for a long reveal and record work steps, not elapsed time.
+- [x] 4.2 Implement validated, last-wins navigation through the shared inspector, shell and List session, with exact row focus and cancellation. Carry C3 at its delta requirement and update DESIGN.md X15. Run the mapped List, inspector and shell tests, including existing focus restoration.
 
 ## 5. Verify the integrated pane
 

@@ -40,6 +40,91 @@ Future<void> _openListWithMaps(WidgetTester tester, M1Harness h) async {
 }
 
 void main() {
+  for (final (width, grouped, row) in [
+    (960.0, true, 0),
+    (960.0, true, 219),
+    (1920.0, false, 219),
+  ]) {
+    testWidgets(
+      'quest-list: Destination row is offscreen ($width/$grouped/$row)',
+      (tester) async {
+        final h = await pumpM1(tester, size: Size(width, 720));
+        await installQuestCatalog(
+          tester,
+          h,
+          questSnapshot(
+            traders: traders,
+            tasks: [
+              for (var i = 0; i < 220; i++)
+                listQuest(
+                  'row-$i',
+                  name: 'Supply run $i',
+                  trader: 'therapist',
+                  level: 20,
+                ),
+            ],
+          ),
+        );
+        await _tap(tester, 'nav-quests');
+        final list = tester
+            .widget<QuestsScreen>(find.byType(QuestsScreen))
+            .list;
+        list.setGroupByMap(grouped);
+        list.selectTrader((all: false, id: 'mechanic'));
+        list.setKappaOnly(true);
+        await chooseQuestView(tester, QuestView.tree);
+        final q = h.services.questTree;
+        q.chooseQuest('row-$row');
+        await tester.pumpAndSettle();
+        if (width <= 1080) await _tap(tester, 'inspector-toggle');
+        final action = _panel(find.text('Open in List'));
+        expect(action.hitTestable(), findsOneWidget);
+        if (width == 960 && row == 219) {
+          await tester.tap(action);
+          await tester.pump();
+          expect(list.reveal?.questId, 'row-219');
+          await tester.drag(_key('quest-list-scroll'), const Offset(0, -40));
+          await tester.pumpAndSettle();
+          expect(list.reveal, isNull);
+          expect(
+            FocusManager.instance.primaryFocus?.debugLabel,
+            isNot('Quest List row row-219'),
+          );
+          await chooseQuestView(tester, QuestView.tree);
+          await _tap(tester, 'inspector-toggle');
+        }
+        await tester.tap(action);
+        final frames = await tester.pumpAndSettle();
+        expect(frames, lessThan(220));
+        if (row == 219) debugPrint('List reveal at $width px: $frames frames');
+        final target = _key('quest-list-row-row-$row');
+        expect(target.hitTestable(), findsOneWidget);
+        expect(
+          FocusManager.instance.primaryFocus?.debugLabel,
+          'Quest List row row-$row',
+        );
+        expect(list.status.name, 'locked');
+        expect(list.trader.all, isTrue);
+        expect(list.kappaOnly, isFalse);
+        expect(list.groupByMap, grouped);
+        expect(_key('inspector-scrim'), findsNothing);
+        final scroll = tester
+            .state<ScrollableState>(
+              find
+                  .descendant(
+                    of: _key('quest-list-scroll'),
+                    matching: find.byType(Scrollable),
+                  )
+                  .first,
+            )
+            .position;
+        if (row == 219) {
+          expect(scroll.pixels, closeTo(scroll.maxScrollExtent, 4));
+        }
+      },
+    );
+  }
+
   testWidgets('The inspector becomes an overlay', (tester) async {
     final h = await pumpM1(tester, size: const Size(960, 720));
     await installQuestCatalog(
