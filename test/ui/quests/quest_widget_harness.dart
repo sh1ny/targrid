@@ -3,14 +3,12 @@ import 'dart:async';
 import 'package:targrid/application/quest_list_session.dart';
 import 'package:targrid/application/quest_tree_controller.dart';
 import 'package:targrid/data/database.dart';
-import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/local_progress.dart';
 import 'package:targrid/domain/local_progress_store.dart';
 import 'package:targrid/domain/quest_state_aliases.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
 import 'package:targrid/ui/quests/quest_inspector.dart';
 import 'package:targrid/ui/quests/quests_screen.dart';
-import 'package:targrid_progress/targrid_progress.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/gestures.dart'
     show kDoubleTapTimeout, kSecondaryMouseButton;
@@ -21,42 +19,8 @@ import 'package:targrid/application/picture_cache.dart';
 
 import '../../support/quest_test_rig.dart';
 
-final traders = [
-  CatalogTraderLevels(id: 'therapist', name: 'Therapist'),
-  CatalogTraderLevels(id: 'mechanic', name: 'Mechanic'),
-];
-
-final marker = CatalogItem(
-  id: 'marker',
-  name: 'MS2000 marker',
-  shortName: 'MS2000',
-  normalizedName: 'ms2000-marker',
-);
-
-CatalogTask quest(
-  String id, {
-  String? name,
-  String? trader = 'therapist',
-  List<TaskPrerequisite>? prerequisites = const [],
-  List<CatalogItemReward>? start = const [],
-  List<CatalogItemReward>? finish = const [],
-  bool? kappa,
-  bool? lightkeeper,
-}) => CatalogTask(
-  id: id,
-  name: name ?? id,
-  traderId: trader,
-  prerequisites: prerequisites,
-  startItemRewards: start,
-  finishItemRewards: finish,
-  kappaRequired: kappa,
-  lightkeeperRequired: lightkeeper,
-);
-
-TaskPrerequisite needs(
-  String id, [
-  List<TaskStatus>? statuses = const [TaskStatus.complete],
-]) => TaskPrerequisite(taskId: id, statuses: statuses);
+export '../../support/quest_scope_fixture.dart'
+    show marker, needs, quest, traders;
 
 Finder node(String id) => find.byKey(ValueKey('quest-node-$id'));
 

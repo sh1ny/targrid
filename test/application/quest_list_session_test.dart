@@ -112,6 +112,11 @@ void main() {
       expect(list.reveal?.questId, 'available');
       await rig.start(_catalog(GameMode.pve));
       await rig.use(GameMode.pvp);
+      await rig.when(
+        () =>
+            rig.quests.projectionCurrent &&
+            list.plan?.projection.byId['available']?.group == list.status,
+      );
       expect(list.reveal, isNull);
       expect(
         list.openQuestInList('locked', scope, isCurrent: () => true),

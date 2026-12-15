@@ -6,13 +6,12 @@ import 'package:targrid/application/quest_tree_controller.dart';
 import 'package:targrid/domain/local_progress.dart';
 import 'package:targrid/ui/quests/quest_canvas.dart';
 import 'package:targrid/ui/quests/quests_screen.dart';
-import 'package:targrid_progress/targrid_progress.dart';
 
+import '../../support/quest_scope_fixture.dart';
 import '../../support/quest_test_rig.dart';
 import 'quest_widget_harness.dart';
 
 void main() {
-  const reward = [CatalogItemReward(itemId: 'marker', quantity: 1)];
   Finder control(String label) => find.text(label).first;
   Future<void> choose(WidgetTester tester, String label) async {
     await tester.tap(control(label));
@@ -28,38 +27,7 @@ void main() {
     addTearDown(rig.close);
     await tester.runAsync(
       () => rig.start(
-        questSnapshot(
-          traders: traders,
-          items: [marker],
-          tasks: [
-            quest('root', kappa: false),
-            quest(
-              'parent',
-              prerequisites: hasKnownParents ? [needs('root')] : null,
-            ),
-            quest(
-              'target',
-              trader: 'mechanic',
-              kappa: hasKappa,
-              finish: reward,
-              prerequisites: [needs('parent')],
-            ),
-            quest(
-              'next',
-              trader: 'mechanic',
-              kappa: false,
-              prerequisites: [needs('target'), needs('unrelated')],
-            ),
-            quest('unrelated', finish: reward),
-            quest('isolated', kappa: false),
-            quest(
-              'unchecked',
-              trader: 'missing-trader',
-              kappa: false,
-              prerequisites: null,
-            ),
-          ],
-        ),
+        questScopeFixture(hasKappa: hasKappa, hasKnownParents: hasKnownParents),
         attach: true,
       ),
     );
@@ -77,8 +45,6 @@ void main() {
       expect(node(id), findsOneWidget);
     }
     expect(node('unrelated'), findsNothing);
-    expect(rig.quests.nodeDimmed('next'), isFalse);
-    expect(rig.quests.onPath('next'), isFalse);
     expect(
       find.text('An unlock shown here can also need quests outside this view.'),
       findsOneWidget,
@@ -86,7 +52,6 @@ void main() {
     rig.quests.selectQuest('parent');
     await tester.pumpAndSettle();
     expect(node('next'), findsNothing);
-    expect(rig.quests.currentTrader!.id, 'mechanic');
   });
 
   testWidgets('quest-tree: Unknown flags and missing coverage', (tester) async {
@@ -142,8 +107,6 @@ void main() {
     rig.quests.selectQuest('parent');
     await tester.pumpAndSettle();
     await choose(tester, "Open in Therapist's quests");
-    expect(rig.quests.treeScope, QuestTreeScope.wholeTrader);
-    expect(rig.quests.selectedId, 'parent');
     expect(node('parent').hitTestable(), findsOneWidget);
     expect(
       tester.state<QuestsScreenState>(find.byType(QuestsScreen)).graphHasFocus,
@@ -152,13 +115,10 @@ void main() {
   });
 
   testWidgets('quest-tree: A prerequisite list is unknown', (tester) async {
-    final rig = await start(tester, hasKnownParents: false);
+    await start(tester, hasKnownParents: false);
     await choose(tester, 'Kappa path');
     expect(find.text('Some prerequisites are unknown.'), findsOneWidget);
     expect(node('root'), findsNothing);
-    rig.quests.selectQuest('target');
-    await tester.pumpAndSettle();
-    expect(rig.quests.unlockPath!.uncheckedTaskIds, {'parent'});
   });
 
   testWidgets('quest-tree: No valid selection or no known links', (
@@ -190,23 +150,6 @@ void main() {
     );
   });
 
-  testWidgets('quest-tree: Trader pick and return to Around selected', (
-    tester,
-  ) async {
-    final rig = await start(tester);
-    rig.quests.chooseQuest('target');
-    await tester.pumpAndSettle();
-    await choose(tester, 'Around selected');
-    rig.quests.switchTrader('therapist');
-    await tester.pumpAndSettle();
-    expect(rig.quests.treeScope, QuestTreeScope.wholeTrader);
-    expect(rig.quests.selectedId, isNull);
-    expect(rig.quests.nodeDimmed('unrelated'), isFalse);
-    await choose(tester, 'Around selected');
-    expect(rig.quests.selectedId, 'target');
-    expect(rig.quests.currentTrader!.id, 'therapist');
-  });
-
   testWidgets('quest-tree: Hidden and visible matches', (tester) async {
     final rig = await start(tester);
     rig.quests.chooseQuest('target');
@@ -219,8 +162,6 @@ void main() {
       find.text('MS2000 marker rewards in this view: 1 quest'),
       findsOneWidget,
     );
-    expect(rig.quests.matchCount('therapist'), 1);
-    expect(rig.quests.matchCount('mechanic'), 1);
     rig.quests.chooseQuest('isolated');
     await tester.pumpAndSettle();
     await choose(tester, 'Around selected');
@@ -230,7 +171,6 @@ void main() {
       find.text('MS2000 marker rewards in this view: 0 quests'),
       findsOneWidget,
     );
-    expect(rig.quests.scrollRequest, isNull);
   });
 
   testWidgets(
@@ -247,22 +187,16 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
       expect(rig.quests.focusedId, 'isolated');
       final state = tester.state<QuestsScreenState>(find.byType(QuestsScreen));
-      for (final (scope, destination, next) in [
-        (QuestTreeScope.wholeTrader, 'target', QuestTreeScope.wholeTrader),
-        (
-          QuestTreeScope.aroundSelected,
-          'target',
-          QuestTreeScope.aroundSelected,
-        ),
-        (QuestTreeScope.kappaPath, 'target', QuestTreeScope.kappaPath),
-        (QuestTreeScope.kappaPath, 'unrelated', QuestTreeScope.wholeTrader),
+      for (final (scope, destination) in [
+        (QuestTreeScope.wholeTrader, 'target'),
+        (QuestTreeScope.aroundSelected, 'target'),
+        (QuestTreeScope.kappaPath, 'target'),
+        (QuestTreeScope.kappaPath, 'unrelated'),
       ]) {
         rig.quests.chooseTreeScope(scope);
         await tester.pumpAndSettle();
         rig.quests.chooseQuest(destination);
         await tester.pumpAndSettle();
-        expect(rig.quests.treeScope, next);
-        expect(rig.quests.selectedId, destination);
         expect(rig.quests.focusedId, destination);
         expect(node(destination).hitTestable(), findsOneWidget);
         expect(state.graphHasFocus, isTrue);
@@ -272,8 +206,6 @@ void main() {
         await tester.pumpAndSettle();
         rig.quests.openInTrader('parent');
         await tester.pumpAndSettle();
-        expect(rig.quests.treeScope, QuestTreeScope.wholeTrader);
-        expect(rig.quests.selectedId, 'parent');
         expect(node('parent').hitTestable(), findsOneWidget);
         expect(state.graphHasFocus, isTrue);
       }

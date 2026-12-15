@@ -5,6 +5,7 @@ import 'package:targrid/domain/catalog.dart';
 import 'package:targrid_progress/targrid_progress.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/quest_scope_fixture.dart' show questScopeFixture;
 import '../support/quest_test_rig.dart';
 
 final _therapist = CatalogTraderLevels(id: 'therapist', name: 'Therapist');
@@ -60,6 +61,84 @@ void main() {
   late QuestTestRig h;
   setUp(() => h = QuestTestRig());
   tearDown(() => h.close());
+
+  test('quest-tree: Trader pick and return to Around selected', () async {
+    await h.start(questScopeFixture());
+    final q = h.quests;
+    q.chooseQuest('target');
+    q.chooseTreeScope(QuestTreeScope.aroundSelected);
+    q.switchTrader('therapist');
+    expect(q.treeScope, QuestTreeScope.wholeTrader);
+    expect(q.selectedId, isNull);
+    expect(q.focusedId, isNull);
+    expect(q.nodeDimmed('unrelated'), isFalse);
+    q.chooseTreeScope(QuestTreeScope.aroundSelected);
+    expect(q.selectedId, 'target');
+    expect(q.currentTrader!.id, 'therapist');
+  });
+
+  test('quest-tree: Visible unlocks do not get path emphasis', () async {
+    await h.start(questScopeFixture());
+    final q = h.quests;
+    q.chooseQuest('target');
+    q.chooseTreeScope(QuestTreeScope.aroundSelected);
+    expect(q.nodeDimmed('next'), isFalse);
+    expect(q.onPath('next'), isFalse);
+    q.selectQuest('parent');
+    expect(q.currentTrader!.id, 'mechanic');
+  });
+
+  test('quest-tree: Kappa path retains unknown prerequisites', () async {
+    await h.start(questScopeFixture(hasKnownParents: false));
+    final q = h.quests;
+    q.chooseTreeScope(QuestTreeScope.kappaPath);
+    q.selectQuest('target');
+    expect(q.unlockPath!.uncheckedTaskIds, {'parent'});
+  });
+
+  test('quest-tree: Narrowing preserves reward counts and skips hidden scroll targets', () async {
+    await h.start(questScopeFixture());
+    final q = h.quests;
+    q.chooseQuest('target');
+    q.chooseTreeScope(QuestTreeScope.kappaPath);
+    q.chooseReward('marker');
+    expect(q.matchCount('therapist'), 1);
+    expect(q.matchCount('mechanic'), 1);
+    q.chooseQuest('isolated');
+    q.chooseTreeScope(QuestTreeScope.aroundSelected);
+    q.chooseReward('marker');
+    expect(q.scrollRequest, isNull);
+  });
+
+  test(
+    'quest-tree: Explicit jumps select the proper graph scope and node',
+    () async {
+      await h.start(questScopeFixture());
+      final q = h.quests;
+      for (final (scope, destination, next) in [
+        (QuestTreeScope.wholeTrader, 'target', QuestTreeScope.wholeTrader),
+        (
+          QuestTreeScope.aroundSelected,
+          'target',
+          QuestTreeScope.aroundSelected,
+        ),
+        (QuestTreeScope.kappaPath, 'target', QuestTreeScope.kappaPath),
+        (QuestTreeScope.kappaPath, 'unrelated', QuestTreeScope.wholeTrader),
+      ]) {
+        q.chooseTreeScope(scope);
+        q.chooseQuest(destination);
+        expect(q.treeScope, next);
+        expect(q.selectedId, destination);
+        expect(q.focusedId, destination);
+      }
+      for (final scope in QuestTreeScope.values) {
+        q.chooseTreeScope(scope);
+        q.openInTrader('parent');
+        expect(q.treeScope, QuestTreeScope.wholeTrader);
+        expect(q.selectedId, 'parent');
+      }
+    },
+  );
 
   test('quest-tree: Default trader on first show', () async {
     await h.start(_mixed());
