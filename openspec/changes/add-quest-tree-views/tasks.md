@@ -21,8 +21,8 @@
 | quest-tree → Tree zoom uses bounded manual steps | Graph fits below the manual minimum | `test/ui/quests/quest_tree_zoom_test.dart` | quest-tree: Graph fits below the manual minimum | red |
 | quest-tree → Tree zoom uses bounded manual steps | Manual step reaches a bound | `test/ui/quests/quest_tree_zoom_test.dart` | quest-tree: Manual step reaches a bound | red |
 | quest-tree → Tree zoom uses bounded manual steps | Switching views or resizing while fitted | `test/ui/quests/quest_tree_zoom_test.dart` | quest-tree: Switching views or resizing while fitted | red |
-| quest-tree → Chains start without empty rows | Alignment moves every first slot down | `test/ui/quests/quest_tree_layout_test.dart` | quest-tree: Alignment moves every first slot down | red |
-| quest-tree → Chains start without empty rows | Link crosses an empty slot | `test/ui/quests/quest_tree_layout_test.dart` | quest-tree: Link crosses an empty slot | red |
+| quest-tree → Chains start without empty rows | Alignment moves every first slot down | `test/ui/quests/quest_tree_layout_test.dart` | quest-tree: Alignment moves every first slot down | green |
+| quest-tree → Chains start without empty rows | Link crosses an empty slot | `test/ui/quests/quest_tree_layout_test.dart` | quest-tree: Link crosses an empty slot | green |
 | quest-tree → Reward search distinguishes drawing from match totals | Hidden and visible matches | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Hidden and visible matches | red |
 | quest-tree → Reward search distinguishes drawing from match totals | No drawn match | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: No drawn match | red |
 | quest-tree → Quests area shows one trader's quests | Singular quest counts | `test/ui/quests/quest_tree_evidence_test.dart` | Tree uses a singular count for a one-quest trader | green |
@@ -83,8 +83,8 @@
 
 ## 1. Compact chain geometry
 
-- [ ] 1.1 Add a regression with a parent and three children; run the layout test and observe a leading empty row before touching production code. Include a chain with a pass-through slot and a following section.
-- [ ] 1.2 Trim the minimum occupied slot row across each component before placing nodes and routes. Run the layout tests, including ordering, overlaps, pass-through slots and both budget fallbacks.
+- [x] 1.1 Add a regression with a parent and three children; run the layout test and observe a leading empty row before touching production code. Include a chain with a pass-through slot and a following section.
+- [x] 1.2 Trim the minimum occupied slot row across each component before placing nodes and routes. Run the layout tests, including ordering, overlaps, pass-through slots and both budget fallbacks.
 
 ## 2. Draw the three scopes with existing Tree behavior
 
