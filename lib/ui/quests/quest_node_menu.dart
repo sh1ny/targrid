@@ -132,7 +132,11 @@ class QuestNodeMenuState extends State<QuestNodeMenu> {
   }
 
   void _closed() {
-    if (_opened != null) setState(() => _opened = null);
+    if (_opened == null) return;
+    setState(() => _opened = null);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _opened == null) _q.releaseTreeMenuAnchor();
+    });
   }
 
   VoidCallback _pick(_OpenQuestMenu opened, VoidCallback action) => () {
@@ -176,7 +180,7 @@ class QuestNodeMenuState extends State<QuestNodeMenu> {
     final id = opened.id;
     final quest = q.task(id)!;
     final owner = q.owningTrader(quest);
-    final trader = opened.view.isExternal(id) ? owner : null;
+    final trader = q.showsNodeTrader(id) ? owner : null;
     final details = q.questState(id)!;
     final state = details.state;
     final disabled = details.editDisabledReason;
@@ -328,7 +332,7 @@ class QuestNodeMenuState extends State<QuestNodeMenu> {
           requestFocusOnHover: false,
           closeOnActivate: false,
           style: editStyle,
-          onPressed: _pick(opened, () => q.openQuest(id)),
+          onPressed: _pick(opened, () => q.openInTrader(id)),
           child: Text("Open in ${trader.name}'s quests"),
         ),
       MenuItemButton(

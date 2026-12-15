@@ -4,18 +4,18 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| quest-tree → Tree offers three graph views | Focused graph | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Focused graph | red |
-| quest-tree → Tree offers three graph views | No valid selection or no known links | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: No valid selection or no known links | red |
-| quest-tree → Tree offers three graph views | Opening a menu in Around selected | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Opening a menu in Around selected | red |
-| quest-tree → Tree offers three graph views | Visible unlocks | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Visible unlocks | red |
-| quest-tree → Tree offers three graph views | Narrowed graph movement and jumps | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Narrowed graph movement and jumps | red |
-| quest-tree → Tree offers three graph views | Explicit search jump keeps a useful narrowed view | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Explicit search jump keeps a useful narrowed view | red |
-| quest-tree → Tree offers three graph views | Trader pick and return to Around selected | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Trader pick and return to Around selected | red |
-| quest-tree → Narrowed Tree views identify each quest's trader | Trader unknown in a narrowed view | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Trader unknown in a narrowed view | red |
-| quest-tree → Narrowed Tree views identify each quest's trader | Owning trader jump from Kappa path | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Owning trader jump from Kappa path | red |
-| quest-tree → Kappa path shows catalog evidence without guessing | Known path | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Known path | red |
-| quest-tree → Kappa path shows catalog evidence without guessing | Unknown flags and missing coverage | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Unknown flags and missing coverage | red |
-| quest-tree → Kappa path shows catalog evidence without guessing | A prerequisite list is unknown | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: A prerequisite list is unknown | red |
+| quest-tree → Tree offers three graph views | Focused graph | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Focused graph | green |
+| quest-tree → Tree offers three graph views | No valid selection or no known links | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: No valid selection or no known links | green |
+| quest-tree → Tree offers three graph views | Opening a menu in Around selected | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Opening a menu in Around selected | green |
+| quest-tree → Tree offers three graph views | Visible unlocks | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Focused graph | green |
+| quest-tree → Tree offers three graph views | Narrowed graph movement and jumps | `test/ui/quests/quest_tree_views_test.dart` | Explicit jumps from each graph view focus their node | green |
+| quest-tree → Tree offers three graph views | Explicit search jump keeps a useful narrowed view | `test/ui/quests/quest_tree_views_test.dart` | Explicit jumps from each graph view focus their node | green |
+| quest-tree → Tree offers three graph views | Trader pick and return to Around selected | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Trader pick and return to Around selected | green |
+| quest-tree → Narrowed Tree views identify each quest's trader | Trader unknown in a narrowed view | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: No valid selection or no known links | green |
+| quest-tree → Narrowed Tree views identify each quest's trader | Owning trader jump from Kappa path | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Owning trader jump from Kappa path | green |
+| quest-tree → Kappa path shows catalog evidence without guessing | Known path | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Unknown flags and missing coverage | green |
+| quest-tree → Kappa path shows catalog evidence without guessing | Unknown flags and missing coverage | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Unknown flags and missing coverage | green |
+| quest-tree → Kappa path shows catalog evidence without guessing | A prerequisite list is unknown | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: A prerequisite list is unknown | green |
 | quest-tree → Tree zoom uses the drawn geometry | Zoomed graph | `test/ui/quests/quest_tree_zoom_test.dart` | quest-tree: Zoomed graph | red |
 | quest-tree → Tree zoom uses the drawn geometry | Bounds and layout | `test/ui/quests/quest_tree_zoom_test.dart` | quest-tree: Bounds and layout | red |
 | quest-tree → Tree zoom uses bounded manual steps | Graph fits below the manual minimum | `test/ui/quests/quest_tree_zoom_test.dart` | quest-tree: Graph fits below the manual minimum | red |
@@ -23,8 +23,8 @@
 | quest-tree → Tree zoom uses bounded manual steps | Switching views or resizing while fitted | `test/ui/quests/quest_tree_zoom_test.dart` | quest-tree: Switching views or resizing while fitted | red |
 | quest-tree → Chains start without empty rows | Alignment moves every first slot down | `test/ui/quests/quest_tree_layout_test.dart` | quest-tree: Alignment moves every first slot down | green |
 | quest-tree → Chains start without empty rows | Link crosses an empty slot | `test/ui/quests/quest_tree_layout_test.dart` | quest-tree: Link crosses an empty slot | green |
-| quest-tree → Reward search distinguishes drawing from match totals | Hidden and visible matches | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Hidden and visible matches | red |
-| quest-tree → Reward search distinguishes drawing from match totals | No drawn match | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: No drawn match | red |
+| quest-tree → Reward search distinguishes drawing from match totals | Hidden and visible matches | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Hidden and visible matches | green |
+| quest-tree → Reward search distinguishes drawing from match totals | No drawn match | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Hidden and visible matches | green |
 | quest-tree → Quests area shows one trader's quests | Singular quest counts | `test/ui/quests/quest_tree_evidence_test.dart` | Tree uses a singular count for a one-quest trader | green |
 | quest-tree → Quests area shows one trader's quests | Default trader on first show | `test/application/quest_tree_controller_test.dart` | quest-tree: Default trader on first show | green |
 | quest-tree → Quests area shows one trader's quests | Switching trader keeps the area | `test/ui/quests/quests_screen_test.dart` | quest-tree: Switching trader keeps the area | green |
@@ -37,7 +37,7 @@
 | quest-tree → Oversized chains fall back to a grid | Sparse long chain | `test/ui/quests/quest_tree_layout_test.dart` | quest-tree: Sparse long chain | green |
 | quest-tree → Oversized chains fall back to a grid | Dense two-column view | `test/ui/quests/quest_tree_layout_test.dart` | quest-tree: Dense two-column view | green |
 | quest-tree → Prerequisites from other traders appear in place | Cross-trader prerequisite | `test/ui/quests/quests_screen_test.dart` | quest-tree: Cross-trader prerequisite | green |
-| quest-tree → Prerequisites from other traders appear in place | Opening the owning trader | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Opening the owning trader | red |
+| quest-tree → Prerequisites from other traders appear in place | Opening the owning trader | `test/ui/quests/quests_screen_test.dart` | quest-tree: Opening the owning trader | green |
 | quest-tree → Prerequisites from other traders appear in place | Owning trader not in the catalog | `test/ui/quests/quests_screen_test.dart` | quest-tree: Owning trader not in the catalog | green |
 | quest-tree → Selecting a quest traces its unlock path | Path highlight | `test/ui/quests/quests_screen_test.dart` | quest-tree: Path highlight | green |
 | quest-tree → Selecting a quest traces its unlock path | Locked and failed path nodes | `test/ui/quests/quest_tree_evidence_test.dart` | Tree states and selected path | green |
@@ -45,8 +45,8 @@
 | quest-tree → Selecting a quest traces its unlock path | Unknown prerequisites on the path | `test/ui/quests/quest_inspector_test.dart` | quest-tree: Unknown prerequisites on the path | green |
 | quest-tree → Selecting a quest traces its unlock path | An unlock path has no recorded state for a quest | `test/ui/quests/quest_tree_evidence_test.dart` | Tree states and selected path | green |
 | quest-tree → Selecting a quest traces its unlock path | Clearing the selection | `test/ui/quests/quests_screen_test.dart` | quest-tree: Clearing the selection | green |
-| quest-tree → Selecting a quest traces its unlock path | Selected quest leaves the data | `test/application/quest_tree_controller_test.dart` | quest-tree: Selected quest leaves the data | red |
-| quest-tree → Search finds quests and reward items | Quest result in another trader | `test/ui/quests/quest_tree_views_test.dart` | quest-tree: Quest result in another trader | red |
+| quest-tree → Selecting a quest traces its unlock path | Selected quest leaves the data | `test/application/quest_tree_controller_test.dart` | quest-tree: Selected quest leaves the data | green |
+| quest-tree → Search finds quests and reward items | Quest result in another trader | `test/ui/quests/quest_tree_views_test.dart` | Explicit jumps from each graph view focus their node | green |
 | quest-tree → Search finds quests and reward items | Item result | `test/application/quest_tree_controller_test.dart` | quest-tree: Item result | green |
 | quest-tree → Search finds quests and reward items | No match | `test/application/quest_tree_controller_test.dart` | quest-tree: No match | green |
 | quest-tree → Search finds quests and reward items | Item that no quest rewards | `test/application/quest_tree_controller_test.dart` | quest-tree: Item that no quest rewards | green |
@@ -88,8 +88,8 @@
 
 ## 2. Draw the three scopes with existing Tree behavior
 
-- [ ] 2.1 Write failing Tree view and controller tests for membership, isolated and unknown-prerequisite states, Kappa false/unknown and omitted count, cross-trader labels, Done visibility and unchanged Progress totals. Test reward counts and reveal, arrow bounds, both menu inputs, remembered center and each explicit jump from each view.
-- [ ] 2.2 Implement D1–D4 and D7 using the existing graph, projection, geometry and inspector. Carry C1 and C2 at their delta requirements; update DESIGN.md X15 for the view control and labels. Rerun mapped controller, geometry, inspector, menu, keyboard and Progress tests. Verify hidden input churn prepares no geometry.
+- [x] 2.1 Write failing Tree view and controller tests for membership, isolated and unknown-prerequisite states, Kappa false/unknown and omitted count, cross-trader labels, Done visibility and unchanged Progress totals. Test reward counts and reveal, arrow bounds, both menu inputs, remembered center and each explicit jump from each view.
+- [x] 2.2 Implement D1–D4 and D7 using the existing graph, projection, geometry and inspector. Carry C1 and C2 at their delta requirements; update DESIGN.md X15 for the view control and labels. Rerun mapped controller, geometry, inspector, menu, keyboard and Progress tests. Verify hidden input churn prepares no geometry.
 
 ## 3. Zoom and fit the active geometry
 

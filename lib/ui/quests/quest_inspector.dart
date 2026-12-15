@@ -30,7 +30,11 @@ class QuestInspector extends StatelessWidget {
     required this.onOpenQuest,
     required this.onOpenMap,
     this.pictures,
+    this.onOpenOwningTrader,
   });
+
+  /// Opens Whole trader for an inspector quest when supplied by the shell.
+  final ValueChanged<String>? onOpenOwningTrader;
 
   /// The source of List selection and the shared quest state.
   final QuestListSession session;
@@ -145,11 +149,13 @@ class QuestInspector extends StatelessWidget {
           'and standing ${next.uncheckedStanding?.toStringAsFixed(2) ?? 'unknown'} (unchecked).',
         ),
       if (forList && path != null ||
-          !forList && trader != null && q.view!.isExternal(task.id))
+          !forList && trader != null && q.showsNodeTrader(task.id))
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton(
-            onPressed: () => onOpenQuest(task.id),
+            onPressed: () => (forList
+                ? onOpenQuest
+                : onOpenOwningTrader ?? q.openInTrader)(task.id),
             child: Text(
               forList ? 'Open in Tree' : "Open in ${trader!.name}'s quests",
             ),
@@ -160,7 +166,14 @@ class QuestInspector extends StatelessWidget {
         spacing: 6,
         runSpacing: 4,
         children: [
-          _Flag('Kappa', state.kappa),
+          _Flag(
+            'Kappa',
+            state.kappa,
+            kappaPath:
+                !forList &&
+                view.value == QuestView.tree &&
+                q.treeScope == QuestTreeScope.kappaPath,
+          ),
           _Flag('Lightkeeper', state.lightkeeper),
           if (map != null)
             OutlinedButton(
@@ -657,18 +670,20 @@ class _Phase extends StatelessWidget {
 }
 
 class _Flag extends StatelessWidget {
-  const _Flag(this.name, this.membership);
+  const _Flag(this.name, this.membership, {this.kappaPath = false});
 
   final String name;
   final QuestGoalMembership membership;
+  final bool kappaPath;
 
   @override
   Widget build(BuildContext context) {
     final color = context.ember;
     final description = switch (membership) {
       QuestGoalMembership.required => 'required',
-      QuestGoalMembership.notRequired => 'not required',
-      QuestGoalMembership.unchecked => 'not checked',
+      QuestGoalMembership.notRequired =>
+        kappaPath ? 'not itself marked for Kappa' : 'not required',
+      QuestGoalMembership.unchecked => kappaPath ? 'Unknown' : 'not checked',
     };
     return CustomPaint(
       painter: QuestBorder(
