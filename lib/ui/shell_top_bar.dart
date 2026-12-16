@@ -292,9 +292,12 @@ class _GameModeChip extends StatelessWidget {
       child: PopupMenuButton<GameMode>(
         key: const Key('top-game-mode'),
         position: PopupMenuPosition.under,
-        tooltip: services.mapSession.state.modeFromLog
-            ? 'Mode from game log. Choose a different mode.'
-            : 'Choose a mode until the game reports its mode again.',
+        tooltip: switch ((services.mapSession.state.modeFromLog, mode)) {
+          (true, _) => 'Mode from game log. Choose a different mode.',
+          (false, GameMode.unknown) =>
+            'No mode reported or chosen. Choose a mode.',
+          (false, _) => 'Mode chosen by you. It stays until the game reports its mode again.',
+        },
         onSelected: services.mapSession.chooseMode,
         itemBuilder: (context) => [
           EmberPopupMenuItem(
