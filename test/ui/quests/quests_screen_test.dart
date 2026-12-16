@@ -271,8 +271,35 @@ void main() {
   testWidgets('quest loading uses still rows at the target height', (
     tester,
   ) async {
+    await tester.runAsync(loadRealFonts);
     final h = _rig();
-    await _start(tester, h, _graph());
+    await _start(
+      tester,
+      h,
+      _graph(
+        roster: [
+          CatalogTraderLevels(
+            id: 'therapist',
+            name: 'Therapist',
+            levels: [1, 2],
+          ),
+          traders.last,
+        ],
+      ),
+    );
+    await pumpQuests(tester, h.quests);
+    final nodeHeight = tester.getSize(node('quality')).height;
+    await chooseQuestView(tester, QuestView.progress);
+    final loyalty = find.byKey(
+      const ValueKey('quest-progress-trader-therapist'),
+    );
+    final scroll = find.descendant(
+      of: find.byKey(const ValueKey('quest-progress-scroll')),
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(loyalty, 120, scrollable: scroll);
+    final loyaltyHeight = tester.getSize(loyalty).height;
+
     late Completer<CatalogSnapshot?> release;
     late Future<void> swap;
     await tester.runAsync(() async {
@@ -286,6 +313,10 @@ void main() {
       expect(find.text('Loading quest data'), findsOneWidget);
       final placeholder = find.byType(EmberLoadingState);
       expect(placeholder, findsOneWidget);
+      final firstRow = find
+          .descendant(of: placeholder, matching: find.byType(Row))
+          .first;
+      expect(tester.getSize(firstRow).height, nodeHeight);
       final before = tester.getSize(placeholder);
       await tester.pump(const Duration(seconds: 1));
       expect(tester.getSize(placeholder), before);
@@ -296,6 +327,8 @@ void main() {
       final listBounds = tester.getSize(placeholder);
       await tester.pump(const Duration(seconds: 1));
       expect(tester.getSize(placeholder), listBounds);
+      await chooseQuestView(tester, QuestView.progress);
+      expect(tester.getSize(firstRow).height, loyaltyHeight);
     } finally {
       await tester.runAsync(() async {
         release.complete(null);

@@ -24,6 +24,7 @@ import '../application/support/gated_database.dart';
 import '../fixtures/m1/catalog/fixture.dart';
 import '../support/map_widget_harness.dart';
 import '../support/pump_async.dart';
+import '../support/real_fonts.dart';
 import '../support/rendered_text_style.dart';
 
 const _manifestPath = 'assets/map_markers/manifest.json';
@@ -1163,6 +1164,7 @@ void main() {
   testWidgets('All trader filters have no trader badge; named chips do', (
     tester,
   ) async {
+    await tester.runAsync(loadRealFonts);
     await _pump(tester, extra: [_quest('q-prapor', 'Prapor')]);
     Finder badgeIn(String key) => find.descendant(
       of: find.byKey(ValueKey(key)),
@@ -1170,6 +1172,14 @@ void main() {
     );
     expect(badgeIn('trader-chip-all'), findsNothing);
     expect(badgeIn('trader-chip-Prapor'), findsOneWidget);
+    expect(
+      tester.getSize(badgeIn('trader-chip-Prapor')),
+      const Size.square(18),
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('trader-chip-Prapor'))).height,
+      24,
+    );
   });
 
   testWidgets('ambiguous trader filter names never bind to a portrait', (

@@ -18,11 +18,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:targrid/ui/trader_badge.dart';
+
 import '../support/fake_item_icon_cache.dart';
 import '../support/m1_harness.dart';
 import '../support/m1_widget_harness.dart';
 import '../support/quest_shell_fixture.dart';
 import '../support/quest_test_rig.dart';
+import '../support/real_fonts.dart';
 import 'quests/quest_widget_harness.dart';
 
 Finder _key(String name) => find.byKey(ValueKey(name));
@@ -318,6 +321,7 @@ void main() {
   testWidgets(
     'portraits appear in the Quests toolbar and selected quest inspector',
     (tester) async {
+      await tester.runAsync(loadRealFonts);
       final cache = FakeItemIconCache();
       final h = await pumpM1(tester, size: _wide, itemIcons: cache);
       const link = 'https://assets.tarkov.dev/therapist.png';
@@ -379,6 +383,12 @@ void main() {
         findsOneWidget,
       );
       await checkPortrait(chip);
+      final badge = find.descendant(
+        of: chip,
+        matching: find.byType(TraderBadge),
+      );
+      expect(tester.getSize(badge), const Size.square(20));
+      expect(tester.getSize(_key('quest-trader-picker')).height, 28);
 
       await clickNode(tester, node('q'));
       await tester.pumpAndSettle();

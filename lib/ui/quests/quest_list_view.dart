@@ -574,6 +574,7 @@ class _TraderRoster extends StatelessWidget {
           child: EmberChip.popup(
             label: _name(session.trader),
             leading: _badge(session.trader, pictures, size: 18),
+            selected: !session.trader.all,
             disclosure: true,
           ),
         ),

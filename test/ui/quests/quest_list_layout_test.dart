@@ -1,4 +1,5 @@
 import 'package:targrid/ui/ember/ember_compact_controls.dart';
+import 'package:targrid/ui/trader_badge.dart';
 
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
@@ -156,6 +157,17 @@ void main() {
           expect(find.text('Therapist'), findsWidgets);
           await tester.tap(find.text('Therapist').hitTestable().last);
           await tester.pumpAndSettle();
+          final badge = find.descendant(
+            of: picker,
+            matching: find.byType(TraderBadge),
+          );
+          expect(tester.getSize(badge), const Size.square(18));
+          expect(tester.getSize(picker).height, 24);
+          final chip = find.descendant(
+            of: picker,
+            matching: find.byType(EmberChip),
+          );
+          expect(tester.widget<EmberChip>(chip).selected, isTrue);
         }
         await tester.tap(_key('quest-list-status-locked'));
         await tester.pumpAndSettle();
