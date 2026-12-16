@@ -86,9 +86,9 @@
 
 ## 1. Rebuild and check UI icons
 
-- [ ] 1.1 Verify A1: extract standalone sources from the archived sprite and compare a pinned compile of the existing glyphs with the bundled bytes. If geometry cannot be reproduced, stop and apply the drift rule before replacing any asset.
-- [ ] 1.2 Write failing icon tests for stale, missing and additional glyphs and read-only success. Implement the compile and check tools, enum coverage and source layout; run the icon tests and the byte check. Carry C5.
-- [ ] 1.3 Write gate-order and tagged-release tests before wiring CI. Keep the historical skip inside the unconditionally entered step, test current/legacy/partial trees, and document the contributor check and rebuild commands. Run the workflow tests. Commit this group before quest view edits.
+- [x] 1.1 Verify A1: extract standalone sources from the archived sprite and compare a pinned compile of the existing glyphs with the bundled bytes. If geometry cannot be reproduced, stop and apply the drift rule before replacing any asset.
+- [x] 1.2 Write failing icon tests for stale, missing and additional glyphs and read-only success. Implement the compile and check tools, enum coverage and source layout; run the icon tests and the byte check. Carry C5.
+- [x] 1.3 Write gate-order and tagged-release tests before wiring CI. Keep the historical skip inside the unconditionally entered step, test current/legacy/partial trees, and document the contributor check and rebuild commands. Run the workflow tests. Commit this group before quest view edits.
 
 ## 2. List and its loading rows
 

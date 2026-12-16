@@ -1,37 +1,10 @@
 import 'package:flutter/widgets.dart';
 import 'package:vector_graphics/vector_graphics.dart';
 
+import 'ember_glyph.dart';
 import 'theme_access.dart';
 
-/// The line glyphs drawn for Targrid's controls, separate from map markers.
-enum EmberGlyph {
-  map,
-  scanner,
-  market,
-  quests,
-  hideout,
-  loadout,
-  stats,
-  folder,
-  news,
-  settings,
-  search,
-  clock,
-  check,
-  panel,
-  list,
-  tree,
-  star,
-  sort,
-  down,
-  plus,
-  minus,
-  fit,
-  info,
-  warning,
-  error,
-  wifioff,
-}
+export 'ember_glyph.dart';
 
 /// Paints a decorative Targrid glyph in the surrounding control's ink.
 class EmberIcon extends StatelessWidget {
