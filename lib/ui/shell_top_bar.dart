@@ -196,58 +196,65 @@ class _ShellTopBar extends StatelessWidget {
       else
         cell(_heading(context, area), width: metrics.area(area)),
       cell(
-        compactSearch
-            ? IconButton(
-                key: const Key('top-search-opener'),
-                focusNode: searchOpener,
-                tooltip: 'Search (Ctrl K)',
-                onPressed: onSearch,
-                style: IconButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  minimumSize: Size.zero,
-                ),
-                icon: const EmberIcon(EmberGlyph.search, size: 14),
-              )
-            : SizedBox(
-                height: metrics.searchHeight,
-                width: searchWidth,
-                child: Tooltip(
-                  message: 'Search (Ctrl K)',
-                  child: OutlinedButton(
-                    key: const Key('top-search-opener'),
-                    focusNode: searchOpener,
-                    onPressed: onSearch,
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: context.ember.raised,
-                      foregroundColor: context.ember.inkSecondary,
-                      side: BorderSide(color: context.ember.hairlineStrong),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(EmberRadius.m),
+        Tooltip(
+          message: 'Search (Ctrl K)',
+          excludeFromSemantics: true,
+          child: MergeSemantics(
+            child: Semantics(
+              label: 'Search',
+              child: compactSearch
+                  ? IconButton(
+                      key: const Key('top-search-opener'),
+                      focusNode: searchOpener,
+                      onPressed: onSearch,
+                      style: IconButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: Size.zero,
                       ),
-                    ),
-                    child: Row(
-                      spacing: 8,
-                      children: [
-                        EmberIcon(
-                          EmberGlyph.search,
-                          size: 14,
-                          color: context.ember.inkSecondary,
-                        ),
-                        Expanded(
-                          child: Text(
-                            searchWidth >= metrics.fullSearch
-                                ? _fullSearch
-                                : 'Search',
-                            overflow: TextOverflow.ellipsis,
+                      icon: const EmberIcon(EmberGlyph.search, size: 14),
+                    )
+                  : SizedBox(
+                      height: metrics.searchHeight,
+                      width: searchWidth,
+                      child: OutlinedButton(
+                        key: const Key('top-search-opener'),
+                        focusNode: searchOpener,
+                        onPressed: onSearch,
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: context.ember.raised,
+                          foregroundColor: context.ember.inkSecondary,
+                          side: BorderSide(color: context.ember.hairlineStrong),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(EmberRadius.m),
                           ),
                         ),
-                        const KeyCap('Ctrl K'),
-                      ],
+                        child: ExcludeSemantics(
+                          child: Row(
+                            spacing: 8,
+                            children: [
+                              EmberIcon(
+                                EmberGlyph.search,
+                                size: 14,
+                                color: context.ember.inkSecondary,
+                              ),
+                              Expanded(
+                                child: Text(
+                                  searchWidth >= metrics.fullSearch
+                                      ? _fullSearch
+                                      : 'Search',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const KeyCap('Ctrl K'),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ),
+            ),
+          ),
+        ),
         width: searchWidth,
       ),
     ];

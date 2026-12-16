@@ -43,6 +43,10 @@ void main() {
       find.text('Search items, quests, maps and commands'),
       findsOneWidget,
     );
+    expect(
+      tester.getSemantics(key('top-search-opener')),
+      isSemantics(label: 'Search', isButton: true),
+    );
     final inspector = tester.widget<OutlinedButton>(key('inspector-toggle'));
     expect(
       inspector.style!.backgroundColor?.resolve({}),
@@ -279,6 +283,16 @@ void main() {
     await tester.tap(key('nav-quests'));
     await tester.pumpAndSettle();
     final top = key('shell-top-bar');
+    final search = key('top-search-opener');
+    expect(tester.widget(search), isA<OutlinedButton>());
+    expect(
+      find.descendant(of: search, matching: find.text('Search')),
+      findsOneWidget,
+    );
+    expect(
+      tester.getSemantics(search),
+      isSemantics(label: 'Search', isButton: true),
+    );
     final tree = find.descendant(of: top, matching: key('quest-view-tree'));
     final progress = find.descendant(
       of: top,
@@ -678,7 +692,15 @@ void main() {
       }
       if (width == 640) {
         final search = key('top-search-opener');
-        expect(tester.widget<IconButton>(search).tooltip, 'Search (Ctrl K)');
+        expect(tester.widget(search), isA<IconButton>());
+        final tooltip = find
+            .ancestor(of: search, matching: find.byType(Tooltip))
+            .first;
+        expect(tester.widget<Tooltip>(tooltip).message, 'Search (Ctrl K)');
+        expect(
+          tester.getSemantics(search),
+          isSemantics(label: 'Search', isButton: true),
+        );
         await tester.tap(search);
         await tester.pumpAndSettle();
         expect(key('palette-query').hitTestable(), findsOneWidget);

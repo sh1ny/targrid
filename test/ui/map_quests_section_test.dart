@@ -328,6 +328,40 @@ bool _done(WidgetTester tester, String task, String id) => find
 
 void main() {
   testWidgets(
+    'a Map quest skeleton reserves the height of a one-objective block',
+    (tester) async {
+      final rig = _Rig()..start('alpha');
+      const objectives = {
+        'alpha': {'visit'},
+      };
+      await _pump(tester, rig, objectivesByTask: objectives);
+      final loaded = tester
+          .getSize(find.byKey(const ValueKey('quest-task-alpha')))
+          .height;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: blackgridTheme(Brightness.dark),
+          home: Scaffold(
+            body: QuestsSection(
+              controller: rig.controller,
+              objectivesByTask: objectives,
+              inventory: QuestMapInventory.loading,
+            ),
+          ),
+        ),
+      );
+      final rows = find
+          .ancestor(
+            of: find.text('Loading map data…'),
+            matching: find.byType(Column),
+          )
+          .first;
+      final row = find.descendant(of: rows, matching: find.byType(Row)).first;
+      expect(tester.getSize(row).height, loaded);
+    },
+  );
+
+  testWidgets(
     'the Map checklist names the Started state and requests its trader portrait',
     (tester) async {
       final rig = _Rig()..start('alpha');

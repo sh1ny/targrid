@@ -5,7 +5,7 @@
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
 | Frame and compact controls use Targrid line icons | Icons and labels agree | `test/ui/app_frame_test.dart` | approved rail and labelled tools fit the first compact width | green |
-| Frame and compact controls use Targrid line icons | An icon replaces a full search label | `test/ui/app_frame_test.dart` | header retains usable actions at 640.0 and 1.0 (icon-only Search tooltip, button action and Ctrl+K) | green |
+| Frame and compact controls use Targrid line icons | An icon replaces a full search label | `test/ui/app_frame_test.dart` | Search has the same accessible name at 1920, 960 and 640 px; the icon-only form preserves its tooltip, click action and Ctrl+K | green |
 | Interface text does not inherit extra tracking | Control text is not spread out | `test/ui/ember_theme_test.dart` | interface roles do not inherit letter spacing | green |
 | Interface text does not inherit extra tracking | Intentional tracking is not cleared | `test/ui/app_frame_test.dart` and `test/ui/ember_theme_test.dart` | wide frame fits real-font labels and shows Inspector pressed; body text uses Geist and title roles use Literata | green |
 | Quests and Map use the workspace edges | Wide docked workspace | `test/ui/app_frame_test.dart` | workspace edges at 1920 px | green |
@@ -19,6 +19,7 @@
 | Loading rows do not animate | Refresh with usable rows | `test/ui/quests/quests_screen_test.dart` | usable List rows remain during refresh | green |
 | Error and offline banners stay inline | An offline refresh keeps content | `test/ui/ember/view_states_test.dart` and `test/ui/settings_data_state_test.dart` | offline banner preserves content and shows one compact action | green |
 | Error and offline banners stay inline | No usable data after a non-connection failure | `test/ui/ember/view_states_test.dart` | error banner wraps at enlarged text and keeps action reachable | green |
+| Loading rows do not animate | Map checklist waits for usable rows | `test/ui/map_quests_section_test.dart` | a Map quest skeleton reserves the height of a one-objective block | green |
 
 ## 1. Frame and glyphs
 

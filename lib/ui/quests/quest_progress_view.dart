@@ -643,7 +643,7 @@ class _LoyaltyHeading extends StatelessWidget {
     return DecoratedBox(
       key: const ValueKey('quest-progress-trader-heading'),
       decoration: BoxDecoration(
-        color: colors.panel,
+        color: colors.canvas,
         border: Border(bottom: BorderSide(color: colors.hairline)),
       ),
       child: Padding(
@@ -748,7 +748,7 @@ class _LoyaltyState extends State<_Loyalty> {
       onExit: (_) => setState(() => _hovered = false),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: _hovered ? colors.hover : colors.panel,
+          color: _hovered ? colors.hover : colors.canvas,
           border: Border(bottom: BorderSide(color: colors.hairline)),
         ),
         child: Padding(
