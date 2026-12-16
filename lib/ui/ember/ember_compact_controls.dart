@@ -210,6 +210,7 @@ class EmberPillSelect<T> extends StatelessWidget {
             value: (choice: item.value),
             enabled: item.enabled,
             selected: i == index,
+            focusOnOpen: i == index,
             child: Row(
               spacing: 6,
               children: [

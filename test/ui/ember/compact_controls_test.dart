@@ -61,6 +61,40 @@ void main() {
     );
   });
 
+  for (final (current, next) in [('F', 'G'), ('Page Down', 'Page Down')]) {
+    testWidgets('arrow navigation starts at the current choice ($current)', (
+      tester,
+    ) async {
+      final choices = <String?>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: blackgridTheme(Brightness.dark),
+          home: Scaffold(
+            body: Center(
+              child: EmberPillSelect<String>(
+                tooltip: 'Choose a key',
+                value: current,
+                onChanged: choices.add,
+                items: [
+                  for (final key in ['A', 'F', 'G', 'Page Down'])
+                    DropdownMenuItem(value: key, child: Text(key)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(choices, [next]);
+    });
+  }
+
   testWidgets(
     'pill picker distinguishes dismissal from choosing a null value',
     (tester) async {

@@ -11,6 +11,7 @@ class EmberPopupMenuItem<T> extends PopupMenuItem<T> {
     super.enabled,
     super.child,
     this.selected,
+    this.focusOnOpen = false,
   }) : super(
          height: 30,
          padding: const EdgeInsets.symmetric(horizontal: EmberSpace.sm),
@@ -19,6 +20,9 @@ class EmberPopupMenuItem<T> extends PopupMenuItem<T> {
   /// Whether this choice is current, or null for an action rather than a choice.
   final bool? selected;
 
+  /// Gives this enabled choice initial keyboard focus when the menu opens.
+  final bool focusOnOpen;
+
   @override
   PopupMenuItemState<T, EmberPopupMenuItem<T>> createState() =>
       _EmberPopupMenuItemState<T>();
@@ -26,6 +30,18 @@ class EmberPopupMenuItem<T> extends PopupMenuItem<T> {
 
 class _EmberPopupMenuItemState<T>
     extends PopupMenuItemState<T, EmberPopupMenuItem<T>> {
+  @override
+  Widget? buildChild() {
+    final child = super.buildChild();
+    if (!widget.focusOnOpen || !widget.enabled) return child;
+    return Builder(
+      builder: (context) {
+        FocusScope.of(context).autofocus(Focus.of(context));
+        return child ?? const SizedBox.shrink();
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Material(
     type: MaterialType.transparency,
