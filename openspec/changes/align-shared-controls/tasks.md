@@ -4,14 +4,14 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| Frame and compact controls use Targrid line icons | Icons and labels agree | `test/ui/app_frame_test.dart` | rail glyphs preserve area action labels | green |
-| Frame and compact controls use Targrid line icons | An icon replaces a full search label | `test/ui/app_frame_test.dart` | compact search retains its action and shortcut | green |
+| Frame and compact controls use Targrid line icons | Icons and labels agree | `test/ui/app_frame_test.dart` | approved rail and labelled tools fit the first compact width | green |
+| Frame and compact controls use Targrid line icons | An icon replaces a full search label | `test/ui/app_frame_test.dart` | header retains usable actions at 640.0 and 1.0 | green |
 | Interface text does not inherit extra tracking | Control text is not spread out | `test/ui/ember_theme_test.dart` | interface roles do not inherit letter spacing | green |
-| Interface text does not inherit extra tracking | Intentional tracking is not cleared | `test/ui/app_frame_test.dart` | wordmark and title keep intentional tracking | green |
-| Quests and Map use the workspace edges | Wide docked workspace | `test/ui/app_frame_test.dart` | docked Map and Quests use the main column edges | green |
-| Quests and Map use the workspace edges | Overlay and adjacent area | `test/ui/app_frame_test.dart` | overlay dismissal keeps edge-to-edge panes and Scanner inset | green |
+| Interface text does not inherit extra tracking | Intentional tracking is not cleared | `test/ui/app_frame_test.dart` and `test/ui/ember_theme_test.dart` | wide frame fits real-font labels and shows Inspector pressed; body text uses Geist and title roles use Literata | green |
+| Quests and Map use the workspace edges | Wide docked workspace | `test/ui/app_frame_test.dart` | workspace edges at 1920 px | green |
+| Quests and Map use the workspace edges | Overlay and adjacent area | `test/ui/app_frame_test.dart` | workspace edges at 960 px | green |
 | Frame chrome exposes its active state and fits its labels | Wide frame | `test/ui/app_frame_test.dart` | wide frame fits real-font labels and shows Inspector pressed | green |
-| Frame chrome exposes its active state and fits its labels | Narrow frame or unavailable inspector | `test/ui/app_frame_test.dart` | narrow Search fits and disabled Inspector is not pressed | green |
+| Frame chrome exposes its active state and fits its labels | Narrow frame or unavailable inspector | `test/ui/app_frame_test.dart` | frame keys are window-local and leave an editor alone; header retains usable actions at 640.0 and 1.0 | green |
 | Frame chrome exposes its active state and fits its labels | Focused rail item remains outlined | `test/ui/app_frame_test.dart` | focused rail item keeps its entire outline while scrolling | green |
 | Compact controls share the Ember treatment | Consistent controls at default scale | `test/ui/ember/compact_controls_test.dart` and caller tests | shared controls use the agreed sizes and preserve selection | green |
 | Compact controls share the Ember treatment | Narrow or unavailable controls | `test/ui/ember/compact_controls_test.dart` and caller tests | pill picker distinguishes dismissal from choosing a null value | green |
@@ -37,8 +37,8 @@
 
 ## 4. Fixture comparison
 
-- [ ] 4.1 Capture frame, List, Tree, quest inspector, Map Markers, Settings, banners and loading at 960 px dark and 1920 px light, plus frame, List and Settings at 1920 px dark. Pair each with the matching design render; save the pictures and a classified difference list outside the checkout. Resolve every unexplained difference and recapture after visual fixes.
-- [ ] 4.2 Run pinned offline verification under the gaming gate, confirm scoped tests and OpenSpec validation pass, and record remaining Material glyphs for the PR. No live-game or real profile checks.
+- [x] 4.1 Capture frame, List, Tree, quest inspector, Map Markers, Settings, banners and loading at 960 px dark and 1920 px light, plus frame, List and Settings at 1920 px dark. Pair each with the matching design render; save the pictures and a classified difference list outside the checkout. Resolve every unexplained difference and recapture after visual fixes.
+- [x] 4.2 Run pinned offline verification under the gaming gate, confirm scoped tests and OpenSpec validation pass, and record remaining Material glyphs for the PR. No live-game or real profile checks.
 
 ## Workflow follow-up
 

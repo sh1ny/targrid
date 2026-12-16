@@ -530,28 +530,38 @@ class _StateControls extends StatelessWidget {
                     ),
                 ],
                 selected: selected.isEmpty ? null : selected.single,
-                onChanged: disabled == null ? mark : null,
-              ),
-            ),
-            OutlinedButton(
-              onPressed: disabled == null && state != null
-                  ? () => mark(null)
-                  : null,
-              child: const Text('Clear'),
-            ),
-            if (shown != null)
-              OutlinedButton(
-                onPressed: disabled == null
-                    ? () => showQuestEditResult(
-                        context,
-                        q,
-                        q.undoOrRedo(id, shown),
-                      )
+                onChanged: disabled == null
+                    ? (choice) {
+                        if (!selected.contains(choice)) mark(choice);
+                      }
                     : null,
-                child: Text(
-                  shown.undo ? 'Undo last change' : 'Redo last change',
-                ),
               ),
+            ),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                OutlinedButton(
+                  onPressed: disabled == null && state != null
+                      ? () => mark(null)
+                      : null,
+                  child: const Text('Clear'),
+                ),
+                if (shown != null)
+                  OutlinedButton(
+                    onPressed: disabled == null
+                        ? () => showQuestEditResult(
+                            context,
+                            q,
+                            q.undoOrRedo(id, shown),
+                          )
+                        : null,
+                    child: Text(
+                      shown.undo ? 'Undo last change' : 'Redo last change',
+                    ),
+                  ),
+              ],
+            ),
           ],
         ),
         const SizedBox(height: 6),

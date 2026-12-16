@@ -9,6 +9,7 @@ import 'package:targrid/ui/quests/quests_screen.dart';
 
 import '../../support/quest_scope_fixture.dart';
 import '../../support/quest_test_rig.dart';
+import '../../support/real_fonts.dart';
 import 'quest_widget_harness.dart';
 
 void main() {
@@ -23,6 +24,7 @@ void main() {
     bool hasKappa = true,
     bool hasKnownParents = true,
   }) async {
+    await tester.runAsync(loadRealFonts);
     final rig = QuestTestRig();
     addTearDown(rig.close);
     await tester.runAsync(

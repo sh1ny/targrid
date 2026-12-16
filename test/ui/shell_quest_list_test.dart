@@ -639,7 +639,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Available now · Unknown'), findsOneWidget);
+      expect(find.text('Available now Unknown'), findsOneWidget);
       expect(find.text('No quests match these filters'), findsNothing);
       await _tap(tester, 'quest-list-status-locked');
       expect(_key('quest-list-row-new'), findsOneWidget);

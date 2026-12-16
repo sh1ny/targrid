@@ -118,7 +118,7 @@ void main() {
 
     final items = tester
         .widget<EmberPillSelect<String?>>(dropdown)
-        .items!
+        .items
         .map((item) => (item.child as Text).data);
     expect(items, ['Windows default', 'Zira', 'David', 'Mark']);
 
@@ -141,7 +141,7 @@ void main() {
 
     final items = tester
         .widget<EmberPillSelect<String?>>(dropdown)
-        .items!
+        .items
         .map((item) => (item.child as Text).data);
     expect(items, ['Windows default']);
     expect(_key('alert-voice-unavailable'), findsOneWidget);

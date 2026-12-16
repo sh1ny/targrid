@@ -265,7 +265,7 @@ void main() {
 
     testWidgets('picker offers Off and F1 to F24', (tester) async {
       await _pump(tester);
-      final labels = [for (final item in picker(tester).items!) item.value];
+      final labels = [for (final item in picker(tester).items) item.value];
       expect(labels, ScanHotkey.values);
     });
 

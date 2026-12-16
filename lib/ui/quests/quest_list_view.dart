@@ -455,7 +455,7 @@ class _ListControls extends StatelessWidget {
               focus: null,
               label: Text.rich(
                 TextSpan(
-                  text: '${_statusName(status)} · ',
+                  text: '${_statusName(status)} ',
                   children: [
                     TextSpan(
                       text:
@@ -477,6 +477,12 @@ class _ListControls extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           ?traderPicker,
+          EmberChip(
+            label: 'Kappa only',
+            leading: const EmberIcon(EmberGlyph.star, size: 12),
+            selected: session.kappaOnly,
+            onPressed: () => session.setKappaOnly(!session.kappaOnly),
+          ),
           PopupMenuButton<QuestMap?>(
             key: const ValueKey('quest-list-map-picker'),
             tooltip: 'Choose a map',
@@ -497,12 +503,6 @@ class _ListControls extends StatelessWidget {
               selected: session.map != null,
               enabled: plan.maps.isNotEmpty,
             ),
-          ),
-          EmberChip(
-            label: 'Kappa only',
-            leading: const EmberIcon(EmberGlyph.star, size: 12),
-            selected: session.kappaOnly,
-            onPressed: () => session.setKappaOnly(!session.kappaOnly),
           ),
           EmberChip(
             label: 'By map',

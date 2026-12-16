@@ -174,15 +174,15 @@ void main() {
       _in('quest-list-trader-therapist', find.text('Loyalty level unknown')),
       findsOneWidget,
     );
-    expect(find.text('Available now · 3'), findsOneWidget);
-    expect(find.text('Locked · 1'), findsOneWidget);
+    expect(find.text('Available now 3'), findsOneWidget);
+    expect(find.text('Locked 1'), findsOneWidget);
     await tester.tap(_key('quest-list-trader-fence'));
     await tester.pumpAndSettle();
     expect(_key('quest-list-row-available'), findsOneWidget);
     expect(_key('quest-list-row-second'), findsOneWidget);
     expect(_key('quest-list-row-other'), findsNothing);
-    expect(find.text('Available now · 2'), findsOneWidget);
-    expect(find.text('Locked · 0'), findsOneWidget);
+    expect(find.text('Available now 2'), findsOneWidget);
+    expect(find.text('Locked 0'), findsOneWidget);
     await tester.tap(_key('quest-list-status-locked'));
     await tester.pumpAndSettle();
     expect(find.text('No quests match these filters'), findsOneWidget);
@@ -232,14 +232,14 @@ void main() {
       _in('quest-list-trader-fence', find.text('Loyalty level 0')),
       findsNothing,
     );
-    expect(find.text('Available now · Unknown'), findsOneWidget);
+    expect(find.text('Available now Unknown'), findsOneWidget);
     expect(find.text('Quest progress is unknown'), findsOneWidget);
     expect(find.text('Progress unavailable'), findsNothing);
     expect(find.text("Progress can't be read for PvP"), findsOneWidget);
     for (final (status, word) in [('active', 'Active'), ('done', 'Done')]) {
       await tester.tap(_key('quest-list-status-$status'));
       await tester.pumpAndSettle();
-      expect(find.text('$word · Unknown'), findsOneWidget);
+      expect(find.text('$word Unknown'), findsOneWidget);
       expect(find.text('Quest progress is unknown'), findsOneWidget);
     }
     await tester.tap(_key('quest-list-status-locked'));
@@ -424,7 +424,7 @@ void main() {
     expect(multi, findsOneWidget);
     expect(multiple, findsNothing);
     expect(noMap, findsNothing);
-    expect(find.text('Available now · 1'), findsOneWidget);
+    expect(find.text('Available now 1'), findsOneWidget);
   });
 
   testWidgets('Card names the unavailable input', (tester) async {
@@ -497,7 +497,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(_key('quest-list-row-available'), findsNothing);
     expect(find.text('Active · Set by hand'), findsNothing);
-    expect(find.text('Active · Unknown'), findsOneWidget);
+    expect(find.text('Active Unknown'), findsOneWidget);
     expect(find.text('Checking quest progress'), findsOneWidget);
     expect(
       _in('quest-list-trader-fence', find.text('Loyalty level unknown')),
@@ -519,7 +519,7 @@ void main() {
       await h.when(() => h.manual.projectionCurrent);
     });
     await tester.pumpAndSettle();
-    expect(find.text('Active · 0'), findsOneWidget);
+    expect(find.text('Active 0'), findsOneWidget);
     expect(_key('quest-list-row-available'), findsNothing);
   });
 

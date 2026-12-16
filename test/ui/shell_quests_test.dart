@@ -193,9 +193,8 @@ void main() {
     expect(horizontal.offset, 200);
   });
   testWidgets('quest-tree: Narrow and wide pane boundary', (tester) async {
-    // At docked widths the rail, inspector, shell spacing and pane border
-    // use 446 pixels before the graph and its minimap share the pane.
-    final h = await _mount(tester, size: const Size(1525, 720));
+    // The 64 px rail and 352 px dock are outside the edge-to-edge pane.
+    final h = await _mount(tester, size: const Size(1495, 720));
     await _nav(tester, 'quests');
     await _showTree(tester);
     final mini = _key('quest-minimap');
@@ -206,7 +205,7 @@ void main() {
       isFalse,
     );
     expect(mini, findsNothing);
-    tester.view.physicalSize = const Size(1526, 720);
+    tester.view.physicalSize = const Size(1496, 720);
     await tester.pumpAndSettle();
     expect(mini, findsOneWidget);
     expect(tester.getRect(viewport).overlaps(tester.getRect(mini)), isFalse);
@@ -305,7 +304,7 @@ void main() {
       questSnapshot(traders: traders, tasks: [quest('new-task')]),
     );
     await _nav(tester, 'scanner');
-    tester.view.physicalSize = const Size(1525, 720);
+    tester.view.physicalSize = const Size(1495, 720);
     await tester.pumpAndSettle();
     expect(find.byKey(viewport, skipOffstage: false), findsNothing);
     await _nav(tester, 'quests');

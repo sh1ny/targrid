@@ -114,20 +114,8 @@ class EmberLoadingState extends StatelessWidget {
             spacing: 8,
             children: [
               if (picture) _block(context, width: 28, height: 28),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 4,
-                  children: [
-                    for (final width in const [.72, .52, .34])
-                      FractionallySizedBox(
-                        widthFactor: width,
-                        child: _block(context, height: 6),
-                      ),
-                  ],
-                ),
-              ),
+              for (final weight in const [8, 1, 1])
+                Expanded(flex: weight, child: _block(context, height: 6)),
             ],
           ),
         ),
@@ -194,6 +182,46 @@ class EmberStateBanner extends StatelessWidget {
       fontSize: 12.5,
       letterSpacing: 0,
     );
+    final symbol = EmberIcon(
+      connectionFailure ? EmberGlyph.wifioff : glyph,
+      color: ink,
+    );
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      spacing: EmberSpace.xs,
+      children: [
+        Text(title, style: text.copyWith(fontWeight: FontWeight.w500)),
+        Text(message, style: text),
+        if (action case final button?)
+          OutlinedButtonTheme(
+            data: OutlinedButtonThemeData(
+              style:
+                  OutlinedButton.styleFrom(
+                    foregroundColor: ink,
+                    side: BorderSide(color: ink),
+                    shape: const StadiumBorder(),
+                    minimumSize: const Size(0, 24),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    visualDensity: VisualDensity.standard,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: EmberType.control.copyWith(letterSpacing: 0),
+                  ).copyWith(
+                    side: WidgetStateProperty.resolveWith(
+                      (states) => states.contains(WidgetState.focused)
+                          ? BorderSide(color: colors.focus, width: 2)
+                          : BorderSide(
+                              color: states.contains(WidgetState.disabled)
+                                  ? border
+                                  : ink,
+                            ),
+                    ),
+                  ),
+            ),
+            child: button,
+          ),
+      ],
+    );
     return Semantics(
       liveRegion: true,
       child: DecoratedBox(
@@ -204,67 +232,22 @@ class EmberStateBanner extends StatelessWidget {
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
-            children: [
-              EmberIcon(
-                connectionFailure ? EmberGlyph.wifioff : glyph,
-                color: ink,
-              ),
-              Flexible(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: EmberSpace.xs,
-                  children: [
-                    Text(
-                      title,
-                      style: text.copyWith(fontWeight: FontWeight.w500),
-                    ),
-                    Text(message, style: text),
-                    if (action case final button?)
-                      OutlinedButtonTheme(
-                        data: OutlinedButtonThemeData(
-                          style:
-                              OutlinedButton.styleFrom(
-                                foregroundColor: ink,
-                                side: BorderSide(color: ink),
-                                shape: const StadiumBorder(),
-                                minimumSize: const Size(0, 24),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                ),
-                                visualDensity: VisualDensity.standard,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                textStyle: EmberType.control.copyWith(
-                                  letterSpacing: 0,
-                                ),
-                              ).copyWith(
-                                side: WidgetStateProperty.resolveWith(
-                                  (states) =>
-                                      states.contains(WidgetState.focused)
-                                      ? BorderSide(
-                                          color: colors.focus,
-                                          width: 2,
-                                        )
-                                      : BorderSide(
-                                          color:
-                                              states.contains(
-                                                WidgetState.disabled,
-                                              )
-                                              ? border
-                                              : ink,
-                                        ),
-                                ),
-                              ),
-                        ),
-                        child: button,
-                      ),
-                  ],
-                ),
-              ),
-            ],
+          child: LayoutBuilder(
+            builder: (context, constraints) => constraints.maxWidth < 48
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
+                    children: [symbol, content],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 8,
+                    children: [
+                      symbol,
+                      Flexible(child: content),
+                    ],
+                  ),
           ),
         ),
       ),
