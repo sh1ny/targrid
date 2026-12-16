@@ -98,8 +98,8 @@
 
 ## 3. Shared quest inspector
 
-- [ ] 3.1 Test mixed recorded zero, complete and unrecorded objectives, plus unreadable progress, read-only marks and retained picture cache behavior. Compact the rows and keep the count truthful; run inspector and objective tests and update X15.
-- [ ] 3.2 Test actions below objectives, positive and unchecked flags, loyalty-lock visibility and phase tags. Align inspector rendering and touched line glyphs; rerun state-edit, Undo and navigation coverage.
+- [x] 3.1 Test mixed recorded zero, complete and unrecorded objectives, plus unreadable progress, read-only marks and retained picture cache behavior. Compact the rows and keep the count truthful; run inspector and objective tests and update X15.
+- [x] 3.2 Test actions below objectives, positive and unchecked flags, loyalty-lock visibility and phase tags. Align inspector rendering and touched line glyphs; rerun state-edit, Undo and navigation coverage.
 
 ## 4. Tree geometry, contrast and focus
 

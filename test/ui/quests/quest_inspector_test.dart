@@ -54,8 +54,6 @@ void main() {
     for (final word in [
       'Gunsmith Part 13',
       'Mechanic',
-      'Kappa: required',
-      'Lightkeeper: not required',
       'Active · Set by hand',
       'Clear',
       'Undo last change',
@@ -70,6 +68,16 @@ void main() {
     ]) {
       expect(_inside(word), findsOneWidget, reason: word);
     }
+    expect(_inside('Lightkeeper: not required'), findsNothing);
+    expect(
+      find.descendant(
+        of: _inspector,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Tooltip && widget.message == 'Needed for Kappa',
+        ),
+      ),
+      findsOneWidget,
+    );
     final positions = [
       for (var i = 1; i <= 12; i++)
         tester.getTopLeft(find.byKey(ValueKey('quest-inspector-path-gs$i'))).dy,

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid/application/picture_cache.dart';
 import 'package:targrid/domain/local_progress.dart';
+import 'package:targrid/domain/local_progress_store.dart';
 import 'package:targrid_progress/targrid_progress.dart';
 
 import '../../support/fake_item_icon_cache.dart';
@@ -124,18 +125,66 @@ void main() {
       findsOneWidget,
     );
     expect(
-      _in('quest-inspector-objective-done', find.text('Complete')),
+      _in('quest-inspector-objective-done', find.bySemanticsLabel('Complete')),
       findsOneWidget,
     );
     expect(
-      _in('quest-inspector-objective-missing', find.text('Unknown')),
+      _in(
+        'quest-inspector-objective-missing',
+        find.bySemanticsLabel('Progress not recorded'),
+      ),
       findsOneWidget,
+    );
+    expect(find.text('Progress not recorded for 1 of 3'), findsOneWidget);
+    final done = tester.widget<Text>(find.text('Mark the cache'));
+    expect(done.style?.decoration, TextDecoration.lineThrough);
+    expect(
+      tester
+          .getSize(
+            find.byKey(const ValueKey('quest-inspector-objective-missing')),
+          )
+          .height,
+      30,
+    );
+    expect(
+      tester.getTopLeft(find.text('Open in Tree')).dy,
+      greaterThan(tester.getBottomLeft(find.text('Find the report')).dy),
     );
     expect(
       _in('quest-inspector-objective-missing', find.text('Optional')),
       findsOneWidget,
     );
     expect(find.text('1 of 3 listed objectives complete'), findsOneWidget);
+  });
+
+  testWidgets('Current progress cannot be read', (tester) async {
+    final db = QuestWidgetDatabase();
+    final rig = QuestTestRig(database: db);
+    addTearDown(rig.close);
+    await tester.runAsync(() async {
+      await rig.start(
+        questSnapshot(
+          traders: traders,
+          tasks: [
+            listQuest(
+              'q',
+              objectives: [
+                TaskObjective(id: 'missing', description: 'Find the report'),
+              ],
+            ),
+          ],
+        ),
+        attach: true,
+      );
+      db.readFailure = const ProgressStorageFailure('Progress file locked.');
+      rig.logState('unrelated', ProgressTaskStatus.started, rig.now, 1);
+      await rig.when(() => rig.quests.questStates?.unavailableReason != null);
+    });
+    rig.quests.chooseQuest('q');
+    await pumpQuests(tester, rig.quests, inspector: true);
+    expect(find.text('Find the report'), findsOneWidget);
+    expect(find.textContaining('Progress not recorded for'), findsNothing);
+    expect(find.bySemanticsLabel('Progress unavailable'), findsOneWidget);
   });
 
   testWidgets('Picture missing or rebound', (tester) async {

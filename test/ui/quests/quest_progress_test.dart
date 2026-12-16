@@ -901,7 +901,7 @@ void main() {
     expect(find.text('Lightkeeper: required'), findsOneWidget);
     rig.quests.chooseQuest(local);
     await tester.pump();
-    expect(find.text('Lightkeeper: not required'), findsOneWidget);
+    expect(find.text('Lightkeeper: not required'), findsNothing);
     await _progress(tester);
     expectGoalCounts();
 
