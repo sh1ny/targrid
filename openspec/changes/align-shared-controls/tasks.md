@@ -1,0 +1,45 @@
+# Tasks
+
+## Test map
+
+| Requirement | Scenario | Test file | Test name | State |
+|---|---|---|---|---|
+| Frame and compact controls use Targrid line icons | Icons and labels agree | `test/ui/app_frame_test.dart` | rail glyphs preserve area action labels | red |
+| Frame and compact controls use Targrid line icons | An icon replaces a full search label | `test/ui/app_frame_test.dart` | compact search retains its action and shortcut | red |
+| Interface text does not inherit extra tracking | Control text is not spread out | `test/ui/ember_theme_test.dart` | interface roles do not inherit letter spacing | red |
+| Interface text does not inherit extra tracking | Intentional tracking is not cleared | `test/ui/app_frame_test.dart` | wordmark and title keep intentional tracking | red |
+| Quests and Map use the workspace edges | Wide docked workspace | `test/ui/app_frame_test.dart` | docked Map and Quests use the main column edges | red |
+| Quests and Map use the workspace edges | Overlay and adjacent area | `test/ui/app_frame_test.dart` | overlay dismissal keeps edge-to-edge panes and Scanner inset | red |
+| Frame chrome exposes its active state and fits its labels | Wide frame | `test/ui/app_frame_test.dart` | wide frame fits real-font labels and shows Inspector pressed | red |
+| Frame chrome exposes its active state and fits its labels | Narrow frame or unavailable inspector | `test/ui/app_frame_test.dart` | narrow Search fits and disabled Inspector is not pressed | red |
+| Frame chrome exposes its active state and fits its labels | Focused rail item remains outlined | `test/ui/app_frame_test.dart` | focused rail item keeps its entire outline while scrolling | red |
+| Compact controls share the Ember treatment | Consistent controls at default scale | `test/ui/ember/compact_controls_test.dart` and caller tests | shared controls use the agreed sizes and preserve selection | red |
+| Compact controls share the Ember treatment | Narrow or unavailable controls | `test/ui/ember/compact_controls_test.dart` and caller tests | wrapped or unavailable controls keep keyboard behavior | red |
+| Loading rows do not animate | Waiting for rows | `test/ui/quests/quests_screen_test.dart` | loading List rows match the view and keep still | red |
+| Loading rows do not animate | Refresh with usable rows | `test/ui/quests/quests_screen_test.dart` | usable List rows remain during refresh | red |
+| Error and offline banners stay inline | An offline refresh keeps content | `test/ui/ember/view_states_test.dart` | offline banner preserves content and shows one compact action | red |
+| Error and offline banners stay inline | No usable data after a non-connection failure | `test/ui/ember/view_states_test.dart` | error banner wraps at enlarged text and keeps action reachable | red |
+
+## 1. Frame and glyphs
+
+- [ ] 1.1 Add real-font frame and theme tests for the frame, glyph, tracking and workspace scenarios; observe failures for the old layout and glyphs.
+- [ ] 1.2 Implement the Targrid icon catalog and migrate the frame first. Align the rail, toolbar, pressed state and workspace edges. Verify frame and theme tests; update DESIGN.md Shapes, typography and X9, X11, X15 and X16. Cover C1 in the workspace delta; retain the ADR-0023 map glyphs unchanged (C2) and run their existing tests.
+
+## 2. Compact controls
+
+- [ ] 2.1 Add focused widget tests for sizes, popup dismissal and selection, focus return, disabled controls and affected caller layouts; observe the old control failures.
+- [ ] 2.2 Extract the Map tab design and migrate the named List, Tree, inspector, Map and Settings controls. Use the symbol sheet in the migrated controls. Run compact and caller tests, including the real-font 960 px and 1920 px layouts. Update DESIGN.md component sizes and X24 badge sizes.
+
+## 3. Inline states
+
+- [ ] 3.1 Add or extend fixture tests for static loading dimensions, retained rows and inline banner geometry/actions; observe new geometry tests fail before implementation.
+- [ ] 3.2 Implement banner tone glyphs, compact actions and optional picture skeleton rows without retries or animation. Preserve C3 in the interface delta and rerun state and affected caller tests; update DESIGN.md X23.
+
+## 4. Fixture comparison
+
+- [ ] 4.1 Capture frame, List, Tree, quest inspector, Map Markers, Settings, banners and loading at 960 px dark and 1920 px light, plus frame, List and Settings at 1920 px dark. Pair each with the matching design render; save the pictures and a classified difference list outside the checkout. Resolve every unexplained difference and recapture after visual fixes.
+- [ ] 4.2 Run pinned offline verification under the gaming gate, confirm scoped tests and OpenSpec validation pass, and record remaining Material glyphs for the PR. No live-game or real profile checks.
+
+## Workflow follow-up
+
+- Run Claude pre-ship review, ship as KintsugiBot, handle review and CI, then archive on the PR branch and verify the final head. The owner merges.
