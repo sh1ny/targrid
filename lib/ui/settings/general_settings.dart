@@ -8,12 +8,13 @@ import '../ember/theme_access.dart';
 import 'preference_control.dart';
 import 'settings_row.dart';
 
-/// The theme, fallback mode, version and update choice in Settings.
+/// The theme, active mode, version and update choice in Settings.
 class GeneralSettings extends StatelessWidget {
   const GeneralSettings({
     super.key,
     required this.theme,
     required this.mode,
+    required this.savedMode,
     required this.version,
     required this.checkForUpdates,
     required this.setCheckForUpdates,
@@ -23,6 +24,9 @@ class GeneralSettings extends StatelessWidget {
 
   final ThemeChoice theme;
   final GameMode mode;
+
+  /// The persisted mode that can be cleared independently of the active mode.
+  final GameMode savedMode;
   final String version;
 
   /// Whether this profile has opted in to update checks.
@@ -64,25 +68,39 @@ class GeneralSettings extends StatelessWidget {
         builder: (value, edit, error) => SettingsRow(
           name: 'Game mode',
           explanation:
-              'Used when the game logs do not say which mode you play.',
+              'Your choice stays until the game reports its mode again.',
           message: error,
-          trailing: SegmentedButton<GameMode>(
-            showSelectedIcon: false,
-            emptySelectionAllowed: true,
-            segments: [
-              for (final mode in [
-                GameMode.pvp,
-                GameMode.pve,
-                GameMode.seasonal,
-              ])
-                ButtonSegment(value: mode, label: Text(modeLabel(mode))),
+          trailing: Wrap(
+            spacing: EmberSpace.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SegmentedButton<GameMode>(
+                showSelectedIcon: false,
+                emptySelectionAllowed: true,
+                segments: [
+                  for (final mode in [
+                    GameMode.pvp,
+                    GameMode.pve,
+                    GameMode.seasonal,
+                  ])
+                    ButtonSegment(value: mode, label: Text(modeLabel(mode))),
+                ],
+                selected: value == GameMode.unknown ? const {} : {value},
+                onSelectionChanged: (choice) {
+                  if (choice.isNotEmpty) {
+                    edit(choice.single);
+                  } else if (value != GameMode.unknown) {
+                    edit(value);
+                  }
+                },
+              ),
+              TextButton(
+                onPressed: savedMode == GameMode.unknown && value == mode
+                    ? null
+                    : () => edit(GameMode.unknown),
+                child: const Text('Use game log'),
+              ),
             ],
-            selected: value == GameMode.unknown ? const {} : {value},
-            onSelectionChanged: (choice) {
-              if (choice.length == 1 && choice.single != value) {
-                edit(choice.single);
-              }
-            },
           ),
         ),
       ),

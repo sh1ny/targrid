@@ -36,6 +36,93 @@ double _textWidth(String text, TextStyle style) {
 }
 
 void main() {
+  testWidgets('icon-only clock fits its slot with equal end insets', (
+    tester,
+  ) async {
+    await tester.runAsync(loadRealFonts);
+    await pumpM1(tester, size: const Size(420, 720), scale: 1.5);
+    final chip = find.byKey(const Key('raid-timer-strip'));
+    final icon = find.descendant(
+      of: chip,
+      matching: find.byIcon(Icons.schedule),
+    );
+    final text = find.descendant(of: chip, matching: find.byType(Text));
+    expect(text, findsNothing);
+    final box = tester.getRect(chip);
+    final clock = tester.getRect(icon);
+    expect(clock.left - box.left, closeTo(4, 0.1));
+    expect(box.right - clock.right, closeTo(4, 0.1));
+    expect(tester.takeException(), isNull);
+  });
+  for (final (room, size) in [
+    (Brightness.dark, const Size(960, 720)),
+    (Brightness.light, const Size(1920, 1080)),
+  ]) {
+    testWidgets('clock has equal rendered end insets ($room)', (tester) async {
+      await tester.runAsync(loadRealFonts);
+      _useRoom(tester, room);
+      await pumpM1(tester, size: size);
+      final chip = find.byKey(const Key('raid-timer-strip'));
+      final clock = find.descendant(
+        of: chip,
+        matching: find.byIcon(Icons.schedule),
+      );
+      final row = find.ancestor(of: clock, matching: find.byType(Row)).first;
+      final bounds = tester.getRect(chip);
+      final content = tester.getRect(row);
+      expect(
+        content.left - bounds.left,
+        closeTo(bounds.right - content.right, 0.1),
+      );
+      final texts = find.descendant(
+        of: chip,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is RichText && widget.maxLines == 1,
+        ),
+      );
+      expect(texts, findsNWidgets(3));
+      final baselines = tester
+          .renderObjectList<RenderParagraph>(texts)
+          .map(
+            (paragraph) => paragraph
+                .localToGlobal(
+                  Offset(
+                    0,
+                    paragraph.getDryBaseline(
+                      BoxConstraints.tight(paragraph.size),
+                      TextBaseline.alphabetic,
+                    )!,
+                  ),
+                )
+                .dy,
+          );
+      expect(baselines, everyElement(closeTo(baselines.first, 0.1)));
+    });
+    testWidgets('mode menu opens below the chip and marks its mode ($room)', (
+      tester,
+    ) async {
+      await tester.runAsync(loadRealFonts);
+      _useRoom(tester, room);
+      await pumpM1(tester, size: size);
+      final chip = find.byKey(const Key('top-game-mode'));
+      final anchor = tester.getRect(chip);
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      final clear = find.text('Use game log');
+      expect(clear, findsOneWidget);
+      expect(tester.getRect(clear).top, greaterThanOrEqualTo(anchor.bottom));
+      final marked = find.ancestor(
+        of: find.byIcon(Icons.check),
+        matching: find.byWidgetPredicate((widget) => widget is PopupMenuItem),
+      );
+      expect(marked, findsOneWidget);
+      expect(
+        find.descendant(of: marked, matching: find.text('PvP')),
+        findsOneWidget,
+      );
+    });
+  }
+
   for (final (room, size) in [
     (Brightness.dark, const Size(960, 720)),
     (Brightness.light, const Size(1660, 870)),

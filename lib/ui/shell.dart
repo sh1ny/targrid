@@ -38,6 +38,7 @@ import 'stats_dialog.dart';
 import 'shortcuts_sheet.dart';
 import 'whats_new_dialog.dart';
 import 'ember/theme_access.dart';
+import 'ember/ember_popup_menu_item.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/key_cap.dart';
 

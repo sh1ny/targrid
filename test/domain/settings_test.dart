@@ -4,6 +4,43 @@ import 'package:targrid/domain/settings.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('mode picks round-trip without changing fallback import behavior', () {
+    final time = DateTime.utc(2026, 12, 16, 8, 0, 0, 42);
+    final settings = AppSettings(mode: GameMode.seasonal, modePickedAt: time);
+    final loaded = AppSettings.fromJson(
+      settings.copyWith(themeMode: ThemeChoice.light).toJson(),
+    );
+    expect(loaded.mode, GameMode.seasonal);
+    expect(loaded.modePickedAt, time);
+    final imported = ImportedPreferences(
+      mode: GameMode.pve,
+      selectedMap: 'woods',
+      saveMarkerFilters: false,
+      markerFilters: const {},
+    ).applyTo(loaded);
+    expect(imported.mode, GameMode.pve);
+    expect(imported.modePickedAt, isNull);
+    expect(imported.themeMode, ThemeChoice.light);
+  });
+
+  test('malformed mode time leaves the mode fallback and other settings', () {
+    final prefs = AppSettings(
+      mode: GameMode.pve,
+      selectedMap: 'woods',
+    ).toJson();
+    for (final bad in [
+      4,
+      true,
+      '2026-02-31T12:00:00.000Z',
+      '2026-12-16T08:00:00.000',
+    ]) {
+      final restored = AppSettings.fromJson({...prefs, 'modePickedAt': bad});
+      expect(restored.mode, GameMode.pve);
+      expect(restored.modePickedAt, isNull);
+      expect(restored.selectedMap, 'woods');
+    }
+  });
+
   group('AppSettings.showAllQuests', () {
     test('defaults to false and round-trips through JSON', () {
       expect(AppSettings().showAllQuests, isFalse);

@@ -45,6 +45,24 @@ final class ReadLatestSuperseded extends ReadLatestOutcome {
   const ReadLatestSuperseded();
 }
 
+final class _ModePick {
+  _ModePick(this.at, [this.boundary]);
+
+  final DateTime at;
+  final ModeAppendBoundary? boundary;
+  bool ended = false;
+
+  void observe(SessionLogState state, ModeReport report) {
+    final frontier = boundary;
+    ended =
+        ended ||
+        report.latestTime.isAfter(at) ||
+        (frontier != null &&
+            frontier.incarnation == state.incarnation &&
+            report.recordOffset >= frontier.offset);
+  }
+}
+
 /// The sole ephemeral selection/evidence authority. No Scanner collaborator.
 class MapSessionController extends ChangeNotifier {
   MapSessionController({
@@ -72,6 +90,9 @@ class MapSessionController extends ChangeNotifier {
   final GamePathDiscovery? _discovery;
   String _logDirectory = '';
   SessionLogState _log = const SessionLogState();
+  GameMode _reportedMode = GameMode.unknown;
+  _ModePick? _modePick;
+  final _pendingModePicks = <_ModePick>{};
   ScreenshotInputReport _screenshot = disabledScreenshotInput;
   String? _screenshotEvidenceMessage;
   MapPlayerSample? _sample;
@@ -110,9 +131,32 @@ class MapSessionController extends ChangeNotifier {
       settings.settings.followGameLogs && _log.detectedMapId != null
       ? _log.detectedMapId!
       : settings.settings.selectedMap;
-  GameMode get effectiveMode => _log.detectedMode != GameMode.unknown
-      ? _log.detectedMode
-      : settings.settings.mode;
+  bool get _modeFromLog =>
+      _reportedMode != GameMode.unknown &&
+      (_modePick == null || _modePick!.ended);
+
+  /// The app's mode, independent of the mode used for recorded log events.
+  GameMode get effectiveMode =>
+      _modeFromLog ? _reportedMode : settings.settings.mode;
+
+  /// Commits a manual choice, or clears it when asked to use the game log.
+  Future<bool> chooseMode(GameMode mode) async {
+    if (mode == GameMode.unknown) {
+      return settings.setMode(mode, onCommitted: () => _modePick = null);
+    }
+    final pick = _ModePick(_clock().toUtc(), _logs.modeAppendBoundary());
+    _pendingModePicks.add(pick);
+    try {
+      return await settings.setMode(
+        mode,
+        pickedAt: pick.at,
+        onCommitted: () => _modePick = pick,
+      );
+    } finally {
+      _pendingModePicks.remove(pick);
+    }
+  }
+
   bool get _disagreement =>
       _log.detectedMapId != null && _log.detectedMapId != effectiveMapId;
   bool get _waitingForLogContext =>
@@ -122,6 +166,7 @@ class MapSessionController extends ChangeNotifier {
   MapSessionState get state => MapSessionState(
     effectiveMapId: effectiveMapId,
     effectiveMode: effectiveMode,
+    modeFromLog: _modeFromLog,
     followGameLogs: settings.settings.followGameLogs,
     detectedMapId: _log.detectedMapId,
     detectedMode: _log.detectedMode,
@@ -255,6 +300,13 @@ class MapSessionController extends ChangeNotifier {
     final next = settings.settings;
     final previous = _preferences;
     _preferences = next;
+    final modeTime = next.modePickedAt;
+    if (_modePick?.at != modeTime) {
+      _modePick = modeTime == null ? null : _ModePick(modeTime);
+      if (_modePick case final pick?) {
+        if (_log.modeReport case final report?) pick.observe(_log, report);
+      }
+    }
     final logChanged =
         previous == null || previous.gameLogDirectory != next.gameLogDirectory;
     final screenshotsChanged =
@@ -316,7 +368,18 @@ class MapSessionController extends ChangeNotifier {
     final sessionChanged =
         log.sessionId != _log.sessionId || log.incarnation != _log.incarnation;
     final detectionChanged = log.detectedMapId != _log.detectedMapId;
-    final modeChanged = log.detectedMode != _log.detectedMode;
+    final oldMode = effectiveMode;
+    final report = log.modeReport;
+    if (report != null && (sessionChanged || report != _log.modeReport)) {
+      _reportedMode = report.mode;
+      _modePick?.observe(log, report);
+      for (final pick in _pendingModePicks) {
+        pick.observe(log, report);
+      }
+    } else if (report == null && log.detectedMode != GameMode.unknown) {
+      _reportedMode = log.detectedMode;
+    }
+    final modeChanged = oldMode != effectiveMode;
     // A backend or push log problem never touches the Map's log state.
     final raidLogsOnly =
         log.status == _log.status &&

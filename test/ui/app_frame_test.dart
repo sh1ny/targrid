@@ -573,7 +573,10 @@ void main() {
     ('nav-stats', find.text('PvP stats')),
     ('nav-import', find.byType(AlertDialog)),
     ('nav-whatsNew', find.text("What's New")),
-    ('top-game-mode', find.byType(PopupMenuItem<GameMode>)),
+    (
+      'top-game-mode',
+      find.byWidgetPredicate((widget) => widget is PopupMenuItem<GameMode>),
+    ),
   ]) {
     testWidgets('$action owns shortcuts until it closes', (tester) async {
       await pumpM1(tester, size: const Size(960, 720));

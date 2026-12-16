@@ -108,7 +108,11 @@ class _MapDiagnosticsState extends State<MapDiagnostics> {
             'Manual preference: ${mapLabel(services.settings.settings.selectedMap)}',
           ),
           Text(
-            'Mode: ${modeLabel(state.effectiveMode)} · ${state.detectedMode == GameMode.unknown ? 'manual fallback' : 'detected from logs'}',
+            'Mode: ${modeLabel(state.effectiveMode)} · ${state.modeFromLog
+                ? 'detected from logs'
+                : state.effectiveMode == GameMode.unknown
+                ? 'no mode reported or chosen'
+                : 'chosen by you'}',
           ),
           Text(
             'Detected map: ${state.detectedMapId == null ? 'unavailable' : mapLabel(state.detectedMapId!)}',

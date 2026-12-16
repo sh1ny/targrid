@@ -530,7 +530,7 @@ class AppServices {
   Future<void> refreshMapData() => mapData.refresh();
 
   Future<bool> setMode(GameMode mode) async {
-    if (!await settings.setMode(mode) || _disposed) return false;
+    if (!await mapSession.chooseMode(mode) || _disposed) return false;
     _syncMapSession();
     final transition = _modeTransition;
     await _modeChange;

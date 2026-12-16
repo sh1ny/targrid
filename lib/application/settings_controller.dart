@@ -165,7 +165,11 @@ class SettingsController extends ChangeNotifier
 
   /// Writes [value] with every start max-merged with the stored and pending
   /// ones, so no caller can move a cooldown start back.
-  Future<bool> _write(AppSettings value, {bool? updateConsent}) async {
+  Future<bool> _write(
+    AppSettings value, {
+    bool? updateConsent,
+    VoidCallback? onCommitted,
+  }) async {
     final sent = _pendingStarts.isEmpty
         ? const <GameMode, DateTime>{}
         : Map.of(_pendingStarts);
@@ -195,6 +199,7 @@ class SettingsController extends ChangeNotifier
           _pendingStarts.remove(key);
         }
       }
+      onCommitted?.call();
       return true;
     } catch (_) {
       error = _saveError;
@@ -348,8 +353,18 @@ class SettingsController extends ChangeNotifier
   Future<bool> setAlertVolume(int volume) =>
       _saveAlerts((alerts) => alerts.copyWith(volume: volume));
 
-  Future<bool> setMode(GameMode mode) =>
-      save((current) => current.copyWith(mode: mode));
+  /// Commits the chosen mode and its time together; a null time is a fallback.
+  Future<bool> setMode(
+    GameMode mode, {
+    DateTime? pickedAt,
+    VoidCallback? onCommitted,
+  }) => _admitPreference(
+    () => _write(
+      _settings.copyWith(mode: mode, modePickedAt: pickedAt),
+      onCommitted: onCommitted,
+    ),
+    false,
+  );
   Future<bool> setMap(String map) => save(
     (current) => current.copyWith(selectedMap: map, followGameLogs: false),
   );

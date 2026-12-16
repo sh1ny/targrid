@@ -136,7 +136,7 @@ A hideout level SHALL count as built only when the local progress of the cooldow
 - **THEN** the PvP cooldown length still includes its bonus
 
 ### Requirement: The scav cooldown counts down to ready
-The scav cooldown shown SHALL be the active mode's (the mode detected from the game's logs, else the mode chosen in Settings): the start plus the length, minus the current time. It SHALL show the remaining time while above zero and "ready" once it reaches zero or when that mode has no start. A change of reputation, item data or progress SHALL change the remaining time at once.
+The scav cooldown shown SHALL be the active app mode's: the start plus the length, minus the current time. It SHALL show the remaining time while above zero and "ready" once it reaches zero or when that mode has no start. A change of reputation, item data or progress SHALL change the remaining time at once.
 
 #### Scenario: Counting down
 - **WHEN** the seasonal start is 20:05:00, the length is 25:00 and the clock reads 20:20:30
@@ -155,11 +155,11 @@ The scav cooldown shown SHALL be the active mode's (the mode detected from the g
 - **THEN** the scav entry shows ready for PvE and the seasonal start is kept
 
 #### Scenario: Mode from the logs
-- **WHEN** the mode chosen in Settings is unknown, the logs detect PvP, and a PvP cooldown is running
+- **WHEN** no mode is chosen, the logs detect PvP, and a PvP cooldown is running
 - **THEN** the scav entry shows the PvP countdown
 
 #### Scenario: No mode known
-- **WHEN** the logs detect no mode and no mode is chosen in Settings
+- **WHEN** the logs detect no mode and no mode is chosen
 - **THEN** the scav entry shows "unknown" with the reason that no mode is known
 
 ### Requirement: Timer displays follow the clock, not a tick count

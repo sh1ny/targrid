@@ -12,6 +12,7 @@ import '../../application/quest_view_input.dart';
 import '../../domain/catalog.dart' show GameMode;
 import '../../domain/number_text.dart';
 import '../ember/blackgrid_tokens.dart';
+import '../ember/ember_popup_menu_item.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import '../ember/view_states.dart';
@@ -136,7 +137,7 @@ class QuestViewTabs extends StatelessWidget {
         initialValue: selected,
         itemBuilder: (context) => [
           for (final view in QuestView.values)
-            PopupMenuItem(value: view, child: Text(view.label)),
+            EmberPopupMenuItem(value: view, child: Text(view.label)),
         ],
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -1289,7 +1290,7 @@ class _TraderPicker extends StatelessWidget {
       onSelected: (trader) => q.switchTrader(trader.id),
       itemBuilder: (context) => [
         for (final trader in q.traders)
-          PopupMenuItem(value: trader, child: label(trader)),
+          EmberPopupMenuItem(value: trader, child: label(trader)),
       ],
       child: DecoratedBox(
         decoration: BoxDecoration(

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:targrid/data/raid_panel_ocr.dart';
+import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/map_session.dart';
 import 'package:targrid/domain/raid_lifecycle.dart';
 import 'package:targrid/domain/raid_panel_text_parser.dart';
@@ -472,6 +473,54 @@ void main() {
     expect(h.services.maps.selectedMapId, 'thelab');
     expect(h.services.scans.hasAcceptedScan, isFalse);
   });
+
+  testWidgets(
+    'mode source distinguishes a log report, a manual pick and no mode',
+    (tester) async {
+      final h = await pumpMapFixture(tester);
+      final session = h.services.mapSession;
+      await tester.runAsync(() => session.chooseMode(GameMode.unknown));
+      await _openSettings(tester);
+      await _expand(tester);
+      expect(
+        find.text('Mode: Unknown · no mode reported or chosen'),
+        findsOneWidget,
+      );
+      expect(
+        find.byTooltip('No mode reported or chosen. Choose a mode.'),
+        findsOneWidget,
+      );
+      final report = Completer<void>();
+      void observed() {
+        if (!session.state.modeFromLog || report.isCompleted) return;
+        report.complete();
+      }
+
+      session.addListener(observed);
+      try {
+        await _useLogFolder(tester, h, ['Session mode: Regular']);
+        await pumpUntilComplete(tester, () => report.future);
+      } finally {
+        session.removeListener(observed);
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Mode: PvP · detected from logs'), findsOneWidget);
+      expect(
+        find.byTooltip('Mode from game log. Choose a different mode.'),
+        findsOneWidget,
+      );
+      await tester.runAsync(() => session.chooseMode(GameMode.seasonal));
+      await tester.pumpAndSettle();
+      expect(find.text('Mode: Seasonal · chosen by you'), findsOneWidget);
+      expect(
+        find.byTooltip(
+          'Mode chosen by you. It stays until the game reports its mode again.',
+        ),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('raid line shows in raid on Customs', (tester) async {
     final h = await pumpMapFixture(tester);

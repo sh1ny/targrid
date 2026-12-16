@@ -40,6 +40,8 @@ Promoted to Now at the M13 close on 2026-12-11; the owner confirmed the exit cri
 
 10. `add-quest-tree-views` (M) - zoom and fit buttons in Tree, Around selected for quests near the selection, and Kappa path for quests that lead to Kappa. Open in List in the quest inspector shows the quest in its real status group, clears only filters that hide it, and moves keyboard focus to its row. The plan first settles which relatives Around selected keeps, whether Kappa path includes prerequisites that Kappa does not require, and how it treats unknown Kappa flags. Depends on 5 and 7. Left out of change 7 and placed here by the owner on 2026-12-14.
 
+11. `fix-mode-choice-and-chrome` (S) - keep a manual mode choice until the game next reports its mode, style the popup menu, balance the raid timer chip, and highlight the current Settings section. Requested by the owner on 2026-12-16 after trying the app.
+
 ## Next: M15 - scanning from screenshots
 
 The Scanner reads only the screenshots the player takes in game. The mouse hook, the scan hotkey and Targrid's own window captures go away, and every other screen capture moves to the same model. Taking a screenshot to scan is a slower step; the owner accepts that to keep Targrid far from anything that could look like a cheat tool. The same milestone fixes the OCR misses since game patch 1.3.5. Placed after the quests view by the owner on 2026-12-01; it moves up if the example screenshots arrive early and the misses hurt play.

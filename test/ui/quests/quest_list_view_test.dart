@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ByteData, FlutterError;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid/application/quest_list_session.dart';
@@ -358,6 +359,11 @@ void main() {
     }
 
     final picker = _key('quest-list-map-picker');
+    await tap(picker);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(noMap, findsOneWidget);
+    expect(find.text('Any map').hitTestable(), findsOneWidget);
     await tap(picker);
     await tap(find.text('Customs').hitTestable());
     expect(multi, findsOneWidget);
