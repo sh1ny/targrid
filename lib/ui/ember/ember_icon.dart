@@ -31,6 +31,11 @@ enum EmberGlyph {
   warning,
   error,
   wifioff,
+  follow,
+  refresh,
+  help,
+  pin,
+  close,
 }
 
 /// Paints a decorative Targrid glyph in the surrounding control's ink.

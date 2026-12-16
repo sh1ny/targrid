@@ -8,13 +8,22 @@ import 'package:targrid/domain/map_coordinates.dart';
 import 'package:targrid/domain/raid_panel_text_parser.dart';
 import 'package:targrid/domain/settings.dart';
 import 'package:targrid/ui/app.dart';
+import 'package:targrid/ui/map_inspector.dart';
 import 'package:targrid/ui/map_screen.dart';
 import 'package:targrid/ui/ember/ember_tokens.dart';
+import 'package:targrid/ui/ember/ember_icon.dart';
 import 'package:targrid/ui/map_workspace.dart';
+import 'package:targrid/ui/pin_editor.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:targrid_progress/targrid_progress.dart' show TaskObjective;
+
+import '../support/quest_list_fixtures.dart';
+import '../support/quest_scope_fixture.dart' show traders;
+import '../support/quest_shell_fixture.dart';
+import '../support/quest_test_rig.dart' show questSnapshot;
 
 import '../support/m1_widget_harness.dart';
 import '../support/map_widget_harness.dart';
@@ -45,16 +54,8 @@ Finder get _snack => find.byType(SnackBar);
 
 Finder _item(String id) => find.byKey(Key('map-picker-item-$id'));
 
-/// The seven on-map action tooltips.
-const _actionTooltips = [
-  'Fit map',
-  'Zoom in',
-  'Zoom out',
-  'Center on player',
-  'Pin at view center',
-  'Browse markers',
-  'Map help',
-];
+/// The four on-map action tooltips.
+const _actionTooltips = ['Fit map', 'Zoom in', 'Zoom out', 'Center on player'];
 
 IconButton _action(WidgetTester tester, String tooltip) => tester.widget(
   find.ancestor(of: find.byTooltip(tooltip), matching: find.byType(IconButton)),
@@ -70,7 +71,12 @@ Future<void> _openPicker(WidgetTester tester) async {
 
 /// Whether the picker entry for [id] shows the current-map check.
 bool _checked(WidgetTester tester, String id) => find
-    .descendant(of: _item(id), matching: find.byIcon(Icons.check))
+    .descendant(
+      of: _item(id),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is EmberIcon && widget.glyph == EmberGlyph.check,
+      ),
+    )
     .evaluate()
     .isNotEmpty;
 
@@ -615,6 +621,121 @@ void main() {
     expect(_floorControl, findsNothing);
   });
 
+  testWidgets('map-controls: compact actions are aligned at the lower right', (
+    tester,
+  ) async {
+    await pumpMapFixture(tester);
+    final viewport = tester.getRect(_viewport);
+    final bar = tester.getRect(_actions);
+    expect(viewport.right - bar.right, 14);
+    expect(viewport.bottom - bar.bottom, 14);
+    expect(bar.width, 36);
+    expect(bar.height, 120);
+    expect(find.byTooltip('Pin at view center'), findsNothing);
+    expect(find.byTooltip('Browse markers'), findsNothing);
+    expect(find.byTooltip('Map help'), findsNothing);
+  });
+
+  testWidgets('map-controls: Map help ends the 32 px picker', (tester) async {
+    await pumpMapFixture(tester);
+    await _openPicker(tester);
+    final row = _item('shoreline');
+    final help = find.widgetWithText(MenuItemButton, 'Map help');
+    expect(tester.getSize(row).height, 32);
+    expect(find.descendant(of: row, matching: find.text('–')), findsOneWidget);
+    expect(
+      tester.getTopLeft(help).dy,
+      greaterThan(tester.getBottomLeft(_readItem).dy - 1),
+    );
+  });
+
+  testWidgets('map-controls: Map counts match the unfiltered next-raid plan', (
+    tester,
+  ) async {
+    final h = await pumpM1(tester);
+    await installQuestCatalog(
+      tester,
+      h,
+      questSnapshot(
+        traders: traders,
+        tasks: [
+          listQuest(
+            'q',
+            name: 'Unpinned work',
+            objectives: [
+              TaskObjective(id: 'work', optional: false, mapIds: ['woods']),
+            ],
+          ),
+        ],
+      ),
+    );
+    final workspace = tester.widget<MapWorkspace>(find.byType(MapWorkspace));
+    final maps = h.services.maps;
+    await tester.runAsync(
+      () => workspace.questList!.updateMapInventory(
+        maps.pack,
+        loading: maps.inventoryLoading,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await _openPicker(tester);
+    Finder count(String id, String label) =>
+        find.descendant(of: _item(id), matching: find.text(label));
+    expect(count('woods', '1'), findsOneWidget);
+    expect(count('customs', '0'), findsOneWidget);
+  });
+
+  testWidgets('map-controls: Browse from the overlay', (tester) async {
+    final h = await pumpMapFixture(tester, size: const Size(960, 720));
+    await openMapInspectorTab(tester, MapInspectorTab.markers);
+    final scrim = find.byKey(const Key('inspector-scrim'));
+    expect(scrim, findsOneWidget);
+    await tester.tap(find.text('Browse markers'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MarkerBrowserRow, 'Ground exit'));
+    await settleMapFixture(tester, h);
+    expect(scrim, findsNothing);
+    expect(h.services.maps.selectedMarkerProjection?.marker.id, 'ground-exit');
+    expect(
+      FocusManager.instance.primaryFocus?.debugLabel,
+      'Native map workspace',
+    );
+  });
+
+  testWidgets('map-controls: Pins uses the visible center after panning', (
+    tester,
+  ) async {
+    final h = await pumpMapFixture(tester, size: const Size(1920, 1080));
+    await openMapInspectorTab(tester, MapInspectorTab.pins);
+    final maps = h.services.maps;
+    maps.panBy(60, 0);
+    await settleMapFixture(tester, h);
+    final expected = maps.pinCreationAt(
+      ViewportPoint(maps.viewportSize.width / 2, maps.viewportSize.height / 2),
+    )!;
+    expect(expected.point.x, isNot(.5));
+    await tester.tap(find.byKey(const Key('pins-add')));
+    await tester.pumpAndSettle();
+    final actual = tester
+        .widget<PinEditor>(find.byType(PinEditor))
+        .coordinates!;
+    expect(
+      (actual.point.x, actual.point.y),
+      (expected.point.x, expected.point.y),
+    );
+  });
+
+  testWidgets('map-controls: Add pin without drawable artwork', (tester) async {
+    await pumpMapFixture(tester, artwork: false);
+    await openMapInspectorTab(tester, MapInspectorTab.pins);
+    await tester.tap(find.byKey(const Key('pins-add')));
+    await tester.pumpAndSettle();
+    final actual = tester
+        .widget<PinEditor>(find.byType(PinEditor))
+        .coordinates!;
+    expect((actual.point.x, actual.point.y), (.5, .5));
+  });
+
   testWidgets('map-controls: Actions are reachable', (tester) async {
     final h = await pumpMapFixture(tester);
     h.services.maps.setPlayerSample(GamePoint(64, 192));
@@ -639,7 +760,11 @@ void main() {
     for (final tooltip in ['Center on player', 'Fit map']) {
       expect(_action(tester, tooltip).onPressed, isNull, reason: tooltip);
     }
-    expect(_action(tester, 'Map help').onPressed, isNotNull);
+    await _openPicker(tester);
+    expect(
+      _menuItem(tester, find.byKey(const Key('map-picker-help'))).onPressed,
+      isNotNull,
+    );
   });
 
   testWidgets('map-controls: Keyboard on an on-map control', (tester) async {
@@ -739,7 +864,8 @@ void main() {
     expect(_attribution, findsOneWidget);
     final credit = tester.widget<Text>(_attribution);
     expect(credit.data, 'Map creator: Shebuka');
-    expect(credit.style?.color, EmberColors.dark.ink);
+    expect(credit.style?.color, EmberColors.dark.inkTertiary);
+    expect(credit.style?.backgroundColor, EmberColors.dark.raised);
   });
 
   testWidgets('map-controls: Map without an author', (tester) async {

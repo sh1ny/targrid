@@ -402,7 +402,8 @@ void main() {
       await tester.tap(upper);
       await settleMapFixture(tester, h);
       expect(h.services.maps.floorSelection!.isLayerVisible('upper'), isTrue);
-      final addPin = find.byTooltip('Pin at view center');
+      await openMapInspectorTab(tester, MapInspectorTab.pins);
+      final addPin = find.byKey(const ValueKey('pins-add'));
       await tester.ensureVisible(addPin);
       await tester.pumpAndSettle();
       expect(addPin.hitTestable(), findsOneWidget);

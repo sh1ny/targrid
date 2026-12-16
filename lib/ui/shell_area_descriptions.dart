@@ -150,6 +150,8 @@ Widget _mapContent(_BlackgridShellState shell) => MapScreen(
   canvasFocus: shell._mapCanvasFocus,
   hasViewFocus: () => shell._windowFocused,
   workspaceKey: shell._mapWorkspace,
+  questList: shell._questList,
+  onBrowserSelection: shell._mapExtractRevealed,
 );
 
 Widget _scannerContent(_BlackgridShellState shell) => ScannerScreen(
@@ -184,6 +186,11 @@ Widget _mapPanel(
     markerSearchFocus: shell._markerSearchFocus,
     tabFocus: shell._mapTabFocus,
     onExtractRevealed: shell._mapExtractRevealed,
+    onBrowseMarkers: () =>
+        shell._mapWorkspace.currentState?.runCommand(MapCanvasCommand.browse),
+    canBrowseMarkers: () =>
+        shell._mapWorkspace.currentState?.canRun(MapCanvasCommand.browse) ??
+        false,
   ),
 );
 

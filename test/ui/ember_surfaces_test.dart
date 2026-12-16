@@ -363,7 +363,8 @@ void main() {
       tester.platformDispatcher.platformBrightnessTestValue = brightness;
       addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Browse markers'));
+      await openMapInspectorTab(tester, MapInspectorTab.markers);
+      await tester.tap(find.text('Browse markers'));
       await tester.pumpAndSettle();
 
       final ember = blackgridTheme(brightness).extension<EmberColors>()!;

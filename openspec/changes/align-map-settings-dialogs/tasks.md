@@ -6,15 +6,15 @@ The Test name column names scenario coverage; extend the existing assertion wher
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| map-controls → The map takes the main column | Wide and narrow windows | `test/ui/map_workspace_controls_test.dart` | Wide and narrow windows | red |
+| map-controls → The map takes the main column | Wide and narrow windows | `test/ui/map_workspace_controls_test.dart` | Wide and narrow windows | green |
 | map-controls → The map takes the main column | Inspector closes over a loaded map | `test/ui/map_workspace_controls_test.dart` | Inspector closes over a loaded map | green |
-| map-controls → The map takes the main column | Card, notice and map controls share the top band | `test/ui/map_answer_card_test.dart` | Card, notice and map controls share the top band | red |
-| map-controls → The map takes the main column | Card beside selected pin actions | `test/ui/map_answer_card_test.dart` | Card beside selected pin actions | red |
-| map-controls → The map credit names the map's creator | Map with an author | `test/ui/map_workspace_controls_test.dart` | Map with an author | red |
-| map-controls → The map credit names the map's creator | Map without an author | `test/ui/map_workspace_controls_test.dart` | Map without an author | red |
-| map-controls → The map credit names the map's creator | Long credit on a narrow map | `test/ui/map_workspace_controls_test.dart` | Long credit on a narrow map | red |
-| map-controls → Marker notes sit below the answer and lead to filters | Note and Map controls are reachable | `test/ui/map_answer_card_test.dart` | Note and Map controls are reachable | red |
-| map-controls → Marker notes sit below the answer and lead to filters | Note uses the measured fallback | `test/ui/map_answer_card_test.dart` | Note uses the measured fallback | red |
+| map-controls → The map takes the main column | Card, notice and map controls share the top band | `test/ui/map_answer_card_test.dart` | Card, notice and map controls share the top band | green |
+| map-controls → The map takes the main column | Card beside selected pin actions | `test/ui/map_answer_card_test.dart` | Card beside selected pin actions | green |
+| map-controls → The map credit names the map's creator | Map with an author | `test/ui/map_workspace_controls_test.dart` | Map with an author | green |
+| map-controls → The map credit names the map's creator | Map without an author | `test/ui/map_workspace_controls_test.dart` | Map without an author | green |
+| map-controls → The map credit names the map's creator | Long credit on a narrow map | `test/ui/map_workspace_controls_test.dart` | Long credit on a narrow map | green |
+| map-controls → Marker notes sit below the answer and lead to filters | Note and Map controls are reachable | `test/ui/map_answer_card_test.dart` | Note and Map controls are reachable | green |
+| map-controls → Marker notes sit below the answer and lead to filters | Note uses the measured fallback | `test/ui/map_answer_card_test.dart` | Note uses the measured fallback | green |
 | map-controls → Marker notes sit below the answer and lead to filters | Bubble takes precedence | `test/ui/map_answer_card_test.dart` | Bubble takes precedence | green |
 | map-controls → Marker notes sit below the answer and lead to filters | Selected marker without a bubble | `test/ui/map_answer_card_test.dart` | Selected marker without a bubble | green |
 | map-controls → Marker notes sit below the answer and lead to filters | Open and return from filters | `test/ui/map_answer_card_test.dart` | Open and return from filters | green |
@@ -25,19 +25,19 @@ The Test name column names scenario coverage; extend the existing assertion wher
 | map-controls → Read latest screenshot is in the picker | Screenshot cannot be read | `test/ui/map_workspace_controls_test.dart` | Screenshot cannot be read | green |
 | map-controls → Read latest screenshot is in the picker | Screenshot folder is unavailable | `test/ui/map_workspace_controls_test.dart` | Screenshot folder is unavailable | green |
 | map-controls → Read latest screenshot is in the picker | Superseded read | `test/ui/map_workspace_controls_test.dart` | Superseded read | green |
-| map-controls → Map actions stay on the map | Actions are reachable | `test/ui/map_workspace_controls_test.dart` | Actions are reachable | red |
-| map-controls → Map actions stay on the map | No position or no artwork | `test/ui/map_workspace_controls_test.dart` | No position or no artwork | red |
-| map-controls → Map actions stay on the map | Keyboard on an on-map control | `test/ui/map_workspace_controls_test.dart` | Keyboard on an on-map control | red |
-| map-controls → Map actions stay on the map | Browse from the overlay | `test/ui/map_workspace_controls_test.dart` | Browse from the overlay | red |
-| map-controls → Map actions stay on the map | Add pin before layout | `test/ui/map_workspace_controls_test.dart` | Add pin before layout | red |
-| map-controls → Map actions stay on the map | Add pin without drawable artwork | `test/ui/map_workspace_controls_test.dart` | Add pin without drawable artwork | red |
-| map-controls → The map picker shows quests to work on | Known count | `test/ui/map_workspace_controls_test.dart` | Known count | red |
-| map-controls → The map picker shows quests to work on | Missing counts | `test/ui/map_workspace_controls_test.dart` | Missing counts | red |
-| map-controls → The map picker shows quests to work on | Known map with no eligible work | `test/ui/map_workspace_controls_test.dart` | Known map with no eligible work | red |
-| map-controls → Raid rows remain readable | A quest has objectives | `test/ui/map_workspace_controls_test.dart` | A quest has objectives | red |
-| map-controls → Raid rows remain readable | No matched extracts | `test/ui/map_workspace_controls_test.dart` | No matched extracts | red |
-| map-help → The map toolbar has a help button | Open and close the help | `test/ui/map_help_test.dart` | Open and close the help | red |
-| map-help → The map toolbar has a help button | Help without artwork | `test/ui/map_help_test.dart` | Help without artwork | red |
+| map-controls → Map actions stay on the map | Actions are reachable | `test/ui/map_workspace_controls_test.dart` | Actions are reachable | green |
+| map-controls → Map actions stay on the map | No position or no artwork | `test/ui/map_workspace_controls_test.dart` | No position or no artwork | green |
+| map-controls → Map actions stay on the map | Keyboard on an on-map control | `test/ui/map_workspace_controls_test.dart` | Keyboard on an on-map control | green |
+| map-controls → Map actions stay on the map | Browse from the overlay | `test/ui/map_workspace_controls_test.dart` | Browse from the overlay | green |
+| map-controls → Map actions stay on the map | Add pin before layout | `test/ui/map_workspace_controls_test.dart` | Add pin before layout | green |
+| map-controls → Map actions stay on the map | Add pin without drawable artwork | `test/ui/map_workspace_controls_test.dart` | Add pin without drawable artwork | green |
+| map-controls → The map picker shows quests to work on | Known count | `test/ui/map_workspace_controls_test.dart` | Known count | green |
+| map-controls → The map picker shows quests to work on | Missing counts | `test/ui/map_workspace_controls_test.dart` | Missing counts | green |
+| map-controls → The map picker shows quests to work on | Known map with no eligible work | `test/ui/map_workspace_controls_test.dart` | Known map with no eligible work | green |
+| map-controls → Raid rows remain readable | A quest has objectives | `test/ui/map_workspace_controls_test.dart` | A quest has objectives | green |
+| map-controls → Raid rows remain readable | No matched extracts | `test/ui/map_workspace_controls_test.dart` | No matched extracts | green |
+| map-help → The map toolbar has a help button | Open and close the help | `test/ui/map_help_test.dart` | Open and close the help | green |
+| map-help → The map toolbar has a help button | Help without artwork | `test/ui/map_help_test.dart` | Help without artwork | green |
 | map-help → The map toolbar has a help button | Escape closes only the dialog | `test/ui/map_help_test.dart` | Escape closes only the dialog | green |
 | settings-page → Game files section | Save a folder on Enter | `test/ui/settings_page_test.dart` | Save a folder on Enter | green |
 | settings-page → Game files section | Save on leaving | `test/ui/settings_page_test.dart` | Save on leaving | green |
@@ -70,8 +70,8 @@ The Test name column names scenario coverage; extend the existing assertion wher
 
 ## 1. Map controls and Raid
 
-- [ ] 1.1 Add failing cases for the picker counts and menu order, four compact buttons, lower-right placement, shared Pin origin, inspector browse handoff, Raid rows and credit contrast; confirm the intended red assertions.
-- [ ] 1.2 Implement Map placement, actions and Raid rows; carry C1 in the map-controls delta. Record measured values in DESIGN.md X13. Run the changed Map workspace, inspector, answer card, marker browser/help and shortcut tests.
+- [x] 1.1 Add failing cases for the picker counts and menu order, four compact buttons, lower-right placement, shared Pin origin, inspector browse handoff, Raid rows and credit contrast; confirm the intended red assertions.
+- [x] 1.2 Implement Map placement, actions and Raid rows; carry C1 in the map-controls delta. Record measured values in DESIGN.md X13. Run the changed Map workspace, inspector, answer card, marker browser/help and shortcut tests.
 
 ## 2. Game folders and Settings
 
