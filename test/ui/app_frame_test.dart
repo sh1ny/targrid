@@ -54,6 +54,15 @@ void main() {
       findsNothing,
       reason: 'rail glyphs are Targrid shapes, not Material font glyphs',
     );
+    await tester.tap(key('nav-settings'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsPage), findsOneWidget);
+    final disabled = tester.widget<OutlinedButton>(key('inspector-toggle'));
+    expect(disabled.onPressed, isNull);
+    expect(
+      disabled.style!.backgroundColor?.resolve({}),
+      isNot(tester.element(key('inspector-toggle')).ember.hover),
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -666,6 +675,20 @@ void main() {
       final mode = key('top-game-mode');
       for (final control in [clock, inspector, mode]) {
         expect(control.hitTestable(), findsOneWidget);
+      }
+      if (width == 640) {
+        final search = key('top-search-opener');
+        expect(tester.widget<IconButton>(search).tooltip, 'Search (Ctrl K)');
+        await tester.tap(search);
+        await tester.pumpAndSettle();
+        expect(key('palette-query').hitTestable(), findsOneWidget);
+        await press(tester, LogicalKeyboardKey.escape);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+        expect(key('palette-query').hitTestable(), findsOneWidget);
+        await press(tester, LogicalKeyboardKey.escape);
       }
       if (width == 320) {
         expect(key('shell-top-stacked'), findsOneWidget);

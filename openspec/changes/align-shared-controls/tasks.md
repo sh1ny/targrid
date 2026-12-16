@@ -5,13 +5,13 @@
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
 | Frame and compact controls use Targrid line icons | Icons and labels agree | `test/ui/app_frame_test.dart` | approved rail and labelled tools fit the first compact width | green |
-| Frame and compact controls use Targrid line icons | An icon replaces a full search label | `test/ui/app_frame_test.dart` | header retains usable actions at 640.0 and 1.0 | green |
+| Frame and compact controls use Targrid line icons | An icon replaces a full search label | `test/ui/app_frame_test.dart` | header retains usable actions at 640.0 and 1.0 (icon-only Search tooltip, button action and Ctrl+K) | green |
 | Interface text does not inherit extra tracking | Control text is not spread out | `test/ui/ember_theme_test.dart` | interface roles do not inherit letter spacing | green |
 | Interface text does not inherit extra tracking | Intentional tracking is not cleared | `test/ui/app_frame_test.dart` and `test/ui/ember_theme_test.dart` | wide frame fits real-font labels and shows Inspector pressed; body text uses Geist and title roles use Literata | green |
 | Quests and Map use the workspace edges | Wide docked workspace | `test/ui/app_frame_test.dart` | workspace edges at 1920 px | green |
 | Quests and Map use the workspace edges | Overlay and adjacent area | `test/ui/app_frame_test.dart` | workspace edges at 960 px | green |
 | Frame chrome exposes its active state and fits its labels | Wide frame | `test/ui/app_frame_test.dart` | wide frame fits real-font labels and shows Inspector pressed | green |
-| Frame chrome exposes its active state and fits its labels | Narrow frame or unavailable inspector | `test/ui/app_frame_test.dart` | frame keys are window-local and leave an editor alone; header retains usable actions at 640.0 and 1.0 | green |
+| Frame chrome exposes its active state and fits its labels | Narrow frame or unavailable inspector | `test/ui/app_frame_test.dart` | wide frame fits real-font labels and shows Inspector pressed (disabled fill in Settings); header retains usable actions at 640.0 and 1.0 | green |
 | Frame chrome exposes its active state and fits its labels | Focused rail item remains outlined | `test/ui/app_frame_test.dart` | focused rail item keeps its entire outline while scrolling | green |
 | Compact controls share the Ember treatment | Consistent controls at default scale | `test/ui/ember/compact_controls_test.dart` and caller tests | shared controls use the agreed sizes and preserve selection | green |
 | Compact controls share the Ember treatment | Narrow or unavailable controls | `test/ui/ember/compact_controls_test.dart` and caller tests | pill picker distinguishes dismissal from choosing a null value | green |
