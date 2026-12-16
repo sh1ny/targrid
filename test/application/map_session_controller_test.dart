@@ -169,6 +169,32 @@ void main() {
     },
   );
 
+  test(
+    'replacement log cannot use the previous application bookmark',
+    () async {
+      final application = await log('woods', mode: 'Regular');
+      await session.initialize();
+      expect(await session.chooseMode(GameMode.seasonal), isTrue);
+      final oldSize = await application.length();
+      final oldEpoch = session.state.sessionEpoch;
+
+      final replacement = await log(
+        'woods',
+        mode: '',
+        folder: 'log_2026.10.07_1-00-00',
+      );
+      await replacement.writeAsString(
+        '${'x' * oldSize}\n${_modeLine('Pve', '00:00:00.000')}',
+        flush: true,
+      );
+      await logs.rescan();
+
+      expect(session.state.sessionEpoch, greaterThan(oldEpoch));
+      expect(session.state.detectedMode, GameMode.pve);
+      expect(session.effectiveMode, GameMode.seasonal);
+    },
+  );
+
   test('historical ties and unread older rows do not override the choice on replay', () async {
     final application = await log('woods', mode: '');
     await application.writeAsString(
