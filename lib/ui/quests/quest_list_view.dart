@@ -682,8 +682,9 @@ class _OtherIdeasLabel extends StatelessWidget {
 
 const _listRowVerticalInset = 8.0;
 const _listRowGap = 4.0;
-// A usual two-line row with the Map action uses its standard 48 px target.
-const _listRowStandardHeight = 48 + 2 * _listRowVerticalInset + _listRowGap;
+// Keep the row baseline independent of platform tap density. Wrapped text can
+// still make a loaded row taller.
+const _listRowStandardHeight = 68.0;
 
 class _QuestListRow extends StatefulWidget {
   const _QuestListRow({
@@ -751,7 +752,8 @@ class _QuestListRowState extends State<_QuestListRow> {
     final entryWord =
         questEntryWord(row) ?? (row.displayState == null ? 'Locked' : null);
     final colors = context.ember;
-    return Padding(
+    return Container(
+      constraints: const BoxConstraints(minHeight: _listRowStandardHeight),
       padding: const EdgeInsets.only(bottom: _listRowGap),
       child: Material(
         color: widget.selected ? colors.segmentOn : colors.canvas,

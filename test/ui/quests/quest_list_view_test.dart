@@ -2,7 +2,8 @@ import 'package:targrid/ui/ember/ember_compact_controls.dart';
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show ByteData, FlutterError;
+import 'package:flutter/foundation.dart'
+    show ByteData, FlutterError, TargetPlatform;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,7 @@ import 'package:targrid/domain/local_progress_store.dart';
 import 'package:targrid/maps/prepared_map.dart';
 import 'package:targrid/maps/quest_map_lookup.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
+import 'package:targrid/ui/ember/view_states.dart';
 import 'package:targrid/ui/quests/quest_list_view.dart';
 import 'package:targrid/ui/trader_badge.dart';
 import 'package:targrid_progress/targrid_progress.dart';
@@ -21,6 +23,7 @@ import 'package:targrid_progress/targrid_progress.dart';
 import '../../support/prepared_pack_manifest.dart';
 import '../../support/quest_list_fixtures.dart';
 import '../../support/quest_test_rig.dart';
+import '../../support/real_fonts.dart';
 import 'quest_widget_harness.dart';
 
 Finder _key(String key) => find.byKey(ValueKey(key));
@@ -100,6 +103,48 @@ Future<QuestListSession> _mount(
 }
 
 void main() {
+  testWidgets('the loading row matches a Windows quest row with a Map action', (
+    tester,
+  ) async {
+    await tester.runAsync(loadRealFonts);
+    final h = QuestTestRig();
+    final list = await _mount(
+      tester,
+      h,
+      lookup: QuestMapLookup(
+        loadSource: (_) async => preparedJsonBytes({
+          'data': {'maps': <String, Object?>{}},
+        }),
+      ),
+    );
+    await tester.runAsync(() => list.updateMapInventory(_pack, loading: false));
+    await tester.pumpAndSettle();
+    final row = _key('quest-list-row-available');
+    expect(_in('quest-list-row-available', find.text('Map')), findsOneWidget);
+    final loadedHeight = tester.getSize(row).height;
+
+    final release = Completer<CatalogSnapshot?>();
+    late Future<void> swap;
+    await tester.runAsync(() async {
+      h.catalogInputs.heldLoad = release.future;
+      swap = h.use(GameMode.pve);
+    });
+    try {
+      await tester.pumpAndSettle();
+      final placeholder = find.byType(EmberLoadingState);
+      final skeleton = find
+          .descendant(of: placeholder, matching: find.byType(Row))
+          .first;
+      expect(tester.getSize(skeleton).height, loadedHeight);
+    } finally {
+      await tester.runAsync(() async {
+        release.complete(null);
+        await swap;
+        await h.log.settled;
+      });
+    }
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
+
   testWidgets('quest-list: A pending reveal stops when focus moves', (
     tester,
   ) async {

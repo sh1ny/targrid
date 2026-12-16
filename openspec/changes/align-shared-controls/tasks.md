@@ -20,6 +20,7 @@
 | Error and offline banners stay inline | An offline refresh keeps content | `test/ui/ember/view_states_test.dart` and `test/ui/settings_data_state_test.dart` | offline banner preserves content and shows one compact action | green |
 | Error and offline banners stay inline | No usable data after a non-connection failure | `test/ui/ember/view_states_test.dart` | error banner wraps at enlarged text and keeps action reachable | green |
 | Loading rows do not animate | Map checklist waits for usable rows | `test/ui/map_quests_section_test.dart` | a Map quest skeleton reserves the height of a one-objective block | green |
+| Loading rows do not animate | List waits for usable rows | `test/ui/quests/quest_list_view_test.dart` | the loading row matches a Windows quest row with a Map action | green |
 
 ## 1. Frame and glyphs
 
