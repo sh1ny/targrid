@@ -43,9 +43,9 @@
 
 ## 4. Offline visual and integration proof
 
-- [ ] 4.1 Capture and compare fixture screenshots at 960 px and 1920 px, dark and light between them, for the timer trio, mode menu, one Quests menu and Settings at a middle and last section; record shareable PNG paths and comparison notes without redistributing the private reference.
-- [ ] 4.2 Run strict OpenSpec validation, release-note validation, pinned analysis and offline tests (before heavy work, run the gaming check; use equivalent CI if the owner is playing). Live-game testing belongs to the owner and is not part of this fixture proof.
+- [x] 4.1 Capture and compare dark 960 × 720 and light 1920 × 1080 fixture PNGs for the timer trio, mode menu, Quests trader menu, and Settings at Game files and Diagnostics. Confirm even timer insets, mode popup placement and selected mark, and the sidebar fill at both destinations.
+- [x] 4.2 Pass strict OpenSpec and release-note validation and run focused offline regressions. Confirm `.github/workflows/ci.yml` runs the pinned analysis and offline suite in `gates.yml`. The gaming check blocked heavy local checks; CI verifies them on the PR head.
 
 ## Workflow follow-up
 
-- Pass Claude pre-ship review, ship as KintsugiBot, handle reviews and CI, and archive and sync on the PR branch before reporting ready. Never merge.
+- Pass Claude pre-ship review, ship as KintsugiBot, handle reviews and CI, and archive and sync on the PR branch before reporting ready. Never merge. Live-game testing was not run and belongs to the owner.
