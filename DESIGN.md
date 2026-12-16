@@ -477,6 +477,8 @@ Depth is tonal, not shadowed. At rest every region is flat: desk, shelves and li
 
 ## Shapes
 
+Use Targrid's own line glyphs for app chrome and controls: 24-unit view box, no fill, 1.6-unit stroke, round caps and joins. The glyph takes the control's ink and does not repeat its accessible label. Map marker glyphs are a separate set. Geist body, control, label and UI heading use zero letter spacing.
+
 Soft, small curves; nothing sharp, nothing bubbly. 8px (`rounded.m`) for rows, inputs, cards and icon buttons; 12px (`rounded.l`) for panels, banners, menus and monograms; 6px (`rounded.s`) for tooltips, tags and the focus outline. Anything you press to change mode or state is a full pill: buttons, segmented controls and their options, chips, toasts. Borders are always 1px; a dashed border means a fixed, read-only value or a broken link. Icons are 24-unit, one-stroke (1.6px, round caps and joins), monochrome, drawn at 16px (12–14px inside small controls).
 
 ### Named Rules
@@ -495,10 +497,13 @@ Every component below is in `components.css` (class prefix `em-`) and on `specim
 - **Icon buttons:** 28px square, 8px radius, Ink Secondary; Hover fill and Ink on hover or when `aria-pressed`.
 
 ### Segmented controls (`.em-seg`)
-Pill track (Lifted Card, Hairline border, 2px inset) of 24px pill options in Ink Secondary; the selected option takes `segment-on`, Ink and the Seated shadow. For mutually exclusive views and tabs.
+30px pill track (Lifted Card, Hairline border, 2px inset inside the border) of 24px pill options in Ink Secondary; the selected option takes `segment-on`, Ink and the Seated shadow. For mutually exclusive views and tabs. Control heights here are at normal text scale; labels stay usable when enlarged.
 
 ### Chips (`.em-chip`)
-24px pill, Strong Hairline border, Ink Secondary, Label type. Pressed or current: Ember Glow fill, Ember Thread border, Ember Text. Filters and read-only tags; a removable chip carries an 18px round ✕.
+24px pill, Strong Hairline border, Ink Secondary, Label type. Pressed or current: Ember Glow fill, Ember Thread border, Ember Text, without a tick. Filters and read-only tags; a removable chip carries an 18px round ✕. A filter can also open a popup.
+ 
+### Pill select
+28px Lifted Card pill, Strong Hairline border, Geist Control type and a down chevron. Open the Ember popup menu with the pointer or keyboard; Escape closes it without changing the choice.
 
 ### Fields (`.em-field`, `.em-input`, `.em-textarea`)
 Lifted Card fill, Strong Hairline border, 8px radius, 7/10px padding; label above in 12px/500 Ink Secondary. Targrid uses Geist Body for field text, including titles and descriptions. Focus: Ember border plus the Focus Halo. `aria-invalid` turns the border Soft Error with the message below in 12px Error ink, and the value is not saved until fixed. Fixed values render as a 34px dashed row with a lock icon (`.em-fixed`).
@@ -607,7 +612,7 @@ No verdict uses Ember: Ember stays on what the player is touching (the One Lamp 
 ### X9. Brand lockup exemption
 **Need.** The header's "TARGRID" wordmark and "TRACK. PLAN. SURVIVE." tagline are set in tracked capitals, which Ember forbids in the chrome.
 
-**In Ember's idiom.** The hex logo, wordmark and tagline form one brand asset. It is exempt from the no-uppercase rule and the Flat Chrome Scale Rule (Q5). The exemption covers only that lockup, in the top bar and on the startup screen. Every other label stays in sentence case.
+**In Ember's idiom.** The hex logo, wordmark and tagline form one brand asset. It is exempt from the no-uppercase rule and the Flat Chrome Scale Rule (Q5). The exemption covers only that lockup, in the top bar and on the startup screen. In the top bar the wordmark uses 0.16 em tracking. Every other label stays in sentence case.
 
 ### X10. Where the answer shows
 **Need.** Players glance at Targrid for a few seconds at a time. The answer has to be where they look, without taking room from areas that have nothing to answer.
@@ -626,11 +631,11 @@ Direction B's answer strip (approved 2026-11-06), one full-width strip under the
   - the hex logo in the 64px cell over the rail;
   - the "TARGRID" wordmark (X9);
   - the area's context: its views as an Ember segmented control (24px options, a 12px icon and label per tab, `segment-on` for the current tab), or, for an area with one view, its name in UI Heading;
-  - the Search button, styled like an Ember input, 30px tall, at most 480px and at least 160px wide, with a 14px search icon and a "Ctrl K" key cap (`kbd`, X22);
+  - the Search button, styled like an Ember input, 30px tall, at most 480px and at least 160px wide, with a 14px search icon and a "Ctrl K" key cap (`kbd`, X22). It reads "Search items, quests, maps and commands" when that fits, then "Search"; the icon-only button keeps the same action and shortcut;
   - free space;
   - the raid clock slot (X20);
   - the game mode chip: a 24px pill with a Strong Hairline border, a 6px state dot and the mode in Label type, opening the mode menu;
-  - the inspector toggle, an Ember default button 28px tall with a panel icon and the word "Inspector", `aria-pressed` while open, tooltip "Inspector (I)". It keeps its word at every width. While Settings is open it is disabled, with the reason in its tooltip.
+  - the inspector toggle, an Ember default button 28px tall with a panel icon and the word "Inspector", Hover fill and `aria-pressed` while open, tooltip "Inspector (I)". It keeps its word at every width. While Settings is open it is disabled, with the reason in its tooltip.
 - **When the top bar is short of room**, it gives way in this order: the wordmark hides; the search shrinks from 480 to 160px; the clock chip compacts (X20). Nothing else shrinks; at 960px every other part keeps its size. That 960px fits on one line is a sum of widths (about 880px), not yet a measurement: `redesign-app-shell`'s layout tests at 960px settle it. The final fallback is in X16.
 - Map, Scanner and Quests leave the top bar for the rail, and so do Stats, Import and Settings.
 - **Search.** The top-bar button and Ctrl K open the same palette (X22). Ctrl F stays the Quests search (X15).
@@ -724,6 +729,8 @@ Two controls stay on the work screens because they belong to what is in front of
 - **Progress bar and pips.** A compact bar is 4px high and a headline bar is 8px. Use Press for the track and Ink Secondary for progress. Use Saved Green for a complete count only if no goal flags are unchecked. A full quest bar shows how many listed or required quests are finished, not whether the goal is unlocked. Leave the bar out when the count or total is unknown or there is no positive total. Pair the bar with a written count or state. Loyalty pips use a Press track and Ink Secondary fill through the recorded rank, with Saved Green at the highest listed rank. Each pip is 14 × 6px with 2px corners and a 3px gap.
 
 ### X16. The app frame and the labelled rail (`rail-labelled`, `rail-item-labelled`)
+
+Quests and Map meet the work column edges, with hairlines between panes and no surrounding card. Scanner keeps its current inset until M15. In Tree, the full-width toolbar has 12px vertical and 16px side padding and a bottom hairline. Reward and notice lines use the same side padding; the graph meets the edges below.
 **Need.** Every area needs a place that does not move when the next area ships. A switch in the top bar has room for three areas; M14 to M18 add Market, Hideout and Loadout. ADR-0066 records the frame; this entry holds its values.
 
 **In Ember's idiom.**
@@ -755,7 +762,7 @@ Two controls stay on the work screens because they belong to what is in front of
 - **What's New.** New opens a standard Ember dialog with scrollable notes for the installed version and a Close button. With checks on and a newer stable release known, the dialog also shows "Version X is available" and "Open release page" separately from the installed notes. Only that button opens the release in the default browser. New has no shortcut or palette command (owner answer, 2026-12-10).
 - **Count and unread dot.** A count, when an area's entry asks for one, is a 15px read-only tag with 4px corners at the item's top right, on Press with Ink text, Geist 600 at 11px; no area asks for one in M13. New shows a 6px Ink dot for unread installed notes, not for an available release. Neither is amber.
 - **Keys.** 1 to 5 open Map, Scanner, Market, Quests and Hideout, and "," opens Settings; 6 is Loadout's key, reserved now so no binding can take it, and opens Loadout when it ships. They act only while Targrid's window has focus and no text field has it.
-- **Keyboard.** The rail is one Tab stop. Up and Down move focus, Home and End jump, Enter or Space activates. Focus is the 2px Focus outline at 2px offset, inside the 64px column.
+- **Keyboard.** The rail is one Tab stop. Up and Down move focus, Home and End jump, Enter or Space activates. Paint the 2px Focus outline at a 2px offset above neighboring items, inside the 64px column without adding row height or clipping it at the scrolling group edges.
 
 ### X17. Data table (`data-table-row`, `data-table-header`)
 **Need.** Market, Ammo, Crafts, quest Progress and similar lists hold many comparable rows with pictures, plates and two-line cells. X2's 24px row is for short fact lists.
@@ -883,8 +890,8 @@ Two controls stay on the work screens because they belong to what is in front of
 
 **In Ember's idiom.**
 - **Empty**, centred in the region it fills, 24px padding, 8px gaps: a 44px circle on Lifted Card holding a 16px icon in Ink Secondary; a title in UI Heading in Ink; one sentence in Ink Tertiary at 12.5px, at most 300px wide, saying what to do; at most one action, a default button unless it is the view's one primary action. In an inspector or panel narrower than 400px, the compact form drops the circle and aligns left.
-- **Loading.** Skeleton rows of the final row height with Lifted Card bars, static (One Motion Rule).
-- **Error and offline.** An Ember banner inline above what it affects, never a modal: what happened, what was kept, and at most one action. Warning and Error tones use their triplets; offline uses the neutral banner.
+- **Loading.** Static skeletons use the view's standard loaded row height. Rows with a picture show a picture block and three Lifted Card bars. A refresh keeps usable rows instead of replacing them.
+- **Error and offline.** An Ember banner inline above what it affects, never a modal: what happened, what was kept, and at most one action. The 16px line icon matches the tone; a connection failure uses Wi-Fi off. Use 12.5px text and a 24px pill action outlined in the banner ink. Warning and Error tones use their triplets; offline uses the neutral banner.
   - Item data with a cached snapshot: "Item data out of date" over the catalog's own error message (for example "Item data could not be downloaded: no connection to tarkov.dev. The last item data is still in use.") and "Refresh".
   - Without one: "No item data yet" over its message, and "Refresh".
   - The banner never rewrites the cause and never promises an automatic retry: a failed automatic refresh is not retried.
@@ -893,7 +900,7 @@ Two controls stay on the work screens because they belong to what is in front of
 
 ### X24. Trader badge (`trader-badge`)
 
-The badge is a 28px circle in Lifted Card (`raised`) with a 1px Strong Hairline edge. Initials use Literata 500 at 11px in Ink Secondary. A loaded portrait replaces the initials without resizing or tinting the picture. This is separate from the shared kit's rounded Monogram tile. The palette only shows initials and never requests a portrait.
+The badge is a 28px circle in Lifted Card (`raised`) with a 1px Strong Hairline edge. It shrinks to 18px inside Map trader chips and the compact List trader picker, and 20px inside the Tree trader picker. Initials use Literata 500 at 11px in Ink Secondary and scale with the badge. A loaded portrait replaces the initials without resizing or tinting the picture. This is separate from the shared kit's rounded Monogram tile. The palette only shows initials and never requests a portrait.
 
 A known quest state can add a 12px indicator at the lower right, 3px past the badge edges, with a 2px Canvas gap in both rooms. The quest details also show the state as a word. A trader by itself has no quest state.
 

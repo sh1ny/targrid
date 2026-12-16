@@ -1245,10 +1245,7 @@ class MapWorkspaceState extends State<MapWorkspace> {
           }
 
           return DecoratedBox(
-            decoration: BoxDecoration(
-              color: context.blackgrid.mapGround,
-              border: Border.all(color: context.ember.hairline),
-            ),
+            decoration: BoxDecoration(color: context.blackgrid.mapGround),
             child: ClipRect(
               child: Focus(
                 canRequestFocus: false,

@@ -12,6 +12,9 @@ import '../../application/quest_state_projection.dart';
 import '../../application/quest_tree_controller.dart';
 import '../../domain/number_text.dart';
 import '../../maps/quest_map_lookup.dart';
+import '../ember/ember_compact_controls.dart';
+import '../ember/ember_icon.dart';
+import '../ember/ember_segments.dart';
 import '../ember/ember_popup_menu_item.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/progress_bar.dart';
@@ -244,6 +247,8 @@ class QuestListViewState extends State<QuestListView> {
           mode: quests.mode,
           loading: quests.areaState is QuestLoading,
           onOpenItemData: widget.onOpenItemData,
+          rowHeight: _listRowStandardHeight,
+          picture: true,
         );
       },
     ),
@@ -433,23 +438,35 @@ class _ListControls extends StatelessWidget {
   final Widget? traderPicker;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    spacing: 6,
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    runSpacing: 6,
+    alignment: WrapAlignment.spaceBetween,
+    crossAxisAlignment: WrapCrossAlignment.center,
     children: [
-      Wrap(
-        spacing: 6,
-        runSpacing: 4,
-        children: [
+      EmberSegments<QuestStatusGroup>(
+        selected: session.status,
+        onChanged: session.selectStatus,
+        options: [
           for (final status in QuestStatusGroup.values)
-            ChoiceChip(
+            (
               key: ValueKey('quest-list-status-${status.name}'),
-              showCheckmark: false,
-              selected: session.status == status,
-              onSelected: (_) => session.selectStatus(status),
-              label: Text(
-                '${_statusName(status)} · '
-                '${status != QuestStatusGroup.locked && plan.availableTotal == null ? 'Unknown' : formatCount(session.count(status))}',
+              value: status,
+              focus: null,
+              label: Text.rich(
+                TextSpan(
+                  text: '${_statusName(status)} ',
+                  children: [
+                    TextSpan(
+                      text:
+                          status != QuestStatusGroup.locked &&
+                              plan.availableTotal == null
+                          ? 'Unknown'
+                          : formatCount(session.count(status)),
+                      style: TextStyle(color: context.ember.inkTertiary),
+                    ),
+                  ],
+                ),
               ),
             ),
         ],
@@ -460,8 +477,15 @@ class _ListControls extends StatelessWidget {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           ?traderPicker,
+          EmberChip(
+            label: 'Kappa only',
+            leading: const EmberIcon(EmberGlyph.star, size: 12),
+            selected: session.kappaOnly,
+            onPressed: () => session.setKappaOnly(!session.kappaOnly),
+          ),
           PopupMenuButton<QuestMap?>(
             key: const ValueKey('quest-list-map-picker'),
+            borderRadius: const BorderRadius.all(Radius.circular(99)),
             tooltip: 'Choose a map',
             enabled: plan.maps.isNotEmpty,
             onSelected: session.selectMap,
@@ -474,19 +498,18 @@ class _ListControls extends StatelessWidget {
               for (final map in plan.maps)
                 EmberPopupMenuItem(value: map, child: Text(map.name)),
             ],
-            child: _PickerLabel(session.map?.name ?? 'Any map'),
+            child: EmberChip.popup(
+              label: session.map?.name ?? 'Any map',
+              leading: const EmberIcon(EmberGlyph.map, size: 12),
+              selected: session.map != null,
+              enabled: plan.maps.isNotEmpty,
+            ),
           ),
-          FilterChip(
-            checkmarkColor: context.ember.ink,
-            label: const Text('Kappa only'),
-            selected: session.kappaOnly,
-            onSelected: session.setKappaOnly,
-          ),
-          FilterChip(
-            checkmarkColor: context.ember.ink,
-            label: const Text('By map'),
+          EmberChip(
+            label: 'By map',
+            leading: const EmberIcon(EmberGlyph.sort, size: 12),
             selected: session.groupByMap,
-            onSelected: session.setGroupByMap,
+            onPressed: () => session.setGroupByMap(!session.groupByMap),
           ),
         ],
       ),
@@ -538,6 +561,7 @@ class _TraderRoster extends StatelessWidget {
     if (compact) {
       return PopupMenuButton<QuestTraderFilter>(
         key: const ValueKey('quest-list-trader-picker'),
+        borderRadius: const BorderRadius.all(Radius.circular(99)),
         tooltip: 'Choose a trader',
         onSelected: session.selectTrader,
         initialValue: session.trader,
@@ -545,9 +569,14 @@ class _TraderRoster extends StatelessWidget {
           for (final choice in choices)
             EmberPopupMenuItem(value: choice, child: _labels(choice)),
         ],
-        child: _PickerLabel(
-          _name(session.trader),
-          leading: _badge(session.trader, pictures),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 200),
+          child: EmberChip.popup(
+            label: _name(session.trader),
+            leading: _badge(session.trader, pictures, size: 18),
+            selected: !session.trader.all,
+            disclosure: true,
+          ),
         ),
       );
     }
@@ -578,11 +607,20 @@ class _TraderRoster extends StatelessWidget {
     );
   }
 
-  TraderBadge? _badge(QuestTraderFilter choice, PictureCache? cache) {
+  TraderBadge? _badge(
+    QuestTraderFilter choice,
+    PictureCache? cache, {
+    double size = 28,
+  }) {
     final trader = plan.projection.traders[choice.id];
     return trader == null
         ? null
-        : TraderBadge(name: trader.name, trader: trader, cache: cache);
+        : TraderBadge(
+            name: trader.name,
+            trader: trader,
+            cache: cache,
+            size: size,
+          );
   }
 
   Widget _labels(QuestTraderFilter choice, {bool menu = true}) {
@@ -614,10 +652,8 @@ class _TraderRoster extends StatelessWidget {
   }
 }
 
-class _PickerLabel extends StatelessWidget {
-  const _PickerLabel(this.label, {this.leading});
-  final String label;
-  final Widget? leading;
+class _OtherIdeasLabel extends StatelessWidget {
+  const _OtherIdeasLabel();
 
   @override
   Widget build(BuildContext context) => Container(
@@ -627,24 +663,29 @@ class _PickerLabel extends StatelessWidget {
       border: Border.all(color: context.ember.hairlineStrong),
       borderRadius: BorderRadius.circular(EmberRadius.s),
     ),
-    child: Row(
+    child: const Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 4,
       children: [
-        ?leading,
         Flexible(
           child: Text(
-            label,
+            'Other ideas',
             style: EmberType.control,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
         ),
-        const Icon(Icons.arrow_drop_down, size: 16),
+        Icon(Icons.arrow_drop_down, size: 16),
       ],
     ),
   );
 }
+
+const _listRowVerticalInset = 8.0;
+const _listRowGap = 4.0;
+// Keep the row baseline independent of platform tap density. Wrapped text can
+// still make a loaded row taller.
+const _listRowStandardHeight = 68.0;
 
 class _QuestListRow extends StatefulWidget {
   const _QuestListRow({
@@ -712,8 +753,9 @@ class _QuestListRowState extends State<_QuestListRow> {
     final entryWord =
         questEntryWord(row) ?? (row.displayState == null ? 'Locked' : null);
     final colors = context.ember;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+    return Container(
+      constraints: const BoxConstraints(minHeight: _listRowStandardHeight),
+      padding: const EdgeInsets.only(bottom: _listRowGap),
       child: Material(
         color: widget.selected ? colors.segmentOn : colors.canvas,
         shape: RoundedRectangleBorder(
@@ -728,7 +770,10 @@ class _QuestListRowState extends State<_QuestListRow> {
           child: Semantics(
             selected: widget.selected,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: _listRowVerticalInset,
+              ),
               child: Row(
                 spacing: 8,
                 children: [
@@ -910,7 +955,7 @@ class _NextRaid extends StatelessWidget {
                             ),
                           ),
                       ],
-                      child: const _PickerLabel('Other ideas'),
+                      child: const _OtherIdeasLabel(),
                     ),
                 ],
               ),

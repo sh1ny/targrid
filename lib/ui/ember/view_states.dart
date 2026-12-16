@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'ember_icon.dart';
 import 'ember_tokens.dart';
 import 'theme_access.dart';
 
@@ -86,11 +87,15 @@ class EmberLoadingState extends StatelessWidget {
     required this.label,
     required this.rowHeight,
     this.rows = 3,
+    this.picture = false,
   });
 
   final String label;
   final double rowHeight;
   final int rows;
+
+  /// Whether each final row has a leading picture.
+  final bool picture;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -105,23 +110,27 @@ class EmberLoadingState extends StatelessWidget {
       for (var index = 0; index < rows; index++)
         SizedBox(
           height: rowHeight,
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: FractionallySizedBox(
-              widthFactor: index.isEven ? .72 : .52,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: context.ember.raised,
-                  borderRadius: BorderRadius.circular(EmberRadius.s),
-                ),
-                child: const SizedBox(height: EmberSpace.md),
-              ),
-            ),
+          child: Row(
+            spacing: 8,
+            children: [
+              if (picture) _block(context, width: 28, height: 28),
+              for (final weight in const [8, 1, 1])
+                Expanded(flex: weight, child: _block(context, height: 6)),
+            ],
           ),
         ),
     ],
   );
 }
+
+Widget _block(BuildContext context, {double? width, required double height}) =>
+    DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.ember.raised,
+        borderRadius: BorderRadius.circular(EmberRadius.s),
+      ),
+      child: SizedBox(width: width, height: height),
+    );
 
 /// The Ember color roles for an inline view state.
 enum EmberBannerTone { neutral, warning, error }
@@ -134,6 +143,7 @@ class EmberStateBanner extends StatelessWidget {
     required this.message,
     required this.tone,
     this.action,
+    this.connectionFailure = false,
   });
 
   final String title;
@@ -141,22 +151,77 @@ class EmberStateBanner extends StatelessWidget {
   final EmberBannerTone tone;
   final Widget? action;
 
+  /// Whether to show a lost connection rather than the tone's generic glyph.
+  final bool connectionFailure;
+
   @override
   Widget build(BuildContext context) {
     final colors = context.ember;
-    final (fill, border, ink) = switch (tone) {
+    final (fill, border, ink, glyph) = switch (tone) {
       EmberBannerTone.neutral => (
         colors.raised,
         colors.hairlineStrong,
         colors.ink,
+        EmberGlyph.info,
       ),
       EmberBannerTone.warning => (
         colors.warnBg,
         colors.warnLine,
         colors.warnInk,
+        EmberGlyph.warning,
       ),
-      EmberBannerTone.error => (colors.errBg, colors.errLine, colors.errInk),
+      EmberBannerTone.error => (
+        colors.errBg,
+        colors.errLine,
+        colors.errInk,
+        EmberGlyph.error,
+      ),
     };
+    final text = EmberType.body.copyWith(
+      color: ink,
+      fontSize: 12.5,
+      letterSpacing: 0,
+    );
+    final symbol = EmberIcon(
+      connectionFailure ? EmberGlyph.wifioff : glyph,
+      color: ink,
+    );
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      spacing: EmberSpace.xs,
+      children: [
+        Text(title, style: text.copyWith(fontWeight: FontWeight.w500)),
+        Text(message, style: text),
+        if (action case final button?)
+          OutlinedButtonTheme(
+            data: OutlinedButtonThemeData(
+              style:
+                  OutlinedButton.styleFrom(
+                    foregroundColor: ink,
+                    side: BorderSide(color: ink),
+                    shape: const StadiumBorder(),
+                    minimumSize: const Size(0, 24),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    visualDensity: VisualDensity.standard,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    textStyle: EmberType.control.copyWith(letterSpacing: 0),
+                  ).copyWith(
+                    side: WidgetStateProperty.resolveWith(
+                      (states) => states.contains(WidgetState.focused)
+                          ? BorderSide(color: colors.focus, width: 2)
+                          : BorderSide(
+                              color: states.contains(WidgetState.disabled)
+                                  ? border
+                                  : ink,
+                            ),
+                    ),
+                  ),
+            ),
+            child: button,
+          ),
+      ],
+    );
     return Semantics(
       liveRegion: true,
       child: DecoratedBox(
@@ -166,16 +231,23 @@ class EmberStateBanner extends StatelessWidget {
           borderRadius: BorderRadius.circular(EmberRadius.l),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(EmberSpace.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            spacing: EmberSpace.xs,
-            children: [
-              Text(title, style: EmberType.uiHeading.copyWith(color: ink)),
-              Text(message, style: EmberType.body.copyWith(color: ink)),
-              ?action,
-            ],
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: LayoutBuilder(
+            builder: (context, constraints) => constraints.maxWidth < 48
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 4,
+                    children: [symbol, content],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 8,
+                    children: [
+                      symbol,
+                      Flexible(child: content),
+                    ],
+                  ),
           ),
         ),
       ),

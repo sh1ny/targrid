@@ -16,6 +16,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../support/quest_test_rig.dart';
 import '../../support/fake_item_icon_cache.dart';
 import '../../support/rendered_text_style.dart';
+
+import 'package:targrid/ui/quests/quests_screen.dart' show QuestView;
+
 import '../../support/real_fonts.dart';
 import 'quest_widget_harness.dart';
 
@@ -268,8 +271,35 @@ void main() {
   testWidgets('quest loading uses still rows at the target height', (
     tester,
   ) async {
+    await tester.runAsync(loadRealFonts);
     final h = _rig();
-    await _start(tester, h, _graph());
+    await _start(
+      tester,
+      h,
+      _graph(
+        roster: [
+          CatalogTraderLevels(
+            id: 'therapist',
+            name: 'Therapist',
+            levels: [1, 2],
+          ),
+          traders.last,
+        ],
+      ),
+    );
+    await pumpQuests(tester, h.quests);
+    final nodeHeight = tester.getSize(node('quality')).height;
+    await chooseQuestView(tester, QuestView.progress);
+    final loyalty = find.byKey(
+      const ValueKey('quest-progress-trader-therapist'),
+    );
+    final scroll = find.descendant(
+      of: find.byKey(const ValueKey('quest-progress-scroll')),
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(loyalty, 120, scrollable: scroll);
+    final loyaltyHeight = tester.getSize(loyalty).height;
+
     late Completer<CatalogSnapshot?> release;
     late Future<void> swap;
     await tester.runAsync(() async {
@@ -283,10 +313,22 @@ void main() {
       expect(find.text('Loading quest data'), findsOneWidget);
       final placeholder = find.byType(EmberLoadingState);
       expect(placeholder, findsOneWidget);
+      final firstRow = find
+          .descendant(of: placeholder, matching: find.byType(Row))
+          .first;
+      expect(tester.getSize(firstRow).height, nodeHeight);
       final before = tester.getSize(placeholder);
       await tester.pump(const Duration(seconds: 1));
       expect(tester.getSize(placeholder), before);
       expect(find.byType(LinearProgressIndicator), findsNothing);
+      await chooseQuestView(tester, QuestView.list);
+      final list = tester.widget<EmberLoadingState>(placeholder);
+      expect(list.picture, isTrue);
+      final listBounds = tester.getSize(placeholder);
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.getSize(placeholder), listBounds);
+      await chooseQuestView(tester, QuestView.progress);
+      expect(tester.getSize(firstRow).height, loyaltyHeight);
     } finally {
       await tester.runAsync(() async {
         release.complete(null);
@@ -296,6 +338,32 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(find.text('No quest data for PvE yet'), findsOneWidget);
+  });
+
+  testWidgets('usable List rows remain during refresh', (tester) async {
+    await tester.runAsync(loadRealFonts);
+    final h = _rig();
+    final snapshot = _graph();
+    await _start(tester, h, snapshot);
+    await pumpQuests(tester, h.quests);
+    await chooseQuestView(tester, QuestView.list);
+    final rows = find.byKey(const ValueKey('quest-list-scroll'));
+    expect(rows.hitTestable(), findsOneWidget);
+    late Future<void> refreshing;
+    final result = Completer<CatalogSnapshot>();
+    await tester.runAsync(() async {
+      h.catalogInputs.candidate = result.future;
+      refreshing = h.catalog.refresh();
+    });
+    try {
+      await tester.pump();
+      expect(rows.hitTestable(), findsOneWidget);
+      expect(find.byType(EmberLoadingState), findsNothing);
+    } finally {
+      result.complete(snapshot);
+      await tester.runAsync(() => refreshing);
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('quest-tree: Switching trader keeps the area', (tester) async {

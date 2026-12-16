@@ -2,6 +2,10 @@ part of 'shell.dart';
 
 const _barGap = 10.0;
 const _searchIconSize = 30.0;
+const _fullSearch = 'Search items, quests, maps and commands';
+final _wordmarkStyle = EmberType.uiHeading.copyWith(
+  letterSpacing: EmberType.uiHeading.fontSize! * .16,
+);
 
 // Measure the same labels, styles, icons and gaps used by the controls below.
 class _BarMetrics {
@@ -34,13 +38,25 @@ class _BarMetrics {
   double get inspector => 20 + 16 + 6 + text('Inspector', EmberType.control);
   double mode(String label) => 20 + 6 + 6 + text(label, EmberType.label);
   double area(String label) => text(label, EmberType.uiHeading);
+  double get wordmark => text('TARGRID', _wordmarkStyle);
+  double get fullSearch =>
+      16 +
+      14 +
+      16 +
+      10 +
+      text('Ctrl K', EmberType.label.copyWith(fontSize: 11)) +
+      text(_fullSearch, EmberType.control);
   double get questTabs {
-    var widest = 0.0;
+    var width = EmberSegments.inset * 2 - EmberSegments.gap;
     for (final view in QuestView.values) {
-      final width = text(view.label, EmberType.control);
-      if (width > widest) widest = width;
+      width +=
+          EmberSegments.optionPadding * 2 +
+          EmberSegments.gap +
+          12 +
+          5 +
+          text(view.label, EmberType.control.copyWith(letterSpacing: 0));
     }
-    return QuestView.values.length * (16 + 12 + 5 + widest);
+    return width;
   }
 
   double questMenu(String label) =>
@@ -102,7 +118,7 @@ class _ShellTopBar extends StatelessWidget {
     var searchWidth = 480.0;
     double fixed() =>
         _railWidth +
-        (wordmark ? _barGap + metrics.area('TARGRID') : 0) +
+        (wordmark ? _barGap + metrics.wordmark : 0) +
         _barGap +
         (!hasViews
             ? metrics.area(area)
@@ -164,7 +180,10 @@ class _ShellTopBar extends StatelessWidget {
     final left = [
       cell(const AppLogo(), width: _railWidth),
       if (wordmark)
-        cell(_heading(context, 'TARGRID'), width: metrics.area('TARGRID')),
+        cell(
+          _heading(context, 'TARGRID', style: _wordmarkStyle),
+          width: metrics.wordmark,
+        ),
       if (hasViews)
         cell(
           QuestViewTabs(
@@ -177,52 +196,65 @@ class _ShellTopBar extends StatelessWidget {
       else
         cell(_heading(context, area), width: metrics.area(area)),
       cell(
-        compactSearch
-            ? IconButton(
-                key: const Key('top-search-opener'),
-                focusNode: searchOpener,
-                tooltip: 'Search (Ctrl K)',
-                onPressed: onSearch,
-                style: IconButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  minimumSize: Size.zero,
-                ),
-                icon: const Icon(Icons.search, size: 14),
-              )
-            : SizedBox(
-                height: metrics.searchHeight,
-                width: searchWidth,
-                child: Tooltip(
-                  message: 'Search (Ctrl K)',
-                  child: OutlinedButton(
-                    key: const Key('top-search-opener'),
-                    focusNode: searchOpener,
-                    onPressed: onSearch,
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: context.ember.raised,
-                      foregroundColor: context.ember.inkSecondary,
-                      side: BorderSide(color: context.ember.hairlineStrong),
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(EmberRadius.m),
+        Tooltip(
+          message: 'Search (Ctrl K)',
+          excludeFromSemantics: true,
+          child: MergeSemantics(
+            child: Semantics(
+              label: 'Search',
+              child: compactSearch
+                  ? IconButton(
+                      key: const Key('top-search-opener'),
+                      focusNode: searchOpener,
+                      onPressed: onSearch,
+                      style: IconButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: Size.zero,
                       ),
-                    ),
-                    child: const Row(
-                      spacing: 8,
-                      children: [
-                        Icon(Icons.search, size: 14),
-                        Expanded(
-                          child: Text(
-                            'Search',
-                            overflow: TextOverflow.ellipsis,
+                      icon: const EmberIcon(EmberGlyph.search, size: 14),
+                    )
+                  : SizedBox(
+                      height: metrics.searchHeight,
+                      width: searchWidth,
+                      child: OutlinedButton(
+                        key: const Key('top-search-opener'),
+                        focusNode: searchOpener,
+                        onPressed: onSearch,
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: context.ember.raised,
+                          foregroundColor: context.ember.inkSecondary,
+                          side: BorderSide(color: context.ember.hairlineStrong),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(EmberRadius.m),
                           ),
                         ),
-                        KeyCap('Ctrl K'),
-                      ],
+                        child: ExcludeSemantics(
+                          child: Row(
+                            spacing: 8,
+                            children: [
+                              EmberIcon(
+                                EmberGlyph.search,
+                                size: 14,
+                                color: context.ember.inkSecondary,
+                              ),
+                              Expanded(
+                                child: Text(
+                                  searchWidth >= metrics.fullSearch
+                                      ? _fullSearch
+                                      : 'Search',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const KeyCap('Ctrl K'),
+                            ],
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ),
+            ),
+          ),
+        ),
         width: searchWidth,
       ),
     ];
@@ -267,13 +299,14 @@ class _ShellTopBar extends StatelessWidget {
     );
   }
 
-  Widget _heading(BuildContext context, String label) => Text(
-    label,
-    style: EmberType.uiHeading.copyWith(
-      inherit: false,
-      color: context.ember.ink,
-    ),
-  );
+  Widget _heading(BuildContext context, String label, {TextStyle? style}) =>
+      Text(
+        label,
+        style: (style ?? EmberType.uiHeading).copyWith(
+          inherit: false,
+          color: context.ember.ink,
+        ),
+      );
 }
 
 class _GameModeChip extends StatelessWidget {
@@ -317,7 +350,10 @@ class _GameModeChip extends StatelessWidget {
                   SizedBox(
                     width: EmberSize.icon,
                     child: choice == mode
-                        ? const Icon(Icons.check, size: EmberSize.icon)
+                        ? const EmberIcon(
+                            EmberGlyph.check,
+                            size: EmberSize.icon,
+                          )
                         : null,
                   ),
                   const SizedBox(width: EmberSpace.sm),
@@ -331,10 +367,15 @@ class _GameModeChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.circle,
-                size: 6,
-                color: mode == GameMode.unknown ? ember.inkTertiary : ember.ink,
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: mode == GameMode.unknown
+                      ? ember.inkTertiary
+                      : ember.ink,
+                  shape: BoxShape.circle,
+                ),
               ),
               const SizedBox(width: 6),
               Text(
@@ -375,6 +416,9 @@ class _InspectorButton extends StatelessWidget {
         focusNode: focusNode,
         onPressed: onPressed,
         style: OutlinedButton.styleFrom(
+          backgroundColor: open && onPressed != null
+              ? context.ember.hover
+              : null,
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           minimumSize: const Size(0, EmberSize.control),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -384,7 +428,12 @@ class _InspectorButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.vertical_split_outlined, size: 16),
+            EmberIcon(
+              EmberGlyph.panel,
+              color: onPressed == null
+                  ? context.ember.inkTertiary
+                  : context.ember.ink,
+            ),
             const SizedBox(width: 6),
             Text(
               'Inspector',

@@ -24,6 +24,7 @@ class CatalogFailureBanner extends StatelessWidget {
     return EmberStateBanner(
       title: kept ? 'Item data out of date' : 'No item data yet',
       message: message,
+      connectionFailure: catalog.failure == CatalogFailure.transport,
       tone: catalog.failure == CatalogFailure.transport
           ? EmberBannerTone.neutral
           : kept

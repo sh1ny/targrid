@@ -6,6 +6,7 @@ import '../../application/scan_coordinator.dart';
 import '../../data/scan_frame_recorder.dart';
 import '../../data/scan_timing_log.dart';
 import '../../domain/settings.dart';
+import '../ember/ember_compact_controls.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import '../live_scan_text.dart';
@@ -77,7 +78,8 @@ class LiveScanSettings extends StatelessWidget {
               explanation: 'The key that scans at the cursor.',
               trailing: SizedBox(
                 width: 120,
-                child: DropdownButton<ScanHotkey>(
+                child: EmberPillSelect<ScanHotkey>(
+                  tooltip: 'Choose a scan key',
                   key: const Key('scan-hotkey-picker'),
                   isExpanded: true,
                   // The binding still in force: a refused rebind leaves it.

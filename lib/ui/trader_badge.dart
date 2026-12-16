@@ -34,6 +34,7 @@ class TraderBadge extends _VisibleCatalogPicture {
     this.trader,
     super.cache,
     this.state,
+    this.size = 28,
   });
 
   /// The trader name used for initials.
@@ -44,6 +45,9 @@ class TraderBadge extends _VisibleCatalogPicture {
 
   /// The written state paired with this badge's ring, if known.
   final QuestDisplayState? state;
+
+  /// The badge diameter, reduced only in compact controls.
+  final double size;
 
   @override
   String? get _id => trader?.id;
@@ -200,7 +204,7 @@ class _TraderBadgeState extends _VisiblePictureState<TraderBadge> {
         overflow: TextOverflow.clip,
         style: EmberType.title.copyWith(
           color: colors.inkSecondary,
-          fontSize: 11,
+          fontSize: 11 * widget.size / 28,
           height: 1,
           fontWeight: FontWeight.w500,
         ),
@@ -211,7 +215,8 @@ class _TraderBadgeState extends _VisiblePictureState<TraderBadge> {
         file,
         key: ValueKey(file.path),
         fit: BoxFit.cover,
-        cacheWidth: (26 * MediaQuery.devicePixelRatioOf(context)).round(),
+        cacheWidth: ((widget.size - 2) * MediaQuery.devicePixelRatioOf(context))
+            .round(),
         frameBuilder: (_, child, frame, _) => frame == null ? initials : child,
         errorBuilder: (_, _, _) => initials,
       ),
@@ -219,7 +224,7 @@ class _TraderBadgeState extends _VisiblePictureState<TraderBadge> {
     };
     return ExcludeSemantics(
       child: SizedBox.square(
-        dimension: 28,
+        dimension: widget.size,
         child: Stack(
           fit: StackFit.expand,
           clipBehavior: Clip.none,

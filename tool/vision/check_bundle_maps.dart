@@ -19,8 +19,8 @@ final _svg = RegExp(r'<svg(?:\s|/?>)', caseSensitive: false);
 
 /// The bundle must carry the checkout's exact active controls and no map art.
 ///
-/// [verifiedDrawing] identifies project-owned drawings checked separately by the
-/// marker and logo gates. It cannot authorize anything under the map namespace.
+/// [verifiedDrawing] identifies independently verified marker, logo and UI
+/// glyph assets. It cannot authorize anything under the map namespace.
 List<String> downloadedMapBundleFailures({
   required String bundleRoot,
   required Iterable<FileSystemEntity> entries,

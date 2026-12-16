@@ -9,6 +9,7 @@ import '../domain/settings.dart';
 import '../maps/map_marker_icons.dart';
 import '../maps/marker_presentation.dart';
 import 'ember/blackgrid_tokens.dart';
+import 'ember/ember_segments.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 import 'ember/view_states.dart';
@@ -207,10 +208,6 @@ class _TabHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ember = context.ember;
-    const shape = BorderRadius.all(Radius.circular(EmberRadius.pill));
-    final seated = Theme.of(context).brightness == Brightness.dark
-        ? EmberShadows.seatedDark
-        : EmberShadows.seatedLight;
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: ember.hairline)),
@@ -219,82 +216,31 @@ class _TabHeader extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: Align(
           alignment: Alignment.centerLeft,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: ember.raised,
-                border: Border.all(color: ember.hairline),
-                borderRadius: shape,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(2),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  spacing: 2,
-                  children: [
-                    for (final section in MapInspectorTab.values)
-                      Semantics(
-                        selected: section == tab,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: shape,
-                            boxShadow: section == tab ? seated : null,
-                          ),
-                          child: TextButton(
-                            key: ValueKey('map-tab-${section.name}'),
-                            focusNode: focus[section],
-                            onPressed: () => onTab(section),
-                            style:
-                                TextButton.styleFrom(
-                                  textStyle: EmberType.control,
-                                  foregroundColor: section == tab
-                                      ? ember.ink
-                                      : ember.inkSecondary,
-                                  backgroundColor: section == tab
-                                      ? ember.segmentOn
-                                      : null,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                  ),
-                                  minimumSize: const Size(0, EmberSize.segment),
-                                  visualDensity: VisualDensity.standard,
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                  shape: const StadiumBorder(),
-                                ).copyWith(
-                                  side: WidgetStateProperty.resolveWith(
-                                    (states) =>
-                                        states.contains(WidgetState.focused)
-                                        ? BorderSide(
-                                            color: ember.focus,
-                                            width: 2,
-                                          )
-                                        : BorderSide.none,
-                                  ),
-                                ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              spacing: 4,
-                              children: [
-                                Text(section.label),
-                                if (section == MapInspectorTab.pins &&
-                                    pinCount > 0)
-                                  Text(
-                                    formatCount(pinCount),
-                                    style: BlackgridType.label.copyWith(
-                                      color: ember.inkTertiary,
-                                    ),
-                                  ),
-                              ],
-                            ),
+          child: EmberSegments<MapInspectorTab>(
+            selected: tab,
+            onChanged: onTab,
+            options: [
+              for (final section in MapInspectorTab.values)
+                (
+                  value: section,
+                  key: ValueKey('map-tab-${section.name}'),
+                  focus: focus[section],
+                  label: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 4,
+                    children: [
+                      Text(section.label),
+                      if (section == MapInspectorTab.pins && pinCount > 0)
+                        Text(
+                          formatCount(pinCount),
+                          style: BlackgridType.label.copyWith(
+                            color: ember.inkTertiary,
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ),
+            ],
           ),
         ),
       ),

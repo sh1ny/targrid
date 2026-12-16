@@ -23,9 +23,14 @@ class _ShellRailState extends State<_ShellRail> {
       FocusNode(debugLabel: item.label, skipTraversal: item != _RailItem.map),
   ];
   var _active = _RailItem.map.index;
+  final _scroll = ScrollController();
+  final _paintKey = GlobalKey();
+  final _viewportKey = GlobalKey();
+  late final _focusRepaint = Listenable.merge([_scroll, ..._nodes]);
 
   @override
   void dispose() {
+    _scroll.dispose();
     for (final node in _nodes) {
       node.dispose();
     }
@@ -77,38 +82,50 @@ class _ShellRailState extends State<_ShellRail> {
     key: const Key('shell-rail'),
     width: _railWidth,
     padding: const EdgeInsets.symmetric(vertical: 8),
-    foregroundDecoration: BoxDecoration(
+    decoration: BoxDecoration(
+      color: context.ember.canvas,
       border: Border(right: BorderSide(color: context.ember.hairline)),
     ),
-    decoration: BoxDecoration(color: context.ember.canvas),
     child: Focus(
       canRequestFocus: false,
       onKeyEvent: _key,
-      child: Column(
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  for (final item in _RailItem.values.take(
-                    _RailItem.stats.index,
-                  ))
-                    _button(item),
-                  Container(
-                    width: 28,
-                    height: 1,
-                    margin: const EdgeInsets.symmetric(vertical: 6),
-                    color: context.ember.hairline,
-                  ),
-                  _button(_RailItem.stats),
-                  _button(_RailItem.import),
-                ],
+      child: CustomPaint(
+        key: _paintKey,
+        foregroundPainter: _RailOutline(
+          _paintKey,
+          _viewportKey,
+          _nodes,
+          context.ember.focus,
+          _focusRepaint,
+        ),
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                key: _viewportKey,
+                controller: _scroll,
+                child: Column(
+                  children: [
+                    for (final item in _RailItem.values.take(
+                      _RailItem.stats.index,
+                    ))
+                      _button(item),
+                    Container(
+                      width: 28,
+                      height: 1,
+                      margin: const EdgeInsets.symmetric(vertical: 6),
+                      color: context.ember.hairline,
+                    ),
+                    _button(_RailItem.stats),
+                    _button(_RailItem.import),
+                  ],
+                ),
               ),
             ),
-          ),
-          _button(_RailItem.whatsNew),
-          _button(_RailItem.settings),
-        ],
+            _button(_RailItem.whatsNew),
+            _button(_RailItem.settings),
+          ],
+        ),
       ),
     ),
   );
@@ -123,6 +140,59 @@ class _ShellRailState extends State<_ShellRail> {
       onTap: () => _activate(item),
     ),
   );
+}
+
+class _RailOutline extends CustomPainter {
+  _RailOutline(
+    this.rail,
+    this.viewport,
+    this.nodes,
+    this.color,
+    Listenable repaint,
+  ) : super(repaint: repaint);
+
+  final GlobalKey rail;
+  final GlobalKey viewport;
+  final List<FocusNode> nodes;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final parent = rail.currentContext?.findRenderObject();
+    if (parent is! RenderBox || !parent.hasSize) return;
+    for (final (index, node) in nodes.indexed) {
+      if (!node.hasFocus) continue;
+      final item = node.context?.findRenderObject();
+      if (item is! RenderBox || !item.hasSize) return;
+      final origin = item.localToGlobal(Offset.zero, ancestor: parent);
+      final outline = (origin & item.size).inflate(3);
+      final scrolls = index <= _RailItem.import.index;
+      if (scrolls) {
+        final clip = viewport.currentContext?.findRenderObject();
+        if (clip is! RenderBox || !clip.hasSize) return;
+        final bounds =
+            clip.localToGlobal(Offset.zero, ancestor: parent) & clip.size;
+        if (!(origin & item.size).overlaps(bounds)) return;
+        canvas.save();
+        canvas.clipRect(bounds.inflate(4));
+      }
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          outline,
+          const Radius.circular(EmberRadius.m + 3),
+        ),
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2,
+      );
+      if (scrolls) canvas.restore();
+      return;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RailOutline oldDelegate) => oldDelegate.color != color;
 }
 
 class _RailButton extends StatelessWidget {
@@ -148,7 +218,7 @@ class _RailButton extends StatelessWidget {
       padding: const EdgeInsets.only(top: 7, bottom: 5),
       child: Column(
         children: [
-          Icon(
+          EmberIcon(
             item.icon,
             size: 18,
             color: selected ? ember.accentText : ember.inkSecondary,
@@ -187,29 +257,17 @@ class _RailButton extends StatelessWidget {
             label: item.tooltip,
             value: unread ? 'Unread release notes' : null,
             excludeSemantics: true,
-            child: DecoratedBox(
-              position: DecorationPosition.foreground,
-              decoration: BoxDecoration(
+            child: Opacity(
+              opacity: item.comingLater ? .45 : 1,
+              child: Material(
+                color: selected ? ember.accentSoft : ember.canvas,
                 borderRadius: shape,
-                border: node.hasFocus
-                    ? Border.all(color: ember.focus, width: 2)
-                    : null,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: Opacity(
-                  opacity: item.comingLater ? .45 : 1,
-                  child: Material(
-                    color: selected ? ember.accentSoft : ember.canvas,
-                    borderRadius: shape,
-                    child: InkWell(
-                      onTap: onTap,
-                      canRequestFocus: false,
-                      borderRadius: shape,
-                      hoverColor: ember.hover,
-                      child: child,
-                    ),
-                  ),
+                child: InkWell(
+                  onTap: onTap,
+                  canRequestFocus: false,
+                  borderRadius: shape,
+                  hoverColor: ember.hover,
+                  child: child,
                 ),
               ),
             ),

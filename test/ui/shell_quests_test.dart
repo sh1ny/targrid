@@ -18,11 +18,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:targrid/ui/trader_badge.dart';
+
 import '../support/fake_item_icon_cache.dart';
 import '../support/m1_harness.dart';
 import '../support/m1_widget_harness.dart';
 import '../support/quest_shell_fixture.dart';
 import '../support/quest_test_rig.dart';
+import '../support/real_fonts.dart';
 import 'quests/quest_widget_harness.dart';
 
 Finder _key(String name) => find.byKey(ValueKey(name));
@@ -193,9 +196,8 @@ void main() {
     expect(horizontal.offset, 200);
   });
   testWidgets('quest-tree: Narrow and wide pane boundary', (tester) async {
-    // At docked widths the rail, inspector, shell spacing and pane border
-    // use 446 pixels before the graph and its minimap share the pane.
-    final h = await _mount(tester, size: const Size(1525, 720));
+    // The 64 px rail and 352 px dock are outside the edge-to-edge pane.
+    final h = await _mount(tester, size: const Size(1495, 720));
     await _nav(tester, 'quests');
     await _showTree(tester);
     final mini = _key('quest-minimap');
@@ -206,7 +208,7 @@ void main() {
       isFalse,
     );
     expect(mini, findsNothing);
-    tester.view.physicalSize = const Size(1526, 720);
+    tester.view.physicalSize = const Size(1496, 720);
     await tester.pumpAndSettle();
     expect(mini, findsOneWidget);
     expect(tester.getRect(viewport).overlaps(tester.getRect(mini)), isFalse);
@@ -305,7 +307,7 @@ void main() {
       questSnapshot(traders: traders, tasks: [quest('new-task')]),
     );
     await _nav(tester, 'scanner');
-    tester.view.physicalSize = const Size(1525, 720);
+    tester.view.physicalSize = const Size(1495, 720);
     await tester.pumpAndSettle();
     expect(find.byKey(viewport, skipOffstage: false), findsNothing);
     await _nav(tester, 'quests');
@@ -319,6 +321,7 @@ void main() {
   testWidgets(
     'portraits appear in the Quests toolbar and selected quest inspector',
     (tester) async {
+      await tester.runAsync(loadRealFonts);
       final cache = FakeItemIconCache();
       final h = await pumpM1(tester, size: _wide, itemIcons: cache);
       const link = 'https://assets.tarkov.dev/therapist.png';
@@ -380,6 +383,12 @@ void main() {
         findsOneWidget,
       );
       await checkPortrait(chip);
+      final badge = find.descendant(
+        of: chip,
+        matching: find.byType(TraderBadge),
+      );
+      expect(tester.getSize(badge), const Size.square(20));
+      expect(tester.getSize(_key('quest-trader-picker')).height, 28);
 
       await clickNode(tester, node('q'));
       await tester.pumpAndSettle();

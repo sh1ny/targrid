@@ -32,7 +32,7 @@ ThemeData blackgridTheme(Brightness brightness) {
   );
   const pill = StadiumBorder();
   final hairline = BorderSide(color: c.hairlineStrong);
-  final body = EmberType.body.copyWith(color: c.ink);
+  final body = EmberType.body.copyWith(color: c.ink, letterSpacing: 0);
   return ThemeData(
     brightness: brightness,
     colorScheme: scheme,
@@ -46,11 +46,26 @@ ThemeData blackgridTheme(Brightness brightness) {
       titleLarge: EmberType.title.copyWith(color: c.ink),
       bodyLarge: body,
       bodyMedium: body,
-      titleSmall: BlackgridType.heading.copyWith(color: c.ink),
-      labelLarge: BlackgridType.control.copyWith(color: c.ink),
-      labelSmall: BlackgridType.label.copyWith(color: c.inkTertiary),
-      bodySmall: BlackgridType.label.copyWith(color: c.inkSecondary),
-      titleMedium: BlackgridType.heading.copyWith(color: c.ink),
+      titleSmall: BlackgridType.heading.copyWith(
+        color: c.ink,
+        letterSpacing: 0,
+      ),
+      labelLarge: BlackgridType.control.copyWith(
+        color: c.ink,
+        letterSpacing: 0,
+      ),
+      labelSmall: BlackgridType.label.copyWith(
+        color: c.inkTertiary,
+        letterSpacing: 0,
+      ),
+      bodySmall: BlackgridType.label.copyWith(
+        color: c.inkSecondary,
+        letterSpacing: 0,
+      ),
+      titleMedium: BlackgridType.heading.copyWith(
+        color: c.ink,
+        letterSpacing: 0,
+      ),
     ),
     // One motion family: no ink splashes, no hover fades.
     splashFactory: NoSplash.splashFactory,

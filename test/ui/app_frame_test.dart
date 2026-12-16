@@ -1,10 +1,17 @@
 import 'dart:ui'
-    show Tristate, ViewFocusDirection, ViewFocusEvent, ViewFocusState;
+    show
+        ImageByteFormat,
+        Tristate,
+        ViewFocusDirection,
+        ViewFocusEvent,
+        ViewFocusState;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid/domain/catalog.dart';
+import 'package:targrid/ui/ember/ember_icon.dart';
 import 'package:targrid/ui/ember/theme_access.dart';
 import 'package:targrid/ui/map_screen.dart';
 import 'package:targrid/ui/quests/quests_screen.dart';
@@ -25,6 +32,121 @@ Future<void> press(WidgetTester tester, LogicalKeyboardKey key) async {
 }
 
 void main() {
+  testWidgets('wide frame fits real-font labels and shows Inspector pressed', (
+    tester,
+  ) async {
+    await tester.runAsync(loadRealFonts);
+    await pumpM1(tester, size: const Size(1920, 1080));
+    final wordmark = tester.widget<Text>(find.text('TARGRID'));
+    expect(wordmark.style!.letterSpacing, closeTo(13 * .16, .01));
+    expect(
+      find.text('Search items, quests, maps and commands'),
+      findsOneWidget,
+    );
+    expect(
+      tester.getSemantics(key('top-search-opener')),
+      isSemantics(label: 'Search', isButton: true),
+    );
+    final inspector = tester.widget<OutlinedButton>(key('inspector-toggle'));
+    expect(
+      inspector.style!.backgroundColor?.resolve({}),
+      tester.element(key('inspector-toggle')).ember.hover,
+    );
+    final rail = key('shell-rail');
+    expect(
+      find.descendant(of: rail, matching: find.byType(Icon)),
+      findsNothing,
+      reason: 'rail glyphs are Targrid shapes, not Material font glyphs',
+    );
+    await tester.tap(key('nav-settings'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsPage), findsOneWidget);
+    final disabled = tester.widget<OutlinedButton>(key('inspector-toggle'));
+    expect(disabled.onPressed, isNull);
+    expect(
+      disabled.style!.backgroundColor?.resolve({}),
+      isNot(tester.element(key('inspector-toggle')).ember.hover),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('focused rail item keeps its entire outline while scrolling', (
+    tester,
+  ) async {
+    await tester.runAsync(loadRealFonts);
+    await pumpM1(tester, size: const Size(960, 400));
+    await tester.tap(key('nav-map'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(key('nav-scanner')).top -
+          tester.getRect(key('nav-map')).bottom,
+      2,
+    );
+    for (var i = 0; i < 7; i++) {
+      await press(tester, LogicalKeyboardKey.arrowDown);
+    }
+    final item = tester.getRect(key('nav-import'));
+    final color = tester.element(key('nav-import')).ember.focus;
+    final rail = tester.getRect(key('shell-rail'));
+    final layer = tester.binding.renderViews.single.debugLayer! as OffsetLayer;
+    await tester.runAsync(() async {
+      final image = await layer.toImage(rail);
+      try {
+        final data = (await image.toByteData(format: ImageByteFormat.rawRgba))!;
+        for (final point in [
+          Offset(item.center.dx, item.top - 3),
+          Offset(item.center.dx, item.bottom + 3),
+          Offset(item.left - 3, item.center.dy),
+          Offset(item.right + 3, item.center.dy),
+        ]) {
+          final p = point - rail.topLeft;
+          final offset = (p.dy.floor() * image.width + p.dx.floor()) * 4;
+          expect(
+            data.getUint32(offset),
+            (color.toARGB32() << 8 & 0xFFFFFFFF) | 0xFF,
+            reason: 'Missing focus stroke at $point',
+          );
+        }
+      } finally {
+        image.dispose();
+      }
+    });
+  });
+
+  for (final (size, docked) in [
+    (const Size(1920, 1080), true),
+    (const Size(960, 720), false),
+  ]) {
+    testWidgets('workspace edges at ${size.width.toInt()} px', (tester) async {
+      await tester.runAsync(loadRealFonts);
+      await pumpM1(tester, size: size);
+      final rail = tester.getRect(key('shell-rail'));
+      if (!docked) {
+        await tester.tap(key('inspector-toggle'));
+        await tester.pumpAndSettle();
+        expect(key('inspector-scrim'), findsOneWidget);
+        await press(tester, LogicalKeyboardKey.escape);
+        expect(key('inspector-scrim'), findsNothing);
+      }
+      final right = docked
+          ? tester.getRect(key('shell-inspector')).left
+          : size.width;
+      void check(Finder surface, double inset) {
+        final bounds = tester.getRect(surface);
+        expect(bounds.left, rail.right + inset);
+        expect(bounds.top, rail.top + inset);
+        expect(bounds.right, right - inset);
+        expect(bounds.bottom, rail.bottom - inset);
+      }
+
+      check(find.byType(MapScreen), 0);
+      await press(tester, LogicalKeyboardKey.digit4);
+      check(find.byType(QuestsScreen), 0);
+      await press(tester, LogicalKeyboardKey.digit2);
+      check(find.byType(ScannerScreen), 14);
+    });
+  }
+
   testWidgets('approved rail and labelled tools fit the first compact width', (
     tester,
   ) async {
@@ -70,21 +192,21 @@ void main() {
     );
     expect(
       tester
-          .widgetList<Icon>(
-            find.descendant(of: rail, matching: find.byType(Icon)),
+          .widgetList<EmberIcon>(
+            find.descendant(of: rail, matching: find.byType(EmberIcon)),
           )
-          .map((icon) => icon.icon),
+          .map((icon) => icon.glyph),
       [
-        Icons.map_outlined,
-        Icons.center_focus_weak,
-        Icons.storefront_outlined,
-        Icons.account_tree_outlined,
-        Icons.house_outlined,
-        Icons.backpack_outlined,
-        Icons.bar_chart,
-        Icons.file_open_outlined,
-        Icons.new_releases_outlined,
-        Icons.settings_outlined,
+        EmberGlyph.map,
+        EmberGlyph.scanner,
+        EmberGlyph.market,
+        EmberGlyph.quests,
+        EmberGlyph.hideout,
+        EmberGlyph.loadout,
+        EmberGlyph.stats,
+        EmberGlyph.folder,
+        EmberGlyph.news,
+        EmberGlyph.settings,
       ],
     );
     expect(key('nav-map').hitTestable(), findsOneWidget);
@@ -155,17 +277,38 @@ void main() {
   testWidgets('Quests view controls are in the top bar and follow Ctrl F', (
     tester,
   ) async {
+    await tester.runAsync(loadRealFonts);
     await pumpM1(tester, size: const Size(960, 720));
     final semantics = tester.ensureSemantics();
     await tester.tap(key('nav-quests'));
     await tester.pumpAndSettle();
     final top = key('shell-top-bar');
+    final search = key('top-search-opener');
+    expect(tester.widget(search), isA<OutlinedButton>());
+    expect(
+      find.descendant(of: search, matching: find.text('Search')),
+      findsOneWidget,
+    );
+    expect(
+      tester.getSemantics(search),
+      isSemantics(label: 'Search', isButton: true),
+    );
     final tree = find.descendant(of: top, matching: key('quest-view-tree'));
     final progress = find.descendant(
       of: top,
       matching: key('quest-view-progress'),
     );
     expect(tree.hitTestable(), findsOneWidget);
+    final track = find
+        .ancestor(of: tree, matching: find.byType(SingleChildScrollView))
+        .first;
+    expect(tester.getSize(track).height, 30);
+    expect(
+      tester
+          .getSize(find.ancestor(of: tree, matching: find.byType(TextButton)))
+          .height,
+      24,
+    );
     await tester.tap(progress);
     await tester.pumpAndSettle();
     expect(key('quest-progress'), findsOneWidget);
@@ -546,6 +689,28 @@ void main() {
       final mode = key('top-game-mode');
       for (final control in [clock, inspector, mode]) {
         expect(control.hitTestable(), findsOneWidget);
+      }
+      if (width == 640) {
+        final search = key('top-search-opener');
+        expect(tester.widget(search), isA<IconButton>());
+        final tooltip = find
+            .ancestor(of: search, matching: find.byType(Tooltip))
+            .first;
+        expect(tester.widget<Tooltip>(tooltip).message, 'Search (Ctrl K)');
+        expect(
+          tester.getSemantics(search),
+          isSemantics(label: 'Search', isButton: true),
+        );
+        await tester.tap(search);
+        await tester.pumpAndSettle();
+        expect(key('palette-query').hitTestable(), findsOneWidget);
+        await press(tester, LogicalKeyboardKey.escape);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+        expect(key('palette-query').hitTestable(), findsOneWidget);
+        await press(tester, LogicalKeyboardKey.escape);
       }
       if (width == 320) {
         expect(key('shell-top-stacked'), findsOneWidget);

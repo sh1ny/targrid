@@ -10,6 +10,7 @@ import 'package:targrid/ui/evidence_panels.dart';
 import 'package:targrid/ui/labels.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
 import 'package:targrid/ui/ember/theme_access.dart';
+import 'package:targrid/ui/ember/view_states.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -47,6 +48,14 @@ void main() {
           ),
         );
         expect(find.text('Reading recent items…'), findsOneWidget);
+        final pictureBlocks = find.descendant(
+          of: find.byType(EmberLoadingState),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is SizedBox && widget.width == 28 && widget.height == 28,
+          ),
+        );
+        expect(pictureBlocks, findsNWidgets(3));
         expect(find.text('No items yet.'), findsNothing);
       } finally {
         release.complete();

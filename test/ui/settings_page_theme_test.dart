@@ -1,3 +1,4 @@
+import 'package:targrid/ui/ember/ember_segments.dart';
 import 'package:targrid/domain/settings.dart';
 import 'package:targrid/ui/ember/ember_tokens.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,7 +8,7 @@ import '../support/m1_widget_harness.dart';
 import '../support/pump_async.dart';
 
 Finder _segment(String label) => find.descendant(
-  of: find.byType(SegmentedButton<ThemeChoice>),
+  of: find.byType(EmberSegments<ThemeChoice>),
   matching: find.text(label),
 );
 
@@ -31,11 +32,11 @@ void main() {
     expect(_segment('System'), findsOneWidget);
     expect(_segment('Dark'), findsOneWidget);
     final selected = tester
-        .widget<SegmentedButton<ThemeChoice>>(
-          find.byType(SegmentedButton<ThemeChoice>),
+        .widget<EmberSegments<ThemeChoice>>(
+          find.byType(EmberSegments<ThemeChoice>),
         )
         .selected;
-    expect(selected, {ThemeChoice.system});
+    expect(selected, ThemeChoice.system);
 
     await tapM1Async(
       tester,

@@ -1,3 +1,4 @@
+import 'package:targrid/ui/ember/ember_compact_controls.dart';
 import 'package:targrid/application/alerts_controller.dart';
 import 'package:targrid/application/audio_port.dart';
 import 'package:targrid/domain/alerts.dart';
@@ -116,8 +117,8 @@ void main() {
     await _show(tester, dropdown);
 
     final items = tester
-        .widget<DropdownButton<String?>>(dropdown)
-        .items!
+        .widget<EmberPillSelect<String?>>(dropdown)
+        .items
         .map((item) => (item.child as Text).data);
     expect(items, ['Windows default', 'Zira', 'David', 'Mark']);
 
@@ -139,8 +140,8 @@ void main() {
     await _show(tester, dropdown);
 
     final items = tester
-        .widget<DropdownButton<String?>>(dropdown)
-        .items!
+        .widget<EmberPillSelect<String?>>(dropdown)
+        .items
         .map((item) => (item.child as Text).data);
     expect(items, ['Windows default']);
     expect(_key('alert-voice-unavailable'), findsOneWidget);

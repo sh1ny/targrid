@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/catalog.dart';
 import '../../domain/settings.dart';
+import '../ember/ember_segments.dart';
 import '../ember/ember_tokens.dart';
 import '../labels.dart';
 import '../ember/theme_access.dart';
@@ -48,16 +49,30 @@ class GeneralSettings extends StatelessWidget {
           name: 'Theme',
           explanation: 'System follows the Windows light or dark setting.',
           message: error,
-          trailing: SegmentedButton<ThemeChoice>(
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: ThemeChoice.system, label: Text('System')),
-              ButtonSegment(value: ThemeChoice.dark, label: Text('Dark')),
-              ButtonSegment(value: ThemeChoice.light, label: Text('Light')),
+          trailing: EmberSegments<ThemeChoice>(
+            options: const [
+              (
+                value: ThemeChoice.system,
+                label: Text('System'),
+                key: null,
+                focus: null,
+              ),
+              (
+                value: ThemeChoice.dark,
+                label: Text('Dark'),
+                key: null,
+                focus: null,
+              ),
+              (
+                value: ThemeChoice.light,
+                label: Text('Light'),
+                key: null,
+                focus: null,
+              ),
             ],
-            selected: {value},
-            onSelectionChanged: (choice) {
-              if (choice.single != value) edit(choice.single);
+            selected: value,
+            onChanged: (choice) {
+              if (choice != value) edit(choice);
             },
           ),
         ),
@@ -74,25 +89,22 @@ class GeneralSettings extends StatelessWidget {
             spacing: EmberSpace.sm,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              SegmentedButton<GameMode>(
-                showSelectedIcon: false,
-                emptySelectionAllowed: true,
-                segments: [
+              EmberSegments<GameMode>(
+                options: [
                   for (final mode in [
                     GameMode.pvp,
                     GameMode.pve,
                     GameMode.seasonal,
                   ])
-                    ButtonSegment(value: mode, label: Text(modeLabel(mode))),
+                    (
+                      value: mode,
+                      label: Text(modeLabel(mode)),
+                      key: null,
+                      focus: null,
+                    ),
                 ],
-                selected: value == GameMode.unknown ? const {} : {value},
-                onSelectionChanged: (choice) {
-                  if (choice.isNotEmpty) {
-                    edit(choice.single);
-                  } else if (value != GameMode.unknown) {
-                    edit(value);
-                  }
-                },
+                selected: value == GameMode.unknown ? null : value,
+                onChanged: edit,
               ),
               TextButton(
                 onPressed: savedMode == GameMode.unknown && value == mode

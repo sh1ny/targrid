@@ -1,6 +1,7 @@
-import 'dart:ui' as ui;
+import 'package:targrid/ui/ember/ember_compact_controls.dart';
+import 'package:targrid/ui/trader_badge.dart';
 
-import 'package:flutter/rendering.dart' show OffsetLayer, RenderParagraph;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,71 +20,48 @@ Finder _key(String key) => find.byKey(ValueKey(key));
 
 void main() {
   for (final room in Brightness.values) {
-    testWidgets('List filter ticks are readable in ${room.name}', (
-      tester,
-    ) async {
-      tester.platformDispatcher.platformBrightnessTestValue = room;
-      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-      final h = await pumpM1(tester);
-      await installQuestCatalog(
-        tester,
-        h,
-        questSnapshot(
-          traders: traders,
-          tasks: [listQuest('quest', kappa: true)],
-        ),
-      );
-      await tester.tap(_key('nav-quests'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilterChip, 'Kappa only'));
-      await tester.pumpAndSettle();
-
-      for (final text in ['By map', 'Kappa only']) {
-        final chip = find.widgetWithText(FilterChip, text);
-        final label = find.descendant(of: chip, matching: find.text(text));
-        final bounds = tester.getRect(chip);
-        final center = tester.getCenter(label);
-        final crop = Rect.fromLTRB(
-          bounds.left + 8,
-          center.dy - 8,
-          tester.getTopLeft(label).dx - 2,
-          center.dy + 8,
+    testWidgets(
+      'List filter chips are compact and selected labels contrast in ${room.name}',
+      (tester) async {
+        await tester.runAsync(loadRealFonts);
+        tester.platformDispatcher.platformBrightnessTestValue = room;
+        addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+        final h = await pumpM1(tester);
+        await installQuestCatalog(
+          tester,
+          h,
+          questSnapshot(
+            traders: traders,
+            tasks: [listQuest('quest', kappa: true)],
+          ),
         );
-        final colors = tester.element(chip).ember;
-        final layer =
-            tester.binding.renderViews.single.debugLayer! as OffsetLayer;
-        final image = (await tester.runAsync(
-          () => layer.toImage(crop, pixelRatio: 2),
-        ))!;
-        try {
-          final data = (await tester.runAsync(
-            () => image.toByteData(format: ui.ImageByteFormat.rawRgba),
-          ))!;
-          final ink = colors.ink.toARGB32() & 0x00ffffff;
-          expect(
-            Iterable<int>.generate(
-              data.lengthInBytes ~/ 4,
-              (i) => data.getUint32(i * 4) >> 8,
-            ),
-            contains(ink),
-            reason: '$text tick must paint in the theme foreground',
+        await tester.tap(_key('nav-quests'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(EmberChip, 'Kappa only'));
+        await tester.pumpAndSettle();
+
+        for (final text in ['By map', 'Kappa only']) {
+          final chip = find.widgetWithText(EmberChip, text);
+          expect(tester.getSize(chip).height, 24);
+          expect(tester.widget<EmberChip>(chip).selected, isTrue);
+          final label = find.descendant(of: chip, matching: find.text(text));
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.descendant(of: label, matching: find.byType(RichText)),
           );
+          final colors = tester.element(chip).ember;
+          expect(paragraph.text.style!.color, colors.accentText);
+          final fill = Color.alphaBlend(colors.accentSoft, colors.canvas);
           final luminances = [
-            colors.ink.computeLuminance(),
-            Color(
-              0xff000000 |
-                  (data.getUint32((image.height ~/ 2) * image.width * 4) >> 8),
-            ).computeLuminance(),
+            fill.computeLuminance(),
+            colors.accentText.computeLuminance(),
           ]..sort();
           expect(
             (luminances.last + .05) / (luminances.first + .05),
-            greaterThanOrEqualTo(3),
+            greaterThanOrEqualTo(4.5),
           );
-        } finally {
-          image.dispose();
         }
-      }
-    });
+      },
+    );
   }
 
   testWidgets('Docked List keeps trader and state words intact at 150%', (
@@ -179,13 +157,28 @@ void main() {
           expect(find.text('Therapist'), findsWidgets);
           await tester.tap(find.text('Therapist').hitTestable().last);
           await tester.pumpAndSettle();
+          final badge = find.descendant(
+            of: picker,
+            matching: find.byType(TraderBadge),
+          );
+          expect(tester.getSize(badge), const Size.square(18));
+          expect(tester.getSize(picker).height, 24);
+          final chip = find.descendant(
+            of: picker,
+            matching: find.byType(EmberChip),
+          );
+          expect(tester.widget<EmberChip>(chip).selected, isTrue);
         }
         await tester.tap(_key('quest-list-status-locked'));
         await tester.pumpAndSettle();
         final scroll = _key('quest-list-scroll');
         final rows = find.descendant(
           of: scroll,
-          matching: find.byType(Scrollable),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          ),
         );
         expect(
           tester.widget<Scrollable>(rows).axisDirection,

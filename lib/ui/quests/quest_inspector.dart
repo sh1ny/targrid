@@ -10,6 +10,7 @@ import '../../application/quest_tree_controller.dart';
 import '../../domain/local_progress.dart';
 import '../../domain/number_text.dart';
 import '../ember/blackgrid_tokens.dart';
+import '../ember/ember_segments.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import '../ember/view_states.dart';
@@ -518,58 +519,49 @@ class _StateControls extends StatelessWidget {
           children: [
             Semantics(
               label: 'Set state',
-              child: SegmentedButton<ProgressTaskStatus>(
-                segments: [
+              child: EmberSegments<ProgressTaskStatus>(
+                options: [
                   for (final value in questEditStates)
-                    ButtonSegment(
+                    (
                       value: value,
                       label: Text(questStateWord(value)),
+                      key: null,
+                      focus: null,
                     ),
                 ],
-                emptySelectionAllowed: true,
-                showSelectedIcon: false,
-                selected: selected,
-                style: ButtonStyle(
-                  textStyle: const WidgetStatePropertyAll(EmberType.label),
-                  visualDensity: VisualDensity.compact,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  foregroundColor: WidgetStateProperty.resolveWith(
-                    (state) => state.contains(WidgetState.disabled)
-                        ? colors.inkTertiary
-                        : colors.inkSecondary,
-                  ),
-                  backgroundColor: WidgetStateProperty.resolveWith(
-                    (state) => state.contains(WidgetState.selected)
-                        ? colors.segmentOn
-                        : Colors.transparent,
-                  ),
-                ),
-                onSelectionChanged: disabled == null
-                    ? (picked) {
-                        if (picked.isNotEmpty) mark(picked.single);
+                selected: selected.isEmpty ? null : selected.single,
+                onChanged: disabled == null
+                    ? (choice) {
+                        if (!selected.contains(choice)) mark(choice);
                       }
                     : null,
               ),
             ),
-            OutlinedButton(
-              onPressed: disabled == null && state != null
-                  ? () => mark(null)
-                  : null,
-              child: const Text('Clear'),
-            ),
-            if (shown != null)
-              OutlinedButton(
-                onPressed: disabled == null
-                    ? () => showQuestEditResult(
-                        context,
-                        q,
-                        q.undoOrRedo(id, shown),
-                      )
-                    : null,
-                child: Text(
-                  shown.undo ? 'Undo last change' : 'Redo last change',
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                OutlinedButton(
+                  onPressed: disabled == null && state != null
+                      ? () => mark(null)
+                      : null,
+                  child: const Text('Clear'),
                 ),
-              ),
+                if (shown != null)
+                  OutlinedButton(
+                    onPressed: disabled == null
+                        ? () => showQuestEditResult(
+                            context,
+                            q,
+                            q.undoOrRedo(id, shown),
+                          )
+                        : null,
+                    child: Text(
+                      shown.undo ? 'Undo last change' : 'Redo last change',
+                    ),
+                  ),
+              ],
+            ),
           ],
         ),
         const SizedBox(height: 6),

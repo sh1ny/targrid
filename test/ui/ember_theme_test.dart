@@ -75,6 +75,23 @@ void main() {
     }
   });
 
+  test('interface roles do not inherit letter spacing', () {
+    for (final room in Brightness.values) {
+      final text = blackgridTheme(room).textTheme;
+      for (final role in [
+        text.bodyLarge,
+        text.bodyMedium,
+        text.bodySmall,
+        text.titleSmall,
+        text.titleMedium,
+        text.labelLarge,
+        text.labelSmall,
+      ]) {
+        expect(role!.letterSpacing, 0);
+      }
+    }
+  });
+
   test('body text uses Geist and title roles use Literata', () {
     for (final brightness in Brightness.values) {
       final text = blackgridTheme(brightness).textTheme;

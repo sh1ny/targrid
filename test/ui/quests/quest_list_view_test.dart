@@ -1,6 +1,9 @@
+import 'package:targrid/ui/ember/ember_compact_controls.dart';
+
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show ByteData, FlutterError;
+import 'package:flutter/foundation.dart'
+    show ByteData, FlutterError, TargetPlatform;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +15,7 @@ import 'package:targrid/domain/local_progress_store.dart';
 import 'package:targrid/maps/prepared_map.dart';
 import 'package:targrid/maps/quest_map_lookup.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
+import 'package:targrid/ui/ember/view_states.dart';
 import 'package:targrid/ui/quests/quest_list_view.dart';
 import 'package:targrid/ui/trader_badge.dart';
 import 'package:targrid_progress/targrid_progress.dart';
@@ -19,6 +23,7 @@ import 'package:targrid_progress/targrid_progress.dart';
 import '../../support/prepared_pack_manifest.dart';
 import '../../support/quest_list_fixtures.dart';
 import '../../support/quest_test_rig.dart';
+import '../../support/real_fonts.dart';
 import 'quest_widget_harness.dart';
 
 Finder _key(String key) => find.byKey(ValueKey(key));
@@ -98,6 +103,48 @@ Future<QuestListSession> _mount(
 }
 
 void main() {
+  testWidgets('the loading row matches a Windows quest row with a Map action', (
+    tester,
+  ) async {
+    await tester.runAsync(loadRealFonts);
+    final h = QuestTestRig();
+    final list = await _mount(
+      tester,
+      h,
+      lookup: QuestMapLookup(
+        loadSource: (_) async => preparedJsonBytes({
+          'data': {'maps': <String, Object?>{}},
+        }),
+      ),
+    );
+    await tester.runAsync(() => list.updateMapInventory(_pack, loading: false));
+    await tester.pumpAndSettle();
+    final row = _key('quest-list-row-available');
+    expect(_in('quest-list-row-available', find.text('Map')), findsOneWidget);
+    final loadedHeight = tester.getSize(row).height;
+
+    final release = Completer<CatalogSnapshot?>();
+    late Future<void> swap;
+    await tester.runAsync(() async {
+      h.catalogInputs.heldLoad = release.future;
+      swap = h.use(GameMode.pve);
+    });
+    try {
+      await tester.pumpAndSettle();
+      final placeholder = find.byType(EmberLoadingState);
+      final skeleton = find
+          .descendant(of: placeholder, matching: find.byType(Row))
+          .first;
+      expect(tester.getSize(skeleton).height, loadedHeight);
+    } finally {
+      await tester.runAsync(() async {
+        release.complete(null);
+        await swap;
+        await h.log.settled;
+      });
+    }
+  }, variant: const TargetPlatformVariant({TargetPlatform.windows}));
+
   testWidgets('quest-list: A pending reveal stops when focus moves', (
     tester,
   ) async {
@@ -172,15 +219,15 @@ void main() {
       _in('quest-list-trader-therapist', find.text('Loyalty level unknown')),
       findsOneWidget,
     );
-    expect(find.text('Available now · 3'), findsOneWidget);
-    expect(find.text('Locked · 1'), findsOneWidget);
+    expect(find.text('Available now 3'), findsOneWidget);
+    expect(find.text('Locked 1'), findsOneWidget);
     await tester.tap(_key('quest-list-trader-fence'));
     await tester.pumpAndSettle();
     expect(_key('quest-list-row-available'), findsOneWidget);
     expect(_key('quest-list-row-second'), findsOneWidget);
     expect(_key('quest-list-row-other'), findsNothing);
-    expect(find.text('Available now · 2'), findsOneWidget);
-    expect(find.text('Locked · 0'), findsOneWidget);
+    expect(find.text('Available now 2'), findsOneWidget);
+    expect(find.text('Locked 0'), findsOneWidget);
     await tester.tap(_key('quest-list-status-locked'));
     await tester.pumpAndSettle();
     expect(find.text('No quests match these filters'), findsOneWidget);
@@ -230,14 +277,14 @@ void main() {
       _in('quest-list-trader-fence', find.text('Loyalty level 0')),
       findsNothing,
     );
-    expect(find.text('Available now · Unknown'), findsOneWidget);
+    expect(find.text('Available now Unknown'), findsOneWidget);
     expect(find.text('Quest progress is unknown'), findsOneWidget);
     expect(find.text('Progress unavailable'), findsNothing);
     expect(find.text("Progress can't be read for PvP"), findsOneWidget);
     for (final (status, word) in [('active', 'Active'), ('done', 'Done')]) {
       await tester.tap(_key('quest-list-status-$status'));
       await tester.pumpAndSettle();
-      expect(find.text('$word · Unknown'), findsOneWidget);
+      expect(find.text('$word Unknown'), findsOneWidget);
       expect(find.text('Quest progress is unknown'), findsOneWidget);
     }
     await tester.tap(_key('quest-list-status-locked'));
@@ -391,7 +438,7 @@ void main() {
     await tap(find.text('Any map').hitTestable());
     expect(noMap, findsOneWidget);
     expect(find.text('Multiple maps'), findsOneWidget);
-    await tap(find.widgetWithText(FilterChip, 'By map'));
+    await tap(find.widgetWithText(EmberChip, 'By map'));
     expect(find.text('Woods'), findsNothing);
     expect(find.text('Multiple maps'), findsNothing);
     expect(find.text('Map not known'), findsNothing);
@@ -418,11 +465,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Open Woods'), findsOneWidget);
     await mouse.removePointer();
-    await tap(find.widgetWithText(FilterChip, 'Kappa only'));
+    await tap(find.widgetWithText(EmberChip, 'Kappa only'));
     expect(multi, findsOneWidget);
     expect(multiple, findsNothing);
     expect(noMap, findsNothing);
-    expect(find.text('Available now · 1'), findsOneWidget);
+    expect(find.text('Available now 1'), findsOneWidget);
   });
 
   testWidgets('Card names the unavailable input', (tester) async {
@@ -495,7 +542,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(_key('quest-list-row-available'), findsNothing);
     expect(find.text('Active · Set by hand'), findsNothing);
-    expect(find.text('Active · Unknown'), findsOneWidget);
+    expect(find.text('Active Unknown'), findsOneWidget);
     expect(find.text('Checking quest progress'), findsOneWidget);
     expect(
       _in('quest-list-trader-fence', find.text('Loyalty level unknown')),
@@ -517,7 +564,7 @@ void main() {
       await h.when(() => h.manual.projectionCurrent);
     });
     await tester.pumpAndSettle();
-    expect(find.text('Active · 0'), findsOneWidget);
+    expect(find.text('Active 0'), findsOneWidget);
     expect(_key('quest-list-row-available'), findsNothing);
   });
 

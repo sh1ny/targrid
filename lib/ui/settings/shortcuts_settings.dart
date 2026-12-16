@@ -1,8 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/map_shortcuts.dart';
-import '../ember/ember_tokens.dart';
-import '../ember/theme_access.dart';
+import '../ember/ember_compact_controls.dart';
 import 'preference_control.dart';
 import 'settings_row.dart';
 
@@ -52,9 +51,9 @@ class ShortcutsSettings extends StatelessWidget {
                   .toDouble(),
               child: Semantics(
                 label: action.label,
-                child: DropdownButton<String>(
+                child: EmberPillSelect<String>(
                   key: ValueKey('shortcut-${action.name}'),
-                  style: EmberType.control.copyWith(color: context.ember.ink),
+                  tooltip: action.label,
                   isExpanded: true,
                   value: value,
                   items: _options,

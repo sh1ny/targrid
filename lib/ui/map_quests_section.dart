@@ -115,7 +115,8 @@ class _QuestsSectionState extends State<QuestsSection> {
     if (!controller.projectionCurrent) {
       return const EmberLoadingState(
         label: 'Loading local progress…',
-        rowHeight: EmberSize.row,
+        rowHeight: _taskBlockHeight,
+        picture: true,
       );
     }
     if (controller.progressCatalog == null) {
@@ -141,7 +142,8 @@ class _QuestsSectionState extends State<QuestsSection> {
       case QuestMapInventory.loading:
         return const EmberLoadingState(
           label: 'Loading map data…',
-          rowHeight: EmberSize.row,
+          rowHeight: _taskBlockHeight,
+          picture: true,
         );
       case QuestMapInventory.failed:
         return const EmberStateBanner(
@@ -182,6 +184,10 @@ class _QuestsSectionState extends State<QuestsSection> {
   }
 }
 
+// Baseline for one objective and a trader badge. Extra objectives and
+// wrapped text make a loaded block taller without clipping its content.
+const _taskBlockHeight = 96.0;
+
 class _TaskBlock extends StatelessWidget {
   const _TaskBlock({
     super.key,
@@ -201,6 +207,7 @@ class _TaskBlock extends StatelessWidget {
     final ember = context.ember;
     final trader = task.trader;
     return Container(
+      constraints: const BoxConstraints(minHeight: _taskBlockHeight),
       padding: EdgeInsets.only(
         top: first ? 0 : EmberSpace.md,
         bottom: EmberSpace.xs,
