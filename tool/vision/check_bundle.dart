@@ -42,6 +42,36 @@ const bundledAppLogoPath = 'data/flutter_assets/assets/app_icon/app_icon.vec';
 /// Where the Flutter build places the map marker assets in a bundle.
 const bundledMarkerDirectory = 'data/flutter_assets/assets/map_markers';
 
+Set<String> _verifiedUiGlyphs(
+  Uint8List? Function(String) bundledBytes,
+  List<String> failures,
+) {
+  const checkoutPath = 'assets/ui_icons';
+  final matched = <String>{};
+  var foundCheckoutGlyph = false;
+  try {
+    for (final entity in Directory(checkoutPath).listSync(followLinks: false)) {
+      if (entity is! File || !entity.path.endsWith('.svg.vec')) continue;
+      foundCheckoutGlyph = true;
+      final path =
+          'data/flutter_assets/$checkoutPath/${entity.uri.pathSegments.last}';
+      final bytes = bundledBytes(path);
+      if (bytes == null) {
+        failures.add('$path is missing');
+      } else if (!_sameBytes(bytes, entity.readAsBytesSync())) {
+        failures.add('$path differs between the bundle and the checkout');
+      } else {
+        matched.add(path);
+      }
+    }
+    if (!foundCheckoutGlyph)
+      failures.add('$checkoutPath has no compiled glyphs');
+  } on FileSystemException catch (error) {
+    failures.add('$checkoutPath cannot be verified: ${error.message}');
+  }
+  return matched;
+}
+
 const helpText =
     '''
 Check a built Release bundle offline.
@@ -436,20 +466,23 @@ BundleReport checkBundle({
     vecPath: appLogoPath,
   );
   steps.add(appIcon);
+  final glyphFailures = <String>[];
+  final bundledGlyphs = _verifiedUiGlyphs(bytesOf, glyphFailures);
   steps.add(
-    StepResult(
-      'downloaded-map-artwork',
-      downloadedMapBundleFailures(
+    StepResult('downloaded-map-artwork', [
+      ...glyphFailures,
+      ...downloadedMapBundleFailures(
         bundleRoot: prefix,
         entries: allFiles,
         checkout: mapPacks ?? Directory('assets/maps'),
         verifiedDrawing: (path) =>
+            bundledGlyphs.contains(path) ||
             (path == bundledAppLogoPath && appIcon.ok) ||
             (markerFailures.isEmpty &&
                 path.startsWith('$bundledMarkerDirectory/compiled/') &&
                 path.endsWith('.vec')),
       ),
-    ),
+    ]),
   );
   steps.add(
     _releaseNotesStep(

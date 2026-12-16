@@ -25,6 +25,7 @@ const _iconStep = 'app-icon';
 const _mapStep = 'downloaded-map-artwork';
 const _bundledMaps = 'data/flutter_assets/assets/maps';
 const _bundledLogo = 'data/flutter_assets/assets/app_icon/app_icon.vec';
+const _bundledGlyphs = 'data/flutter_assets/assets/ui_icons';
 const _flutterDefaultIco =
     'test/fixtures/app_icon/flutter_default_app_icon.ico';
 
@@ -90,6 +91,14 @@ class _Fixture {
     logoPath = '${root.path}/app_icon.vec';
     File(logoPath).writeAsBytesSync(_logoBytes);
     write(_bundledLogo, _logoBytes);
+    for (final icon in Directory(
+      'assets/ui_icons',
+    ).listSync().whereType<File>()) {
+      write(
+        '$_bundledGlyphs/${icon.uri.pathSegments.last}',
+        icon.readAsBytesSync(),
+      );
+    }
     write('flutter_windows.dll', _pe(['KERNEL32.dll']));
     write('sqlite3.dll', _pe(['KERNEL32.dll']));
     write('blackgrid_panel_ocr.dll', _pe(['KERNEL32.dll', 'VCRUNTIME140.dll']));
@@ -528,6 +537,29 @@ void main() {
     for (final path in injected.keys) {
       expect(_failures(r.report!, _mapStep), contains(path));
     }
+  });
+
+  test('bundle gate accepts only exact approved UI glyphs', () async {
+    const approved = '$_bundledGlyphs/map.svg.vec';
+    final bytes = fx.read(approved);
+    final intact = await fx.run();
+    expect(intact.code, 0, reason: _failures(intact.report!, _mapStep));
+
+    const missing = '$_bundledGlyphs/clock.svg.vec';
+    const extra = '$_bundledGlyphs/unlisted.svg.vec';
+    File('${fx.bundle.path}/$missing').deleteSync();
+    fx.write(approved, [...bytes, 0]);
+    fx.write(extra, bytes);
+    final altered = await fx.run();
+    expect(altered.code, 1);
+    expect(
+      _failures(altered.report!, _mapStep),
+      allOf(
+        contains('$approved differs'),
+        contains('$missing is missing'),
+        contains('$extra is unexpected artwork'),
+      ),
+    );
   });
 
   test('bundle gate names missing and changed approved controls', () async {
