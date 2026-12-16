@@ -148,6 +148,7 @@ class _AlertsSettingsState extends State<AlertsSettings> {
                     SizedBox(
                       width: 200,
                       child: EmberPillSelect<String?>(
+                        tooltip: 'Choose a voice',
                         key: const Key('alert-voice'),
                         isExpanded: true,
                         value: voices.any((item) => item.id == voice)

@@ -79,6 +79,7 @@ class LiveScanSettings extends StatelessWidget {
               trailing: SizedBox(
                 width: 120,
                 child: EmberPillSelect<ScanHotkey>(
+                  tooltip: 'Choose a scan key',
                   key: const Key('scan-hotkey-picker'),
                   isExpanded: true,
                   // The binding still in force: a refused rebind leaves it.

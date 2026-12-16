@@ -83,7 +83,7 @@ None.
 ## Carried constraints
 
 - **C1:** Scanner keeps its current inset until M15. Kind: deliberate gap. Destination: spec: specs/workspace-shell/spec.md → Requirement: Quests and Map use the workspace edges.
-- **C2:** UI glyph changes do not replace map marker glyphs. Kind: invariant. Destination: ADR 0023.
+- **C2:** UI glyph changes do not replace map marker glyphs. Kind: invariant. Destination: spec: specs/interface-theme/spec.md → Requirement: Frame and compact controls use Targrid line icons.
 - **C3:** Refresh with usable rows does not show a skeleton or add a retry. Kind: invariant. Destination: spec: specs/interface-theme/spec.md → Requirement: Loading rows do not animate.
 
 ## Diagrams (FULL)

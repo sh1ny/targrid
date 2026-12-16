@@ -485,6 +485,7 @@ class _ListControls extends StatelessWidget {
           ),
           PopupMenuButton<QuestMap?>(
             key: const ValueKey('quest-list-map-picker'),
+            borderRadius: const BorderRadius.all(Radius.circular(99)),
             tooltip: 'Choose a map',
             enabled: plan.maps.isNotEmpty,
             onSelected: session.selectMap,
@@ -560,6 +561,7 @@ class _TraderRoster extends StatelessWidget {
     if (compact) {
       return PopupMenuButton<QuestTraderFilter>(
         key: const ValueKey('quest-list-trader-picker'),
+        borderRadius: const BorderRadius.all(Radius.circular(99)),
         tooltip: 'Choose a trader',
         onSelected: session.selectTrader,
         initialValue: session.trader,

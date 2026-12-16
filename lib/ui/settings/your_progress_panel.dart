@@ -323,6 +323,7 @@ class _YourProgressPanelState extends State<YourProgressPanel> {
         _fitDropdown(
           (expanded) => EmberPillSelect<String>(
             key: Key('progress-control-$id'),
+            tooltip: title,
             isExpanded: expanded,
             value: current,
             hint: const Text('Unknown'),
@@ -362,6 +363,7 @@ class _YourProgressPanelState extends State<YourProgressPanel> {
         _fitDropdown(
           (expanded) => EmberPillSelect<int>(
             key: Key('progress-control-$id'),
+            tooltip: title,
             isExpanded: expanded,
             value: current,
             hint: const Text('Unknown'),
@@ -398,6 +400,7 @@ class _YourProgressPanelState extends State<YourProgressPanel> {
         _fitDropdown(
           (expanded) => EmberPillSelect<String>(
             key: Key('progress-control-task-$id'),
+            tooltip: title,
             isExpanded: expanded,
             value: current,
             hint: const Text('Unknown'),

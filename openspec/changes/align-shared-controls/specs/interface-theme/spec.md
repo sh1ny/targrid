@@ -38,7 +38,7 @@ Body, control, label and UI heading roles SHALL use zero letter spacing. Standal
 ## MODIFIED Requirements
 
 ### Requirement: Loading rows do not animate
-A list awaiting its first usable data SHALL identify what is loading and use static Lifted Card skeleton rows at the final row height. Rows that will show a picture SHALL include a picture block with three text bars. Data that is still usable during a refresh SHALL remain visible instead of turning back into a skeleton.
+A list awaiting its first usable data SHALL identify what is loading and use static Lifted Card skeleton rows at the final row height. Rows that will show a picture SHALL include a picture block with three text bars. Data that is still usable during a refresh SHALL remain visible instead of turning back into a skeleton. The loading presentation SHALL NOT add retries.
 
 #### Scenario: Waiting for rows
 - **WHEN** a mode's quest data is loading without a usable result

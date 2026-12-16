@@ -71,11 +71,9 @@ class EmberChip extends StatelessWidget {
       color: selected ? c.accentLine : c.hairlineStrong,
     );
     if (_faceOnly) {
-      return Ink(
-        decoration: ShapeDecoration(
-          color: selected ? c.accentSoft : null,
-          shape: StadiumBorder(side: border),
-        ),
+      return _PopupFace(
+        fill: selected ? c.accentSoft : null,
+        border: border,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 22),
           child: Padding(
@@ -120,6 +118,34 @@ class EmberChip extends StatelessWidget {
   }
 }
 
+class _PopupFace extends StatelessWidget {
+  const _PopupFace({
+    required this.fill,
+    required this.border,
+    required this.child,
+  });
+
+  final Color? fill;
+  final BorderSide border;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Ink(
+    decoration: ShapeDecoration(color: fill, shape: const StadiumBorder()),
+    child: DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: ShapeDecoration(
+        shape: StadiumBorder(
+          side: Focus.of(context).hasPrimaryFocus
+              ? BorderSide(color: context.ember.focus, width: 2)
+              : border,
+        ),
+      ),
+      child: Padding(padding: const EdgeInsets.all(1), child: child),
+    ),
+  );
+}
+
 /// A 28 px pill that opens the shared Ember popup menu.
 class EmberPillSelect<T> extends StatelessWidget {
   /// Builds a picker; a null [onChanged] disables it.
@@ -130,7 +156,7 @@ class EmberPillSelect<T> extends StatelessWidget {
     required this.onChanged,
     this.hint,
     this.label,
-    this.tooltip,
+    required this.tooltip,
     this.isExpanded = false,
   });
 
@@ -150,7 +176,7 @@ class EmberPillSelect<T> extends StatelessWidget {
   final Widget? label;
 
   /// The accessible purpose of the picker.
-  final String? tooltip;
+  final String tooltip;
 
   /// Whether the trigger uses the full available width.
   final bool isExpanded;
@@ -165,17 +191,18 @@ class EmberPillSelect<T> extends StatelessWidget {
         (index < 0 ? hint : items[index].child) ??
         const SizedBox.shrink();
     final ink = active ? c.ink : c.inkTertiary;
-    return PopupMenuButton<int>(
+    return PopupMenuButton<({T? choice})>(
       tooltip: tooltip,
+      borderRadius: const BorderRadius.all(Radius.circular(99)),
       enabled: active,
       position: PopupMenuPosition.under,
       padding: EdgeInsets.zero,
-      initialValue: index < 0 ? null : index,
-      onSelected: (index) => onChanged?.call(items[index].value),
+      initialValue: index < 0 ? null : (choice: value),
+      onSelected: (result) => onChanged?.call(result.choice),
       itemBuilder: (context) => [
         for (final (i, item) in items.indexed)
           EmberPopupMenuItem(
-            value: i,
+            value: (choice: item.value),
             enabled: item.enabled,
             selected: i == index,
             child: Row(
@@ -192,11 +219,9 @@ class EmberPillSelect<T> extends StatelessWidget {
             ),
           ),
       ],
-      child: Ink(
-        decoration: ShapeDecoration(
-          color: c.raised,
-          shape: StadiumBorder(side: BorderSide(color: c.hairlineStrong)),
-        ),
+      child: _PopupFace(
+        fill: c.raised,
+        border: BorderSide(color: c.hairlineStrong),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 26),
           child: Padding(

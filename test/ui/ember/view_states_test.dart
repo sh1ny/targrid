@@ -40,6 +40,7 @@ void main() {
                           : 'Item data out of date',
                       message: 'The current item data could not be downloaded.',
                       tone: tone,
+                      connectionFailure: tone == EmberBannerTone.neutral,
                       action: OutlinedButton(
                         onPressed: () => refreshed++,
                         child: const Text('Refresh'),
@@ -57,7 +58,7 @@ void main() {
       final glyph = find.byType(EmberIcon);
       expect(
         tester.widget<EmberIcon>(glyph).glyph,
-        tone == EmberBannerTone.error ? EmberGlyph.error : EmberGlyph.info,
+        tone == EmberBannerTone.error ? EmberGlyph.error : EmberGlyph.wifioff,
       );
       expect(tester.getSize(glyph), const Size.square(16));
       final action = find.widgetWithText(OutlinedButton, 'Refresh');

@@ -7,6 +7,7 @@ import 'package:targrid/application/catalog_controller.dart';
 import 'package:targrid/data/database.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/ui/app.dart';
+import 'package:targrid/ui/ember/ember_icon.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
 import 'package:targrid/ui/ember/theme_access.dart';
 import 'package:targrid/ui/settings/item_map_data_settings.dart';
@@ -83,6 +84,12 @@ void main() {
 
       await _show(tester, h, brightness);
       expect(find.text('Item data out of date'), findsOneWidget);
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is EmberIcon && widget.glyph == EmberGlyph.wifioff,
+        ),
+        findsOneWidget,
+      );
       final body = find.text(catalog.error!);
       expect(body, findsOneWidget);
       expect(

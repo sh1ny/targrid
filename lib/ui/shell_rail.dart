@@ -25,6 +25,7 @@ class _ShellRailState extends State<_ShellRail> {
   var _active = _RailItem.map.index;
   final _scroll = ScrollController();
   final _paintKey = GlobalKey();
+  final _viewportKey = GlobalKey();
   late final _focusRepaint = Listenable.merge([_scroll, ..._nodes]);
 
   @override
@@ -89,6 +90,7 @@ class _ShellRailState extends State<_ShellRail> {
         key: _paintKey,
         foregroundPainter: _RailOutline(
           _paintKey,
+          _viewportKey,
           _nodes,
           context.ember.focus,
           _focusRepaint,
@@ -101,6 +103,7 @@ class _ShellRailState extends State<_ShellRail> {
             children: [
               Expanded(
                 child: SingleChildScrollView(
+                  key: _viewportKey,
                   controller: _scroll,
                   child: Column(
                     children: [
@@ -142,10 +145,16 @@ class _ShellRailState extends State<_ShellRail> {
 }
 
 class _RailOutline extends CustomPainter {
-  _RailOutline(this.rail, this.nodes, this.color, Listenable repaint)
-    : super(repaint: repaint);
+  _RailOutline(
+    this.rail,
+    this.viewport,
+    this.nodes,
+    this.color,
+    Listenable repaint,
+  ) : super(repaint: repaint);
 
   final GlobalKey rail;
+  final GlobalKey viewport;
   final List<FocusNode> nodes;
   final Color color;
 
@@ -153,12 +162,22 @@ class _RailOutline extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final parent = rail.currentContext?.findRenderObject();
     if (parent is! RenderBox || !parent.hasSize) return;
-    for (final node in nodes) {
+    for (final (index, node) in nodes.indexed) {
       if (!node.hasFocus) continue;
       final item = node.context?.findRenderObject();
       if (item is! RenderBox || !item.hasSize) return;
       final origin = item.localToGlobal(Offset.zero, ancestor: parent);
       final outline = (origin & item.size).inflate(3);
+      final scrolls = index <= _RailItem.import.index;
+      if (scrolls) {
+        final clip = viewport.currentContext?.findRenderObject();
+        if (clip is! RenderBox || !clip.hasSize) return;
+        final bounds =
+            clip.localToGlobal(Offset.zero, ancestor: parent) & clip.size;
+        if (!(origin & item.size).overlaps(bounds)) return;
+        canvas.save();
+        canvas.clipRect(bounds.inflate(4));
+      }
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           outline,
@@ -169,6 +188,7 @@ class _RailOutline extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2,
       );
+      if (scrolls) canvas.restore();
       return;
     }
   }
