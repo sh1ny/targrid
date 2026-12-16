@@ -72,6 +72,9 @@ const ScreenshotInputReport disabledScreenshotInput = (
   watchMessage: null,
 );
 
+/// Ordering evidence for the current recognized application-log mode.
+typedef ModeReport = ({GameMode mode, int recordOffset, DateTime latestTime});
+
 class SessionLogState {
   const SessionLogState({
     this.status = MapInputStatus.disabled,
@@ -79,6 +82,7 @@ class SessionLogState {
     this.incarnation = 0,
     this.detectedMapId,
     this.detectedMode = GameMode.unknown,
+    this.modeReport,
     this.message,
     this.raidLogsMessage,
   });
@@ -87,6 +91,9 @@ class SessionLogState {
   final int incarnation;
   final String? detectedMapId;
   final GameMode detectedMode;
+
+  /// The latest recognized mode in file order and the latest report time.
+  final ModeReport? modeReport;
   final String? message;
 
   /// A problem with the backend or push-notifications log, or `null` when both
@@ -120,6 +127,7 @@ class MapSessionState {
     required this.effectiveMapId,
     required this.effectiveMode,
     required this.followGameLogs,
+    this.modeFromLog = false,
     this.detectedMapId,
     this.detectedMode = GameMode.unknown,
     this.sessionEpoch = 0,
@@ -145,6 +153,9 @@ class MapSessionState {
   }) : raidHighlightIds = Set.unmodifiable(raidHighlightIds);
   final String effectiveMapId;
   final GameMode effectiveMode;
+
+  /// Whether a report, rather than a saved preference, supplies the app mode.
+  final bool modeFromLog;
   final bool followGameLogs;
   final String? detectedMapId;
   final GameMode detectedMode;

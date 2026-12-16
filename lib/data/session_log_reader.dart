@@ -15,6 +15,9 @@ typedef SessionLogBatch = ({
   Set<LogRecordId> liveIds,
 });
 
+/// A verified input generation and the end of its application file at a pick.
+typedef ModeAppendBoundary = ({int incarnation, int offset});
+
 /// Configured-root-only replay and tail of the three raid-lifecycle logs.
 ///
 /// Both task logs are snapshotted before application. Tasks wait for complete
@@ -196,6 +199,7 @@ class SessionLogReader {
     MapInputStatus status, {
     String? map,
     GameMode? mode,
+    ModeReport? modeReport,
     String? message,
     bool clearMap = false,
   }) {
@@ -206,6 +210,7 @@ class SessionLogReader {
       incarnation: _incarnation,
       detectedMapId: clearMap ? null : map ?? _state.detectedMapId,
       detectedMode: mode ?? _state.detectedMode,
+      modeReport: modeReport ?? _state.modeReport,
       message: message,
       raidLogsMessage: _state.raidLogsMessage,
     );
@@ -224,6 +229,7 @@ class SessionLogReader {
       incarnation: _state.incarnation,
       detectedMapId: _state.detectedMapId,
       detectedMode: _state.detectedMode,
+      modeReport: _state.modeReport,
       message: _state.message,
       raidLogsMessage: message,
     );
@@ -235,6 +241,7 @@ class SessionLogReader {
       a.incarnation == b.incarnation &&
       a.detectedMapId == b.detectedMapId &&
       a.detectedMode == b.detectedMode &&
+      a.modeReport == b.modeReport &&
       a.message == b.message &&
       a.raidLogsMessage == b.raidLogsMessage;
 
@@ -259,6 +266,21 @@ class SessionLogReader {
         _schedule();
       }
     });
+  }
+
+  /// Captures the read-only frontier of the currently followed application log.
+  ModeAppendBoundary? modeAppendBoundary() {
+    final path = _path;
+    if (path == null || _closed) return null;
+    try {
+      final file = File(path).statSync();
+      if (file.type == FileSystemEntityType.file && file.size >= _tail.offset) {
+        return (incarnation: _incarnation, offset: file.size);
+      }
+    } on FileSystemException {
+      // Timestamp ordering remains available without append proof.
+    }
+    return null;
   }
 
   /// Runs scans until none is active or queued, then returns.
@@ -535,11 +557,13 @@ class SessionLogReader {
       for (final item in batch?.items ?? const <TailItem>[]) {
         switch (item) {
           case TailRecord(:final text):
-            _record(text);
-            if (parseGameLogRecord(selected.name, LogFile.application, item)
-                case ParsedEvent(:final event)) {
-              found.add(event);
-            }
+            final parsed = parseGameLogRecord(
+              selected.name,
+              LogFile.application,
+              item,
+            );
+            _record(text, parsed);
+            if (parsed case ParsedEvent(:final event)) found.add(event);
           case TailRejection(:final reason):
             _recordRejected = true;
             _publish(
@@ -693,16 +717,32 @@ class SessionLogReader {
     return true;
   }
 
-  void _record(String text) {
+  void _record(String text, ParseResult parsed) {
     final mode = _mode.firstMatch(text);
     if (mode != null) {
       final detected = gameModeFromLog(mode[1]!);
+      ModeReport? report;
+      if (parsed
+          case ParsedEvent(
+            event: SessionModeChanged(:final mode, :final time, :final id),
+          )
+          when mode != GameMode.unknown) {
+        final previous = _state.modeReport?.latestTime;
+        report = (
+          mode: mode,
+          recordOffset: id.offset,
+          latestTime: previous == null || time.isAfter(previous)
+              ? time
+              : previous,
+        );
+      }
       _publish(
         _state.detectedMapId == null &&
                 _state.status == MapInputStatus.unavailable
             ? MapInputStatus.unavailable
             : MapInputStatus.watching,
         mode: detected,
+        modeReport: report,
       );
     }
     // Scene metadata must belong to the application logger, not arbitrary text.

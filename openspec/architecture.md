@@ -291,5 +291,6 @@ flowchart TB
 | [0068](../docs/adr/0068-one-progress-reader-for-the-applied-mode.md) | One reader follows `catalog.mode` and shares ordered progress reads. Advice keeps raw facts; Manual and Quests use joined winners and the matching catalog. The indexed source rank uses stable names without changing precedence. | Extends 0041; partly supersedes 0046 D1 (read ownership only) |
 | [0069](../docs/adr/0069-cache-catalog-pictures-together.md) | Pictures from the mode catalog share one cache and one pre-header failure pause. Schema 14 keys rows by kind and record ID without moving item files. New kinds cannot evict item icons and keep a slot while their bodies await storage. | Amends 0022 |
 | [0070](../docs/adr/0070-collector-found-marks-are-not-hand-ins.md) | Manual Collector marks use a named item register in the active wipe. A mark is not a hand-in or advice input. Older readers fail closed on the new tag. | Extends 0041 |
+| [0071](../docs/adr/0071-manual-mode-choice-until-new-report.md) | A manual mode lasts until a newer application-log report. Only manual choices and imports write mode settings; recorded history keeps the log session's mode. | Supersedes only the log-first precedence clause in 0031 D6 |
 
 Planned but not built features live in the [roadmap](roadmap.md), not here.

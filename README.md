@@ -158,7 +158,7 @@ To check the toolchain, run `mise exec -- flutter doctor -v`. Warnings about And
 2. Open **Settings** and choose the **Live game mode**: PvP, PvE or Seasonal. It starts as Unknown. Choosing a mode refreshes the catalog. If the refresh fails, use **Refresh complete catalog** to try again.
 3. Press Ctrl K to search for an item. The Scanner area shows the decision, the requirements, the data sources and your history.
 4. Optional: in **Settings**, set the game log and screenshot folders, and review **Local progress**. Leave a folder empty to detect it automatically.
-5. On **Map**, choose **Read latest screenshot** in the map picker after you save a screenshot in game, or turn on **Follow logs** in **Settings** to switch maps automatically. While the game log reports a mode, that mode replaces the one in Settings.
+5. On **Map**, choose **Read latest screenshot** in the map picker after you save a screenshot in game, or turn on **Follow logs** in **Settings** to switch maps automatically. A mode you pick stays active until the game reports its mode again. Choose **Use game log** to clear your choice.
 
 To build a Release bundle, run `mise exec -- flutter build windows`. Ship the whole `build/windows/x64/runner/Release/` folder, not only `targrid.exe`.
 
@@ -237,7 +237,7 @@ Targrid has no config file. The **Settings** dialog and the Map area save one JS
 
 ```jsonc
 {
-  "mode": "unknown",            // unknown | pvp | pve | seasonal. Set in Settings; a mode found in the game log takes over at runtime
+  "mode": "unknown",            // unknown | pvp | pve | seasonal. The saved choice; game reports do not write this field.
   "selectedMap": "shoreline",   // one of the 13 supported map IDs
   "saveMarkerFilters": false,   // true = remember which marker categories are shown
   "markerFilters": {},          // category to visibility, for example "PmcExtracts": true

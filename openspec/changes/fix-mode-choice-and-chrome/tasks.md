@@ -2,16 +2,13 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| New mode report | Another record repeats the reported mode | `test/application/map_session_controller_test.dart` | Manual Seasonal survives old PvP and yields to a same-mode append | red |
-| New mode report | Earlier records are read again | same | Rebind and retry cannot replace a newer saved choice | red |
-| New mode report | Equal timestamps without append proof | same | Historical timestamp ties preserve the choice | red |
-| New mode report | A new report is first read after restart | same | Startup applies a report later than the saved pick without writing it | red |
-| New mode report | The next session has no recognized mode yet | same | Log loss retains the running mode; restart falls back to the saved choice | red |
-| New mode report | An existing preference has no choice time | same | Undated preferences and import remain fallbacks | red |
-| New mode report | Report arrives while a choice is saving | same | An append read during the save wins once the choice commits | red |
-| New mode report | Two appended reports have reversed timestamps | same | Current report follows application byte order | red |
-| New mode report | A failed edit leaves the previous choice's append evidence intact | same | Failed save preserves the first pick's append proof | red |
-| New mode report | Log events arrive while a different mode is chosen | `test/application/app_services_test.dart` | Conflicting displayed mode does not redirect task, raid or sale history | red |
+| New mode report | Another record repeats the reported mode | `test/application/map_session_controller_test.dart` | manual Seasonal survives old PvP and yields to a same-mode append | green |
+| New mode report | Earlier records are read again; equal timestamps without append proof | same | historical ties and unread older rows do not override the choice on replay | green |
+| New mode report | A new report is first read after restart; the next session has no recognized mode yet | same | startup learns a later report without persisting it and log loss is not news | green |
+| New mode report | An existing preference has no choice time | same; `test/domain/settings_test.dart` | detected mode outranks fallback; mode picks round-trip without changing fallback import behavior | green |
+| New mode report | Report arrives while a choice is saving; two appended reports have reversed timestamps | `test/application/map_session_controller_test.dart` | an append while saving takes effect in file order despite reversed timestamps | green |
+| New mode report | A failed edit leaves the previous choice's append evidence intact | same | failed save preserves the first pick’s append proof | green |
+| New mode report | Log events arrive while a different mode is chosen | `test/application/app_services_test.dart` | conflicting displayed mode does not redirect task, raid or sale history | green |
 | Timer chip | All three timers are visible | `test/ui/real_fonts_layout_test.dart` | Clock insets and baselines with all three timers | red |
 | Timer chip | A full timer chip does not fit | same | Compact clock insets agree with measured fit | red |
 | Popup menus | Open the mode menu | same | Mode menu opens beneath its chip and marks the active mode | red |
@@ -36,9 +33,9 @@
 
 ## 1. Mode choice and log evidence
 
-- [ ] 1.1 Record the ADR amending the precedence clause of ADR-0031 D6 and index it in architecture (C2). Confirm A1 in the existing log-time parser and deterministic replay fixtures.
-- [ ] 1.2 Reproduce the old PvP/Seasonal precedence bug in the existing session-controller test before production edits. Capture the failing assertion; add ordering, preference codec, legacy import, retained mode, save-race and conflicting-history tests from the map.
-- [ ] 1.3 Save mode and submission time together, disclose the effective source, consume one current application report with replay and append provenance, and keep quest, raid and sale writes independent (C1). Update the mode statements in README and the Map diagnostics; run the focused session, persistence, lifecycle, history and cooldown tests.
+- [x] 1.1 Record the ADR amending the precedence clause of ADR-0031 D6 and index it in architecture (C2). Confirm A1 in the existing log-time parser and deterministic replay fixtures.
+- [x] 1.2 Reproduce the old PvP/Seasonal precedence bug in the existing session-controller test before production edits. Capture the failing assertion; add ordering, preference codec, legacy import, retained mode, save-race and conflicting-history tests from the map.
+- [x] 1.3 Save mode and submission time together, disclose the effective source, consume one current application report with replay and append provenance, and keep quest, raid and sale writes independent (C1). Update the mode statements in README and the Map diagnostics; rerun the focused session, settings and AppServices tests.
 
 ## 2. Popup menus and raid timer chip
 

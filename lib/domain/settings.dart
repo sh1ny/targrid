@@ -231,6 +231,7 @@ enum ThemeChoice { system, dark, light }
 class AppSettings {
   AppSettings({
     this.mode = GameMode.unknown,
+    this.modePickedAt,
     this.selectedMap = 'shoreline',
     this.saveMarkerFilters = false,
     Map<String, bool> markerFilters = const {},
@@ -250,6 +251,9 @@ class AppSettings {
        alerts = alerts ?? AlertSettings(),
        markerFilters = Map.unmodifiable(markerFilters);
   final GameMode mode;
+
+  /// When the saved mode was explicitly picked, or null for a fallback.
+  final DateTime? modePickedAt;
   final String selectedMap;
   final bool saveMarkerFilters;
   final Map<String, bool> markerFilters;
@@ -287,6 +291,7 @@ class AppSettings {
 
   AppSettings copyWith({
     GameMode? mode,
+    DateTime? modePickedAt,
     String? selectedMap,
     bool? saveMarkerFilters,
     Map<String, bool>? markerFilters,
@@ -304,6 +309,7 @@ class AppSettings {
     AlertSettings? alerts,
   }) => AppSettings(
     mode: mode ?? this.mode,
+    modePickedAt: mode == null ? this.modePickedAt : modePickedAt,
     selectedMap: selectedMap ?? this.selectedMap,
     saveMarkerFilters: saveMarkerFilters ?? this.saveMarkerFilters,
     markerFilters: markerFilters ?? this.markerFilters,
@@ -323,6 +329,8 @@ class AppSettings {
   );
   Map<String, Object?> toJson() => {
     'mode': mode.name,
+    if (modePickedAt case final time?)
+      'modePickedAt': time.toUtc().toIso8601String(),
     'selectedMap': selectedMap,
     'saveMarkerFilters': saveMarkerFilters,
     'markerFilters': markerFilters,
@@ -378,8 +386,19 @@ class AppSettings {
       orElse: () => ThemeChoice.system,
     );
     final scanHotkey = ScanHotkey.fromStored(json['scanHotkey']);
+    final rawModeTime = json['modePickedAt'];
+    final modeTime = rawModeTime is String
+        ? DateTime.tryParse(rawModeTime)
+        : null;
     return AppSettings(
       mode: mode,
+      modePickedAt:
+          mode != GameMode.unknown &&
+              modeTime != null &&
+              modeTime.isUtc &&
+              modeTime.toIso8601String() == rawModeTime
+          ? modeTime
+          : null,
       selectedMap: map,
       saveMarkerFilters: json['saveMarkerFilters'] as bool,
       markerFilters: filters,

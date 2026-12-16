@@ -12,14 +12,37 @@ import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/map_coordinates.dart';
 import 'package:targrid/domain/map_session.dart';
 import 'package:targrid/domain/raid_panel_text_parser.dart';
+import 'package:targrid/domain/settings.dart';
 import 'package:targrid/maps/prepared_map.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _GatedDatabase extends BlackgridDatabase {
+  _GatedDatabase() : super(NativeDatabase.memory());
+
+  ({Completer<void> entered, Completer<bool> result})? modeSave;
+
+  @override
+  Future<AppSettings> saveSettings(
+    AppSettings settings, {
+    bool? updateConsent,
+  }) async {
+    if (modeSave case final gate?) {
+      modeSave = null;
+      gate.entered.complete();
+      if (!await gate.result.future) throw StateError('fixture save refusal');
+    }
+    return super.saveSettings(settings, updateConsent: updateConsent);
+  }
+}
+
+String _modeLine(String mode, String time) =>
+    '2026-10-07 $time|1.0|Info|application|Session mode: $mode\n';
+
 void main() {
   late Directory root;
   late Directory screenshots;
-  late BlackgridDatabase database;
+  late _GatedDatabase database;
   late SettingsController settings;
   late SessionLogReader logs;
   late ScreenshotDirectoryWatcher watcher;
@@ -31,7 +54,7 @@ void main() {
     screenshots = await Directory(
       '${root.path}${Platform.pathSeparator}screenshots',
     ).create();
-    database = BlackgridDatabase(NativeDatabase.memory());
+    database = _GatedDatabase();
     settings = SettingsController(database);
     await settings.load();
     await settings.setMode(GameMode.pvp);
@@ -93,6 +116,102 @@ void main() {
     );
   }
 
+  test('manual Seasonal survives old PvP and yields to a same-mode append', () async {
+    final application = await log('woods', mode: '');
+    const pvp =
+        '2026-10-06 23:59:00.000|1.0|Info|application|Session mode: Regular\n';
+    await application.writeAsString(pvp, mode: FileMode.append, flush: true);
+    await session.initialize();
+    expect(session.effectiveMode, GameMode.pvp);
+
+    expect(await session.chooseMode(GameMode.seasonal), isTrue);
+    expect(session.effectiveMode, GameMode.seasonal);
+
+    await application.writeAsString(pvp, mode: FileMode.append, flush: true);
+    await logs.rescan();
+    expect(session.effectiveMode, GameMode.pvp);
+    expect((await database.readSettings()).settings.mode, GameMode.seasonal);
+  });
+
+  test('historical ties and unread older rows do not override the choice on replay', () async {
+    final application = await log('woods', mode: '');
+    await application.writeAsString(
+      _modeLine('Pve', '00:00:00.000'),
+      mode: FileMode.append,
+      flush: true,
+    );
+    await settings.setMode(GameMode.seasonal, pickedAt: now.toUtc());
+    await session.initialize();
+    expect(session.effectiveMode, GameMode.seasonal);
+    await logs.bind(root.path);
+    await logs.rescan();
+    expect(session.effectiveMode, GameMode.seasonal);
+    expect(session.state.modeFromLog, isFalse);
+  });
+
+  test('startup learns a later report without persisting it and log loss is not news', () async {
+    final application = await log('woods', mode: '');
+    await application.writeAsString(
+      _modeLine('Pve', '00:00:01.000'),
+      mode: FileMode.append,
+      flush: true,
+    );
+    await settings.setMode(GameMode.seasonal, pickedAt: now.toUtc());
+    await session.initialize();
+    expect(session.effectiveMode, GameMode.pve);
+    expect((await database.readSettings()).settings.mode, GameMode.seasonal);
+    await logs.bind('');
+    expect(session.effectiveMode, GameMode.pve);
+    await application.delete();
+    await session.close();
+    session = MapSessionController(settings: settings, clock: () => now);
+    await session.initialize();
+    expect(session.effectiveMode, GameMode.seasonal);
+  });
+
+  test('an append while saving takes effect in file order despite reversed timestamps', () async {
+    final application = await log('woods', mode: 'Regular');
+    await session.initialize();
+    final gate = (entered: Completer<void>(), result: Completer<bool>());
+    database.modeSave = gate;
+    final saving = session.chooseMode(GameMode.seasonal);
+    await gate.entered.future;
+    try {
+      await application.writeAsString(
+        _modeLine('Pve', '00:00:00.001') + _modeLine('Regular', '00:00:00.000'),
+        mode: FileMode.append,
+        flush: true,
+      );
+      await logs.rescan();
+    } finally {
+      gate.result.complete(true);
+    }
+    expect(await saving, isTrue);
+    expect(session.effectiveMode, GameMode.pvp);
+    expect(session.state.modeFromLog, isTrue);
+    expect((await database.readSettings()).settings.mode, GameMode.seasonal);
+  });
+
+  test('failed save preserves the first pick’s append proof', () async {
+    final application = await log('woods', mode: 'Regular');
+    await session.initialize();
+    expect(await session.chooseMode(GameMode.seasonal), isTrue);
+    final gate = (entered: Completer<void>(), result: Completer<bool>());
+    database.modeSave = gate;
+    final saving = session.chooseMode(GameMode.pve);
+    await gate.entered.future;
+    gate.result.complete(false);
+    expect(await saving, isFalse);
+    expect(session.effectiveMode, GameMode.seasonal);
+    await application.writeAsString(
+      _modeLine('Regular', '00:00:00.000'),
+      mode: FileMode.append,
+      flush: true,
+    );
+    await logs.rescan();
+    expect(session.effectiveMode, GameMode.pvp);
+  });
+
   test('detected mode outranks fallback, manual follow-off and filter saves preserve authority', () async {
     await log('laboratory');
     await session.initialize();
@@ -116,7 +235,7 @@ void main() {
     await log('woods', mode: '', folder: 'log_2026.10.07_1-00-00');
     await logs.rescan();
     expect(session.effectiveMapId, 'woods');
-    expect(session.effectiveMode, GameMode.seasonal);
+    expect(session.effectiveMode, GameMode.pve);
     expect(session.state.sessionEpoch, greaterThan(epoch));
   });
 

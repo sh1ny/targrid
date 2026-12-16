@@ -9,6 +9,7 @@ import 'package:targrid/data/database.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/local_progress.dart';
 import 'package:targrid/domain/local_progress_store.dart';
+import 'package:targrid/domain/local_stats.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/foundation.dart' show FlutterError;
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +37,25 @@ Future<void> _whenMapSession(
     await complete.future.timeout(const Duration(seconds: 5));
   } finally {
     services.mapSession.removeListener(changed);
+  }
+}
+
+class _HistoryDatabase extends BlackgridDatabase {
+  _HistoryDatabase() : super(NativeDatabase.memory());
+
+  final raidRecorded = Completer<void>();
+  final saleRecorded = Completer<void>();
+
+  @override
+  Future<void> recordRaid(RaidStatRow row) async {
+    await super.recordRaid(row);
+    raidRecorded.complete();
+  }
+
+  @override
+  Future<void> recordSale(FleaSaleRow row) async {
+    await super.recordSale(row);
+    saleRecorded.complete();
   }
 }
 
@@ -279,60 +299,84 @@ void main() {
     );
   });
 
-  test(
-    'local progress subscribes before the first log bind and is disposed',
-    () async {
-      final root = await Directory.systemTemp.createTemp(
-        'blackgrid-task-progress-',
-      );
-      final folder = await Directory(
-        '${root.path}/log_2026.10.31_22-00-00_1.3.0.0.48484',
-      ).create();
-      await File('${folder.path}/application_000.log').writeAsString(
-        '2026-10-31 22:00:10.000|1.3.0.0.48484|Info|application|Session mode: Pve\n',
-      );
-      await File('${folder.path}/push-notifications_000.log').writeAsString(
-        '2026-10-31 22:01:00.000|1.3.0.0.48484|Info|push-notifications|'
-        'Got notification | ChatMessageReceived\n'
-        '${const JsonEncoder.withIndent('  ').convert({
-          'type': 'new_message',
-          'message': {'type': 10, 'templateId': 'first-task description'},
-        })}\n',
-      );
-      final database = BlackgridDatabase(NativeDatabase.memory());
-      final services = AppServices(
-        database: database,
-        client: MockClient((request) async => http.Response('', 503)),
-      );
-      var disposed = false;
-      addTearDown(() async {
-        if (!disposed) await services.dispose();
-        await root.delete(recursive: true);
-      });
-      await services.settings.setMapInputs(gameLogDirectory: root.path);
-      await services.initialize();
-      await services.localProgress.settled;
+  test('conflicting displayed mode does not redirect task, raid or sale history', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'blackgrid-task-progress-',
+    );
+    final folder = await Directory(
+      '${root.path}/log_2026.10.31_22-00-00_1.3.0.0.48484',
+    ).create();
+    await File('${folder.path}/application_000.log').writeAsString(
+      '2026-10-31 22:00:10.000|1.3.0.0.48484|Info|application|Session mode: Pve\n'
+      '2026-10-31 22:00:30.000|1.3.0.0.48484|Info|application|PrepareSelectedProfileLocally ProfileId:aaaa AccountId:1\n'
+      '2026-10-31 22:02:00.000|1.3.0.0.48484|Info|application|Matching with group id: 1\n'
+      '2026-10-31 22:02:30.000|1.3.0.0.48484|Info|application|scene preset path:maps/woods.bundle\n'
+      '2026-10-31 22:03:00.000|1.3.0.0.48484|Info|application|GameStarted: 7\n',
+    );
+    await File('${folder.path}/push-notifications_000.log').writeAsString(
+      '2026-10-31 22:01:00.000|1.3.0.0.48484|Info|push-notifications|'
+      'Got notification | ChatMessageReceived\n'
+      '${const JsonEncoder.withIndent('  ').convert({
+        'type': 'new_message',
+        'message': {'type': 10, 'templateId': 'first-task description'},
+      })}\n'
+      '2026-10-31 22:04:00.000|1.3.0.0.48484|Info|push-notifications|'
+      'Got notification | ChatMessageReceived\n'
+      '${const JsonEncoder.withIndent('  ').convert({
+        'type': 'new_message',
+        'message': {
+          'type': 4,
+          'systemData': {'soldItem': 'fixture-item', 'itemCount': 2},
+        },
+      })}\n',
+    );
+    final database = _HistoryDatabase();
+    final services = AppServices(
+      database: database,
+      client: MockClient((request) async => http.Response('', 503)),
+    );
+    var disposed = false;
+    addTearDown(() async {
+      if (!disposed) await services.dispose();
+      await root.delete(recursive: true);
+    });
+    await services.settings.setMapInputs(gameLogDirectory: root.path);
+    await services.settings.setMode(
+      GameMode.seasonal,
+      pickedAt: DateTime(2026, 11, 1).toUtc(),
+    );
+    await services.initialize();
+    await services.localProgress.settled;
+    await Future.wait([
+      database.raidRecorded.future,
+      database.saleRecorded.future,
+    ]);
 
-      final wipe = services.localProgress.wipes[GameMode.pve]!;
-      final history = await database.readProgressHistory(wipe.scope);
-      expect(history, isA<ProgressSuccess<ProgressHistoryPage>>());
-      final events =
-          (history as ProgressSuccess<ProgressHistoryPage>).value.events;
-      expect(events, hasLength(1));
-      expect(events.single.target.id, 'first-task');
-      expect(
-        events.single.value,
-        const ProgressTaskState(ProgressTaskStatus.started),
-      );
+    expect(services.catalog.mode, GameMode.seasonal);
+    expect(services.localProgress.wipes, isNot(contains(GameMode.seasonal)));
+    final pve = await database.readTotals(GameMode.pve);
+    expect(pve.raidTotal, 1);
+    expect(pve.sales, 1);
+    expect((await database.readTotals(GameMode.seasonal)).isEmpty, isTrue);
+    final wipe = services.localProgress.wipes[GameMode.pve]!;
+    final history = await database.readProgressHistory(wipe.scope);
+    expect(history, isA<ProgressSuccess<ProgressHistoryPage>>());
+    final events =
+        (history as ProgressSuccess<ProgressHistoryPage>).value.events;
+    expect(events, hasLength(1));
+    expect(events.single.target.id, 'first-task');
+    expect(
+      events.single.value,
+      const ProgressTaskState(ProgressTaskStatus.started),
+    );
 
-      await services.dispose();
-      disposed = true;
-      expect(
-        () => services.localProgress.addListener(() {}),
-        throwsA(isA<FlutterError>()),
-      );
-    },
-  );
+    await services.dispose();
+    disposed = true;
+    expect(
+      () => services.localProgress.addListener(() {}),
+      throwsA(isA<FlutterError>()),
+    );
+  });
   test('a finished raid in the logs starts the active mode cooldown', () async {
     final root = await Directory.systemTemp.createTemp('blackgrid-timers-');
     final folder = await Directory(
@@ -501,7 +545,7 @@ void main() {
       expect(services.maps.selectedMapId, 'thelab');
       expect(services.settings.settings.selectedMap, 'shoreline');
       expect(await services.setMode(GameMode.seasonal), isTrue);
-      expect(services.catalog.mode, GameMode.pve);
+      expect(services.catalog.mode, GameMode.seasonal);
       expect(services.settings.settings.mode, GameMode.seasonal);
 
       final second = await Directory(
