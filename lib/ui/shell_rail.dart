@@ -82,7 +82,10 @@ class _ShellRailState extends State<_ShellRail> {
     key: const Key('shell-rail'),
     width: _railWidth,
     padding: const EdgeInsets.symmetric(vertical: 8),
-    decoration: BoxDecoration(color: context.ember.canvas),
+    decoration: BoxDecoration(
+      color: context.ember.canvas,
+      border: Border(right: BorderSide(color: context.ember.hairline)),
+    ),
     child: Focus(
       canRequestFocus: false,
       onKeyEvent: _key,
@@ -95,38 +98,33 @@ class _ShellRailState extends State<_ShellRail> {
           context.ember.focus,
           _focusRepaint,
         ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border(right: BorderSide(color: context.ember.hairline)),
-          ),
-          child: Column(
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  key: _viewportKey,
-                  controller: _scroll,
-                  child: Column(
-                    children: [
-                      for (final item in _RailItem.values.take(
-                        _RailItem.stats.index,
-                      ))
-                        _button(item),
-                      Container(
-                        width: 28,
-                        height: 1,
-                        margin: const EdgeInsets.symmetric(vertical: 6),
-                        color: context.ember.hairline,
-                      ),
-                      _button(_RailItem.stats),
-                      _button(_RailItem.import),
-                    ],
-                  ),
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                key: _viewportKey,
+                controller: _scroll,
+                child: Column(
+                  children: [
+                    for (final item in _RailItem.values.take(
+                      _RailItem.stats.index,
+                    ))
+                      _button(item),
+                    Container(
+                      width: 28,
+                      height: 1,
+                      margin: const EdgeInsets.symmetric(vertical: 6),
+                      color: context.ember.hairline,
+                    ),
+                    _button(_RailItem.stats),
+                    _button(_RailItem.import),
+                  ],
                 ),
               ),
-              _button(_RailItem.whatsNew),
-              _button(_RailItem.settings),
-            ],
-          ),
+            ),
+            _button(_RailItem.whatsNew),
+            _button(_RailItem.settings),
+          ],
         ),
       ),
     ),

@@ -83,36 +83,41 @@ class EmberChip extends StatelessWidget {
               heightFactor: 1,
               child: DefaultTextStyle(
                 style: EmberType.label.copyWith(color: ink, letterSpacing: 0),
-                child: body,
+                child: IconTheme.merge(
+                  data: IconThemeData(color: ink),
+                  child: body,
+                ),
               ),
             ),
           ),
         ),
       );
     }
-    return Semantics(
-      toggled: selected,
-      child: OutlinedButton(
-        onPressed: onPressed,
-        style:
-            OutlinedButton.styleFrom(
-              minimumSize: const Size(0, 24),
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              foregroundColor: ink,
-              backgroundColor: selected ? c.accentSoft : null,
-              side: border,
-              shape: const StadiumBorder(),
-              visualDensity: VisualDensity.standard,
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              textStyle: EmberType.label.copyWith(letterSpacing: 0),
-            ).copyWith(
-              side: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.focused)
-                    ? BorderSide(color: c.focus, width: 2)
-                    : border,
+    return MergeSemantics(
+      child: Semantics(
+        toggled: selected,
+        child: OutlinedButton(
+          onPressed: onPressed,
+          style:
+              OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 24),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                foregroundColor: ink,
+                backgroundColor: selected ? c.accentSoft : null,
+                side: border,
+                shape: const StadiumBorder(),
+                visualDensity: VisualDensity.standard,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: EmberType.label.copyWith(letterSpacing: 0),
+              ).copyWith(
+                side: WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.focused)
+                      ? BorderSide(color: c.focus, width: 2)
+                      : border,
+                ),
               ),
-            ),
-        child: body,
+          child: body,
+        ),
       ),
     );
   }

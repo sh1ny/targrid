@@ -39,6 +39,10 @@ void main() {
       ),
     );
     final chip = find.byType(EmberChip);
+    expect(
+      tester.getSemantics(chip),
+      isSemantics(label: 'Kappa only', hasToggledState: true, isToggled: false),
+    );
     expect(tester.getSize(chip).height, 24);
     expect(
       tester.getSize(find.byType(EmberCompactIconButton)),
@@ -47,6 +51,10 @@ void main() {
     await tester.tap(chip);
     await tester.pump();
     expect(selected, isTrue);
+    expect(
+      tester.getSemantics(chip),
+      isSemantics(label: 'Kappa only', hasToggledState: true, isToggled: true),
+    );
     expect(
       tester.widget<IconButton>(find.byType(IconButton)).onPressed,
       isNull,

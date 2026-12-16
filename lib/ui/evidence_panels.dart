@@ -432,6 +432,7 @@ class HistoryPanel extends StatelessWidget {
                   if (!history.readFinished)
                     const EmberLoadingState(
                       label: 'Reading recent items…',
+                      picture: true,
                       rowHeight: 38,
                     )
                   else if (readError != null)

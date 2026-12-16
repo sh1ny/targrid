@@ -116,6 +116,7 @@ class _QuestsSectionState extends State<QuestsSection> {
       return const EmberLoadingState(
         label: 'Loading local progress…',
         rowHeight: EmberSize.row,
+        picture: true,
       );
     }
     if (controller.progressCatalog == null) {
@@ -142,6 +143,7 @@ class _QuestsSectionState extends State<QuestsSection> {
         return const EmberLoadingState(
           label: 'Loading map data…',
           rowHeight: EmberSize.row,
+          picture: true,
         );
       case QuestMapInventory.failed:
         return const EmberStateBanner(
