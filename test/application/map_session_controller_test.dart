@@ -47,9 +47,11 @@ void main() {
   late SessionLogReader logs;
   late ScreenshotDirectoryWatcher watcher;
   late MapSessionController session;
+  ({Completer<void> entered, Completer<void> release})? applicationSnapshot;
   final now = DateTime(2026, 10, 7);
 
   setUp(() async {
+    applicationSnapshot = null;
     root = await Directory.systemTemp.createTemp('blackgrid-map-session-');
     screenshots = await Directory(
       '${root.path}${Platform.pathSeparator}screenshots',
@@ -65,6 +67,15 @@ void main() {
     logs = SessionLogReader(
       pollInterval: const Duration(days: 1),
       chunkBytes: 7,
+      snapshotStat: (file) async {
+        if (applicationSnapshot case final gate?
+            when file.path.endsWith('application.log')) {
+          applicationSnapshot = null;
+          gate.entered.complete();
+          await gate.release.future;
+        }
+        return file.stat();
+      },
     );
     watcher = ScreenshotDirectoryWatcher(
       stabilityDelay: Duration.zero,
@@ -132,6 +143,31 @@ void main() {
     expect(session.effectiveMode, GameMode.pvp);
     expect((await database.readSettings()).settings.mode, GameMode.seasonal);
   });
+
+  test(
+    'a previously unread line already present at the pick is not an append',
+    () async {
+      final application = await log('woods', mode: 'Regular');
+      await session.initialize();
+      final gate = (entered: Completer<void>(), release: Completer<void>());
+      applicationSnapshot = gate;
+      final scanning = logs.rescan();
+      await gate.entered.future;
+      try {
+        await application.writeAsString(
+          _modeLine('Pve', '00:00:00.000'),
+          mode: FileMode.append,
+          flush: true,
+        );
+        expect(await session.chooseMode(GameMode.seasonal), isTrue);
+      } finally {
+        gate.release.complete();
+        await scanning;
+      }
+      expect(session.state.detectedMode, GameMode.pve);
+      expect(session.effectiveMode, GameMode.seasonal);
+    },
+  );
 
   test('historical ties and unread older rows do not override the choice on replay', () async {
     final application = await log('woods', mode: '');

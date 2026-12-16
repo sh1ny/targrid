@@ -3,20 +3,22 @@
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
 | New mode report | Another record repeats the reported mode | `test/application/map_session_controller_test.dart` | manual Seasonal survives old PvP and yields to a same-mode append | green |
-| New mode report | Earlier records are read again; equal timestamps without append proof | same | historical ties and unread older rows do not override the choice on replay | green |
+| New mode report | Earlier records are read again | same | a previously unread line already present at the pick is not an append | green |
+| New mode report | Equal timestamps without append proof | same | historical ties and unread older rows do not override the choice on replay | green |
 | New mode report | A new report is first read after restart; the next session has no recognized mode yet | same | startup learns a later report without persisting it and log loss is not news | green |
 | New mode report | An existing preference has no choice time | same; `test/domain/settings_test.dart` | detected mode outranks fallback; mode picks round-trip without changing fallback import behavior | green |
 | New mode report | Report arrives while a choice is saving; two appended reports have reversed timestamps | `test/application/map_session_controller_test.dart` | an append while saving takes effect in file order despite reversed timestamps | green |
 | New mode report | A failed edit leaves the previous choice's append evidence intact | same | failed save preserves the first pick’s append proof | green |
 | New mode report | Log events arrive while a different mode is chosen | `test/application/app_services_test.dart` | conflicting displayed mode does not redirect task, raid or sale history | green |
 | Timer chip | All three timers are visible | `test/ui/real_fonts_layout_test.dart` | clock has equal rendered end insets | green |
-| Timer chip | A full timer chip does not fit | `test/ui/shell_test.dart` | workspace-shell: Wide tools alignment compact | green |
+| Timer chip | A full timer chip does not fit | `test/ui/real_fonts_layout_test.dart`; `test/ui/shell_test.dart` | icon-only clock fits its slot with equal end insets; workspace-shell: Wide tools alignment compact | green |
 | Popup menus | Open the mode menu | `test/ui/real_fonts_layout_test.dart` | mode menu opens below the chip and marks its mode | green |
 | Popup menus | Use game log with a report | `test/ui/settings_page_shell_test.dart` | Top bar clears a saved pick with a known log mode | green |
 | Popup menus | Use game log without a report | same | Top bar clears a saved pick without a known log mode | green |
 | Popup menus | Dismiss or use a Quests popup | `test/ui/quests/quest_list_view_test.dart` | List filters keep one row under its selected map | green |
-| Settings sidebar | Scroll to another section; keyboard focus scrolls to another section; return to the top; choose a section near the bottom | `test/ui/settings_page_shell_test.dart` | Shortcuts and Diagnostics remain selected at clamped positions; also asserts top-edge selection and unchanged keyboard focus | green |
-| General mode | Make a choice after detection; a later report replaces the choice; General uses an available report; mode report arrives while the catalog is still loading | same | General clears a saved pick with a known log mode; also checks choosing Seasonal, subsequent report, and no save error | green |
+| Settings sidebar | Scroll to another section; return to the top; choose a section near the bottom | `test/ui/settings_page_shell_test.dart` | Shortcuts and Diagnostics remain selected at clamped positions | green |
+| Settings sidebar | Keyboard focus scrolls to another section | same | keyboard focus scroll updates the sidebar without taking focus | green |
+| General mode | Make a choice after detection; a later report replaces the choice; General uses an available report; mode report arrives while the catalog is still loading | same | General clears a saved pick with a known log mode; Seasonal catalog load is held while a later report wins | green |
 | General mode | General uses the game log without a report | same | General clears a saved pick without a known log mode | green |
 | Scav cooldown | Counting down | `test/domain/raid_timers_test.dart` | Countdown uses matching start and length | green |
 | Scav cooldown | Ready | same | Ready after the cooldown elapses | green |

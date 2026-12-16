@@ -4,6 +4,8 @@ import 'dart:ui' show Tristate;
 
 import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 
+import 'package:drift/native.dart';
+import 'package:targrid/data/database.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/ui/app.dart';
 import 'package:targrid/ui/scanner_screen.dart';
@@ -38,6 +40,26 @@ Finder _title(SettingsSection section) =>
 
 Finder _navSection(SettingsSection section) =>
     find.byKey(Key('settings-nav-${section.name}'));
+
+class _SeasonalCatalogGate extends BlackgridDatabase {
+  _SeasonalCatalogGate() : super(NativeDatabase.memory());
+
+  final entered = Completer<void>();
+  final released = Completer<void>();
+
+  @override
+  Future<CatalogSnapshot?> loadCatalog(GameMode mode) async {
+    if (mode == GameMode.seasonal && !entered.isCompleted) {
+      entered.complete();
+      await released.future;
+    }
+    return super.loadCatalog(mode);
+  }
+
+  void release() {
+    if (!released.isCompleted) released.complete();
+  }
+}
 
 Future<void> _whenModeChanges(Listenable session, bool Function() ready) {
   final reached = Completer<void>();
@@ -121,12 +143,15 @@ void main() {
                 Directory.systemTemp.createTemp('targrid-mode-choice-widget-'),
           );
           addTearDown(() => root!.delete(recursive: true));
+          final db = fromGeneral && withReport ? _SeasonalCatalogGate() : null;
           final h = await pumpM1(
             tester,
+            database: db,
             size: const Size(960, 720),
             mode: withReport ? GameMode.unknown : GameMode.pvp,
             clock: () => DateTime(2026, 10, 8),
           );
+          if (db != null) addTearDown(db.release);
           final services = h.services;
           File? application;
           if (withReport) {
@@ -172,12 +197,17 @@ void main() {
             () => services.settings.writesSettled,
           );
           expect(services.mapSession.effectiveMode, GameMode.seasonal);
-          await tester.pumpAndSettle();
+          if (db != null) {
+            await pumpUntilComplete(tester, () => db.entered.future);
+          } else {
+            await tester.pumpAndSettle();
+          }
           var reported = withReport ? GameMode.pve : GameMode.unknown;
           if (!fromGeneral) {
             await tester.tap(find.byKey(const Key('top-game-mode')));
             await tester.pumpAndSettle();
           } else if (application case final file?) {
+            final seasonalLoad = services.automaticRefreshes;
             await tester.runAsync(
               () => file.writeAsString(
                 '2026-10-07 00:01:01.000|1.0|Info|application|Session mode: Regular\n',
@@ -192,6 +222,9 @@ void main() {
                 () => services.mapSession.state.modeFromLog,
               ),
             );
+            expect(db!.released.isCompleted, isFalse);
+            db.release();
+            await pumpUntilComplete(tester, () => seasonalLoad);
             await tester.pumpAndSettle();
             reported = GameMode.pvp;
             final control = find.byWidgetPredicate(
@@ -219,6 +252,27 @@ void main() {
                   )
                   .onPressed,
               isNull,
+            );
+          } else {
+            final chip = find.byKey(const Key('top-game-mode'));
+            expect(
+              find.descendant(
+                of: chip,
+                matching: find.text(withReport ? 'PvE' : 'Unknown'),
+              ),
+              findsOneWidget,
+            );
+            await tester.tap(chip);
+            await tester.pumpAndSettle();
+            final clear = find.ancestor(
+              of: find.text('Use game log'),
+              matching: find.byWidgetPredicate(
+                (widget) => widget is PopupMenuItem<GameMode>,
+              ),
+            );
+            expect(
+              tester.widget<PopupMenuItem<GameMode>>(clear).enabled,
+              isFalse,
             );
           }
         },
@@ -280,6 +334,45 @@ void main() {
       }
     },
   );
+  testWidgets(
+    'keyboard focus scroll updates the sidebar without taking focus',
+    (tester) async {
+      await pumpM1(tester, size: const Size(960, 500));
+      await _open(tester);
+      final content = tester.widget<SingleChildScrollView>(
+        find.byKey(const Key('settings-content-scroll')),
+      );
+      final liveScan = tester.renderObject(_title(SettingsSection.liveScan));
+      final threshold = RenderAbstractViewport.of(liveScan)
+          .getOffsetToReveal(liveScan, 0)
+          .offset;
+      final semantics = tester.ensureSemantics();
+      try {
+        final position = content.controller!.position;
+        expect(position.pixels, lessThan(threshold));
+        for (var tabs = 0; tabs < 60 && position.pixels < threshold; tabs++) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pumpAndSettle();
+        }
+        expect(position.pixels, greaterThanOrEqualTo(threshold));
+        expect(
+          tester
+              .getSemantics(_navSection(SettingsSection.liveScan))
+              .flagsCollection
+              .isSelected,
+          Tristate.isTrue,
+        );
+        final focused = FocusManager.instance.primaryFocus!.context!;
+        expect(
+          focused.findAncestorWidgetOfExactType<SingleChildScrollView>()?.key,
+          const Key('settings-content-scroll'),
+        );
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
+
   testWidgets('Settings version and Flutter title name Targrid', (
     tester,
   ) async {

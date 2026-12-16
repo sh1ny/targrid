@@ -36,6 +36,24 @@ double _textWidth(String text, TextStyle style) {
 }
 
 void main() {
+  testWidgets('icon-only clock fits its slot with equal end insets', (
+    tester,
+  ) async {
+    await tester.runAsync(loadRealFonts);
+    await pumpM1(tester, size: const Size(420, 720), scale: 1.5);
+    final chip = find.byKey(const Key('raid-timer-strip'));
+    final icon = find.descendant(
+      of: chip,
+      matching: find.byIcon(Icons.schedule),
+    );
+    final text = find.descendant(of: chip, matching: find.byType(Text));
+    expect(text, findsNothing);
+    final box = tester.getRect(chip);
+    final clock = tester.getRect(icon);
+    expect(clock.left - box.left, closeTo(4, 0.1));
+    expect(box.right - clock.right, closeTo(4, 0.1));
+    expect(tester.takeException(), isNull);
+  });
   for (final (room, size) in [
     (Brightness.dark, const Size(960, 720)),
     (Brightness.light, const Size(1920, 1080)),
