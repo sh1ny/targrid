@@ -4,15 +4,15 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| Frame and compact controls use Targrid line icons | Icons and labels agree | `test/ui/app_frame_test.dart` | rail glyphs preserve area action labels | red |
-| Frame and compact controls use Targrid line icons | An icon replaces a full search label | `test/ui/app_frame_test.dart` | compact search retains its action and shortcut | red |
-| Interface text does not inherit extra tracking | Control text is not spread out | `test/ui/ember_theme_test.dart` | interface roles do not inherit letter spacing | red |
-| Interface text does not inherit extra tracking | Intentional tracking is not cleared | `test/ui/app_frame_test.dart` | wordmark and title keep intentional tracking | red |
-| Quests and Map use the workspace edges | Wide docked workspace | `test/ui/app_frame_test.dart` | docked Map and Quests use the main column edges | red |
-| Quests and Map use the workspace edges | Overlay and adjacent area | `test/ui/app_frame_test.dart` | overlay dismissal keeps edge-to-edge panes and Scanner inset | red |
-| Frame chrome exposes its active state and fits its labels | Wide frame | `test/ui/app_frame_test.dart` | wide frame fits real-font labels and shows Inspector pressed | red |
-| Frame chrome exposes its active state and fits its labels | Narrow frame or unavailable inspector | `test/ui/app_frame_test.dart` | narrow Search fits and disabled Inspector is not pressed | red |
-| Frame chrome exposes its active state and fits its labels | Focused rail item remains outlined | `test/ui/app_frame_test.dart` | focused rail item keeps its entire outline while scrolling | red |
+| Frame and compact controls use Targrid line icons | Icons and labels agree | `test/ui/app_frame_test.dart` | rail glyphs preserve area action labels | green |
+| Frame and compact controls use Targrid line icons | An icon replaces a full search label | `test/ui/app_frame_test.dart` | compact search retains its action and shortcut | green |
+| Interface text does not inherit extra tracking | Control text is not spread out | `test/ui/ember_theme_test.dart` | interface roles do not inherit letter spacing | green |
+| Interface text does not inherit extra tracking | Intentional tracking is not cleared | `test/ui/app_frame_test.dart` | wordmark and title keep intentional tracking | green |
+| Quests and Map use the workspace edges | Wide docked workspace | `test/ui/app_frame_test.dart` | docked Map and Quests use the main column edges | green |
+| Quests and Map use the workspace edges | Overlay and adjacent area | `test/ui/app_frame_test.dart` | overlay dismissal keeps edge-to-edge panes and Scanner inset | green |
+| Frame chrome exposes its active state and fits its labels | Wide frame | `test/ui/app_frame_test.dart` | wide frame fits real-font labels and shows Inspector pressed | green |
+| Frame chrome exposes its active state and fits its labels | Narrow frame or unavailable inspector | `test/ui/app_frame_test.dart` | narrow Search fits and disabled Inspector is not pressed | green |
+| Frame chrome exposes its active state and fits its labels | Focused rail item remains outlined | `test/ui/app_frame_test.dart` | focused rail item keeps its entire outline while scrolling | green |
 | Compact controls share the Ember treatment | Consistent controls at default scale | `test/ui/ember/compact_controls_test.dart` and caller tests | shared controls use the agreed sizes and preserve selection | red |
 | Compact controls share the Ember treatment | Narrow or unavailable controls | `test/ui/ember/compact_controls_test.dart` and caller tests | wrapped or unavailable controls keep keyboard behavior | red |
 | Loading rows do not animate | Waiting for rows | `test/ui/quests/quests_screen_test.dart` | loading List rows match the view and keep still | red |
@@ -22,8 +22,8 @@
 
 ## 1. Frame and glyphs
 
-- [ ] 1.1 Add real-font frame and theme tests for the frame, glyph, tracking and workspace scenarios; observe failures for the old layout and glyphs.
-- [ ] 1.2 Implement the Targrid icon catalog and migrate the frame first. Align the rail, toolbar, pressed state and workspace edges. Verify frame and theme tests; update DESIGN.md Shapes, typography and X9, X11, X15 and X16. Cover C1 in the workspace delta; retain the ADR-0023 map glyphs unchanged (C2) and run their existing tests.
+- [x] 1.1 Add real-font frame and theme tests for the frame, glyph, tracking and workspace scenarios; observe failures for the old layout and glyphs.
+- [x] 1.2 Implement the Targrid icon catalog and migrate the frame first. Align the rail, toolbar, pressed state and workspace edges. Verify frame and theme tests; update DESIGN.md Shapes, typography and X9, X11, X15 and X16. Cover C1 in the workspace delta; retain the ADR-0023 map glyphs unchanged (C2) and run their existing tests.
 
 ## 2. Compact controls
 

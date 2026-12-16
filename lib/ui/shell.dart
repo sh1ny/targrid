@@ -38,6 +38,7 @@ import 'stats_dialog.dart';
 import 'shortcuts_sheet.dart';
 import 'whats_new_dialog.dart';
 import 'ember/theme_access.dart';
+import 'ember/ember_icon.dart';
 import 'ember/ember_popup_menu_item.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/key_cap.dart';
@@ -740,17 +741,23 @@ class _BlackgridShellState extends State<BlackgridShell>
         children: [
           Positioned.fill(
             child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                14,
-                14,
-                _inspectorOpen && !overlay ? panelWidth + 14 : 14,
-                14,
+              padding: EdgeInsets.only(
+                right: _inspectorOpen && !overlay ? panelWidth : 0,
               ),
               child: IndexedStack(
                 index: _Workspace.values.indexOf(_area),
                 children: [
                   for (final area in _Workspace.values)
-                    _mountedArea(area, covered, area.content(this)),
+                    _mountedArea(
+                      area,
+                      covered,
+                      area == _Workspace.scanner
+                          ? Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: area.content(this),
+                            )
+                          : area.content(this),
+                    ),
                 ],
               ),
             ),

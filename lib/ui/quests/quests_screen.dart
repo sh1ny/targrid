@@ -672,87 +672,99 @@ class QuestsScreenState extends State<QuestsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final search = SizedBox(
-              width: math.min(280.0, constraints.maxWidth),
-              child: QuestSearch(
-                controller: q,
-                focusNode: _searchFocus,
-                enabled: area is QuestReady,
-              ),
-            );
-            final picker = _TraderPicker(
-              controller: q,
-              pictures: widget.pictures,
-            );
-            final graphControls = Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (q.traders.isNotEmpty) picker,
-                if (area is QuestReady)
-                  SegmentedButton<QuestTreeScope>(
-                    showSelectedIcon: false,
-                    style: SegmentedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(0, EmberSize.segment),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      textStyle: EmberType.control,
-                      selectedBackgroundColor: context.ember.segmentOn,
-                    ),
-                    segments: [
-                      for (final scope in QuestTreeScope.values)
-                        ButtonSegment(value: scope, label: Text(scope.label)),
-                    ],
-                    selected: {q.treeScope},
-                    onSelectionChanged: (scopes) =>
-                        q.chooseTreeScope(scopes.single),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: context.ember.hairline)),
+          ),
+          child: Padding(
+            key: const Key('quest-tree-toolbar'),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final search = SizedBox(
+                  width: math.min(280.0, constraints.maxWidth),
+                  child: QuestSearch(
+                    controller: q,
+                    focusNode: _searchFocus,
+                    enabled: area is QuestReady,
                   ),
-              ],
-            );
-            return MediaQuery.sizeOf(context).width <= 960 ||
-                    constraints.maxWidth < 850
-                ? Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      graphControls,
-                      const SizedBox(height: 8),
-                      search,
-                    ],
-                  )
-                : Row(
-                    children: [
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: graphControls,
+                );
+                final picker = _TraderPicker(
+                  controller: q,
+                  pictures: widget.pictures,
+                );
+                final graphControls = Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    if (q.traders.isNotEmpty) picker,
+                    if (area is QuestReady)
+                      SegmentedButton<QuestTreeScope>(
+                        showSelectedIcon: false,
+                        style: SegmentedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          minimumSize: const Size(0, EmberSize.segment),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          textStyle: EmberType.control,
+                          selectedBackgroundColor: context.ember.segmentOn,
                         ),
+                        segments: [
+                          for (final scope in QuestTreeScope.values)
+                            ButtonSegment(
+                              value: scope,
+                              label: Text(scope.label),
+                            ),
+                        ],
+                        selected: {q.treeScope},
+                        onSelectionChanged: (scopes) =>
+                            q.chooseTreeScope(scopes.single),
                       ),
-                      const SizedBox(width: 12),
-                      search,
-                    ],
-                  );
-          },
-        ),
-        if (q.rewardItemId case final item?) ...[
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: _RewardChip(
-              name: q.itemName(item),
-              count: q.rewardMatches.length,
-              clear: q.clearRewardFilter,
+                  ],
+                );
+                return MediaQuery.sizeOf(context).width <= 960 ||
+                        constraints.maxWidth < 850
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          graphControls,
+                          const SizedBox(height: 8),
+                          search,
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: graphControls,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          search,
+                        ],
+                      );
+              },
             ),
           ),
-        ],
-        const SizedBox(height: 10),
-        if (area is QuestReady &&
-            q.progress.progressUnavailableReason != null) ...[
-          QuestProgressReadNotice(mode: q.mode),
-          const SizedBox(height: 10),
-        ],
+        ),
+        if (q.rewardItemId case final item?)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: _RewardChip(
+                name: q.itemName(item),
+                count: q.rewardMatches.length,
+                clear: q.clearRewardFilter,
+              ),
+            ),
+          ),
+        if (area is QuestReady && q.progress.progressUnavailableReason != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: QuestProgressReadNotice(mode: q.mode),
+          ),
         Expanded(
           child: _QuestPane(
             child: switch (area) {
@@ -1210,23 +1222,7 @@ class _QuestPane extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = context.ember;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.panel,
-        borderRadius: BorderRadius.circular(EmberRadius.l),
-        border: Border.all(color: colors.hairline),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(1),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(EmberRadius.l - 1),
-          child: child,
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ClipRect(child: child);
 }
 
 class _TraderPicker extends StatelessWidget {

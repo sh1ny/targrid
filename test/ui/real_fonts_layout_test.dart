@@ -4,6 +4,7 @@ import 'package:targrid/domain/inspection_context.dart';
 import 'package:targrid/domain/verdict_reason.dart';
 import 'package:targrid/ui/answer_strip.dart';
 import 'package:targrid/ui/app.dart';
+import 'package:targrid/ui/ember/ember_icon.dart';
 import 'package:targrid/ui/labels.dart' show mapLabel;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
@@ -42,10 +43,7 @@ void main() {
     await tester.runAsync(loadRealFonts);
     await pumpM1(tester, size: const Size(420, 720), scale: 1.5);
     final chip = find.byKey(const Key('raid-timer-strip'));
-    final icon = find.descendant(
-      of: chip,
-      matching: find.byIcon(Icons.schedule),
-    );
+    final icon = find.descendant(of: chip, matching: find.byType(EmberIcon));
     final text = find.descendant(of: chip, matching: find.byType(Text));
     expect(text, findsNothing);
     final box = tester.getRect(chip);
@@ -63,10 +61,7 @@ void main() {
       _useRoom(tester, room);
       await pumpM1(tester, size: size);
       final chip = find.byKey(const Key('raid-timer-strip'));
-      final clock = find.descendant(
-        of: chip,
-        matching: find.byIcon(Icons.schedule),
-      );
+      final clock = find.descendant(of: chip, matching: find.byType(EmberIcon));
       final row = find.ancestor(of: clock, matching: find.byType(Row)).first;
       final bounds = tester.getRect(chip);
       final content = tester.getRect(row);
@@ -112,7 +107,9 @@ void main() {
       expect(clear, findsOneWidget);
       expect(tester.getRect(clear).top, greaterThanOrEqualTo(anchor.bottom));
       final marked = find.ancestor(
-        of: find.byIcon(Icons.check),
+        of: find.byWidgetPredicate(
+          (widget) => widget is EmberIcon && widget.glyph == EmberGlyph.check,
+        ),
         matching: find.byWidgetPredicate((widget) => widget is PopupMenuItem),
       );
       expect(marked, findsOneWidget);

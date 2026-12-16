@@ -96,7 +96,7 @@ class _ClockChip extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.schedule, size: _icon, color: ember.ink),
+                EmberIcon(EmberGlyph.clock, size: _icon, color: ember.ink),
                 if (density != _ClockDensity.icon)
                   for (final entry in entries) ...[
                     const SizedBox(width: _gap),

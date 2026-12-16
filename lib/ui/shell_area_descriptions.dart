@@ -1,21 +1,21 @@
 part of 'shell.dart';
 
 enum _RailItem {
-  map(Icons.map_outlined, areaKey: AreaKey.map),
-  scanner(Icons.center_focus_weak, areaKey: AreaKey.scanner),
-  market(Icons.storefront_outlined, areaKey: AreaKey.market, comingLater: true),
-  quests(Icons.account_tree_outlined, areaKey: AreaKey.quests),
-  hideout(Icons.house_outlined, areaKey: AreaKey.hideout, comingLater: true),
-  loadout(Icons.backpack_outlined, areaKey: AreaKey.loadout, comingLater: true),
-  stats(Icons.bar_chart, text: 'Stats', showUtility: _showStats),
-  import(Icons.file_open_outlined, text: 'Import', showUtility: _showImport),
+  map(EmberGlyph.map, areaKey: AreaKey.map),
+  scanner(EmberGlyph.scanner, areaKey: AreaKey.scanner),
+  market(EmberGlyph.market, areaKey: AreaKey.market, comingLater: true),
+  quests(EmberGlyph.quests, areaKey: AreaKey.quests),
+  hideout(EmberGlyph.hideout, areaKey: AreaKey.hideout, comingLater: true),
+  loadout(EmberGlyph.loadout, areaKey: AreaKey.loadout, comingLater: true),
+  stats(EmberGlyph.stats, text: 'Stats', showUtility: _showStats),
+  import(EmberGlyph.folder, text: 'Import', showUtility: _showImport),
   whatsNew(
-    Icons.new_releases_outlined,
+    EmberGlyph.news,
     text: 'New',
     tooltipOverride: "What's new",
     showUtility: _showNews,
   ),
-  settings(Icons.settings_outlined, text: 'Settings', shortcut: ',');
+  settings(EmberGlyph.settings, text: 'Settings', shortcut: ',');
 
   const _RailItem(
     this.icon, {
@@ -27,7 +27,7 @@ enum _RailItem {
     this.showUtility,
   });
 
-  final IconData icon;
+  final EmberGlyph icon;
   final AreaKey? areaKey;
   final String? text;
   final String? tooltipOverride;
