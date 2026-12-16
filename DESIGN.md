@@ -497,10 +497,13 @@ Every component below is in `components.css` (class prefix `em-`) and on `specim
 - **Icon buttons:** 28px square, 8px radius, Ink Secondary; Hover fill and Ink on hover or when `aria-pressed`.
 
 ### Segmented controls (`.em-seg`)
-Pill track (Lifted Card, Hairline border, 2px inset) of 24px pill options in Ink Secondary; the selected option takes `segment-on`, Ink and the Seated shadow. For mutually exclusive views and tabs.
+30px pill track (Lifted Card, Hairline border, 2px inset inside the border) of 24px pill options in Ink Secondary; the selected option takes `segment-on`, Ink and the Seated shadow. For mutually exclusive views and tabs. Control heights here are at normal text scale; labels stay usable when enlarged.
 
 ### Chips (`.em-chip`)
-24px pill, Strong Hairline border, Ink Secondary, Label type. Pressed or current: Ember Glow fill, Ember Thread border, Ember Text. Filters and read-only tags; a removable chip carries an 18px round ✕.
+24px pill, Strong Hairline border, Ink Secondary, Label type. Pressed or current: Ember Glow fill, Ember Thread border, Ember Text, without a tick. Filters and read-only tags; a removable chip carries an 18px round ✕. A filter can also open a popup.
+ 
+### Pill select
+28px Lifted Card pill, Strong Hairline border, Geist Control type and a down chevron. Open the Ember popup menu with the pointer or keyboard; Escape closes it without changing the choice.
 
 ### Fields (`.em-field`, `.em-input`, `.em-textarea`)
 Lifted Card fill, Strong Hairline border, 8px radius, 7/10px padding; label above in 12px/500 Ink Secondary. Targrid uses Geist Body for field text, including titles and descriptions. Focus: Ember border plus the Focus Halo. `aria-invalid` turns the border Soft Error with the message below in 12px Error ink, and the value is not saved until fixed. Fixed values render as a 34px dashed row with a lock icon (`.em-fixed`).
@@ -897,7 +900,7 @@ Quests and Map meet the work column edges, with hairlines between panes and no s
 
 ### X24. Trader badge (`trader-badge`)
 
-The badge is a 28px circle in Lifted Card (`raised`) with a 1px Strong Hairline edge. Initials use Literata 500 at 11px in Ink Secondary. A loaded portrait replaces the initials without resizing or tinting the picture. This is separate from the shared kit's rounded Monogram tile. The palette only shows initials and never requests a portrait.
+The badge is a 28px circle in Lifted Card (`raised`) with a 1px Strong Hairline edge. It shrinks to 18px inside Map trader chips and the compact List trader picker, and 20px inside the Tree trader picker. Initials use Literata 500 at 11px in Ink Secondary and scale with the badge. A loaded portrait replaces the initials without resizing or tinting the picture. This is separate from the shared kit's rounded Monogram tile. The palette only shows initials and never requests a portrait.
 
 A known quest state can add a 12px indicator at the lower right, 3px past the badge edges, with a 2px Canvas gap in both rooms. The quest details also show the state as a word. A trader by itself has no quest state.
 

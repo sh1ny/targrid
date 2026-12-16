@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../application/alerts_controller.dart';
 import '../../domain/alerts.dart';
+import '../ember/ember_compact_controls.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import 'preference_control.dart';
@@ -146,7 +147,7 @@ class _AlertsSettingsState extends State<AlertsSettings> {
                   children: [
                     SizedBox(
                       width: 200,
-                      child: DropdownButton<String?>(
+                      child: EmberPillSelect<String?>(
                         key: const Key('alert-voice'),
                         isExpanded: true,
                         value: voices.any((item) => item.id == voice)

@@ -1,3 +1,5 @@
+import 'package:targrid/ui/ember/ember_segments.dart';
+
 import 'dart:async';
 
 import 'package:drift/native.dart';
@@ -420,11 +422,9 @@ void main() {
       findsOneWidget,
     );
     expect(_panel(find.text('Open in Tree')), findsNothing);
-    final controls = _panel(find.byType(SegmentedButton<ProgressTaskStatus>));
+    final controls = _panel(find.byType(EmberSegments<ProgressTaskStatus>));
     expect(
-      tester
-          .widget<SegmentedButton<ProgressTaskStatus>>(controls)
-          .onSelectionChanged,
+      tester.widget<EmberSegments<ProgressTaskStatus>>(controls).onChanged,
       isNotNull,
     );
     final mark = _panel(find.text('Started'));

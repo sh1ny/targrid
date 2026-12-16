@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../application/manual_progress_controller.dart';
 import '../../domain/catalog.dart';
 import '../../domain/local_progress.dart';
+import '../ember/ember_compact_controls.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import '../labels.dart';
@@ -320,7 +321,7 @@ class _YourProgressPanelState extends State<YourProgressPanel> {
       target: target,
       controls: [
         _fitDropdown(
-          (expanded) => DropdownButton<String>(
+          (expanded) => EmberPillSelect<String>(
             key: Key('progress-control-$id'),
             isExpanded: expanded,
             value: current,
@@ -359,7 +360,7 @@ class _YourProgressPanelState extends State<YourProgressPanel> {
       target: target,
       controls: [
         _fitDropdown(
-          (expanded) => DropdownButton<int>(
+          (expanded) => EmberPillSelect<int>(
             key: Key('progress-control-$id'),
             isExpanded: expanded,
             value: current,
@@ -395,7 +396,7 @@ class _YourProgressPanelState extends State<YourProgressPanel> {
       target: target,
       controls: [
         _fitDropdown(
-          (expanded) => DropdownButton<String>(
+          (expanded) => EmberPillSelect<String>(
             key: Key('progress-control-task-$id'),
             isExpanded: expanded,
             value: current,

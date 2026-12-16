@@ -1,3 +1,5 @@
+import 'package:targrid/ui/ember/ember_compact_controls.dart';
+import 'package:targrid/ui/ember/ember_segments.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/ui/app.dart';
 import 'package:targrid/ui/ember/ember_toggle_switch.dart';
@@ -120,7 +122,7 @@ void main() {
     await tester.ensureVisible(picker);
     await tester.pumpAndSettle();
     expect(
-      tester.widget<DropdownButton<ScanHotkey>>(picker).value,
+      tester.widget<EmberPillSelect<ScanHotkey>>(picker).value,
       ScanHotkey.f9,
     );
     expect(find.textContaining('F9 scans at the cursor'), findsOneWidget);
@@ -150,7 +152,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      tester.widget<DropdownButton<ScanHotkey>>(picker).onChanged,
+      tester.widget<EmberPillSelect<ScanHotkey>>(picker).onChanged,
       isNotNull,
     );
   });
@@ -175,7 +177,10 @@ void main() {
       of: panel,
       matching: find.byKey(const Key('scan-hotkey-picker')),
     );
-    expect(tester.widget<DropdownButton<ScanHotkey>>(picker).onChanged, isNull);
+    expect(
+      tester.widget<EmberPillSelect<ScanHotkey>>(picker).onChanged,
+      isNull,
+    );
     gate.complete(await ports.markerLoader(''));
     await tester.runAsync(() => h.services.scanner.settled);
   });
@@ -294,11 +299,11 @@ void main() {
     );
     await tester.ensureVisible(picker);
     expect(
-      tester.widget<DropdownButton<ScanHotkey>>(picker).value,
+      tester.widget<EmberPillSelect<ScanHotkey>>(picker).value,
       ScanHotkey.f9,
     );
     expect(
-      tester.widget<DropdownButton<ScanHotkey>>(picker).onChanged,
+      tester.widget<EmberPillSelect<ScanHotkey>>(picker).onChanged,
       isNotNull,
     );
     expect(find.textContaining('while live scan is on'), findsOneWidget);
@@ -411,7 +416,7 @@ void main() {
       await tapM1Async(
         tester,
         find.descendant(
-          of: find.byType(SegmentedButton<GameMode>),
+          of: find.byType(EmberSegments<GameMode>),
           matching: find.text('PvE'),
         ),
         () =>

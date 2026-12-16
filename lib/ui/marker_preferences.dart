@@ -10,6 +10,7 @@ import '../domain/settings.dart';
 import '../maps/map_marker_icons.dart';
 import '../maps/prepared_map.dart';
 import 'ember/blackgrid_tokens.dart';
+import 'ember/ember_compact_controls.dart';
 import 'ember/ember_toggle_switch.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
@@ -364,6 +365,7 @@ class _MarkerPreferencesState extends State<MarkerPreferences> {
                             name: name,
                             trader: records[name.trim().toLowerCase()],
                             cache: services.pictures,
+                            size: 18,
                           ),
                           selected:
                               !allActive &&
@@ -559,22 +561,12 @@ class _TraderChip extends StatelessWidget {
   final VoidCallback onSelected;
 
   @override
-  Widget build(BuildContext context) => ChoiceChip(
+  Widget build(BuildContext context) => EmberChip(
     key: chipKey,
-    label: badge == null
-        ? Text(label)
-        : Row(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 6,
-            children: [
-              badge!,
-              Flexible(child: Text(label)),
-            ],
-          ),
+    label: label,
+    leading: badge,
     selected: selected,
-    visualDensity: VisualDensity.compact,
-    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    onSelected: (_) => onSelected(),
+    onPressed: onSelected,
   );
 }
 

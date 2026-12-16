@@ -12,6 +12,9 @@ import '../../application/quest_view_input.dart';
 import '../../domain/catalog.dart' show GameMode;
 import '../../domain/number_text.dart';
 import '../ember/blackgrid_tokens.dart';
+import '../ember/ember_compact_controls.dart';
+import '../ember/ember_icon.dart';
+import '../ember/ember_segments.dart';
 import '../ember/ember_popup_menu_item.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
@@ -38,24 +41,19 @@ part 'quest_minimap.dart';
 enum QuestView {
   list(
     'List',
-    Icons.view_list_outlined,
+    EmberGlyph.list,
     'quest-view-list',
     _listView,
     keepMounted: true,
   ),
   tree(
     'Tree',
-    Icons.account_tree_outlined,
+    EmberGlyph.tree,
     'quest-view-tree',
     _treeView,
     keepMounted: true,
   ),
-  progress(
-    'Progress',
-    Icons.fact_check_outlined,
-    'quest-view-progress',
-    _progressView,
-  );
+  progress('Progress', EmberGlyph.star, 'quest-view-progress', _progressView);
 
   const QuestView(
     this.label,
@@ -67,7 +65,7 @@ enum QuestView {
 
   /// The visible view label.
   final String label;
-  final IconData _icon;
+  final EmberGlyph _icon;
   final String _tabKey;
   final Widget Function(QuestsScreenState, BuildContext) _build;
 
@@ -119,7 +117,7 @@ class QuestViewTabs extends StatelessWidget {
   final bool compact;
 
   TextStyle _labelStyle(BuildContext context) =>
-      EmberType.control.copyWith(inherit: false, color: context.ember.ink);
+      EmberType.control.copyWith(letterSpacing: 0);
 
   Widget _label(BuildContext context, QuestView view) => Text(
     view.label,
@@ -146,38 +144,31 @@ class QuestViewTabs extends StatelessWidget {
             children: [
               Text(selected.label, style: _labelStyle(context)),
               const SizedBox(width: 4),
-              const Icon(Icons.arrow_drop_down, size: 16),
+              const EmberIcon(EmberGlyph.down, size: 16),
             ],
           ),
         ),
       );
     }
-    return SegmentedButton<QuestView>(
-      showSelectedIcon: false,
-      style: SegmentedButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        minimumSize: const Size(0, EmberSize.segment),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        visualDensity: VisualDensity.standard,
-        textStyle: EmberType.control,
-        selectedBackgroundColor: context.ember.segmentOn,
-      ),
-      segments: [
+    return EmberSegments<QuestView>(
+      selected: selected,
+      onChanged: onChanged,
+      options: [
         for (final view in QuestView.values)
-          ButtonSegment(
+          (
             value: view,
+            key: null,
+            focus: null,
             label: Row(
               mainAxisSize: MainAxisSize.min,
+              spacing: 5,
               children: [
-                Icon(view._icon, size: 12),
-                const SizedBox(width: 5),
+                EmberIcon(view._icon, size: 12),
                 _label(context, view),
               ],
             ),
           ),
       ],
-      selected: {selected},
-      onSelectionChanged: (selected) => onChanged(selected.single),
     );
   }
 }
@@ -700,25 +691,18 @@ class QuestsScreenState extends State<QuestsScreen> {
                   children: [
                     if (q.traders.isNotEmpty) picker,
                     if (area is QuestReady)
-                      SegmentedButton<QuestTreeScope>(
-                        showSelectedIcon: false,
-                        style: SegmentedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          minimumSize: const Size(0, EmberSize.segment),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          textStyle: EmberType.control,
-                          selectedBackgroundColor: context.ember.segmentOn,
-                        ),
-                        segments: [
+                      EmberSegments<QuestTreeScope>(
+                        selected: q.treeScope,
+                        onChanged: q.chooseTreeScope,
+                        options: [
                           for (final scope in QuestTreeScope.values)
-                            ButtonSegment(
+                            (
                               value: scope,
                               label: Text(scope.label),
+                              key: null,
+                              focus: null,
                             ),
                         ],
-                        selected: {q.treeScope},
-                        onSelectionChanged: (scopes) =>
-                            q.chooseTreeScope(scopes.single),
                       ),
                   ],
                 );
@@ -1251,6 +1235,7 @@ class _TraderPicker extends StatelessWidget {
             name: trader.name,
             trader: q.catalogTrader(trader.id),
             cache: pictures,
+            size: button ? 20 : 28,
           ),
         Flexible(
           child: Text(
@@ -1275,30 +1260,22 @@ class _TraderPicker extends StatelessWidget {
               ],
             ),
           ),
-        if (button) const Icon(Icons.arrow_drop_down, size: 16),
       ],
     );
-    return PopupMenuButton<QuestTrader>(
+    return EmberPillSelect<QuestTrader>(
       key: const ValueKey('quest-trader-picker'),
       tooltip: 'Choose trader',
-      enabled: q.areaState is QuestReady,
-      initialValue: current,
-      onSelected: (trader) => q.switchTrader(trader.id),
-      itemBuilder: (context) => [
+      value: current,
+      label: label(current, button: true),
+      onChanged: q.areaState is QuestReady
+          ? (trader) {
+              if (trader != null) q.switchTrader(trader.id);
+            }
+          : null,
+      items: [
         for (final trader in q.traders)
-          EmberPopupMenuItem(value: trader, child: label(trader)),
+          DropdownMenuItem(value: trader, child: label(trader)),
       ],
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.raised,
-          borderRadius: BorderRadius.circular(EmberRadius.m),
-          border: Border.all(color: colors.hairlineStrong),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          child: label(current, button: true),
-        ),
-      ),
     );
   }
 }

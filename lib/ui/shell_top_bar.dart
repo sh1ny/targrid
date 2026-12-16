@@ -47,12 +47,16 @@ class _BarMetrics {
       text('Ctrl K', EmberType.label.copyWith(fontSize: 11)) +
       text(_fullSearch, EmberType.control);
   double get questTabs {
-    var widest = 0.0;
+    var width = EmberSegments.inset * 2 - EmberSegments.gap;
     for (final view in QuestView.values) {
-      final width = text(view.label, EmberType.control);
-      if (width > widest) widest = width;
+      width +=
+          EmberSegments.optionPadding * 2 +
+          EmberSegments.gap +
+          12 +
+          5 +
+          text(view.label, EmberType.control.copyWith(letterSpacing: 0));
     }
-    return QuestView.values.length * (16 + 12 + 5 + widest);
+    return width;
   }
 
   double questMenu(String label) =>

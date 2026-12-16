@@ -1,3 +1,5 @@
+import 'package:targrid/ui/ember/ember_compact_controls.dart';
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ByteData, FlutterError;
@@ -391,7 +393,7 @@ void main() {
     await tap(find.text('Any map').hitTestable());
     expect(noMap, findsOneWidget);
     expect(find.text('Multiple maps'), findsOneWidget);
-    await tap(find.widgetWithText(FilterChip, 'By map'));
+    await tap(find.widgetWithText(EmberChip, 'By map'));
     expect(find.text('Woods'), findsNothing);
     expect(find.text('Multiple maps'), findsNothing);
     expect(find.text('Map not known'), findsNothing);
@@ -418,7 +420,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Open Woods'), findsOneWidget);
     await mouse.removePointer();
-    await tap(find.widgetWithText(FilterChip, 'Kappa only'));
+    await tap(find.widgetWithText(EmberChip, 'Kappa only'));
     expect(multi, findsOneWidget);
     expect(multiple, findsNothing);
     expect(noMap, findsNothing);

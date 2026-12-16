@@ -1,3 +1,5 @@
+import 'package:targrid/ui/ember/ember_compact_controls.dart';
+
 import 'dart:async';
 
 import 'package:targrid/application/scan_coordinator.dart';
@@ -180,8 +182,8 @@ void main() {
 
     String hotkeyStatus(WidgetTester tester) =>
         tester.widget<Text>(find.byKey(statusKey)).data!;
-    DropdownButton<ScanHotkey> picker(WidgetTester tester) =>
-        tester.widget<DropdownButton<ScanHotkey>>(find.byKey(pickerKey));
+    EmberPillSelect<ScanHotkey> picker(WidgetTester tester) =>
+        tester.widget<EmberPillSelect<ScanHotkey>>(find.byKey(pickerKey));
 
     testWidgets('registered hotkey', (tester) async {
       final rig = await _pump(tester);

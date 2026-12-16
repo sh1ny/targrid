@@ -1,3 +1,5 @@
+import 'package:targrid/ui/ember/ember_compact_controls.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
@@ -1220,7 +1222,7 @@ void main() {
     tester,
   ) async {
     final f = await _pump(tester, extra: [_quest('q-prapor', 'Prapor')]);
-    ChoiceChip chip(String name) =>
+    EmberChip chip(String name) =>
         tester.widget(find.byKey(ValueKey('trader-chip-$name')));
     expect(find.byKey(const ValueKey('trader-chip-all')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('trader-chip-Prapor')));

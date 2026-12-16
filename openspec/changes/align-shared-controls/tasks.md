@@ -13,8 +13,8 @@
 | Frame chrome exposes its active state and fits its labels | Wide frame | `test/ui/app_frame_test.dart` | wide frame fits real-font labels and shows Inspector pressed | green |
 | Frame chrome exposes its active state and fits its labels | Narrow frame or unavailable inspector | `test/ui/app_frame_test.dart` | narrow Search fits and disabled Inspector is not pressed | green |
 | Frame chrome exposes its active state and fits its labels | Focused rail item remains outlined | `test/ui/app_frame_test.dart` | focused rail item keeps its entire outline while scrolling | green |
-| Compact controls share the Ember treatment | Consistent controls at default scale | `test/ui/ember/compact_controls_test.dart` and caller tests | shared controls use the agreed sizes and preserve selection | red |
-| Compact controls share the Ember treatment | Narrow or unavailable controls | `test/ui/ember/compact_controls_test.dart` and caller tests | wrapped or unavailable controls keep keyboard behavior | red |
+| Compact controls share the Ember treatment | Consistent controls at default scale | `test/ui/ember/compact_controls_test.dart` and caller tests | shared controls use the agreed sizes and preserve selection | green |
+| Compact controls share the Ember treatment | Narrow or unavailable controls | `test/ui/ember/compact_controls_test.dart` and caller tests | pill picker distinguishes dismissal from choosing a null value | green |
 | Loading rows do not animate | Waiting for rows | `test/ui/quests/quests_screen_test.dart` | loading List rows match the view and keep still | red |
 | Loading rows do not animate | Refresh with usable rows | `test/ui/quests/quests_screen_test.dart` | usable List rows remain during refresh | red |
 | Error and offline banners stay inline | An offline refresh keeps content | `test/ui/ember/view_states_test.dart` | offline banner preserves content and shows one compact action | red |
@@ -27,8 +27,8 @@
 
 ## 2. Compact controls
 
-- [ ] 2.1 Add focused widget tests for sizes, popup dismissal and selection, focus return, disabled controls and affected caller layouts; observe the old control failures.
-- [ ] 2.2 Extract the Map tab design and migrate the named List, Tree, inspector, Map and Settings controls. Use the symbol sheet in the migrated controls. Run compact and caller tests, including the real-font 960 px and 1920 px layouts. Update DESIGN.md component sizes and X24 badge sizes.
+- [x] 2.1 Add focused widget tests for sizes, popup dismissal and selection, focus return, disabled controls and affected caller layouts; observe the old control failures.
+- [x] 2.2 Extract the Map tab design and migrate the named List, Tree, inspector, Map and Settings controls. Use the symbol sheet in the migrated controls. Run compact and caller tests, including the real-font 960 px and 1920 px layouts. Update DESIGN.md component sizes and X24 badge sizes.
 
 ## 3. Inline states
 

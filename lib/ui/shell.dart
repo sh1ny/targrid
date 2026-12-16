@@ -40,6 +40,7 @@ import 'whats_new_dialog.dart';
 import 'ember/theme_access.dart';
 import 'ember/ember_icon.dart';
 import 'ember/ember_popup_menu_item.dart';
+import 'ember/ember_segments.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/key_cap.dart';
 

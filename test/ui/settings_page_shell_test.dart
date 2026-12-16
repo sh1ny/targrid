@@ -1,3 +1,5 @@
+import 'package:targrid/ui/ember/ember_segments.dart';
+
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show Tristate;
@@ -177,7 +179,7 @@ void main() {
           if (fromGeneral) {
             await _open(tester);
             final control = find.byWidgetPredicate(
-              (widget) => widget is SegmentedButton<GameMode>,
+              (widget) => widget is EmberSegments<GameMode>,
             );
             await tester.runAsync(
               () => tester.tap(
@@ -228,11 +230,12 @@ void main() {
             await tester.pumpAndSettle();
             reported = GameMode.pvp;
             final control = find.byWidgetPredicate(
-              (widget) => widget is SegmentedButton<GameMode>,
+              (widget) => widget is EmberSegments<GameMode>,
             );
-            expect(tester.widget<SegmentedButton<GameMode>>(control).selected, {
+            expect(
+              tester.widget<EmberSegments<GameMode>>(control).selected,
               reported,
-            });
+            );
             expect(find.text('Not saved. Try again.'), findsNothing);
           }
           await tester.runAsync(() => tester.tap(find.text('Use game log')));

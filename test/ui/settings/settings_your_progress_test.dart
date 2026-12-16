@@ -1,3 +1,4 @@
+import 'package:targrid/ui/ember/ember_compact_controls.dart';
 import 'package:targrid/application/catalog_controller.dart';
 import 'package:targrid/application/local_progress_access.dart';
 import 'package:targrid/application/manual_progress_controller.dart';
@@ -410,7 +411,7 @@ void main() {
       contains(rig.controller.failure(_station)!),
     );
     expect(
-      tester.widget<DropdownButton<int>>(_control('station-workbench')).value,
+      tester.widget<EmberPillSelect<int>>(_control('station-workbench')).value,
       1,
     );
     expect(
@@ -508,7 +509,7 @@ void main() {
       const ProgressInteger(0),
     ));
     expect(
-      tester.widget<DropdownButton<int>>(_control('trader-fence')).value,
+      tester.widget<EmberPillSelect<int>>(_control('trader-fence')).value,
       0,
     );
     expect(_within(_row('trader-fence'), 'Set by hand'), findsOneWidget);

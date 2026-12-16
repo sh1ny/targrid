@@ -1,3 +1,5 @@
+import 'package:targrid/ui/ember/ember_compact_controls.dart';
+
 import 'dart:async';
 
 import 'package:drift/native.dart';
@@ -25,10 +27,10 @@ Future<void> _open(WidgetTester tester, String section) async {
 }
 
 String? _value(WidgetTester tester) =>
-    tester.widget<DropdownButton<String>>(_fit).value;
+    tester.widget<EmberPillSelect<String>>(_fit).value;
 
 void _choose(WidgetTester tester, String key) =>
-    tester.widget<DropdownButton<String>>(_fit).onChanged!(key);
+    tester.widget<EmberPillSelect<String>>(_fit).onChanged!(key);
 
 void main() {
   testWidgets(
@@ -162,7 +164,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('F10 is already used by Fit map.'), findsOneWidget);
       expect(
-        tester.widget<DropdownButton<ScanHotkey>>(scanDropdown).value?.label,
+        tester.widget<EmberPillSelect<ScanHotkey>>(scanDropdown).value?.label,
         'F9',
       );
     },

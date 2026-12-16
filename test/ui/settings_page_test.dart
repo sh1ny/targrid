@@ -1,3 +1,6 @@
+import 'package:targrid/ui/ember/ember_segments.dart';
+import 'package:targrid/ui/ember/ember_compact_controls.dart';
+
 import 'dart:async';
 
 import 'package:targrid/application/app_services.dart';
@@ -792,7 +795,7 @@ void main() {
       final h = await _harness(tester, database: db);
       await _pump(tester, h.services);
       final before = db.saved.length;
-      final mode = find.byType(SegmentedButton<GameMode>);
+      final mode = find.byType(EmberSegments<GameMode>);
       Finder option(String label) =>
           find.descendant(of: mode, matching: find.text(label));
       await _overlapSettingsEdit(
@@ -802,15 +805,17 @@ void main() {
         begin: () => tester.runAsync(() => tester.tap(option('PvE'))),
         editWhileSaving: () async {
           await tester.pump();
-          expect(tester.widget<SegmentedButton<GameMode>>(mode).selected, {
+          expect(
+            tester.widget<EmberSegments<GameMode>>(mode).selected,
             GameMode.pve,
-          });
+          );
           expect(h.services.catalog.mode, GameMode.pvp);
           await tester.runAsync(() => tester.tap(option('PvP')));
           await tester.pump();
-          expect(tester.widget<SegmentedButton<GameMode>>(mode).selected, {
+          expect(
+            tester.widget<EmberSegments<GameMode>>(mode).selected,
             GameMode.pvp,
-          });
+          );
         },
       );
       expect(db.saved.skip(before).map((value) => value.mode), [
@@ -890,7 +895,7 @@ void main() {
     testWidgets('settings-page: Game mode', (tester) async {
       final h = await _pumpHarness(tester);
       final choice = find.descendant(
-        of: find.byType(SegmentedButton<GameMode>),
+        of: find.byType(EmberSegments<GameMode>),
         matching: find.text('PvE'),
       );
 
@@ -931,7 +936,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        tester.widget<DropdownButton<ScanHotkey>>(picker).value,
+        tester.widget<EmberPillSelect<ScanHotkey>>(picker).value,
         ScanHotkey.f9,
       );
       expect(find.textContaining('F9 scans at the cursor'), findsOneWidget);
@@ -1354,8 +1359,8 @@ void main() {
         expect(finder, findsOneWidget, reason: what);
       }
 
-      await present(find.byType(SegmentedButton<ThemeChoice>), 'theme');
-      await present(find.byType(SegmentedButton<GameMode>), 'game mode');
+      await present(find.byType(EmberSegments<ThemeChoice>), 'theme');
+      await present(find.byType(EmberSegments<GameMode>), 'game mode');
       await present(
         find.widgetWithText(OutlinedButton, 'Refresh item data'),
         'refresh item data',

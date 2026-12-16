@@ -163,12 +163,12 @@ void main() {
       bool enabled(Finder tooltip) =>
           tester
               .widget<IconButton>(
-                find
-                    .descendant(of: tooltip, matching: find.byType(IconButton))
-                    .first,
+                find.ancestor(of: tooltip, matching: find.byType(IconButton)),
               )
               .onPressed !=
           null;
+      expect(tester.getSize(fit), const Size.square(28));
+      expect(tester.getCenter(zoomOut).dy - tester.getCenter(zoomIn).dy, 28);
       expect(fit.hitTestable(), findsOneWidget);
       expect(zoomIn.hitTestable(), findsOneWidget);
       expect(zoomOut.hitTestable(), findsOneWidget);

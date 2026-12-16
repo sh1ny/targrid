@@ -264,6 +264,7 @@ void main() {
   testWidgets('Quests view controls are in the top bar and follow Ctrl F', (
     tester,
   ) async {
+    await tester.runAsync(loadRealFonts);
     await pumpM1(tester, size: const Size(960, 720));
     final semantics = tester.ensureSemantics();
     await tester.tap(key('nav-quests'));
@@ -275,6 +276,16 @@ void main() {
       matching: key('quest-view-progress'),
     );
     expect(tree.hitTestable(), findsOneWidget);
+    final track = find
+        .ancestor(of: tree, matching: find.byType(SingleChildScrollView))
+        .first;
+    expect(tester.getSize(track).height, 30);
+    expect(
+      tester
+          .getSize(find.ancestor(of: tree, matching: find.byType(TextButton)))
+          .height,
+      24,
+    );
     await tester.tap(progress);
     await tester.pumpAndSettle();
     expect(key('quest-progress'), findsOneWidget);

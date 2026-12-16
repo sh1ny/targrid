@@ -10,6 +10,7 @@ import '../../application/quest_tree_controller.dart';
 import '../../domain/local_progress.dart';
 import '../../domain/number_text.dart';
 import '../ember/blackgrid_tokens.dart';
+import '../ember/ember_segments.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import '../ember/view_states.dart';
@@ -518,37 +519,18 @@ class _StateControls extends StatelessWidget {
           children: [
             Semantics(
               label: 'Set state',
-              child: SegmentedButton<ProgressTaskStatus>(
-                segments: [
+              child: EmberSegments<ProgressTaskStatus>(
+                options: [
                   for (final value in questEditStates)
-                    ButtonSegment(
+                    (
                       value: value,
                       label: Text(questStateWord(value)),
+                      key: null,
+                      focus: null,
                     ),
                 ],
-                emptySelectionAllowed: true,
-                showSelectedIcon: false,
-                selected: selected,
-                style: ButtonStyle(
-                  textStyle: const WidgetStatePropertyAll(EmberType.label),
-                  visualDensity: VisualDensity.compact,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  foregroundColor: WidgetStateProperty.resolveWith(
-                    (state) => state.contains(WidgetState.disabled)
-                        ? colors.inkTertiary
-                        : colors.inkSecondary,
-                  ),
-                  backgroundColor: WidgetStateProperty.resolveWith(
-                    (state) => state.contains(WidgetState.selected)
-                        ? colors.segmentOn
-                        : Colors.transparent,
-                  ),
-                ),
-                onSelectionChanged: disabled == null
-                    ? (picked) {
-                        if (picked.isNotEmpty) mark(picked.single);
-                      }
-                    : null,
+                selected: selected.isEmpty ? null : selected.single,
+                onChanged: disabled == null ? mark : null,
               ),
             ),
             OutlinedButton(

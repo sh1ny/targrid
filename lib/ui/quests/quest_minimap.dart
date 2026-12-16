@@ -30,19 +30,22 @@ class _QuestZoomControls extends StatelessWidget {
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _button('Zoom in', Icons.add, zoomIn),
-        _button('Zoom out', Icons.remove, zoomOut),
-        _button('Fit', Icons.fit_screen, fit),
+        EmberCompactIconButton(
+          label: 'Zoom in',
+          glyph: EmberGlyph.plus,
+          onPressed: zoomIn,
+        ),
+        EmberCompactIconButton(
+          label: 'Zoom out',
+          glyph: EmberGlyph.minus,
+          onPressed: zoomOut,
+        ),
+        EmberCompactIconButton(
+          label: 'Fit',
+          glyph: EmberGlyph.fit,
+          onPressed: fit,
+        ),
       ],
-    ),
-  );
-
-  Widget _button(String label, IconData icon, VoidCallback? action) => Tooltip(
-    message: label,
-    child: IconButton(
-      onPressed: action,
-      constraints: const BoxConstraints.tightFor(width: 38, height: 38),
-      icon: Icon(icon, size: 18, semanticLabel: label),
     ),
   );
 }
