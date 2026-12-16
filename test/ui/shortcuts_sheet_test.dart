@@ -126,7 +126,11 @@ void main() {
   );
 
   for (final (name, button, layer) in [
-    ('mode', _key('top-game-mode'), find.byType(PopupMenuItem<GameMode>)),
+    (
+      'mode',
+      _key('top-game-mode'),
+      find.byWidgetPredicate((widget) => widget is PopupMenuItem<GameMode>),
+    ),
     ('Stats', _key('nav-stats'), find.text('PvP stats')),
     ('Import', _key('nav-import'), find.byType(AlertDialog)),
     ('Map picker', _key('map-picker'), _key('map-picker-item-shoreline')),

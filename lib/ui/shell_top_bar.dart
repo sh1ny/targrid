@@ -13,7 +13,7 @@ class _BarMetrics {
   final TextScaler _scaler;
 
   double text(String label, TextStyle style) =>
-      span(TextSpan(text: label, style: style));
+      span(TextSpan(text: label, style: style)).ceilToDouble();
 
   double span(TextSpan text) {
     final p = TextPainter(
@@ -22,7 +22,7 @@ class _BarMetrics {
       textScaler: _scaler,
       maxLines: 1,
     )..layout();
-    final width = p.width.ceilToDouble();
+    final width = p.width;
     p.dispose();
     return width;
   }
@@ -291,13 +291,37 @@ class _GameModeChip extends StatelessWidget {
       ),
       child: PopupMenuButton<GameMode>(
         key: const Key('top-game-mode'),
-        tooltip: services.mapSession.state.detectedMode == GameMode.unknown
-            ? 'Choose game mode'
-            : 'The game log currently determines the active mode',
-        onSelected: services.setMode,
+        position: PopupMenuPosition.under,
+        tooltip: services.mapSession.state.modeFromLog
+            ? 'Mode from game log. Choose a different mode.'
+            : 'Choose a mode until the game reports its mode again.',
+        onSelected: services.mapSession.chooseMode,
         itemBuilder: (context) => [
-          for (final choice in GameMode.values)
-            PopupMenuItem(value: choice, child: Text(modeLabel(choice))),
+          EmberPopupMenuItem(
+            value: GameMode.unknown,
+            enabled: services.settings.settings.mode != GameMode.unknown,
+            child: const Padding(
+              padding: EdgeInsets.only(left: EmberSize.icon + EmberSpace.sm),
+              child: Text('Use game log'),
+            ),
+          ),
+          for (final choice in [GameMode.pvp, GameMode.pve, GameMode.seasonal])
+            EmberPopupMenuItem(
+              value: choice,
+              selected: choice == mode,
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: EmberSize.icon,
+                    child: choice == mode
+                        ? const Icon(Icons.check, size: EmberSize.icon)
+                        : null,
+                  ),
+                  const SizedBox(width: EmberSpace.sm),
+                  Text(modeLabel(choice)),
+                ],
+              ),
+            ),
         ],
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),

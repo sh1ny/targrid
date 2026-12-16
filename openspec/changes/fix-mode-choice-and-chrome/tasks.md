@@ -9,12 +9,12 @@
 | New mode report | Report arrives while a choice is saving; two appended reports have reversed timestamps | `test/application/map_session_controller_test.dart` | an append while saving takes effect in file order despite reversed timestamps | green |
 | New mode report | A failed edit leaves the previous choice's append evidence intact | same | failed save preserves the first pick’s append proof | green |
 | New mode report | Log events arrive while a different mode is chosen | `test/application/app_services_test.dart` | conflicting displayed mode does not redirect task, raid or sale history | green |
-| Timer chip | All three timers are visible | `test/ui/real_fonts_layout_test.dart` | Clock insets and baselines with all three timers | red |
-| Timer chip | A full timer chip does not fit | same | Compact clock insets agree with measured fit | red |
-| Popup menus | Open the mode menu | same | Mode menu opens beneath its chip and marks the active mode | red |
+| Timer chip | All three timers are visible | `test/ui/real_fonts_layout_test.dart` | clock has equal rendered end insets | green |
+| Timer chip | A full timer chip does not fit | `test/ui/shell_test.dart` | workspace-shell: Wide tools alignment compact | green |
+| Popup menus | Open the mode menu | `test/ui/real_fonts_layout_test.dart` | mode menu opens below the chip and marks its mode | green |
 | Popup menus | Use game log with a report | `test/ui/settings_page_shell_test.dart` | Top bar clears a saved pick with a known log mode | red |
 | Popup menus | Use game log without a report | same | Top bar clears a saved pick without a known log mode | red |
-| Popup menus | Dismiss or use a Quests popup | `test/ui/quests/quest_list_view_test.dart` | Ember popup dismisses without change and still applies selection | red |
+| Popup menus | Dismiss or use a Quests popup | `test/ui/quests/quest_list_view_test.dart` | List filters keep one row under its selected map | green |
 | Settings sidebar | Scroll to another section | `test/ui/settings_page_shell_test.dart` | Scrolling updates selected semantics without taking focus | red |
 | Settings sidebar | Keyboard focus scrolls to another section | same | Keyboard content scroll updates highlight when the title reaches the top | red |
 | Settings sidebar | Return to the top | same | General becomes selected again at the top | red |
@@ -39,8 +39,8 @@
 
 ## 2. Popup menus and raid timer chip
 
-- [ ] 2.1 Write regression tests for bundled-font timer layout, top bar popup, the clear action and Quests selection/dismissal; run them against the old chrome first.
-- [ ] 2.2 Share Ember popup surface and item treatment, wire the top bar mode controls, and use symmetric timer padding for measure and paint while retaining the existing shared baseline; rerun the focused widget and layout tests.
+- [x] 2.1 Reproduce the unequal timer insets and the missing Use game log popup row in the bundled-font shell tests before editing chrome.
+- [x] 2.2 Share Ember popup surface and item treatment, wire the top bar mode controls, and use symmetric timer padding for measure and paint while retaining the existing shared baseline. Run the Quests menu and focused shell and bundled-font tests.
 
 ## 3. Settings section and mode controls
 

@@ -131,6 +131,22 @@ ThemeData blackgridTheme(Brightness brightness) {
         padding: const WidgetStatePropertyAll(EdgeInsets.all(6)),
       ),
     ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: c.raised,
+      surfaceTintColor: Colors.transparent,
+      elevation: 8,
+      shape: RoundedRectangleBorder(
+        side: hairline,
+        borderRadius: BorderRadius.circular(EmberRadius.l),
+      ),
+      menuPadding: const EdgeInsets.all(6),
+      textStyle: EmberType.control.copyWith(color: c.ink),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (states) => EmberType.control.copyWith(
+          color: states.contains(WidgetState.disabled) ? c.inkTertiary : c.ink,
+        ),
+      ),
+    ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: c.raised,

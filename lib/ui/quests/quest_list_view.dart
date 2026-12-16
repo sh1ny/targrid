@@ -12,6 +12,7 @@ import '../../application/quest_state_projection.dart';
 import '../../application/quest_tree_controller.dart';
 import '../../domain/number_text.dart';
 import '../../maps/quest_map_lookup.dart';
+import '../ember/ember_popup_menu_item.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/progress_bar.dart';
 import '../ember/theme_access.dart';
@@ -466,12 +467,12 @@ class _ListControls extends StatelessWidget {
             onSelected: session.selectMap,
             itemBuilder: (context) => [
               // A null result from PopupMenuButton means dismiss, not Any map.
-              PopupMenuItem(
+              EmberPopupMenuItem(
                 onTap: () => session.selectMap(null),
                 child: const Text('Any map'),
               ),
               for (final map in plan.maps)
-                PopupMenuItem(value: map, child: Text(map.name)),
+                EmberPopupMenuItem(value: map, child: Text(map.name)),
             ],
             child: _PickerLabel(session.map?.name ?? 'Any map'),
           ),
@@ -542,7 +543,7 @@ class _TraderRoster extends StatelessWidget {
         initialValue: session.trader,
         itemBuilder: (context) => [
           for (final choice in choices)
-            PopupMenuItem(value: choice, child: _labels(choice)),
+            EmberPopupMenuItem(value: choice, child: _labels(choice)),
         ],
         child: _PickerLabel(
           _name(session.trader),
@@ -902,7 +903,7 @@ class _NextRaid extends StatelessWidget {
                       onSelected: (map) => onOpenMap(map.id),
                       itemBuilder: (_) => [
                         for (final idea in plan.raidMaps.skip(1))
-                          PopupMenuItem(
+                          EmberPopupMenuItem(
                             value: idea.map,
                             child: Text(
                               '${idea.map.name} · ${_raidSummary(idea)}',
