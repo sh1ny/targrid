@@ -64,8 +64,9 @@ Set<String> _verifiedUiGlyphs(
         matched.add(path);
       }
     }
-    if (!foundCheckoutGlyph)
+    if (!foundCheckoutGlyph) {
       failures.add('$checkoutPath has no compiled glyphs');
+    }
   } on FileSystemException catch (error) {
     failures.add('$checkoutPath cannot be verified: ${error.message}');
   }
