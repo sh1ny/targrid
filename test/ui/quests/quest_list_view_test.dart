@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid/application/quest_list_session.dart';
+import 'package:targrid/application/quest_state_projection.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/local_progress.dart';
 import 'package:targrid/domain/local_progress_store.dart';
@@ -68,8 +69,8 @@ final _pack = PreparedMapPack(
   ],
 );
 
-void _wide(WidgetTester tester) {
-  tester.view.physicalSize = const Size(1200, 720);
+void _wide(WidgetTester tester, Size size) {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
@@ -80,8 +81,10 @@ Future<QuestListSession> _mount(
   QuestTestRig h, {
   QuestMapLookup? lookup,
   CatalogSnapshot? catalog,
+  Size size = const Size(1200, 720),
+  double scale = 1,
 }) async {
-  _wide(tester);
+  _wide(tester, size);
   await tester.runAsync(() => h.start(catalog ?? _catalog, attach: true));
   final list = QuestListSession(quests: h.quests, mapLookup: lookup);
   addTearDown(h.close);
@@ -89,6 +92,11 @@ Future<QuestListSession> _mount(
   await tester.pumpWidget(
     MaterialApp(
       theme: blackgridTheme(Brightness.dark),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context)
+            .copyWith(textScaler: TextScaler.linear(scale)),
+        child: child!,
+      ),
       home: Scaffold(
         body: QuestListView(
           session: list,
@@ -103,6 +111,118 @@ Future<QuestListSession> _mount(
 }
 
 void main() {
+  testWidgets('Larger text in the trader sidebar', (tester) async {
+    await tester.runAsync(loadRealFonts);
+    final list = await _mount(
+      tester,
+      QuestTestRig(),
+      size: const Size(1920, 1080),
+      scale: 1.5,
+      lookup: QuestMapLookup(
+        loadSource: (_) async => preparedJsonBytes({
+          'data': {'maps': <String, Object?>{}},
+        }),
+      ),
+    );
+    await tester.runAsync(() => list.updateMapInventory(_pack, loading: false));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(_key('quest-list-trader-fence')).height, 57);
+    final raid = _key('quest-next-raid');
+    expect(tester.getSize(raid).height, greaterThanOrEqualTo(87));
+    expect(
+      _in('quest-next-raid', find.text('Map')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a single filter removal restores the chosen status', (
+    tester,
+  ) async {
+    final list = await _mount(tester, QuestTestRig());
+    list.selectTrader(otherQuestTraders);
+    list.setKappaOnly(true);
+    list.setGroupByMap(false);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Kappa only · Other'), findsOneWidget);
+    await tester.tap(find.text('Turn off Kappa only'));
+    await tester.pumpAndSettle();
+    expect(find.text('Unassigned quest'), findsOneWidget);
+    expect(list.trader, otherQuestTraders);
+    expect(list.groupByMap, isFalse);
+  });
+
+  testWidgets('Several single removals would work', (tester) async {
+    final list = await _mount(
+      tester,
+      QuestTestRig(),
+      catalog: questSnapshot(
+        traders: _catalog.progressCatalog!.traders,
+        tasks: [
+          listQuest('local', name: 'Local quest', mapId: 'woods'),
+          listQuest('kappa', name: 'Remote Kappa quest', kappa: true),
+        ],
+      ),
+      lookup: QuestMapLookup(
+        loadSource: (_) async => preparedJsonBytes({
+          'data': {'maps': <String, Object?>{}},
+        }),
+      ),
+    );
+    await tester.runAsync(() => list.updateMapInventory(_pack, loading: false));
+    list.selectMap(list.plan!.maps.single);
+    list.setKappaOnly(true);
+    await tester.pumpAndSettle();
+    final action = find.text('Turn off Kappa only');
+    Focus.of(tester.element(action)).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'Quest List');
+    expect(find.text('Local quest'), findsOneWidget);
+    expect(list.map?.id, 'woods');
+    expect(list.groupByMap, isTrue);
+    expect(list.status, QuestStatusGroup.availableNow);
+  });
+
+  testWidgets('Several filters must change', (tester) async {
+    final list = await _mount(
+      tester,
+      QuestTestRig(),
+      catalog: questSnapshot(
+        traders: [
+          CatalogTraderLevels(id: 'fence', name: 'Fence', levels: [0, 1]),
+          CatalogTraderLevels(
+            id: 'therapist',
+            name: 'Therapist',
+            levels: [1, 2],
+          ),
+        ],
+        tasks: [listQuest('pickup', name: 'Fence pickup', trader: 'fence')],
+      ),
+    );
+    list.selectTrader((id: 'therapist', all: false));
+    list.setKappaOnly(true);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Clear filters'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fence pickup'), findsOneWidget);
+    expect(list.kappaOnly, isFalse);
+    expect(list.trader, allQuestTraders);
+    expect(list.groupByMap, isTrue);
+  });
+
+  testWidgets('Status is genuinely empty', (tester) async {
+    final list = await _mount(tester, QuestTestRig());
+    list.selectStatus(QuestStatusGroup.active);
+    list.setKappaOnly(true);
+    await tester.pumpAndSettle();
+    expect(find.text('No active quests'), findsOneWidget);
+    expect(find.text('Turn off Kappa only'), findsNothing);
+    expect(find.text('Clear filters'), findsNothing);
+    expect(list.status, QuestStatusGroup.active);
+  });
+
   testWidgets('the loading row matches a Windows quest row with a Map action', (
     tester,
   ) async {
@@ -122,6 +242,8 @@ void main() {
     final row = _key('quest-list-row-available');
     expect(_in('quest-list-row-available', find.text('Map')), findsOneWidget);
     final loadedHeight = tester.getSize(row).height;
+    expect(loadedHeight, 44);
+    expect(tester.getSize(_key('quest-list-trader-fence')).height, 38);
 
     final release = Completer<CatalogSnapshot?>();
     late Future<void> swap;
@@ -203,20 +325,11 @@ void main() {
       );
     });
     await tester.pump();
+    expect(_in('quest-list-trader-fence', find.text('LL0')), findsOneWidget);
+    expect(_in('quest-list-trader-fence', find.text('2')), findsOneWidget);
+    expect(_in('quest-list-trader-therapist', find.text('0')), findsOneWidget);
     expect(
-      _in('quest-list-trader-fence', find.text('Loyalty level 0')),
-      findsOneWidget,
-    );
-    expect(
-      _in('quest-list-trader-fence', find.text('2 available')),
-      findsOneWidget,
-    );
-    expect(
-      _in('quest-list-trader-therapist', find.text('0 available')),
-      findsOneWidget,
-    );
-    expect(
-      _in('quest-list-trader-therapist', find.text('Loyalty level unknown')),
+      _in('quest-list-trader-therapist', find.text('LL ?')),
       findsOneWidget,
     );
     expect(find.text('Available now 3'), findsOneWidget);
@@ -254,10 +367,7 @@ void main() {
       );
     });
     await tester.pumpAndSettle();
-    expect(
-      _in('quest-list-trader-fence', find.text('Loyalty level 0')),
-      findsOneWidget,
-    );
+    expect(_in('quest-list-trader-fence', find.text('LL0')), findsOneWidget);
 
     await tester.runAsync(() async {
       db.readFailure = const ProgressStorageFailure('Progress file locked.');
@@ -265,18 +375,9 @@ void main() {
       await h.when(() => h.manual.progressUnavailableReason != null);
     });
     await tester.pumpAndSettle();
-    expect(
-      _in('quest-list-trader-fence', find.text('Available count unknown')),
-      findsOneWidget,
-    );
-    expect(
-      _in('quest-list-trader-fence', find.text('Loyalty level unknown')),
-      findsOneWidget,
-    );
-    expect(
-      _in('quest-list-trader-fence', find.text('Loyalty level 0')),
-      findsNothing,
-    );
+    expect(_in('quest-list-trader-fence', find.text('–')), findsOneWidget);
+    expect(_in('quest-list-trader-fence', find.text('LL ?')), findsOneWidget);
+    expect(_in('quest-list-trader-fence', find.text('LL0')), findsNothing);
     expect(find.text('Available now Unknown'), findsOneWidget);
     expect(find.text('Quest progress is unknown'), findsOneWidget);
     expect(find.text('Progress unavailable'), findsNothing);
@@ -308,7 +409,7 @@ void main() {
     await tester.runAsync(() => mark(h, 'second', ProgressTaskStatus.failed));
     await tester.pumpAndSettle();
     expect(
-      _in('quest-list-row-second', find.text('Failed · Set by hand')),
+      _in('quest-list-row-second', find.textContaining('Failed · Set by hand')),
       findsOneWidget,
     );
     expect(
@@ -316,7 +417,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      _in('quest-list-row-available', find.text('Available')),
+      _in('quest-list-row-available', find.textContaining('Available ·')),
       findsOneWidget,
     );
     expect(_in('quest-list-row-available', find.text('Unknown')), findsNothing);
@@ -326,7 +427,10 @@ void main() {
       _in('quest-list-row-locked', _key('trader-badge-ring')),
       findsOneWidget,
     );
-    expect(_in('quest-list-row-locked', find.text('Locked')), findsOneWidget);
+    expect(
+      _in('quest-list-row-locked', find.textContaining('Locked ·')),
+      findsOneWidget,
+    );
     expect(_in('quest-list-row-locked', find.text('Unknown')), findsNothing);
   });
 
@@ -387,18 +491,16 @@ void main() {
     expect(noMap, findsOneWidget);
     expect(
       tester.getTopLeft(multi).dy,
-      greaterThan(tester.getTopLeft(find.text('Woods')).dy),
+      greaterThan(tester.getTopLeft(_key('quest-list-map-heading-woods')).dy),
     );
-    expect(find.text('Multiple maps'), findsOneWidget);
-    expect(find.text('Map not known'), findsOneWidget);
+    expect(_key('quest-list-map-heading-multiple'), findsOneWidget);
+    expect(_key('quest-list-map-heading-unknown'), findsOneWidget);
     expect(
       _in('quest-list-row-multiple', find.widgetWithText(TextButton, 'Map')),
       findsNothing,
     );
-    expect(
-      _in('quest-next-raid-status', find.text('No next raid suggestion')),
-      findsOneWidget,
-    );
+    expect(_key('quest-next-raid'), findsNothing);
+    expect(_key('quest-next-raid-status'), findsNothing);
 
     Future<void> tap(Finder control) async {
       await tester.tap(control);
@@ -420,28 +522,33 @@ void main() {
     expect(find.text('Multiple maps'), findsNothing);
     expect(
       tester
-          .widget<Tooltip>(_in('quest-list-row-multi', find.byType(Tooltip)))
+          .widget<Tooltip>(
+            _in(
+              'quest-list-row-multi',
+              find.byWidgetPredicate(
+                (widget) =>
+                    widget is Tooltip && widget.message == 'Open Customs',
+              ),
+            ),
+          )
           .message,
       'Open Customs',
     );
-    final headings = find.descendant(
-      of: _key('quest-list-scroll'),
-      matching: find.text('Customs'),
-    );
-    expect(headings, findsNWidgets(2));
+    final heading = _key('quest-list-map-heading-customs');
+    expect(heading, findsOneWidget);
     expect(
       tester.getTopLeft(multi).dy,
-      greaterThan(tester.getTopLeft(headings.last).dy),
+      greaterThan(tester.getTopLeft(heading).dy),
     );
 
     await tap(picker);
     await tap(find.text('Any map').hitTestable());
     expect(noMap, findsOneWidget);
-    expect(find.text('Multiple maps'), findsOneWidget);
+    expect(_key('quest-list-map-heading-multiple'), findsOneWidget);
     await tap(find.widgetWithText(EmberChip, 'By map'));
-    expect(find.text('Woods'), findsNothing);
-    expect(find.text('Multiple maps'), findsNothing);
-    expect(find.text('Map not known'), findsNothing);
+    expect(_key('quest-list-map-heading-woods'), findsNothing);
+    expect(_key('quest-list-map-heading-multiple'), findsNothing);
+    expect(_key('quest-list-map-heading-unknown'), findsNothing);
     expect(multi, findsOneWidget);
     expect(multiple, findsOneWidget);
     expect(noMap, findsOneWidget);
@@ -518,18 +625,18 @@ void main() {
     await tester.tap(_key('quest-list-status-active'));
     await tester.pumpAndSettle();
     expect(
-      _in('quest-list-row-available', find.text('Active · Set by hand')),
+      _in(
+        'quest-list-row-available',
+        find.textContaining('Active · Set by hand'),
+      ),
       findsOneWidget,
     );
+    expect(_in('quest-list-trader-fence', find.text('LL0')), findsOneWidget);
+    expect(_in('quest-list-trader-fence', find.text('1')), findsOneWidget);
     expect(
-      _in('quest-list-trader-fence', find.text('Loyalty level 0')),
+      _in('quest-next-raid', find.textContaining('Next raid: Woods')),
       findsOneWidget,
     );
-    expect(
-      _in('quest-list-trader-fence', find.text('1 available')),
-      findsOneWidget,
-    );
-    expect(_in('quest-next-raid', find.text('Woods')), findsOneWidget);
 
     final gate = QuestIoGate();
     addTearDown(gate.release);
@@ -541,22 +648,19 @@ void main() {
     });
     await tester.pumpAndSettle();
     expect(_key('quest-list-row-available'), findsNothing);
-    expect(find.text('Active · Set by hand'), findsNothing);
+    expect(find.textContaining('Active · Set by hand'), findsNothing);
     expect(find.text('Active Unknown'), findsOneWidget);
     expect(find.text('Checking quest progress'), findsOneWidget);
-    expect(
-      _in('quest-list-trader-fence', find.text('Loyalty level unknown')),
-      findsOneWidget,
-    );
-    expect(
-      _in('quest-list-trader-fence', find.text('Available count unknown')),
-      findsOneWidget,
-    );
+    expect(_in('quest-list-trader-fence', find.text('LL ?')), findsOneWidget);
+    expect(_in('quest-list-trader-fence', find.text('–')), findsOneWidget);
     expect(
       _in('quest-next-raid-status', find.text('Checking progress')),
       findsOneWidget,
     );
-    expect(_in('quest-next-raid', find.text('Woods')), findsNothing);
+    expect(
+      _in('quest-next-raid', find.textContaining('Next raid: Woods')),
+      findsNothing,
+    );
     await tester.runAsync(() async {
       gate.release();
       await wipe;
@@ -581,12 +685,18 @@ void main() {
     );
     await tester.runAsync(() => list.updateMapInventory(_pack, loading: false));
     await tester.pump();
-    expect(_in('quest-next-raid', find.text('Woods')), findsOneWidget);
+    expect(
+      _in('quest-next-raid', find.textContaining('Next raid: Woods')),
+      findsOneWidget,
+    );
     final candidate = Completer<CatalogSnapshot>();
     h.catalogInputs.candidate = candidate.future;
     final refresh = h.catalog.refresh();
     await tester.pump();
-    expect(_in('quest-next-raid', find.text('Woods')), findsOneWidget);
+    expect(
+      _in('quest-next-raid', find.textContaining('Next raid: Woods')),
+      findsOneWidget,
+    );
     expect(
       _in('quest-next-raid', find.text('Checking progress')),
       findsNothing,

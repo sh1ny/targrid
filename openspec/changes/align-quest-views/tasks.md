@@ -92,9 +92,9 @@
 
 ## 2. List and its loading rows
 
-- [ ] 2.1 Test actual two-line row, skeleton, reveal and trader geometry with real fonts, including compact columns and large text. Align the roster, row grid, header, map actions, selected treatment and placeholders together; verify List view and layout tests and record the values in X15 and X24.
-- [ ] 2.2 Test all three filter recovery outcomes, priority ties, current catalog/progress availability, and focus. Derive candidates from the current catalog in one pass, without repeated plans; test filters and suggestion inputs, and record C1 in X15 and its delta.
-- [ ] 2.3 Test populated, pending and ready-empty next-raid presentations, then align the row without changing its ranking or inputs; rerun the List tests.
+- [x] 2.1 Test actual two-line row, skeleton, reveal and trader geometry with real fonts, including compact columns and large text. Align the roster, row grid, header, map actions, selected treatment and placeholders together; verify List view and layout tests and record the values in X15 and X24.
+- [x] 2.2 Test all three filter recovery outcomes, priority ties, current catalog/progress availability, and focus. Derive candidates from the current catalog in one pass, without repeated plans; test filters and suggestion inputs, and record C1 in X15 and its delta.
+- [x] 2.3 Test populated, pending and ready-empty next-raid presentations, then align the row without changing its ranking or inputs; rerun the List tests.
 
 ## 3. Shared quest inspector
 

@@ -188,7 +188,10 @@ void main() {
     await _tap(tester, 'quest-list-status-done');
     final row = _key('quest-list-row-q');
     expect(
-      find.descendant(of: row, matching: find.text('Done · Set by hand')),
+      find.descendant(
+        of: row,
+        matching: find.textContaining('Done · Set by hand'),
+      ),
       findsOneWidget,
     );
     expect(
@@ -363,11 +366,11 @@ void main() {
     const state = 'Failed · Set by hand';
     final row = _key('quest-list-row-locked');
     expect(
-      find.descendant(of: row, matching: find.text(reason)),
+      find.descendant(of: row, matching: find.textContaining(reason)),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: row, matching: find.text(state)),
+      find.descendant(of: row, matching: find.textContaining(state)),
       findsOneWidget,
     );
     expect(

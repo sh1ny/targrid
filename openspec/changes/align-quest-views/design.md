@@ -151,7 +151,7 @@ stateDiagram-v2
 
 | Work | Bound | At the bound | Timeout | At 10x / 100x |
 |---|---|---|---|---|
-| List recovery | One pass over the selected status only when ready and empty, with fixed filter checks per row | No extra retained result list | None | Linear in that status, not repeated builds of all statuses |
+| List recovery | One pass over the mode's catalog only when ready and empty, with fixed filter checks on rows in the selected status | No extra retained result list | None | Linear in the catalog, not repeated builds of all statuses |
 | Tree routing | Existing 2,000 gutter-crossing cap | Existing unlinked grid | None | Continue to use the cap; grid paint should scale with visible canvas |
 | Glyph verification | Checked-in set, encode one at a time | Report mismatched names; check does not write | CI job guard | Work scales with source count; no runtime validation |
 

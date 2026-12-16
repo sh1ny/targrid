@@ -99,11 +99,16 @@ void main() {
     expect(_key('inspector-scrim'), findsNothing);
 
     final row = _key('quest-list-row-row');
+    expect(tester.getSize(row).height, 66);
     for (final word in ['Peacekeeper', 'Available', '1/2']) {
-      final label = find.descendant(of: row, matching: find.text(word));
+      final label = find.descendant(
+        of: row,
+        matching: find.textContaining(word),
+      );
       final paragraph = tester.renderObject<RenderParagraph>(label);
+      final start = paragraph.text.toPlainText().indexOf(word);
       final boxes = paragraph.getBoxesForSelection(
-        TextSelection(baseOffset: 0, extentOffset: word.length),
+        TextSelection(baseOffset: start, extentOffset: start + word.length),
       );
       expect(boxes.map((box) => box.top).toSet(), hasLength(1), reason: word);
       expect(tester.getRect(row).contains(tester.getCenter(label)), isTrue);

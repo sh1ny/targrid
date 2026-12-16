@@ -26,4 +26,5 @@ enum EmberGlyph {
   warning,
   error,
   wifioff,
+  bolt,
 }
