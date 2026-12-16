@@ -12,18 +12,12 @@
 | Timer chip | All three timers are visible | `test/ui/real_fonts_layout_test.dart` | clock has equal rendered end insets | green |
 | Timer chip | A full timer chip does not fit | `test/ui/shell_test.dart` | workspace-shell: Wide tools alignment compact | green |
 | Popup menus | Open the mode menu | `test/ui/real_fonts_layout_test.dart` | mode menu opens below the chip and marks its mode | green |
-| Popup menus | Use game log with a report | `test/ui/settings_page_shell_test.dart` | Top bar clears a saved pick with a known log mode | red |
-| Popup menus | Use game log without a report | same | Top bar clears a saved pick without a known log mode | red |
+| Popup menus | Use game log with a report | `test/ui/settings_page_shell_test.dart` | Top bar clears a saved pick with a known log mode | green |
+| Popup menus | Use game log without a report | same | Top bar clears a saved pick without a known log mode | green |
 | Popup menus | Dismiss or use a Quests popup | `test/ui/quests/quest_list_view_test.dart` | List filters keep one row under its selected map | green |
-| Settings sidebar | Scroll to another section | `test/ui/settings_page_shell_test.dart` | Scrolling updates selected semantics without taking focus | red |
-| Settings sidebar | Keyboard focus scrolls to another section | same | Keyboard content scroll updates highlight when the title reaches the top | red |
-| Settings sidebar | Return to the top | same | General becomes selected again at the top | red |
-| Settings sidebar | Choose a section near the bottom | same | Shortcuts and Diagnostics remain selected at clamped positions | red |
-| General mode | Make a choice after detection | same | General applies a manual pick even with a known log mode | red |
-| General mode | A later report replaces the choice | same | General and top bar follow a newer report | red |
-| General mode | General uses an available report | same | General clears a saved pick with a known log mode | red |
-| General mode | General uses the game log without a report | same | General clears a saved pick without a known log mode | red |
-| General mode | Mode report arrives while the catalog is still loading | same | General does not report a save failure after a log mode transition | red |
+| Settings sidebar | Scroll to another section; keyboard focus scrolls to another section; return to the top; choose a section near the bottom | `test/ui/settings_page_shell_test.dart` | Shortcuts and Diagnostics remain selected at clamped positions; also asserts top-edge selection and unchanged keyboard focus | green |
+| General mode | Make a choice after detection; a later report replaces the choice; General uses an available report; mode report arrives while the catalog is still loading | same | General clears a saved pick with a known log mode; also checks choosing Seasonal, subsequent report, and no save error | green |
+| General mode | General uses the game log without a report | same | General clears a saved pick without a known log mode | green |
 | Scav cooldown | Counting down | `test/domain/raid_timers_test.dart` | Countdown uses matching start and length | green |
 | Scav cooldown | Ready | same | Ready after the cooldown elapses | green |
 | Scav cooldown | Reputation changed while counting | `test/application/raid_timers_controller_test.dart` | Fence reputation recomputes cooldown | green |
@@ -44,8 +38,8 @@
 
 ## 3. Settings section and mode controls
 
-- [ ] 3.1 Write Settings regression tests for navigation, scrolling, focus, semantics, short sections and the General mode action; run them against the old Settings UI first.
-- [ ] 3.2 Use the same mode preference operation as the chip, highlight the current section (C3), and document the sidebar indicator in DESIGN.md X12; pass the Settings fixture tests.
+- [x] 3.1 Reproduce the missing selected state for short Settings sections before editing the UI. Add navigation, scroll, focus and General mode regressions.
+- [x] 3.2 Use the same mode preference operation as the chip, highlight the current section (C3), and document the sidebar indicator in DESIGN.md X12; pass the Settings fixture tests.
 
 ## 4. Offline visual and integration proof
 

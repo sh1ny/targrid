@@ -658,6 +658,9 @@ Direction B's answer strip (approved 2026-11-06), one full-width strip under the
 - **When the status bar is short of room**: logs, map data and progress shorten with an ellipsis first, in that order; then live scan's reason shortens to 24 characters. Screenshots, item data age and live scan's on and off words never shorten. Each item's full text is its tooltip and its accessible label, so a keyboard user hears it on focus; live scan stays one toggle.
 
 ### X12. Settings page
+
+The current sidebar section has a Segment On fill, an 8px radius and Ink text. The highlight follows links, sidebar clicks and content scroll, and is exposed as selected to assistive technology. A selected section near the bottom stays highlighted when the page cannot scroll far enough to place its heading at the top.
+
 **Need.** The Map and Scanner rails (X7) need one place for settings. A dialog that held them all would scroll inside a scroll.
 
 **In Ember's idiom.** Settings opens in place of the answer strip, the work area and the inspector; the top bar and status bar stay. A Panel sidebar lists the sections. Its quiet Back button reads "Back to Map", "Back to Scanner" or "Back to Quests" according to where Settings opened. The page on the right is one scrolling column, at most 720px wide, with the page title in Literata Display and each section title in Literata Title. A setting has its name in Ink, a one-line explanation in Ink Tertiary and its control at the right. Changes save as they are made, with no Save button except for the Tracker token. Stats and Import stay dialogs.

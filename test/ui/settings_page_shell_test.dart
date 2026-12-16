@@ -1,5 +1,10 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:ui' show Tristate;
 
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
+
+import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/ui/app.dart';
 import 'package:targrid/ui/scanner_screen.dart';
 import 'package:targrid/ui/quests/quests_screen.dart';
@@ -30,6 +35,22 @@ Finder get _page => find.byType(SettingsPage);
 
 Finder _title(SettingsSection section) =>
     find.byKey(Key('settings-title-${section.name}'));
+
+Finder _navSection(SettingsSection section) =>
+    find.byKey(Key('settings-nav-${section.name}'));
+
+Future<void> _whenModeChanges(Listenable session, bool Function() ready) {
+  final reached = Completer<void>();
+  void changed() {
+    if (!ready()) return;
+    session.removeListener(changed);
+    reached.complete();
+  }
+
+  session.addListener(changed);
+  changed();
+  return reached.future;
+}
 
 Finder _back(String area) => find.widgetWithText(TextButton, 'Back to $area');
 
@@ -90,6 +111,175 @@ Future<void> _expandDiagnostics(WidgetTester tester) async {
 }
 
 void main() {
+  for (final fromGeneral in [false, true]) {
+    for (final withReport in [false, true]) {
+      testWidgets(
+        '${fromGeneral ? 'General' : 'Top bar'} clears a saved pick ${withReport ? 'with' : 'without'} a known log mode',
+        (tester) async {
+          final root = await tester.runAsync(
+            () =>
+                Directory.systemTemp.createTemp('targrid-mode-choice-widget-'),
+          );
+          addTearDown(() => root!.delete(recursive: true));
+          final h = await pumpM1(
+            tester,
+            size: const Size(960, 720),
+            mode: withReport ? GameMode.unknown : GameMode.pvp,
+            clock: () => DateTime(2026, 10, 8),
+          );
+          final services = h.services;
+          File? application;
+          if (withReport) {
+            await tester.runAsync(() async {
+              final folder = await Directory(
+                '${root!.path}/log_2026.10.07_00-00-00',
+              ).create();
+              final file = File('${folder.path}/application.log');
+              application = file;
+              await file.writeAsString(
+                '2026-10-07 00:01:00.000|1.0|Info|application|Session mode: Pve\n',
+              );
+              await services.settings.setMapInputs(gameLogDirectory: root.path);
+            });
+            await pumpUntilComplete(
+              tester,
+              () => _whenModeChanges(
+                services.mapSession,
+                () => services.mapSession.state.modeFromLog,
+              ),
+            );
+          }
+          if (fromGeneral) {
+            await _open(tester);
+            final control = find.byWidgetPredicate(
+              (widget) => widget is SegmentedButton<GameMode>,
+            );
+            await tester.runAsync(
+              () => tester.tap(
+                find.descendant(of: control, matching: find.text('Seasonal')),
+              ),
+            );
+          } else {
+            final chip = find.byKey(const Key('top-game-mode'));
+            await tester.tap(chip);
+            await tester.pumpAndSettle();
+            await tester.runAsync(
+              () => tester.tap(find.text('Seasonal').hitTestable()),
+            );
+          }
+          await pumpUntilComplete(
+            tester,
+            () => services.settings.writesSettled,
+          );
+          expect(services.mapSession.effectiveMode, GameMode.seasonal);
+          await tester.pumpAndSettle();
+          var reported = withReport ? GameMode.pve : GameMode.unknown;
+          if (!fromGeneral) {
+            await tester.tap(find.byKey(const Key('top-game-mode')));
+            await tester.pumpAndSettle();
+          } else if (application case final file?) {
+            await tester.runAsync(
+              () => file.writeAsString(
+                '2026-10-07 00:01:01.000|1.0|Info|application|Session mode: Regular\n',
+                mode: FileMode.append,
+                flush: true,
+              ),
+            );
+            await pumpUntilComplete(
+              tester,
+              () => _whenModeChanges(
+                services.mapSession,
+                () => services.mapSession.state.modeFromLog,
+              ),
+            );
+            await tester.pumpAndSettle();
+            reported = GameMode.pvp;
+            final control = find.byWidgetPredicate(
+              (widget) => widget is SegmentedButton<GameMode>,
+            );
+            expect(tester.widget<SegmentedButton<GameMode>>(control).selected, {
+              reported,
+            });
+            expect(find.text('Not saved. Try again.'), findsNothing);
+          }
+          await tester.runAsync(() => tester.tap(find.text('Use game log')));
+          await pumpUntilComplete(
+            tester,
+            () => services.settings.writesSettled,
+          );
+          expect(services.settings.settings.mode, GameMode.unknown);
+          await tester.pumpAndSettle();
+          expect(services.settings.settings.modePickedAt, isNull);
+          expect(services.mapSession.effectiveMode, reported);
+          if (fromGeneral) {
+            expect(
+              tester
+                  .widget<TextButton>(
+                    find.widgetWithText(TextButton, 'Use game log'),
+                  )
+                  .onPressed,
+              isNull,
+            );
+          }
+        },
+      );
+    }
+  }
+
+  testWidgets(
+    'Shortcuts and Diagnostics remain selected at clamped positions',
+    (tester) async {
+      await pumpM1(tester, size: const Size(960, 720));
+      final semantics = tester.ensureSemantics();
+      try {
+        await _open(tester);
+        for (final section in [
+          SettingsSection.shortcuts,
+          SettingsSection.diagnostics,
+        ]) {
+          final destination = _navSection(section);
+          await tester.tap(destination);
+          await tester.pumpAndSettle();
+          expect(
+            tester.getSemantics(destination).flagsCollection.isSelected,
+            Tristate.isTrue,
+          );
+          expect(_title(section), findsOneWidget);
+        }
+        final scroll = tester
+            .widget<SingleChildScrollView>(
+              find.byKey(const Key('settings-content-scroll')),
+            )
+            .controller!;
+        final focus = FocusManager.instance.primaryFocus;
+        final gameFiles = tester.renderObject(
+          _title(SettingsSection.gameFiles),
+        );
+        final viewport = RenderAbstractViewport.of(gameFiles);
+        scroll.jumpTo(viewport.getOffsetToReveal(gameFiles, 0).offset);
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .getSemantics(_navSection(SettingsSection.gameFiles))
+              .flagsCollection
+              .isSelected,
+          Tristate.isTrue,
+        );
+        expect(FocusManager.instance.primaryFocus, same(focus));
+        scroll.jumpTo(0);
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .getSemantics(_navSection(SettingsSection.general))
+              .flagsCollection
+              .isSelected,
+          Tristate.isTrue,
+        );
+      } finally {
+        semantics.dispose();
+      }
+    },
+  );
   testWidgets('Settings version and Flutter title name Targrid', (
     tester,
   ) async {

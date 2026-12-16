@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
 
 import '../../application/app_services.dart';
@@ -97,6 +98,10 @@ class _SettingsPageState extends State<SettingsPage> {
     for (final section in SettingsSection.values) section: FocusNode(),
   };
   final _pageTitleFocus = FocusNode();
+  final _scroll = ScrollController();
+  SettingsSection _currentSection = SettingsSection.general;
+  int _revealRequest = 0;
+  bool _revealing = false;
 
   /// Whether Diagnostics is expanded. It is page state, so each mount starts
   /// collapsed.
@@ -107,6 +112,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(_trackSection);
     _target();
   }
 
@@ -124,6 +130,7 @@ class _SettingsPageState extends State<SettingsPage> {
       focus.dispose();
     }
     _pageTitleFocus.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -147,14 +154,40 @@ class _SettingsPageState extends State<SettingsPage> {
   /// It changes view state without rebuilding, so call it from a lifecycle
   /// method or inside [setState].
   void _reveal(SettingsSection section) {
+    _currentSection = section;
     if (section == SettingsSection.diagnostics) _diagnosticsExpanded = true;
+    final request = ++_revealRequest;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if (!mounted || request != _revealRequest) return;
       final target = _titleKeys[section]!.currentContext;
       if (target == null) return;
+      _revealing = true;
       Scrollable.ensureVisible(target);
       _titleFocus[section]!.requestFocus();
+      _revealing = false;
     });
+  }
+
+  void _trackSection() {
+    if (_revealing) return;
+    final position = _scroll.position;
+    if (!position.hasContentDimensions) return;
+    var current = SettingsSection.general;
+    if (position.pixels > position.minScrollExtent &&
+        position.pixels >= position.maxScrollExtent) {
+      current = SettingsSection.values.last;
+    } else {
+      for (final section in SettingsSection.values) {
+        final title = _titleKeys[section]!.currentContext?.findRenderObject();
+        if (title == null || !title.attached) continue;
+        final viewport = RenderAbstractViewport.maybeOf(title);
+        if (viewport != null &&
+            viewport.getOffsetToReveal(title, 0).offset <= position.pixels) {
+          current = section;
+        }
+      }
+    }
+    if (current != _currentSection) setState(() => _currentSection = current);
   }
 
   @override
@@ -193,6 +226,8 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _settingsBody(BuildContext context) => SingleChildScrollView(
+    key: const Key('settings-content-scroll'),
+    controller: _scroll,
     child: Align(
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
@@ -207,6 +242,7 @@ class _SettingsPageState extends State<SettingsPage> {
             listenable: Listenable.merge([
               _services.settings,
               _services.catalog,
+              _services.mapSession,
             ]),
             builder: (context, _) => _column(context),
           ),
@@ -237,18 +273,32 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const SizedBox(height: EmberSpace.sm),
           for (final section in SettingsSection.values)
-            InkWell(
+            Semantics(
               key: Key('settings-nav-${section.name}'),
-              borderRadius: BorderRadius.circular(EmberRadius.s),
-              onTap: () => setState(() => _reveal(section)),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: EmberSpace.md,
-                  vertical: EmberSpace.sm,
-                ),
-                child: Text(
-                  section.title,
-                  style: EmberType.control.copyWith(color: ember.inkSecondary),
+              selected: section == _currentSection,
+              child: Material(
+                type: section == _currentSection
+                    ? MaterialType.canvas
+                    : MaterialType.transparency,
+                color: section == _currentSection ? ember.segmentOn : null,
+                borderRadius: BorderRadius.circular(EmberRadius.m),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(EmberRadius.m),
+                  onTap: () => setState(() => _reveal(section)),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: EmberSpace.md,
+                      vertical: EmberSpace.sm,
+                    ),
+                    child: Text(
+                      section.title,
+                      style: EmberType.control.copyWith(
+                        color: section == _currentSection
+                            ? ember.ink
+                            : ember.inkSecondary,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -304,10 +354,11 @@ class _SettingsPageState extends State<SettingsPage> {
           SettingsSection.general,
           GeneralSettings(
             theme: settings.settings.themeMode,
-            mode: _services.catalog.mode,
+            mode: _services.mapSession.effectiveMode,
+            savedMode: settings.settings.mode,
             version: widget.version,
             setTheme: settings.setThemeChoice,
-            setMode: settings.setMode,
+            setMode: _services.mapSession.chooseMode,
             checkForUpdates: settings.settings.checkForUpdates,
             setCheckForUpdates: settings.setCheckForUpdates,
           ),
