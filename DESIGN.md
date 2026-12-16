@@ -890,8 +890,8 @@ Quests and Map meet the work column edges, with hairlines between panes and no s
 
 **In Ember's idiom.**
 - **Empty**, centred in the region it fills, 24px padding, 8px gaps: a 44px circle on Lifted Card holding a 16px icon in Ink Secondary; a title in UI Heading in Ink; one sentence in Ink Tertiary at 12.5px, at most 300px wide, saying what to do; at most one action, a default button unless it is the view's one primary action. In an inspector or panel narrower than 400px, the compact form drops the circle and aligns left.
-- **Loading.** Skeleton rows of the final row height with Lifted Card bars, static (One Motion Rule).
-- **Error and offline.** An Ember banner inline above what it affects, never a modal: what happened, what was kept, and at most one action. Warning and Error tones use their triplets; offline uses the neutral banner.
+- **Loading.** Static skeletons use the view's standard loaded row height. Rows with a picture show a picture block and three Lifted Card bars. A refresh keeps usable rows instead of replacing them.
+- **Error and offline.** An Ember banner inline above what it affects, never a modal: what happened, what was kept, and at most one action. The 16px line icon matches the tone; a connection failure uses Wi-Fi off. Use 12.5px text and a 24px pill action outlined in the banner ink. Warning and Error tones use their triplets; offline uses the neutral banner.
   - Item data with a cached snapshot: "Item data out of date" over the catalog's own error message (for example "Item data could not be downloaded: no connection to tarkov.dev. The last item data is still in use.") and "Refresh".
   - Without one: "No item data yet" over its message, and "Refresh".
   - The banner never rewrites the cause and never promises an automatic retry: a failed automatic refresh is not retried.

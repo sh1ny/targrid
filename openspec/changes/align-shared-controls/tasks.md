@@ -15,10 +15,10 @@
 | Frame chrome exposes its active state and fits its labels | Focused rail item remains outlined | `test/ui/app_frame_test.dart` | focused rail item keeps its entire outline while scrolling | green |
 | Compact controls share the Ember treatment | Consistent controls at default scale | `test/ui/ember/compact_controls_test.dart` and caller tests | shared controls use the agreed sizes and preserve selection | green |
 | Compact controls share the Ember treatment | Narrow or unavailable controls | `test/ui/ember/compact_controls_test.dart` and caller tests | pill picker distinguishes dismissal from choosing a null value | green |
-| Loading rows do not animate | Waiting for rows | `test/ui/quests/quests_screen_test.dart` | loading List rows match the view and keep still | red |
-| Loading rows do not animate | Refresh with usable rows | `test/ui/quests/quests_screen_test.dart` | usable List rows remain during refresh | red |
-| Error and offline banners stay inline | An offline refresh keeps content | `test/ui/ember/view_states_test.dart` | offline banner preserves content and shows one compact action | red |
-| Error and offline banners stay inline | No usable data after a non-connection failure | `test/ui/ember/view_states_test.dart` | error banner wraps at enlarged text and keeps action reachable | red |
+| Loading rows do not animate | Waiting for rows | `test/ui/quests/quests_screen_test.dart` | quest loading uses still rows at the target height | green |
+| Loading rows do not animate | Refresh with usable rows | `test/ui/quests/quests_screen_test.dart` | usable List rows remain during refresh | green |
+| Error and offline banners stay inline | An offline refresh keeps content | `test/ui/ember/view_states_test.dart` and `test/ui/settings_data_state_test.dart` | offline banner preserves content and shows one compact action | green |
+| Error and offline banners stay inline | No usable data after a non-connection failure | `test/ui/ember/view_states_test.dart` | error banner wraps at enlarged text and keeps action reachable | green |
 
 ## 1. Frame and glyphs
 
@@ -32,8 +32,8 @@
 
 ## 3. Inline states
 
-- [ ] 3.1 Add or extend fixture tests for static loading dimensions, retained rows and inline banner geometry/actions; observe new geometry tests fail before implementation.
-- [ ] 3.2 Implement banner tone glyphs, compact actions and optional picture skeleton rows without retries or animation. Preserve C3 in the interface delta and rerun state and affected caller tests; update DESIGN.md X23.
+- [x] 3.1 Add or extend fixture tests for static loading dimensions, retained rows and inline banner geometry/actions; observe new geometry tests fail before implementation.
+- [x] 3.2 Implement banner tone glyphs, compact actions and optional picture skeleton rows without retries or animation. Preserve C3 in the interface delta and rerun state and affected caller tests; update DESIGN.md X23.
 
 ## 4. Fixture comparison
 

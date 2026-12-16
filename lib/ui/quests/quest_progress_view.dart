@@ -29,11 +29,19 @@ class QuestDataPlaceholder extends StatelessWidget {
     required this.mode,
     required this.loading,
     required this.onOpenItemData,
+    required this.rowHeight,
+    this.picture = false,
   });
 
   final GameMode mode;
   final bool loading;
   final VoidCallback onOpenItemData;
+
+  /// The height of the view's default loaded row or node.
+  final double rowHeight;
+
+  /// Whether the loaded rows show a portrait.
+  final bool picture;
 
   @override
   Widget build(BuildContext context) => switch ((mode, loading)) {
@@ -47,9 +55,10 @@ class QuestDataPlaceholder extends StatelessWidget {
         padding: const EdgeInsets.all(EmberSpace.xl),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360),
-          child: const EmberLoadingState(
+          child: EmberLoadingState(
             label: 'Loading quest data',
-            rowHeight: EmberSize.row,
+            rowHeight: rowHeight,
+            picture: picture,
           ),
         ),
       ),
@@ -104,6 +113,12 @@ class QuestProgressView extends StatefulWidget {
   State<QuestProgressView> createState() => _QuestProgressViewState();
 }
 
+double _tableInset(double width) =>
+    width >= 1000 ? EmberSpace.xl : EmberSpace.lg;
+
+double _tableRowHeight(double tableWidth, double scale) =>
+    (tableWidth < 530 * scale ? 65 : 46) * scale;
+
 class _QuestProgressViewState extends State<QuestProgressView> {
   QuestStateProjection? _summaryInput;
   _KappaOpenCounts? _openCounts;
@@ -117,10 +132,20 @@ class _QuestProgressViewState extends State<QuestProgressView> {
     final progress = controller.progress;
     final catalog = progress.progressCatalog;
     if (catalog == null) {
-      return QuestDataPlaceholder(
-        mode: progress.mode,
-        loading: controller.catalogLoading,
-        onOpenItemData: widget.onOpenItemData,
+      return LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          return QuestDataPlaceholder(
+            mode: progress.mode,
+            loading: controller.catalogLoading,
+            onOpenItemData: widget.onOpenItemData,
+            rowHeight: _tableRowHeight(
+              width - 2 * _tableInset(width),
+              _tableScale(context),
+            ),
+            picture: true,
+          );
+        },
       );
     }
 
@@ -149,13 +174,11 @@ class _QuestProgressViewState extends State<QuestProgressView> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final inset = constraints.maxWidth >= 1000
-            ? EmberSpace.xl
-            : EmberSpace.lg;
+        final inset = _tableInset(constraints.maxWidth);
         final scale = _tableScale(context);
         final tableWidth = constraints.maxWidth - 2 * inset;
         final standingWidth = tableWidth >= 820 * scale ? 112 * scale : null;
-        final rowHeight = (tableWidth < 530 * scale ? 65 : 46) * scale;
+        final rowHeight = _tableRowHeight(tableWidth, scale);
         return Padding(
           padding: EdgeInsets.symmetric(horizontal: inset),
           child: PictureViewport(

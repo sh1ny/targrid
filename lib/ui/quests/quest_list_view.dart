@@ -247,6 +247,8 @@ class QuestListViewState extends State<QuestListView> {
           mode: quests.mode,
           loading: quests.areaState is QuestLoading,
           onOpenItemData: widget.onOpenItemData,
+          rowHeight: _listRowStandardHeight,
+          picture: true,
         );
       },
     ),
@@ -676,6 +678,11 @@ class _OtherIdeasLabel extends StatelessWidget {
   );
 }
 
+const _listRowVerticalInset = 8.0;
+const _listRowGap = 4.0;
+// A usual two-line row with the Map action uses its standard 48 px target.
+const _listRowStandardHeight = 48 + 2 * _listRowVerticalInset + _listRowGap;
+
 class _QuestListRow extends StatefulWidget {
   const _QuestListRow({
     super.key,
@@ -743,7 +750,7 @@ class _QuestListRowState extends State<_QuestListRow> {
         questEntryWord(row) ?? (row.displayState == null ? 'Locked' : null);
     final colors = context.ember;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.only(bottom: _listRowGap),
       child: Material(
         color: widget.selected ? colors.segmentOn : colors.canvas,
         shape: RoundedRectangleBorder(
@@ -758,7 +765,10 @@ class _QuestListRowState extends State<_QuestListRow> {
           child: Semantics(
             selected: widget.selected,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: _listRowVerticalInset,
+              ),
               child: Row(
                 spacing: 8,
                 children: [

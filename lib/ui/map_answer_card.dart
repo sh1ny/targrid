@@ -67,8 +67,10 @@ final class _MapStateNote {
 
   double minimumWidth(_MapFloatText measure) =>
       2 * EmberSpace.md +
+      16 +
+      8 +
       math.max(
-        measure.width(title, EmberType.uiHeading),
+        measure.width(title, EmberType.control),
         onAction == null
             ? 0
             : 32 + measure.width(actionLabel!, EmberType.control),

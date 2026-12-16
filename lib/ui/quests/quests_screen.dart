@@ -759,6 +759,8 @@ class QuestsScreenState extends State<QuestsScreen> {
                 mode: q.mode,
                 loading: area is QuestLoading,
                 onOpenItemData: widget.onOpenItemData,
+                rowHeight: _nodeSize.height,
+                picture: true,
               ),
               QuestInvalid(:final cause) => Align(
                 alignment: Alignment.topCenter,

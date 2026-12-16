@@ -16,6 +16,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../support/quest_test_rig.dart';
 import '../../support/fake_item_icon_cache.dart';
 import '../../support/rendered_text_style.dart';
+import 'package:targrid/ui/quests/quests_screen.dart' show QuestView;
 import '../../support/real_fonts.dart';
 import 'quest_widget_harness.dart';
 
@@ -287,6 +288,13 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(tester.getSize(placeholder), before);
       expect(find.byType(LinearProgressIndicator), findsNothing);
+      await chooseQuestView(tester, QuestView.list);
+      final list = tester.widget<EmberLoadingState>(placeholder);
+      expect(list.rowHeight, 68);
+      expect(list.picture, isTrue);
+      final listBounds = tester.getSize(placeholder);
+      await tester.pump(const Duration(seconds: 1));
+      expect(tester.getSize(placeholder), listBounds);
     } finally {
       await tester.runAsync(() async {
         release.complete(null);
@@ -296,6 +304,32 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(find.text('No quest data for PvE yet'), findsOneWidget);
+  });
+
+  testWidgets('usable List rows remain during refresh', (tester) async {
+    await tester.runAsync(loadRealFonts);
+    final h = _rig();
+    final snapshot = _graph();
+    await _start(tester, h, snapshot);
+    await pumpQuests(tester, h.quests);
+    await chooseQuestView(tester, QuestView.list);
+    final rows = find.byKey(const ValueKey('quest-list-scroll'));
+    expect(rows.hitTestable(), findsOneWidget);
+    late Future<void> refreshing;
+    final result = Completer<CatalogSnapshot>();
+    await tester.runAsync(() async {
+      h.catalogInputs.candidate = result.future;
+      refreshing = h.catalog.refresh();
+    });
+    try {
+      await tester.pump();
+      expect(rows.hitTestable(), findsOneWidget);
+      expect(find.byType(EmberLoadingState), findsNothing);
+    } finally {
+      result.complete(snapshot);
+      await tester.runAsync(() => refreshing);
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('quest-tree: Switching trader keeps the area', (tester) async {
