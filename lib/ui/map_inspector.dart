@@ -3,19 +3,20 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../application/app_services.dart';
-import '../domain/map_coordinates.dart';
 import '../domain/number_text.dart';
 import '../domain/settings.dart';
 import '../maps/map_marker_icons.dart';
 import '../maps/marker_presentation.dart';
 import 'ember/blackgrid_tokens.dart';
 import 'ember/ember_segments.dart';
+import 'ember/ember_icon.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 import 'ember/view_states.dart';
 import 'labels.dart';
 import 'listenable_selector.dart';
 import 'map_quests_section.dart';
+import 'map_workspace.dart' show addMapPinAtCenter;
 import 'marker_preferences.dart';
 import 'picture_viewport.dart';
 import 'pin_editor.dart';
@@ -56,7 +57,15 @@ class MapInspector extends StatefulWidget {
     this.markerSearchFocus,
     this.tabFocus = const {},
     this.onExtractRevealed,
+    this.onBrowseMarkers,
+    this.canBrowseMarkers,
   });
+
+  /// Opens the same marker browser as the Map canvas shortcut.
+  final VoidCallback? onBrowseMarkers;
+
+  /// Whether the canvas has anything the marker browser can show.
+  final bool Function()? canBrowseMarkers;
 
   /// The services whose map, session and settings the sections use.
   final AppServices services;
@@ -172,6 +181,20 @@ class _MapInspectorState extends State<MapInspector> {
                           ],
                         ),
                       ),
+                    if (widget.onBrowseMarkers case final browse?)
+                      ListenableBuilder(
+                        listenable: services.maps,
+                        builder: (context, _) => Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: widget.canBrowseMarkers?.call() == true
+                                ? browse
+                                : null,
+                            icon: const EmberIcon(EmberGlyph.list),
+                            label: const Text('Browse markers'),
+                          ),
+                        ),
+                      ),
                     MarkerPreferences(
                       services: services,
                       searchFocus: markerSearchFocus,
@@ -180,7 +203,6 @@ class _MapInspectorState extends State<MapInspector> {
                 ),
                 MapInspectorTab.pins => _PinsSection(
                   services: services,
-                  mapId: mapId,
                   pins: pins,
                 ),
               },
@@ -320,6 +342,11 @@ class _RaidSectionState extends State<_RaidSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Text(
+          'Open extracts',
+          style: EmberType.uiHeading.copyWith(color: ember.ink),
+        ),
+        const SizedBox(height: EmberSpace.xs),
         if (matched != null && rows.isNotEmpty)
           Padding(
             key: const ValueKey('raid-age'),
@@ -330,14 +357,21 @@ class _RaidSectionState extends State<_RaidSection> {
             ),
           ),
         if (rows.isEmpty)
-          EmberEmptyState(
+          Column(
             key: const ValueKey('raid-empty'),
-            panel: true,
-            icon: Icons.outlined_flag,
-            title: 'No matched extracts yet',
-            instruction: matched == null
-                ? 'Save a screenshot of the raid extract list to see matches here.'
-                : 'Check marker filters or save a new raid screenshot.',
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'No matched extracts yet',
+                style: EmberType.body.copyWith(color: ember.inkTertiary),
+              ),
+              Text(
+                matched == null
+                    ? 'Save a screenshot of the raid extract list to see matches here.'
+                    : 'Check marker filters or save a new raid screenshot.',
+                style: EmberType.label.copyWith(color: ember.inkTertiary),
+              ),
+            ],
           )
         else
           for (final row in rows)
@@ -359,14 +393,9 @@ class _RaidSectionState extends State<_RaidSection> {
 
 /// The pins of the current map, with Add pin and per-row removal.
 class _PinsSection extends StatelessWidget {
-  const _PinsSection({
-    required this.services,
-    required this.mapId,
-    required this.pins,
-  });
+  const _PinsSection({required this.services, required this.pins});
 
   final AppServices services;
-  final String mapId;
   final List<CustomPin> pins;
 
   @override
@@ -384,18 +413,8 @@ class _PinsSection extends StatelessWidget {
               key: const ValueKey('pins-add'),
               onPressed: busy
                   ? null
-                  : () => showPinEditor(
-                      context,
-                      services,
-                      coordinates: MapPinCoordinates(
-                        mapId: mapId,
-                        point: ArtworkPoint(.5, .5),
-                        frame: mapId == 'thelab'
-                            ? MapCoordinateFrame.labsNativeNormalized
-                            : MapCoordinateFrame.legacyNormalized,
-                      ),
-                    ),
-              icon: const Icon(Icons.add_location_alt_outlined, size: 18),
+                  : () => addMapPinAtCenter(context, services),
+              icon: const EmberIcon(EmberGlyph.pin),
               label: const Text('Add pin'),
             ),
           ),
@@ -403,7 +422,7 @@ class _PinsSection extends StatelessWidget {
           if (pins.isEmpty)
             const EmberEmptyState(
               panel: true,
-              icon: Icons.push_pin_outlined,
+              glyph: EmberGlyph.pin,
               title: 'No saved pins for this map',
               instruction: 'Use Add pin to mark a place on this map.',
             )
@@ -423,7 +442,7 @@ class _PinsSection extends StatelessWidget {
                   iconSize: 16,
                   visualDensity: VisualDensity.compact,
                   onPressed: busy ? null : () => _remove(context, pin),
-                  icon: const Icon(Icons.delete_outline),
+                  icon: const EmberIcon(EmberGlyph.minus),
                 ),
               ),
         ],

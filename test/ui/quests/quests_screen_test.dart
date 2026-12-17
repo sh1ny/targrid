@@ -4,6 +4,7 @@ import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/local_progress.dart';
 import 'package:targrid/domain/local_progress_store.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
+import 'package:targrid/ui/ember/ember_icon.dart';
 import 'package:targrid/ui/ember/view_states.dart';
 import 'package:targrid/ui/map_quests_section.dart';
 import 'package:targrid/ui/quests/quest_canvas.dart';
@@ -264,6 +265,15 @@ void main() {
     await tester.runAsync(() => h.use(GameMode.unknown));
     await pumpQuests(tester, h.quests);
     expect(find.text('Choose a game mode'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(EmberEmptyState, 'Choose a game mode'),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is EmberIcon && widget.glyph == EmberGlyph.target,
+        ),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('Use the mode control in the top bar.'), findsOneWidget);
     expect(find.byKey(const Key('quest-viewport')), findsNothing);
     expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);

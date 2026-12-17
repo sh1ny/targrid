@@ -11,6 +11,7 @@ import 'package:targrid/domain/local_progress.dart';
 import 'package:targrid/domain/local_progress_store.dart';
 import 'package:targrid/domain/progress_wipe_store.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
+import 'package:targrid/ui/ember/ember_icon.dart';
 import 'package:targrid/ui/map_quests_section.dart';
 import 'package:targrid/ui/trader_badge.dart';
 import 'package:targrid_progress/targrid_progress.dart';
@@ -322,7 +323,7 @@ Future<void> _pump(
 }
 
 bool _done(WidgetTester tester, String task, String id) => find
-    .descendant(of: _tick(task, id), matching: find.byIcon(Icons.check_box))
+    .descendant(of: _tick(task, id), matching: find.byType(EmberIcon))
     .evaluate()
     .isNotEmpty;
 
@@ -629,7 +630,7 @@ void main() {
         tester.element(
           find.descendant(
             of: _tick('alpha', 'scavs'),
-            matching: find.byIcon(Icons.check_box_outline_blank),
+            matching: find.byType(Container),
           ),
         ),
       );

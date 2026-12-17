@@ -10,6 +10,8 @@ import 'package:flutter/services.dart';
 import '../application/app_services.dart';
 import '../application/map_controller.dart';
 import '../application/map_session_controller.dart';
+import '../application/quest_list_plan.dart';
+import '../application/quest_list_session.dart';
 import '../domain/catalog.dart' show CatalogItem;
 import '../domain/compact_item_quote.dart';
 import '../domain/decision.dart';
@@ -39,6 +41,8 @@ import 'marker_preferences.dart' show MarkerFacts;
 import 'pin_editor.dart';
 import 'labels.dart';
 import 'ember/blackgrid_tokens.dart';
+import 'ember/ember_compact_controls.dart';
+import 'ember/ember_icon.dart';
 import 'ember/ember_theme.dart' show blackgridTheme;
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
@@ -48,7 +52,41 @@ import 'verdict_plate.dart';
 part 'map_answer_card.dart';
 part 'map_overlay_layout.dart';
 
-const _actionColumnWidth = 48.0;
+const _actionColumnWidth = 36.0;
+const _actionInset = 14.0;
+
+/// Opens the pin editor at the visible center, or the artwork center before layout.
+void addMapPinAtCenter(BuildContext context, AppServices services) {
+  if (services.settings.busy) return;
+  final maps = services.maps;
+  if (maps.preparedMap != null &&
+      !maps.unavailable &&
+      !maps.viewportSize.isEmpty) {
+    final coordinates = maps.pinCreationAt(
+      ViewportPoint(maps.viewportSize.width / 2, maps.viewportSize.height / 2),
+    );
+    if (coordinates == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Choose a point inside the map artwork.')),
+      );
+      return;
+    }
+    showPinEditor(context, services, coordinates: coordinates);
+    return;
+  }
+  final mapId = maps.selectedMapId ?? services.settings.settings.selectedMap;
+  showPinEditor(
+    context,
+    services,
+    coordinates: MapPinCoordinates(
+      mapId: mapId,
+      point: ArtworkPoint(.5, .5),
+      frame: mapId == 'thelab'
+          ? MapCoordinateFrame.labsNativeNormalized
+          : MapCoordinateFrame.legacyNormalized,
+    ),
+  );
+}
 
 /// How the player's position reaches the map, as the map help explains it.
 const _positionHelp =
@@ -98,8 +136,10 @@ final _mapNoticeTheme = blackgridTheme(Brightness.dark);
 
 /// Compact entries keep all thirteen maps and the screenshot item on screen.
 final _menuItemStyle = MenuItemButton.styleFrom(
-  visualDensity: VisualDensity.compact,
+  visualDensity: VisualDensity.standard,
   minimumSize: const Size(0, 32),
+  fixedSize: const Size.fromHeight(32),
+  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
   textStyle: BlackgridType.control,
 );
 
@@ -157,7 +197,15 @@ class MapWorkspace extends StatefulWidget {
     this.onMarkerWithoutBubble,
     this.canvasFocus,
     this.hasViewFocus,
+    this.questList,
+    this.onBrowserSelection,
   });
+
+  /// Supplies the current next-raid plan without applying List filters.
+  final QuestListSession? questList;
+
+  /// Restores canvas focus when browsing from the overlay inspector.
+  final VoidCallback? onBrowserSelection;
 
   /// The initialized application services shared with the Map screen.
   final AppServices services;
@@ -305,7 +353,7 @@ class MapWorkspaceState extends State<MapWorkspace> {
       case MapCanvasCommand.jumpToPlayer:
         maps.centerOnPlayer();
       case MapCanvasCommand.addPin:
-        _createPinAt(_viewportCenter);
+        addMapPinAtCenter(context, widget.services);
       case MapCanvasCommand.browse:
         unawaited(_browse());
       case MapCanvasCommand.floorUp:
@@ -586,6 +634,7 @@ class MapWorkspaceState extends State<MapWorkspace> {
     if (mounted &&
         target != null &&
         maps.selectBrowserTarget(target, generation)) {
+      widget.onBrowserSelection?.call();
       _focus.requestFocus();
     }
   }
@@ -641,7 +690,7 @@ class MapWorkspaceState extends State<MapWorkspace> {
       maps.zoomAt(_viewportCenter, .8);
     } else if (key == LogicalKeyboardKey.keyN) {
       if (!widget.services.settings.busy) {
-        _createPinAt(_viewportCenter);
+        addMapPinAtCenter(context, widget.services);
       }
     } else if (key == LogicalKeyboardKey.enter) {
       _browse();
@@ -787,10 +836,27 @@ class MapWorkspaceState extends State<MapWorkspace> {
             style: _menuItemStyle,
             leadingIcon: SizedBox(
               width: 18,
-              child: id == current ? const Icon(Icons.check, size: 18) : null,
+              child: id == current ? const EmberIcon(EmberGlyph.check) : null,
             ),
             onPressed: settings.busy ? null : () => _chooseMap(id),
-            child: Text(mapLabel(id)),
+            child: SizedBox(
+              width: 184,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(mapLabel(id), overflow: TextOverflow.ellipsis),
+                  ),
+                  if (widget.questList case final list?)
+                    ListenableBuilder(
+                      listenable: list,
+                      builder: (context, _) =>
+                          _questCount(context, list.plan, id),
+                    )
+                  else
+                    _questCount(context, null, id),
+                ],
+              ),
+            ),
           ),
         const Padding(
           padding: EdgeInsets.fromLTRB(12, 8, 12, 8),
@@ -807,77 +873,99 @@ class MapWorkspaceState extends State<MapWorkspace> {
         MenuItemButton(
           key: const Key('map-picker-read-latest'),
           style: _menuItemStyle,
-          leadingIcon: const Icon(Icons.refresh, size: 18),
+          leadingIcon: const EmberIcon(EmberGlyph.refresh),
           onPressed: reading || !hasScreenshotFolder ? null : _readLatest,
           child: Text(reading ? 'Reading latest…' : 'Read latest screenshot'),
         ),
+        MenuItemButton(
+          key: const Key('map-picker-help'),
+          style: _menuItemStyle,
+          leadingIcon: const EmberIcon(EmberGlyph.help),
+          onPressed: _showHelp,
+          child: const Text('Map help'),
+        ),
       ],
-      builder: (context, controller, _) => OutlinedButton.icon(
+      builder: (context, controller, _) => OutlinedButton(
         key: const Key('map-picker'),
         style: OutlinedButton.styleFrom(
           foregroundColor: _overlayInk.ink,
           backgroundColor: _overlayInk.raised,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
           side: BorderSide(color: _overlayInk.hairlineStrong),
         ),
         onPressed: () =>
             controller.isOpen ? controller.close() : controller.open(),
-        icon: Icon(Icons.arrow_drop_down, color: _overlayInk.inkTertiary),
-        iconAlignment: IconAlignment.end,
-        label: Text(mapLabel(current)),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 6,
+          children: [
+            Flexible(
+              child: Text(
+                mapLabel(current),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            EmberIcon(EmberGlyph.down, color: _overlayInk.inkTertiary),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _actionButton({
-    required String tooltip,
-    required IconData icon,
-    required VoidCallback? onPressed,
-  }) => IconButton(
-    tooltip: tooltip,
-    onPressed: onPressed,
-    icon: Icon(icon, size: 20),
-    style: IconButton.styleFrom(
-      foregroundColor: _overlayInk.inkSecondary,
-      disabledForegroundColor: _overlayInk.inkTertiary,
-      hoverColor: _overlayInk.hover,
-      minimumSize: const Size(36, 36),
-    ),
-  );
+  Widget _questCount(BuildContext context, QuestListPlan? plan, String id) {
+    int? count;
+    if (plan != null &&
+        plan.raidStatus == QuestRaidStatus.ready &&
+        plan.maps.any((map) => map.id == id)) {
+      count = 0;
+      for (final row in plan.raidMaps) {
+        if (row.map.id == id) {
+          count = row.total;
+          break;
+        }
+      }
+    }
+    return Text(
+      count == null ? '–' : formatCount(count),
+      style: EmberType.label.copyWith(color: context.ember.inkTertiary),
+      semanticsLabel: switch (count) {
+        null => 'Quest count unknown',
+        1 => '1 quest to work on',
+        _ => '${formatCount(count)} quests to work on',
+      },
+    );
+  }
 
-  /// The icon stack at the map's right edge.
+  /// The four canvas actions at the map's lower right.
   Widget _actionStack() {
-    Widget button(MapCanvasCommand action, String label, IconData icon) =>
-        _actionButton(
-          tooltip: label,
-          icon: icon,
+    Widget button(MapCanvasCommand action, String label, EmberGlyph glyph) =>
+        EmberCompactIconButton(
+          label: label,
+          glyph: glyph,
           onPressed: canRun(action) ? () => runCommand(action) : null,
         );
-    return DecoratedBox(
-      key: const Key('map-actions'),
-      decoration: _overlaySurface,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          button(MapCanvasCommand.fitMap, 'Fit map', Icons.fit_screen),
-          button(MapCanvasCommand.zoomIn, 'Zoom in', Icons.add),
-          button(MapCanvasCommand.zoomOut, 'Zoom out', Icons.remove),
-          button(
-            MapCanvasCommand.jumpToPlayer,
-            'Center on player',
-            Icons.my_location,
+    return Theme(
+      data: _mapNoticeTheme,
+      child: DecoratedBox(
+        key: const Key('map-actions'),
+        decoration: _overlaySurface,
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              button(MapCanvasCommand.zoomIn, 'Zoom in', EmberGlyph.plus),
+              button(MapCanvasCommand.zoomOut, 'Zoom out', EmberGlyph.minus),
+              button(MapCanvasCommand.fitMap, 'Fit map', EmberGlyph.fit),
+              button(
+                MapCanvasCommand.jumpToPlayer,
+                'Center on player',
+                EmberGlyph.follow,
+              ),
+            ],
           ),
-          button(
-            MapCanvasCommand.addPin,
-            'Pin at view center',
-            Icons.add_location_alt_outlined,
-          ),
-          button(MapCanvasCommand.browse, 'Browse markers', Icons.list),
-          _actionButton(
-            tooltip: 'Map help',
-            icon: Icons.help_outline,
-            onPressed: _showHelp,
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -907,27 +995,26 @@ class MapWorkspaceState extends State<MapWorkspace> {
               ),
             ),
             const SizedBox(width: 8),
-            TextButton.icon(
+            TextButton(
               key: const Key('map-pin-edit'),
               style: style,
               onPressed: busy
                   ? null
                   : () => showPinEditor(context, widget.services, pin: pin),
-              icon: const Icon(Icons.edit_outlined, size: 16),
-              label: const Text('Edit'),
+              child: const Text('Edit'),
             ),
             TextButton.icon(
               key: const Key('map-pin-remove'),
               style: style,
               onPressed: busy ? null : () => _removePin(pin),
-              icon: const Icon(Icons.delete_outline, size: 16),
+              icon: const EmberIcon(EmberGlyph.minus),
               label: const Text('Remove'),
             ),
             TextButton.icon(
               key: const Key('map-pin-close'),
               style: style,
               onPressed: _closeSelection,
-              icon: const Icon(Icons.close, size: 16),
+              icon: const EmberIcon(EmberGlyph.close),
               label: const Text('Close'),
             ),
           ],
@@ -1201,13 +1288,27 @@ class MapWorkspaceState extends State<MapWorkspace> {
                       _MapOverlay.credit,
                       child: _showFloat(
                         visible: !_floatsDisplaced,
-                        child: Text(
-                          _creditText(map),
-                          key: const Key('map-attribution'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: EmberType.label.copyWith(
-                            color: _overlayInk.ink,
+                        child: DecoratedBox(
+                          key: const Key('map-credit-backdrop'),
+                          decoration: BoxDecoration(
+                            color: _overlayInk.raised,
+                            borderRadius: BorderRadius.circular(EmberRadius.s),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              _creditText(map),
+                              key: const Key('map-attribution'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: EmberType.label.copyWith(
+                                fontSize: 11,
+                                color: _overlayInk.inkTertiary,
+                              ),
+                            ),
                           ),
                         ),
                       ),

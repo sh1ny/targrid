@@ -17,8 +17,10 @@ const _reputationMessage =
 const _chooseMode = 'Choose a game mode first.';
 const _notSavedMessage = 'Not saved. Try again.';
 
-final _runThrough = find.widgetWithText(TextField, 'Run-through length (m:ss)');
-final _reputation = find.widgetWithText(TextField, 'Fence reputation');
+final _runThrough = find.byKey(
+  const ValueKey('commit-field-Run-through length (m:ss)'),
+);
+final _reputation = find.byKey(const ValueKey('commit-field-Fence reputation'));
 
 /// Checks that the page shows the Raid timers section; the page is already
 /// on screen.

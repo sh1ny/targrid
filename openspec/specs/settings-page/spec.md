@@ -141,7 +141,7 @@ General SHALL hold the theme choice, the game mode (PvP, PvE, Seasonal), the sta
 - **THEN** the Live scan section says it is unavailable and why
 
 ### Requirement: Item and map data section
-Item and map data SHALL hold Refresh item data with one plain line on the item data's freshness, and Refresh map data with one plain line on the map data's freshness. Each refresh SHALL be disabled while it runs or while no game mode is known, and Refresh map data also while no map data is available. The catalog failure banner's "Refresh" SHALL replace that row's ordinary Refresh item data action while the banner is shown. A failed refresh SHALL appear inline in plain words.
+Item and map data SHALL show a table with Data, Age, Source and an action column for data whose age Targrid records, including item and map data, with their separate refresh actions. Each refresh SHALL be disabled while it runs or while no game mode is known, and Refresh map data also while no map data is available. The catalog failure banner's "Refresh" SHALL replace that row's ordinary Refresh item data action while the banner is shown. A failed refresh SHALL appear inline in plain words.
 
 #### Scenario: Refresh map data
 - **WHEN** the mode is PvP and the player presses Refresh map data
@@ -160,7 +160,7 @@ Item and map data SHALL hold Refresh item data with one plain line on the item d
 - **THEN** a banner says the map data refresh failed, the map keeps the data it had, and the existing Refresh map data control remains its retry when enabled
 
 ### Requirement: Game files section
-Game files SHALL hold the game log folder and the screenshot folder, each saved on Enter or when focus leaves the field, then the screenshot cleanup switch "Delete a raid's screenshots after it ends", saved as soon as it is toggled, with its last-result line under it, and Follow logs. An empty folder SHALL mean the default location, as today. A folder save that fails SHALL keep the typed text and show that it was not saved.
+Game files SHALL show log and screenshot folders, then "Delete a raid's screenshots after it ends" with its last result below, then Follow logs. The cleanup switch SHALL save on toggle. Folder rows SHALL show the effective path when known, status, Change and a way to restore automatic. Paths SHALL save on Enter or loss of focus; an empty path uses the automatic location. A failed folder save SHALL keep the typed text and report that it was not saved.
 
 #### Scenario: Save a folder on Enter
 - **WHEN** the player types `D:\Shots` in the screenshot folder and presses Enter
@@ -181,6 +181,46 @@ Game files SHALL hold the game log folder and the screenshot folder, each saved 
 #### Scenario: Switching cleanup on
 - **WHEN** the player switches cleanup on
 - **THEN** the setting is saved at once and Follow logs and both folders are unchanged
+
+#### Scenario: Folder and newest file found
+- **WHEN** the effective folder is readable and contains a file the app reads
+- **THEN** the row shows its path and the age of the newest matching file, and the check does not write or read file contents
+
+#### Scenario: No path discovered
+- **WHEN** automatic discovery finds no folder
+- **THEN** the row shows Folder not found without a path and keeps Change available
+
+#### Scenario: A saved folder is missing
+- **WHEN** the effective folder path is known but does not exist
+- **THEN** the row shows the path and “Folder not found”, and Game files has an attention dot
+
+#### Scenario: A folder is unreadable
+- **WHEN** a check cannot read the effective folder
+- **THEN** the row shows “Could not read folder” and Game files has an attention dot
+
+#### Scenario: Cancel folder selection
+- **WHEN** the player chooses Change and cancels the folder chooser
+- **THEN** the saved choice and effective folder do not change
+
+#### Scenario: Return to automatic
+- **WHEN** the player chooses Use automatic from a custom folder and the save succeeds
+- **THEN** the stored choice becomes empty and the row reads the effective automatic path and status
+
+#### Scenario: Folder resolution is pending
+- **WHEN** Settings opens before automatic discovery finishes
+- **THEN** the row shows “Checking…” and does not add an attention dot
+
+#### Scenario: Replace a stalled log folder
+- **WHEN** the first scan of the old log folder has not returned and a new folder is saved
+- **THEN** the row shows the new path and its check starts without waiting for the old scan
+
+#### Scenario: Change after typing a draft
+- **WHEN** the player types a folder, activates Change without pressing Enter, and picks another folder
+- **THEN** the typed folder is saved before the chooser opens, and the picked folder is then saved and shown
+
+#### Scenario: Recheck or changed preference
+- **WHEN** the same effective folder is being rechecked
+- **THEN** its last result stays visible; an earlier check cannot replace a result for a newly selected folder
 
 ### Requirement: Changes save as they are made
 Every setting SHALL save when it is changed, with no Save button. Text fields SHALL save on Enter or when focus leaves them. Valid preference edits SHALL save in the order submitted, each changing only the requested values on top of the last successful save, plus any pending cooldown starts. An edited control that accepts further edits during its own save SHALL show its latest pending choice, while the rest of the app uses the last saved value. When a save fails, the last saved value SHALL remain in use. A switch, selector or slider SHALL return to that value unless it has a newer edit. A text field SHALL keep the typed text. A refused or failed save SHALL show a message under its row, and another queued success SHALL NOT clear that failure. A settings load notice or save error SHALL show at the top of the page.
@@ -424,3 +464,14 @@ General SHALL show the active game mode when no save is pending. A mode chosen i
 - **GIVEN** General saved a choice and its catalog has not finished loading
 - **WHEN** a later valid report supplies another mode
 - **THEN** General reflects the reported mode and does not show a save error for the choice that was committed
+
+### Requirement: Settings navigation distinguishes problems from status
+The Settings sidebar SHALL be 220 logical pixels wide with a line icon per section. The Game files entry SHALL show an attention dot for a missing or unreadable folder, and Item and map data SHALL show one for a current data problem, including stale item data. Neither SHALL show a dot merely for loading or a healthy state.
+
+#### Scenario: Missing folder and stale data
+- **WHEN** a game folder is missing and item data is out of date
+- **THEN** the Game files and Item and map data entries have attention dots
+
+#### Scenario: Empty but readable folder
+- **WHEN** a folder exists but has no matching files
+- **THEN** its row says it was found and does not add an attention dot

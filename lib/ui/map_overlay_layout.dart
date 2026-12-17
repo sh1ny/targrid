@@ -132,11 +132,24 @@ class _RenderMapOverlay extends RenderBox
     }
 
     final actionWidth = math.min(size.width, _actionColumnWidth);
-    final actionsX = size.width - _overlayInset - actionWidth;
+    final actionsX = math.max(0.0, size.width - _actionInset - actionWidth);
     final left = BoxConstraints(
       maxWidth: math.max(0, actionsX - _overlayInset),
     );
-    final picker = measure(_MapOverlay.picker, left);
+    final topWidth = BoxConstraints(
+      maxWidth: math.max(0, size.width - 2 * _overlayInset),
+    );
+    final picker = measure(_MapOverlay.picker, topWidth);
+    final actions = measure(
+      _MapOverlay.actions,
+      BoxConstraints.tightFor(width: actionWidth)
+          .copyWith(maxHeight: math.max(0, size.height - 2 * _actionInset)),
+    );
+    final actionsRect = place(
+      _MapOverlay.actions,
+      actionsX,
+      size.height - _actionInset - actions.height,
+    );
     final credit = measure(_MapOverlay.credit, left);
     final creditTop = size.height - _overlayInset + 4 - credit.height;
     final creditRect = place(_MapOverlay.credit, _overlayInset, creditTop);
@@ -149,18 +162,18 @@ class _RenderMapOverlay extends RenderBox
         : slots.containsKey(_MapOverlay.credit)
         ? creditTop
         : size.height - _overlayInset;
-    ({Rect left, Rect right, Rect stack}) placeTop({required bool withNote}) {
+    ({Rect left, Rect stack}) placeTop({required bool withNote}) {
       var columnsTop = _overlayInset;
       var railY = columnsTop + picker.height + 6;
       Size measureRail() => measure(
         _MapOverlay.rail,
-        left.copyWith(maxHeight: math.max(0, bottom - railY - _gap)),
+        topWidth.copyWith(maxHeight: math.max(0, bottom - railY - _gap)),
       );
       final minimum = math.max(
         math.max(_metrics.itemMinimum, _metrics.reviewMinimum),
         withNote ? _metrics.noteMinimum : 0,
       );
-      final bandEnd = actionsX - 12;
+      final bandEnd = size.width - _overlayInset;
       double bandWidthFor(double left) =>
           math.min(600, math.max(0, bandEnd - left));
       // Narrow panes can choose the top row without probing the rail twice.
@@ -195,19 +208,12 @@ class _RenderMapOverlay extends RenderBox
         railY = columnsTop + picker.height + 6;
         rail = measureRail();
       }
-      measure(
-        _MapOverlay.actions,
-        BoxConstraints.tightFor(width: actionWidth).copyWith(
-          maxHeight: math.max(0, size.height - columnsTop - _overlayInset),
-        ),
-      );
       final pickerRect = place(_MapOverlay.picker, _overlayInset, columnsTop);
       final railRect = place(_MapOverlay.rail, _overlayInset, railY);
       final leftRect = rail.isEmpty
           ? pickerRect
           : pickerRect.expandToInclude(railRect);
-      final rightRect = place(_MapOverlay.actions, actionsX, columnsTop);
-      return (left: leftRect, right: rightRect, stack: stack);
+      return (left: leftRect, stack: stack);
     }
 
     final hasNote = slots.containsKey(_MapOverlay.note);
@@ -223,6 +229,9 @@ class _RenderMapOverlay extends RenderBox
     if (bottomStack.overlaps(Offset(toastX, toastY) & toast)) {
       toastY = bottomStack.top - toast.height - _gap;
     }
+    if (actionsRect.overlaps(Offset(toastX, toastY) & toast)) {
+      toastY = actionsRect.top - toast.height - _gap;
+    }
     final toastRect = place(_MapOverlay.toast, toastX, toastY);
 
     var placed = false;
@@ -230,7 +239,7 @@ class _RenderMapOverlay extends RenderBox
     _bubbleBounds = null;
     if (_metrics.bubble case final bubble?) {
       final bounds = (Offset.zero & size).deflate(_gap);
-      final sides = [columns.left, columns.right, toastRect];
+      final sides = [columns.left, actionsRect, toastRect];
       var free = _nearestRegion(bounds, bubble, [
         ...sides,
         columns.stack,

@@ -5,7 +5,7 @@ import 'package:targrid/domain/map_shortcuts.dart';
 
 import '../support/map_widget_harness.dart';
 
-Finder get _helpButton => find.byTooltip('Map help');
+Finder get _helpButton => find.byKey(const Key('map-picker-help'));
 
 Finder get _dialog => find.byType(AlertDialog);
 
@@ -24,6 +24,8 @@ String _dialogText(WidgetTester tester) => [
 ].join('\n');
 
 Future<void> _openHelp(WidgetTester tester) async {
+  await tester.tap(find.byKey(const Key('map-picker')));
+  await tester.pumpAndSettle();
   await tester.tap(_helpButton);
   await tester.pumpAndSettle();
   expect(_dialog, findsOneWidget);
@@ -85,7 +87,6 @@ void main() {
     final maps = harness.services.maps;
     expect(maps.scene, isNull, reason: 'artwork must be missing here');
     expect(maps.error, isNotNull);
-    expect(tester.widget<IconButton>(_helpButtonButton).onPressed, isNotNull);
     await _openHelp(tester);
     expect(_dialogText(tester), withArtwork);
   });
@@ -241,6 +242,3 @@ void main() {
     });
   });
 }
-
-Finder get _helpButtonButton =>
-    find.ancestor(of: _helpButton, matching: find.byType(IconButton)).first;

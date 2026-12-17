@@ -303,6 +303,12 @@ void main() {
     expect(_empty, findsOneWidget);
     expect(_objective('find-a'), findsOneWidget);
     expect(_objective('give-a'), findsNothing);
+    final objective = _objective('find-a');
+    expect(tester.getSize(objective).height, inInclusiveRange(30, 36));
+    final tick = find.byKey(const ValueKey('quest-tick-task-a-find-a'));
+    final count = find.descendant(of: objective, matching: find.text('0/3'));
+    expect(tester.getSize(tick), const Size.square(28));
+    expect(tester.getCenter(count).dy, closeTo(tester.getCenter(tick).dy, 4));
     expect(
       tester.getTopLeft(_empty).dy,
       lessThan(tester.getTopLeft(_objective('find-a')).dy),

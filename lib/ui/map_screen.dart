@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../application/app_services.dart';
+import '../application/quest_list_session.dart';
 import '../maps/marker_presentation.dart';
 import 'ember/theme_access.dart';
 import 'map_workspace.dart';
@@ -24,6 +25,8 @@ class MapScreen extends StatelessWidget {
     this.canvasFocus,
     this.hasViewFocus,
     this.workspaceKey,
+    this.questList,
+    this.onBrowserSelection,
   });
 
   /// The services whose map and settings the screen shows.
@@ -53,6 +56,12 @@ class MapScreen extends StatelessWidget {
   /// References the mounted canvas for frame commands.
   final GlobalKey<MapWorkspaceState>? workspaceKey;
 
+  /// Supplies next-raid totals to the map picker.
+  final QuestListSession? questList;
+
+  /// Restores canvas focus after a successful marker browser selection.
+  final VoidCallback? onBrowserSelection;
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -74,6 +83,8 @@ class MapScreen extends StatelessWidget {
             onMarkerWithoutBubble: onMarkerWithoutBubble,
             canvasFocus: canvasFocus,
             hasViewFocus: hasViewFocus,
+            questList: questList,
+            onBrowserSelection: onBrowserSelection,
           ),
         ),
       ),

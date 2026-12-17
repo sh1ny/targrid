@@ -233,6 +233,15 @@ String checkedTimeLabel(DateTime time, {required DateTime now}) {
   return year == now.toLocal().year ? label : '$label ($year)';
 }
 
+/// Formats a short age without reporting negative elapsed time.
+String settingsAge(DateTime time, DateTime now) {
+  final age = now.difference(time);
+  if (age.inDays >= 1) return '${age.inDays} d';
+  if (age.inHours >= 1) return '${age.inHours} h';
+  if (age.inMinutes >= 1) return '${age.inMinutes} min';
+  return 'just now';
+}
+
 /// The player-facing name of a game [mode].
 String modeLabel(Object mode) => switch (mode.toString().split('.').last) {
   'pvp' => 'PvP',

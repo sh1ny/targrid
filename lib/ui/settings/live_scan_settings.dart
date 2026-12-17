@@ -37,9 +37,11 @@ class LiveScanSettings extends StatelessWidget {
     final ember = context.ember;
     final line = EmberType.label.copyWith(color: ember.inkTertiary);
     final errorLine = EmberType.label.copyWith(color: ember.errInk);
-    Widget note(String text, Key key, {bool error = false}) => Padding(
-      padding: const EdgeInsets.only(bottom: EmberSpace.sm),
-      child: Text(text, key: key, style: error ? errorLine : line),
+    Widget note(String text, Key key, {bool error = false}) =>
+        Text(text, key: key, style: error ? errorLine : line);
+    Widget sectionNote(Widget note) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: EmberSpace.xs),
+      child: note,
     );
     return ListenableBuilder(
       listenable: Listenable.merge([
@@ -68,10 +70,12 @@ class LiveScanSettings extends StatelessWidget {
               explanation: 'Read the item under the cursor while you play.',
               value: scanner.switchOn,
               onChanged: (on) => unawaited(scanner.setLiveScan(on)),
-            ),
-            note(
-              LiveScanLines.statusText(status),
-              const Key('live-scan-status'),
+              below: [
+                note(
+                  LiveScanLines.statusText(status),
+                  const Key('live-scan-status'),
+                ),
+              ],
             ),
             SettingsRow(
               name: 'Scan key',
@@ -95,13 +99,19 @@ class LiveScanSettings extends StatelessWidget {
                       : null,
                 ),
               ),
+              below: [
+                note(
+                  LiveScanLines.hotkeyText(scanner),
+                  const Key('scan-hotkey-status'),
+                ),
+                if (scanner.hotkeyError case final hotkeyError?)
+                  note(
+                    hotkeyError,
+                    const Key('scan-hotkey-error'),
+                    error: true,
+                  ),
+              ],
             ),
-            note(
-              LiveScanLines.hotkeyText(scanner),
-              const Key('scan-hotkey-status'),
-            ),
-            if (scanner.hotkeyError case final hotkeyError?)
-              note(hotkeyError, const Key('scan-hotkey-error'), error: true),
             SettingsRow.toggle(
               key: const Key('record-frames-switch'),
               name: 'Record scan frames',
@@ -115,22 +125,28 @@ class LiveScanSettings extends StatelessWidget {
                   status.state == LiveScanState.ready &&
                   recording.state != ScanRecordingState.stopping,
               onChanged: (on) => unawaited(scanner.setRecording(on)),
+              below: [
+                if (recordingText != null)
+                  note(
+                    recordingText,
+                    const Key('record-frames-status'),
+                    error: recordingFailed,
+                  ),
+              ],
             ),
-            if (recordingText != null)
-              note(
-                recordingText,
-                const Key('record-frames-status'),
-                error: recordingFailed,
-              ),
             if (status.stopWarning case final warning?)
-              note(warning, const Key('live-scan-warning')),
+              sectionNote(note(warning, const Key('live-scan-warning'))),
             if (scanner.error case final error?)
-              note(error, const Key('live-scan-error'), error: true),
+              sectionNote(
+                note(error, const Key('live-scan-error'), error: true),
+              ),
             if (timingLog.status.value case ScanTimingUnavailable(:final error))
-              note(
-                'Timing log unavailable: $error',
-                const Key('live-scan-log-status'),
-                error: true,
+              sectionNote(
+                note(
+                  'Timing log unavailable: $error',
+                  const Key('live-scan-log-status'),
+                  error: true,
+                ),
               ),
           ],
         );

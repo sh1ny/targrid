@@ -60,7 +60,7 @@ The app SHALL make a credential-free HTTPS GET to GitHub's Latest release endpoi
 
 ### Requirement: What's New separates installed notes from an available release
 
-What's New SHALL show only the bundled notes for the installed release, without a network request. A newer stable version known while checks are on SHALL appear as "Version X is available" with an Open release page action. Only activating that action SHALL open the default browser, at the exact GitHub release page for that verified tag. Targrid SHALL NOT fetch or run release assets.
+What's New SHALL name the installed release in its title and format only its bundled notes without a network request. A newer stable version known while checks are on SHALL appear as "Version X is available" with Open release page. Only explicit actions open the browser: the verified tag's GitHub page or the fixed Targrid releases index. The runner SHALL NOT accept a URL as input. Targrid SHALL NOT fetch or run release assets.
 
 #### Scenario: Offline installed notes
 - **WHEN** the player opens What's New while offline or with update checks off
@@ -76,7 +76,11 @@ What's New SHALL show only the bundled notes for the installed release, without 
 
 #### Scenario: Missing installed notes or browser launch failure
 - **WHEN** the installed notes cannot be read or the default browser refuses the requested launch
-- **THEN** the dialog stays usable and gives a plain explanation in place of the unavailable notes or next to the release-page action, respectively, without a network fallback or automatic retry
+- **THEN** the dialog stays usable and explains the error in place of the unavailable notes or next to the attempted navigation action, respectively, without a network fallback or automatic retry
+
+#### Scenario: Formatted notes and the release index
+- **WHEN** installed notes with changelog headings, bullets, bold text, code spans and links are shown
+- **THEN** the dialog formats the headings, bullets, bold text and code spans, shows each link as its plain label with no action, keeps Close, and opens `https://github.com/sh1ny/targrid/releases` only if the player activates All release notes
 
 ### Requirement: Unread notes belong to an installed release
 

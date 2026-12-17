@@ -57,7 +57,6 @@ Map<String, List<PreparedMarker>> _popupMarkers(
 final _upperFloor = find.byKey(const Key('map-floor-upper'));
 
 Finder get _viewport => find.byKey(const Key('native-map-viewport'));
-Finder get _markerBrowser => find.byTooltip('Browse markers');
 
 Offset _project(WidgetTester tester, MapWidgetHarness h, ScenePoint point) {
   final projected = h.services.maps.transform.sceneToViewport(point);
@@ -95,7 +94,9 @@ Future<void> _select(
 }
 
 Future<void> _openMarkerBrowser(WidgetTester tester) async {
-  await tester.tap(_markerBrowser);
+  tester
+      .state<MapWorkspaceState>(find.byType(MapWorkspace))
+      .runCommand(MapCanvasCommand.browse);
   await tester.pumpAndSettle();
 }
 
@@ -915,14 +916,14 @@ void main() {
     final anchorBefore =
         h.services.maps.selectedMarkerProjection!.viewportPoint;
     final drag = await tester.startGesture(
-      viewport.bottomRight - const Offset(30, 30),
+      viewport.bottomRight - const Offset(80, 30),
       kind: PointerDeviceKind.mouse,
       buttons: kPrimaryMouseButton,
     );
     expect(
       tester
           .getRect(find.byKey(const ValueKey('marker-popup')))
-          .contains(viewport.bottomRight - const Offset(30, 30)),
+          .contains(viewport.bottomRight - const Offset(80, 30)),
       isFalse,
     );
     await drag.moveBy(const Offset(-20, 10));
@@ -934,7 +935,7 @@ void main() {
     expect(afterDrag.x, isNot(anchorBefore.x));
     expect(afterDrag.y, isNot(anchorBefore.y));
     final scale = h.services.maps.transform.scale;
-    final wheelPoint = viewport.bottomRight - const Offset(25, 25);
+    final wheelPoint = viewport.bottomRight - const Offset(80, 25);
     expect(
       tester
           .getRect(find.byKey(const ValueKey('marker-popup')))
@@ -992,7 +993,9 @@ void main() {
     expect(after.scale, before.scale);
     expect(after.translationX, before.translationX);
     expect(after.translationY, before.translationY);
-    await tester.tap(find.byTooltip('Map help'));
+    await tester.tap(find.byKey(const Key('map-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('map-picker-help')));
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();

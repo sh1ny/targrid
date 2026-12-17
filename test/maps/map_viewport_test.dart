@@ -20,8 +20,9 @@ final _closePopup = find.byTooltip('Close marker details');
 
 Finder get _viewport => find.byKey(const Key('native-map-viewport'));
 
-// Match the button by its icon, independent of a count that changes on filtering.
-Finder get _markerBrowser => find.byTooltip('Browse markers');
+void _openMarkerBrowser(WidgetTester tester) => tester
+    .state<MapWorkspaceState>(find.byType(MapWorkspace))
+    .runCommand(MapCanvasCommand.browse);
 
 Offset _project(WidgetTester tester, MapWidgetHarness h, ScenePoint point) {
   final projected = h.services.maps.transform.sceneToViewport(point);
@@ -125,7 +126,7 @@ void main() {
         );
         await settleMapFixture(tester, h);
         expect(find.text('Ground hazard'), findsOneWidget);
-        await tester.tap(_markerBrowser);
+        _openMarkerBrowser(tester);
         await tester.pumpAndSettle();
         expect(
           find.widgetWithText(MarkerBrowserRow, 'Ground hazard'),
@@ -234,7 +235,7 @@ void main() {
     'an old marker browser cannot select the same marker id after map replacement',
     (tester) async {
       final h = await pumpMapFixture(tester);
-      await tester.tap(_markerBrowser);
+      _openMarkerBrowser(tester);
       await tester.pumpAndSettle();
       final generation = h.services.maps.contentGeneration;
       await tester.runAsync(() => h.services.settings.setMap('thelab'));
@@ -273,7 +274,7 @@ void main() {
             },
           ],
         );
-        await tester.tap(_markerBrowser);
+        _openMarkerBrowser(tester);
         await tester.pumpAndSettle();
         final row = tester.widget<MarkerBrowserRow>(
           find.widgetWithText(MarkerBrowserRow, 'Jacket'),
@@ -340,7 +341,7 @@ void main() {
         }
         await settleMapFixture(tester, h);
         if (selection == 'browser') {
-          await tester.tap(_markerBrowser);
+          _openMarkerBrowser(tester);
           await tester.pumpAndSettle();
           await tester.tap(
             find.widgetWithText(MarkerBrowserRow, sourcePin.label),
@@ -416,7 +417,7 @@ void main() {
               (target) => target.properties.label == 'Other map pin, saved pin',
             );
         expect(otherTarget.properties.selected, isFalse);
-        await tester.tap(_markerBrowser);
+        _openMarkerBrowser(tester);
         await tester.pumpAndSettle();
         await tester.tap(find.widgetWithText(MarkerBrowserRow, otherPin.label));
         await settleMapFixture(tester, h);
@@ -514,9 +515,9 @@ void main() {
       expect(h.services.maps.visibleMarkers(), isEmpty);
       expect(
         tester
-            .widget<IconButton>(find.widgetWithIcon(IconButton, Icons.list))
-            .onPressed,
-        isNotNull,
+            .state<MapWorkspaceState>(find.byType(MapWorkspace))
+            .canRun(MapCanvasCommand.browse),
+        isTrue,
       );
       expect(
         await tester.runAsync(
@@ -528,11 +529,11 @@ void main() {
       expect(h.services.settings.pins.single.id, pin.id);
       expect(
         tester
-            .widget<IconButton>(find.widgetWithIcon(IconButton, Icons.list))
-            .onPressed,
-        isNull,
+            .state<MapWorkspaceState>(find.byType(MapWorkspace))
+            .canRun(MapCanvasCommand.browse),
+        isFalse,
       );
-      await tester.tap(_markerBrowser);
+      _openMarkerBrowser(tester);
       await tester.pumpAndSettle();
       expect(find.text('Visible map markers and pins'), findsNothing);
       expect(
@@ -544,11 +545,11 @@ void main() {
       await settleMapFixture(tester, h);
       expect(
         tester
-            .widget<IconButton>(find.widgetWithIcon(IconButton, Icons.list))
-            .onPressed,
-        isNotNull,
+            .state<MapWorkspaceState>(find.byType(MapWorkspace))
+            .canRun(MapCanvasCommand.browse),
+        isTrue,
       );
-      await tester.tap(_markerBrowser);
+      _openMarkerBrowser(tester);
       await tester.pumpAndSettle();
       expect(
         find.widgetWithText(MarkerBrowserRow, 'Browser pin'),
@@ -807,7 +808,7 @@ void main() {
             isEmpty,
           );
           expect(tester.takeException(), isNull);
-          await tester.tap(_markerBrowser);
+          _openMarkerBrowser(tester);
           await tester.pumpAndSettle();
           await tester.tap(
             find.widgetWithText(MarkerBrowserRow, 'Extreme saved pin'),
@@ -1067,7 +1068,7 @@ void main() {
         await tester.tapAt(_project(tester, h, ScenePoint(64, 64)));
         await settleMapFixture(tester, h);
         expect(find.text('Ground hazard'), findsNothing);
-        await tester.tap(_markerBrowser);
+        _openMarkerBrowser(tester);
         await tester.pumpAndSettle();
         expect(
           find.widgetWithText(MarkerBrowserRow, 'Ground exit'),

@@ -357,7 +357,13 @@ void main() {
         String text,
         bool Function() saved,
       ) async {
-        final field = find.widgetWithText(TextField, label);
+        final kind = label == 'Game log folder' ? 'logs' : 'screenshots';
+        final toggle = find.byKey(ValueKey('type-folder-$kind'));
+        await tester.ensureVisible(toggle);
+        await tester.pumpAndSettle();
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+        final field = find.byKey(ValueKey('commit-field-$label'));
         await tester.ensureVisible(field);
         await tester.pumpAndSettle();
         await tester.enterText(field, text);
@@ -424,9 +430,12 @@ void main() {
             !h.services.catalog.loading,
       );
       expect(h.services.catalog.mode, GameMode.pve);
+      final refresh = find.widgetWithText(OutlinedButton, 'Refresh item data');
+      await tester.ensureVisible(refresh);
+      await tester.pumpAndSettle();
       await tapM1Async(
         tester,
-        find.widgetWithText(OutlinedButton, 'Refresh item data'),
+        refresh,
         () =>
             h.services.catalog.snapshot?.mode == GameMode.pve &&
             !h.services.catalog.loading,

@@ -179,13 +179,18 @@ void main() {
           h.services.maps.selectedMapId ??
           h.services.settings.settings.selectedMap;
       Finder textIn(Finder parent) =>
-          find.descendant(of: parent, matching: find.byType(Text));
+          find.descendant(of: parent, matching: find.text(mapLabel(current)));
       expect(renderedTextStyle(tester, textIn(picker)).fontFamily, 'Geist');
       await tester.tap(picker);
       await tester.pumpAndSettle();
       final selected = find.byKey(Key('map-picker-item-$current'));
       expect(
-        find.descendant(of: selected, matching: find.byIcon(Icons.check)),
+        find.descendant(
+          of: selected,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is EmberIcon && widget.glyph == EmberGlyph.check,
+          ),
+        ),
         findsOneWidget,
       );
       expect(renderedTextStyle(tester, textIn(selected)).fontFamily, 'Geist');

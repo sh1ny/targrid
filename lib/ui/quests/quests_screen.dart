@@ -857,7 +857,7 @@ class QuestsScreenState extends State<QuestsScreen> {
           '${_questCount(unknown)} with unknown Kappa status not shown.';
       if (view.localIds.isEmpty) {
         return EmberEmptyState(
-          icon: Icons.account_tree_outlined,
+          glyph: EmberGlyph.tree,
           title: switch (scope) {
             QuestTreeScope.wholeTrader =>
               'No quests from $name in ${modeLabel(q.mode)}',

@@ -2,6 +2,23 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../ember/ember_tokens.dart';
+import '../ember/theme_access.dart';
+
+/// Submits the draft before starting another action on the same setting.
+final class CommitFieldSubmission {
+  _CommitFieldState? _field;
+
+  /// Waits for the newest submitted draft and reports whether it saved.
+  Future<bool> submit() async {
+    final field = _field;
+    if (field == null) return true;
+    final operation = field._takePending()?.call() ?? field._inFlight;
+    await operation;
+    return field.mounted && field.error == null && !field._editing;
+  }
+}
+
 /// Lets a parent ask every [CommitField] under a [SettingsFlushScope] to
 /// commit its pending text.
 ///
@@ -67,9 +84,11 @@ class CommitField extends StatefulWidget {
     required this.onCommit,
     this.helper,
     this.enabled = true,
+    this.submission,
+    this.labelAbove = false,
   });
 
-  /// The floating label of the field.
+  /// The accessible label of the field.
   final String label;
 
   /// Help text under the field while there is no error.
@@ -80,6 +99,12 @@ class CommitField extends StatefulWidget {
 
   /// Whether the field takes input and commits.
   final bool enabled;
+
+  /// Optional handle for an action that must wait for the current edit.
+  final CommitFieldSubmission? submission;
+
+  /// Whether to place the label above the input instead of on its border.
+  final bool labelAbove;
 
   /// Saves the typed text and completes with an error message, or `null`.
   final Future<String?> Function(String text) onCommit;
@@ -107,6 +132,7 @@ class _CommitFieldState extends State<CommitField> {
   void initState() {
     super.initState();
     focus.addListener(_onFocus);
+    widget.submission?._field = this;
   }
 
   @override
@@ -121,6 +147,10 @@ class _CommitFieldState extends State<CommitField> {
   @override
   void didUpdateWidget(CommitField old) {
     super.didUpdateWidget(old);
+    if (old.submission != widget.submission) {
+      old.submission?._field = null;
+      widget.submission?._field = this;
+    }
     if (widget.value != old.value && _saving == null && !_editing) {
       controller.text = widget.value;
     }
@@ -129,6 +159,7 @@ class _CommitFieldState extends State<CommitField> {
   @override
   void dispose() {
     _scope?._fields.remove(this);
+    widget.submission?._field = null;
     focus.removeListener(_onFocus);
     focus.dispose();
     controller.dispose();
@@ -181,19 +212,36 @@ class _CommitFieldState extends State<CommitField> {
   }
 
   @override
-  Widget build(BuildContext context) => TextField(
-    controller: controller,
-    focusNode: focus,
-    enabled: widget.enabled,
-    onChanged: (_) {
-      _editing = true;
-      if (error != null) setState(() => error = null);
-    },
-    onSubmitted: (_) => unawaited(commit()),
-    decoration: InputDecoration(
-      labelText: widget.label,
-      helperText: widget.helper,
-      errorText: error,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final input = TextField(
+      key: ValueKey('commit-field-${widget.label}'),
+      controller: controller,
+      focusNode: focus,
+      enabled: widget.enabled,
+      onChanged: (_) {
+        _editing = true;
+        if (error != null) setState(() => error = null);
+      },
+      onSubmitted: (_) => unawaited(commit()),
+      decoration: InputDecoration(
+        labelText: widget.labelAbove ? null : widget.label,
+        helperText: widget.helper,
+        errorText: error,
+      ),
+    );
+    if (!widget.labelAbove) return input;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: EmberSpace.xs,
+      children: [
+        ExcludeSemantics(
+          child: Text(
+            widget.label,
+            style: EmberType.control.copyWith(color: context.ember.ink),
+          ),
+        ),
+        Semantics(label: widget.label, child: input),
+      ],
+    );
+  }
 }

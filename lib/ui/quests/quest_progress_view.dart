@@ -48,7 +48,7 @@ class QuestDataPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) => switch ((mode, loading)) {
     (GameMode.unknown, _) => const EmberEmptyState(
-      icon: Icons.sports_esports_outlined,
+      glyph: EmberGlyph.target,
       title: 'Choose a game mode',
       instruction: 'Use the mode control in the top bar.',
     ),
@@ -66,7 +66,7 @@ class QuestDataPlaceholder extends StatelessWidget {
       ),
     ),
     _ => EmberEmptyState(
-      icon: Icons.account_tree_outlined,
+      glyph: EmberGlyph.tree,
       title: 'No quest data for ${modeLabel(mode)} yet',
       instruction:
           'Refresh item data in Settings to get the quests for this mode.',
