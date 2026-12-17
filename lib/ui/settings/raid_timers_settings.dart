@@ -60,6 +60,7 @@ class RaidTimersSettings extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.symmetric(vertical: EmberSpace.sm),
         child: CommitField(
+          labelAbove: true,
           label: 'Run-through length (m:ss)',
           helper: 'From 1:00 to 30:00.',
           value: formatTimerSeconds(timers.runThroughSeconds),
@@ -76,6 +77,7 @@ class RaidTimersSettings extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.symmetric(vertical: EmberSpace.sm),
         child: CommitField(
+          labelAbove: true,
           // A draft belongs to this mode, even if its save has not landed.
           key: ValueKey(mode),
           label: 'Fence reputation',

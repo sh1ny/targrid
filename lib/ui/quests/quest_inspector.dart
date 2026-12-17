@@ -91,7 +91,7 @@ class QuestInspector extends StatelessWidget {
                 _ => [
                   EmberEmptyState(
                     panel: true,
-                    icon: Icons.account_tree_outlined,
+                    glyph: EmberGlyph.tree,
                     title: 'No quest selected',
                     instruction: forList
                         ? 'Choose a quest in List to see its details.'

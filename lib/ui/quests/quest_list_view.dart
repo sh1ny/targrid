@@ -348,7 +348,7 @@ class QuestListViewState extends State<QuestListView> {
     };
     return EmberEmptyState(
       panel: true,
-      icon: Icons.checklist_outlined,
+      glyph: EmberGlyph.quests,
       title: recovery == null ? emptyStatus : 'No quests match these filters',
       instruction: filters.isEmpty
           ? 'Choose a different status to see more quests.'
@@ -381,7 +381,7 @@ class QuestListViewState extends State<QuestListView> {
                 when status != QuestStatusGroup.locked =>
               const EmberEmptyState(
                 panel: true,
-                icon: Icons.checklist_outlined,
+                glyph: EmberGlyph.quests,
                 title: 'Checking quest progress',
                 instruction: 'Waiting for progress in this mode.',
               ),
@@ -389,7 +389,7 @@ class QuestListViewState extends State<QuestListView> {
                 when status != QuestStatusGroup.locked =>
               const EmberEmptyState(
                 panel: true,
-                icon: Icons.checklist_outlined,
+                glyph: EmberGlyph.quests,
                 title: 'Quest progress is unknown',
                 instruction: 'Choose Locked to see quests without confirmed availability.',
               ),

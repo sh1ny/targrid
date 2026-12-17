@@ -1,4 +1,5 @@
 import 'package:targrid/ui/ember/ember_compact_controls.dart';
+import 'package:targrid/ui/settings/settings_row.dart';
 
 import 'dart:async';
 
@@ -94,13 +95,24 @@ String _status(WidgetTester tester) =>
 String _recordStatus(WidgetTester tester) =>
     tester.widget<Text>(find.byKey(_recordStatusKey)).data!;
 
+Finder _toggle(Key key) => find.descendant(
+  of: find.byKey(key),
+  matching: find.byType(EmberToggleSwitch),
+);
+
+void _expectStatusAboveSeparator(WidgetTester tester, Finder row, Key status) {
+  final line = find.descendant(of: row, matching: find.byKey(status));
+  expect(line, findsOneWidget);
+  expect(tester.getBottomLeft(row).dy - tester.getBottomLeft(line).dy, 12);
+}
+
 void main() {
   testWidgets('switch on shows ready status', (tester) async {
     final rig = await _pump(tester);
     expect(_switchValue(tester), isFalse);
     expect(_status(tester), contains('off'));
 
-    await tester.tap(find.byKey(_switchKey));
+    await tester.tap(_toggle(_switchKey));
     await _until(
       tester,
       () => rig.coordinator.status.state == LiveScanState.ready,
@@ -108,6 +120,7 @@ void main() {
 
     expect(_switchValue(tester), isTrue);
     expect(_status(tester), 'Live scan is ready');
+    _expectStatusAboveSeparator(tester, find.byKey(_switchKey), _statusKey);
     expect(tester.takeException(), isNull);
   });
 
@@ -117,7 +130,7 @@ void main() {
       VisionMissingFile('data/vision/inspection_marker.pgm'),
     );
 
-    await tester.tap(find.byKey(_switchKey));
+    await tester.tap(_toggle(_switchKey));
     await _until(
       tester,
       () => rig.coordinator.status.state == LiveScanState.unavailable,
@@ -145,7 +158,7 @@ void main() {
     final rig = await _pump(tester);
     await tester.runAsync(rig.failSaves);
 
-    await tester.tap(find.byKey(_switchKey));
+    await tester.tap(_toggle(_switchKey));
     await _until(tester, () => rig.coordinator.error != null);
 
     expect(_switchValue(tester), isFalse);
@@ -158,7 +171,7 @@ void main() {
     tester,
   ) async {
     final rig = await _pump(tester);
-    await tester.tap(find.byKey(_switchKey));
+    await tester.tap(_toggle(_switchKey));
     await _until(
       tester,
       () => rig.coordinator.status.state == LiveScanState.ready,
@@ -166,7 +179,7 @@ void main() {
     expect(_switchValue(tester), isTrue);
     await tester.runAsync(rig.failSaves);
 
-    await tester.tap(find.byKey(_switchKey));
+    await tester.tap(_toggle(_switchKey));
     await _until(tester, () => rig.coordinator.error != null);
     await tester.runAsync(() => rig.coordinator.settled);
     await tester.pump();
@@ -179,6 +192,10 @@ void main() {
   group('hotkey:', () {
     const statusKey = Key('scan-hotkey-status');
     const pickerKey = Key('scan-hotkey-picker');
+    final setting = find.ancestor(
+      of: find.byKey(pickerKey),
+      matching: find.byType(SettingsRow),
+    );
 
     String hotkeyStatus(WidgetTester tester) =>
         tester.widget<Text>(find.byKey(statusKey)).data!;
@@ -192,6 +209,7 @@ void main() {
 
       expect(hotkeyStatus(tester), contains('F9'));
       expect(hotkeyStatus(tester), contains('scans at the cursor'));
+      _expectStatusAboveSeparator(tester, setting, statusKey);
       expect(picker(tester).value, ScanHotkey.f9);
       expect(picker(tester).onChanged, isNotNull);
     });
@@ -227,6 +245,11 @@ void main() {
         find.textContaining('F10 could not be registered'),
         findsOneWidget,
       );
+      _expectStatusAboveSeparator(
+        tester,
+        setting,
+        const Key('scan-hotkey-error'),
+      );
       expect(find.textContaining('Win32 error 1409'), findsWidgets);
       expect(picker(tester).value, ScanHotkey.f9);
       expect(hotkeyStatus(tester), contains('F9'));
@@ -246,7 +269,7 @@ void main() {
       final gate = Completer<InspectionTemplatesResult>();
       final loader = rig.ports.markerLoader;
       rig.ports.markerGate = gate.future;
-      await tester.tap(find.byKey(_switchKey));
+      await tester.tap(_toggle(_switchKey));
       await _until(
         tester,
         () => rig.coordinator.status.state == LiveScanState.starting,
@@ -289,7 +312,7 @@ void main() {
     await tester.runAsync(rig.ready);
     await tester.pump();
 
-    await tester.tap(find.byKey(_recordKey));
+    await tester.tap(_toggle(_recordKey));
     await _until(
       tester,
       () => rig.recorder.status.value.state == ScanRecordingState.on,
@@ -308,6 +331,11 @@ void main() {
     final folder = rig.recorder.status.value.folder!;
     expect(_switchValueOf(tester, _recordKey), isTrue);
     final text = _recordStatus(tester);
+    _expectStatusAboveSeparator(
+      tester,
+      find.byKey(_recordKey),
+      _recordStatusKey,
+    );
     expect(text, contains('12 written'));
     expect(text, contains('1 dropped'));
     expect(text, contains(folder));
@@ -326,7 +354,7 @@ void main() {
     final gate = Completer<InspectionTemplatesResult>();
     final loader = rig.ports.markerLoader;
     rig.ports.markerGate = gate.future;
-    await tester.tap(find.byKey(_switchKey));
+    await tester.tap(_toggle(_switchKey));
     await _until(
       tester,
       () => rig.coordinator.status.state == LiveScanState.starting,
@@ -344,7 +372,7 @@ void main() {
     expect(_rowTap(tester, _recordKey), isNotNull);
 
     // Unavailable.
-    await tester.tap(find.byKey(_switchKey));
+    await tester.tap(_toggle(_switchKey));
     await _until(
       tester,
       () => rig.coordinator.status.state == LiveScanState.off,
@@ -353,7 +381,7 @@ void main() {
     rig.ports.markerOverride = const InspectionTemplatesUnavailable(
       VisionMissingFile('data/vision/inspection_marker.pgm'),
     );
-    await tester.tap(find.byKey(_switchKey));
+    await tester.tap(_toggle(_switchKey));
     await _until(
       tester,
       () => rig.coordinator.status.state == LiveScanState.unavailable,
@@ -370,7 +398,7 @@ void main() {
     await tester.pump();
     final gate = rig.writerGate = Completer<void>();
 
-    await tester.tap(find.byKey(_recordKey));
+    await tester.tap(_toggle(_recordKey));
     await _until(
       tester,
       () => rig.recorder.status.value.state == ScanRecordingState.starting,
@@ -378,7 +406,7 @@ void main() {
     expect(_switchValueOf(tester, _recordKey), isTrue);
     expect(_rowTap(tester, _recordKey), isNotNull);
 
-    await tester.tap(find.byKey(_recordKey));
+    await tester.tap(_toggle(_recordKey));
     await tester.pump();
 
     expect(rig.recorder.status.value.state, ScanRecordingState.off);
@@ -395,7 +423,7 @@ void main() {
       final rig = await _pump(tester);
       await tester.runAsync(rig.ready);
       await tester.pump();
-      await tester.tap(find.byKey(_recordKey));
+      await tester.tap(_toggle(_recordKey));
       await _until(
         tester,
         () => rig.recorder.status.value.state == ScanRecordingState.on,

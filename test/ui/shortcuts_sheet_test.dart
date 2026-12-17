@@ -84,7 +84,9 @@ void main() {
 
       await tester.tap(_key('nav-settings'));
       await tester.pumpAndSettle();
-      final field = find.widgetWithText(TextField, 'Run-through length (m:ss)');
+      final field = find.byKey(
+        const ValueKey('commit-field-Run-through length (m:ss)'),
+      );
       await tester.ensureVisible(field);
       await tester.showKeyboard(field);
       final opener = FocusManager.instance.primaryFocus;
@@ -136,7 +138,7 @@ void main() {
     ('Map picker', _key('map-picker'), _key('map-picker-item-shoreline')),
     (
       'pin editor',
-      find.byTooltip('Pin at view center'),
+      _key('pins-add'),
       find.widgetWithText(AlertDialog, 'Add pin'),
     ),
   ]) {
@@ -144,6 +146,12 @@ void main() {
       tester,
     ) async {
       await pumpMapFixture(tester, size: const Size(960, 720));
+      if (name == 'pin editor') {
+        await tester.tap(_key('inspector-toggle'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Pins'));
+        await tester.pumpAndSettle();
+      }
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(layer, findsWidgets);
@@ -186,8 +194,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(cap('F24'), findsOneWidget);
       await _press(tester, LogicalKeyboardKey.escape);
-      final help = find.byTooltip('Map help');
-      await tester.tap(help);
+      await tester.tap(_key('map-picker'));
+      await tester.pumpAndSettle();
+      await tester.tap(_key('map-picker-help'));
       await tester.pumpAndSettle();
       expect(
         find.descendant(

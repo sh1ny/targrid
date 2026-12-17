@@ -37,4 +37,12 @@ enum EmberGlyph {
   chat,
   filter,
   trend,
+  download,
+  follow,
+  help,
+  keyb,
+  left,
+  pin,
+  refresh,
+  right,
 }

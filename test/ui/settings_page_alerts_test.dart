@@ -6,6 +6,7 @@ import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
 import 'package:targrid/ui/settings/commit_field.dart';
 import 'package:targrid/ui/settings/settings_page.dart';
+import 'package:targrid/ui/settings/settings_row.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -110,6 +111,22 @@ Iterable<String> _texts(WidgetTester tester, Finder within) => [
     ?text.data,
 ];
 
+Finder _settingOf(Finder child) =>
+    find.ancestor(of: child, matching: find.byType(SettingsRow));
+
+Rect _separatorBounds(WidgetTester tester, Finder setting) => tester.getRect(
+  find
+      .descendant(
+        of: setting,
+        matching: find.byWidgetPredicate((widget) {
+          final decoration = widget is DecoratedBox ? widget.decoration : null;
+          final border = decoration is BoxDecoration ? decoration.border : null;
+          return border is Border && border.bottom.style == BorderStyle.solid;
+        }),
+      )
+      .first,
+);
+
 void main() {
   testWidgets('voice list starts with Windows default', (tester) async {
     await _pumpAlerts(tester);
@@ -145,7 +162,32 @@ void main() {
         .map((item) => (item.child as Text).data);
     expect(items, ['Windows default']);
     expect(_key('alert-voice-unavailable'), findsOneWidget);
+    expect(
+      _separatorBounds(tester, _settingOf(dropdown)).bottom -
+          tester.getBottomLeft(_key('alert-voice-unavailable')).dy,
+      12,
+    );
     expect(find.textContaining('Voice list unavailable'), findsOneWidget);
+  });
+
+  testWidgets('an alert’s controls stay above its separator', (tester) async {
+    await _pumpAlerts(tester);
+    final choose = _key('alert-choose-matchFound');
+    final test = _key('alert-test-matchFound');
+    await _show(tester, choose);
+    final setting = _key('alert-row-matchFound');
+    final border = _separatorBounds(tester, setting);
+    expect(border.bottom - tester.getBottomLeft(choose).dy, 12);
+    expect(border.bottom - tester.getBottomLeft(test).dy, 12);
+    expect(
+      tester.getTopLeft(choose).dy -
+          tester
+              .getBottomLeft(
+                find.text('When you join the server of a found match.'),
+              )
+              .dy,
+      8,
+    );
   });
 
   testWidgets('choosing a voice saves it', (tester) async {
@@ -207,9 +249,12 @@ void main() {
 
   testWidgets('a switch saves the alert on or off', (tester) async {
     final rig = await _pumpAlerts(tester);
-    final row = _key('alert-row-airFilterOn');
-    await _show(tester, row);
-    await tester.tap(row);
+    final toggle = find.descendant(
+      of: _key('alert-row-airFilterOn'),
+      matching: find.text(AlertKind.airFilterOn.line),
+    );
+    await _show(tester, toggle);
+    await tester.tap(toggle);
     await pumpUntil(
       tester,
       () => rig.h.services.settings.alerts.itemFor(AlertKind.airFilterOn).on,
@@ -434,6 +479,11 @@ void main() {
     );
 
     expect(find.text('Not saved. Try again.'), findsOneWidget);
+    expect(
+      _separatorBounds(tester, _settingOf(_key('alert-volume'))).bottom -
+          tester.getBottomLeft(_key('alert-save-failure-volume')).dy,
+      12,
+    );
     expect(rig.h.services.settings.alerts.volume, 100);
   });
 }

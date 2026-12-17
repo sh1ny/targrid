@@ -6,6 +6,11 @@ import 'package:crypto/crypto.dart';
 
 import '../domain/map_session.dart';
 
+final _screenshotExtension = RegExp(r'\.(png|jpe?g)$', caseSensitive: false);
+
+/// Whether the file name uses an extension handled by screenshot intake.
+bool hasScreenshotExtension(String path) => _screenshotExtension.hasMatch(path);
+
 class SavedScreenshot {
   const SavedScreenshot({
     required this.path,
@@ -230,7 +235,6 @@ class ScreenshotDirectoryWatcher {
     message: 'Screenshot input is inaccessible: $error',
   );
 
-  static final _extension = RegExp(r'\.(png|jpe?g)$', caseSensitive: false);
   static const _watching = (
     status: MapInputStatus.watching,
     failure: null,
@@ -262,7 +266,7 @@ class ScreenshotDirectoryWatcher {
         );
       }
       await for (final entity in directory.list(followLinks: false)) {
-        if (entity is! File || !_extension.hasMatch(entity.path)) continue;
+        if (entity is! File || !hasScreenshotExtension(entity.path)) continue;
         final FileStat stat;
         try {
           stat = await entity.stat();

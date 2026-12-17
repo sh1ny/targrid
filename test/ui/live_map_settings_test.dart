@@ -43,8 +43,7 @@ void main() {
       );
       await tester.ensureVisible(refreshing);
       expect(tester.widget<OutlinedButton>(refreshing).onPressed, isNull);
-      // The mode and the source are Diagnostics detail, not part of the row.
-      expect(_textContaining('bundled'), findsNothing);
+      expect(find.text('Bundled'), findsOneWidget);
       expect(find.text('Selected mode: PvE'), findsNothing);
       final backButton = find.widgetWithText(TextButton, 'Back to Map');
       expect(tester.widget<TextButton>(backButton).onPressed, isNotNull);
@@ -132,12 +131,6 @@ void main() {
     expect(find.text('Map data source: cached'), findsOneWidget);
   });
 }
-
-Finder _textContaining(String value) => find.byWidgetPredicate(
-  (widget) =>
-      widget is Text &&
-      widget.data?.toLowerCase().contains(value.toLowerCase()) == true,
-);
 
 /// Shows the Settings page alone, scrolled to Item and map data.
 Future<void> _pumpSettings(

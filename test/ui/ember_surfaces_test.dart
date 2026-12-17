@@ -5,6 +5,7 @@ import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/local_stats.dart';
 import 'package:targrid/domain/raid_lifecycle.dart';
 import 'package:targrid/domain/settings.dart';
+import 'package:targrid/ui/ember/ember_icon.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
 import 'package:targrid/ui/ember/ember_tokens.dart';
 import 'package:targrid/ui/map_inspector.dart';
@@ -33,7 +34,7 @@ Future<void> _pumpPanels(WidgetTester tester, Brightness brightness) =>
               ),
               CollapsibleGridPanel(
                 title: 'Folding panel',
-                icon: Icons.map_outlined,
+                glyph: EmberGlyph.map,
                 expanded: true,
                 onExpandedChanged: (_) {},
                 child: const Text('folded body'),
@@ -121,13 +122,22 @@ void main() {
           );
           expect(padding.padding, const EdgeInsets.all(18));
 
-          final icon = tester.widget<Icon>(
-            find
-                .descendant(of: find.byType(panel), matching: find.byType(Icon))
-                .first,
+          final headingIcon = find.descendant(
+            of: find.byType(panel),
+            matching: panel == GridPanel
+                ? find.byIcon(Icons.search)
+                : find.byWidgetPredicate(
+                    (widget) =>
+                        widget is EmberIcon && widget.glyph == EmberGlyph.map,
+                  ),
           );
-          expect(icon.size, EmberSize.icon);
-          expect(icon.color, ember.inkSecondary);
+          final (size, color) = switch (tester.widget(headingIcon)) {
+            Icon(:final size, :final color) => (size, color),
+            EmberIcon(:final size, :final color) => (size, color),
+            _ => throw StateError('Expected a panel heading icon'),
+          };
+          expect(size, EmberSize.icon);
+          expect(color, ember.inkSecondary);
 
           final style = tester.widget<Text>(find.text(title)).style!;
           expect(style.fontFamily, EmberType.uiHeading.fontFamily);
@@ -363,7 +373,8 @@ void main() {
       tester.platformDispatcher.platformBrightnessTestValue = brightness;
       addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Browse markers'));
+      await openMapInspectorTab(tester, MapInspectorTab.markers);
+      await tester.tap(find.text('Browse markers'));
       await tester.pumpAndSettle();
 
       final ember = blackgridTheme(brightness).extension<EmberColors>()!;

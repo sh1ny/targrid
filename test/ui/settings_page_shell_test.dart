@@ -568,7 +568,9 @@ void main() {
     final h = await pumpM1(tester);
     final before = h.services.settings.raidTimers.runThroughSeconds;
     await _open(tester);
-    final field = find.widgetWithText(TextField, 'Run-through length (m:ss)');
+    final field = find.byKey(
+      const ValueKey('commit-field-Run-through length (m:ss)'),
+    );
     await tester.ensureVisible(field);
     await tester.pumpAndSettle();
     await tester.enterText(field, '0:30');
@@ -613,6 +615,11 @@ void main() {
   testWidgets('settings-page: Escape with a valid edit', (tester) async {
     final h = await pumpM1(tester);
     await _open(tester);
+    final toggle = find.byKey(const Key('type-folder-screenshots'));
+    await tester.ensureVisible(toggle);
+    await tester.pumpAndSettle();
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
     final field = find.widgetWithText(TextField, 'Screenshot folder');
     await tester.ensureVisible(field);
     await tester.pumpAndSettle();

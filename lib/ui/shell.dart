@@ -86,7 +86,6 @@ class _BlackgridShellState extends State<BlackgridShell>
   final _mapWorkspace = GlobalKey<MapWorkspaceState>();
   final _questView = ValueNotifier(QuestView.list);
   late final _questList = QuestListSession(quests: widget.services.questTree);
-  bool _watchingQuestMaps = false;
   (String?, bool)? _questMapInventory;
 
   void _selectQuestView(QuestView view) {
@@ -215,6 +214,8 @@ class _BlackgridShellState extends State<BlackgridShell>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.services.maps.addListener(_syncQuestMaps);
+    _syncQuestMaps();
     if (widget.services.artwork != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_offerMapArtwork());
@@ -291,7 +292,7 @@ class _BlackgridShellState extends State<BlackgridShell>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    if (_watchingQuestMaps) widget.services.maps.removeListener(_syncQuestMaps);
+    widget.services.maps.removeListener(_syncQuestMaps);
     _questList.dispose();
     _questView.dispose();
     _markerSearchFocus.dispose();
@@ -547,11 +548,6 @@ class _BlackgridShellState extends State<BlackgridShell>
   }
 
   void _selectArea(_Workspace area, {FocusNode? opener}) {
-    if (area == _Workspace.quests && !_watchingQuestMaps) {
-      _watchingQuestMaps = true;
-      widget.services.maps.addListener(_syncQuestMaps);
-      _syncQuestMaps();
-    }
     if (_settings != null) {
       _closeSettings(area: area);
     } else if (area != _area) {

@@ -301,6 +301,33 @@ void main() {
     expect(session.state.sessionEpoch, greaterThan(epoch));
   });
 
+  test(
+    'a saved replacement resolves before the previous first scan returns',
+    () async {
+      await log('woods');
+      final gate = (entered: Completer<void>(), release: Completer<void>());
+      applicationSnapshot = gate;
+      final initializing = session.initialize();
+      try {
+        await gate.entered.future;
+        final previous = session.logFolder;
+        final replacement = await Directory.fromUri(
+          root.uri.resolve('replacement/'),
+        ).create();
+        expect(
+          await settings.setMapInputs(gameLogDirectory: replacement.path),
+          isTrue,
+        );
+        expect(session.logFolder.path, replacement.path);
+        expect(session.logFolder.revision, greaterThan(previous.revision));
+        expect(gate.release.isCompleted, isFalse);
+      } finally {
+        gate.release.complete();
+        await initializing;
+      }
+    },
+  );
+
   test('empty input settings bind auto-detected game folders', () async {
     await session.close();
     final install = await Directory('${root.path}${Platform.pathSeparator}EFT')

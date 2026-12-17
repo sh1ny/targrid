@@ -433,6 +433,16 @@ void main() {
         find.descendant(of: quest, matching: find.text('Map task')),
         findsOneWidget,
       );
+      Finder inQuest(Finder child) =>
+          find.descendant(of: quest, matching: child);
+      final trader = tester
+          .widget<TraderBadge>(inQuest(find.byType(TraderBadge)))
+          .name;
+      final title = tester.getRect(inQuest(find.text('Map task')));
+      final traderLabel = tester.getRect(inQuest(find.text(trader)));
+      final map = tester.getRect(inQuest(find.text('Map coast')));
+      expect(traderLabel.left - title.right, 8);
+      expect(tester.getRect(quest).right - map.right, 10);
       expect(
         find.descendant(
           of: _item('item-a'),

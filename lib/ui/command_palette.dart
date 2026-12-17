@@ -9,6 +9,7 @@ import '../application/command_palette_results.dart';
 import '../application/command_palette_sources.dart';
 import '../application/picture_cache.dart';
 import '../domain/compact_item_quote.dart';
+import 'ember/ember_icon.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/key_cap.dart';
 import 'ember/theme_access.dart';
@@ -315,7 +316,7 @@ class _CommandPaletteState extends State<CommandPalette> {
     ),
     child: Row(
       children: [
-        Icon(Icons.search, size: 16, color: context.ember.inkTertiary),
+        EmberIcon(EmberGlyph.search, color: context.ember.inkTertiary),
         const SizedBox(width: 8),
         Expanded(
           child: TextField(
@@ -324,9 +325,15 @@ class _CommandPaletteState extends State<CommandPalette> {
             focusNode: _input,
             controller: _text,
             style: EmberType.body.copyWith(color: context.ember.ink),
+            cursorColor: context.ember.focus,
+            cursorWidth: 1.5,
             decoration: const InputDecoration(
               hintText: 'Search items, quests, maps, commands…',
-              contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              filled: false,
+              contentPadding: EdgeInsets.symmetric(vertical: 6),
               isDense: true,
             ),
             onChanged: _queryChanged,
@@ -420,6 +427,9 @@ class _CommandPaletteState extends State<CommandPalette> {
         ? null
         : CompactItemQuote.fromDecision(decision);
     final kind = EmberType.label.copyWith(color: ember.inkTertiary);
+    final secondary = match && group == PaletteGroup.quests
+        ? row.secondary ?? 'Other'
+        : row.secondary;
     return Semantics(
       key: ValueKey(
         'palette-row-${group.name}-${match ? row.id.value : row.id.role.name}',
@@ -445,22 +455,39 @@ class _CommandPaletteState extends State<CommandPalette> {
                         ? null
                         : services.pictures.peek(item.id, item.iconLink),
                   ),
-                Expanded(child: _label(row)),
-                if (row.secondary ??
-                        (match && row.id.group == PaletteGroup.quests
-                            ? 'Other'
-                            : null)
-                    case final text?)
-                  Flexible(
-                    child: Text(
-                      text,
-                      style: kind,
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
-                    ),
-                  ),
+                Expanded(
+                  child: secondary != null
+                      ? LayoutBuilder(
+                          builder: (context, constraints) {
+                            const gap = 8.0;
+                            final labelWidth = math.min(
+                              112.0,
+                              math.max(0.0, constraints.maxWidth - gap) / 2,
+                            );
+                            return Row(
+                              spacing: gap,
+                              children: [
+                                Flexible(child: _label(row)),
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: labelWidth,
+                                  ),
+                                  child: Text(
+                                    secondary,
+                                    style: kind,
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 1,
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        )
+                      : _label(row),
+                ),
                 if (row.detail case final detail?)
-                  Flexible(
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 112),
                     child: Text(
                       detail,
                       style: kind,
@@ -524,11 +551,13 @@ class _CommandPaletteState extends State<CommandPalette> {
     final ember = context.ember;
     if (row.id.group == PaletteGroup.items &&
         row.id.role == PaletteRowRole.match) {
-      Widget generic() => Icon(
-        Icons.inventory_2_outlined,
-        key: genericItemIconKey,
-        size: 18,
-        color: ember.inkTertiary,
+      Widget generic() => Center(
+        child: EmberIcon(
+          EmberGlyph.box,
+          key: genericItemIconKey,
+          size: 18,
+          color: ember.inkTertiary,
+        ),
       );
       return Container(
         width: 30,
@@ -559,13 +588,13 @@ class _CommandPaletteState extends State<CommandPalette> {
           ? const SizedBox.square(dimension: 28)
           : TraderBadge(name: trader);
     }
-    final icon = row.id.role == PaletteRowRole.recover
-        ? Icons.error_outline
+    final glyph = row.id.role == PaletteRowRole.recover
+        ? EmberGlyph.error
         : switch (row.id.group) {
-            PaletteGroup.maps => Icons.map_outlined,
-            _ => Icons.chevron_right,
+            PaletteGroup.maps => EmberGlyph.map,
+            _ => EmberGlyph.right,
           };
-    return Icon(icon, size: 14, color: ember.inkTertiary);
+    return EmberIcon(glyph, size: 14, color: ember.inkTertiary);
   }
 
   Widget _footer() {
@@ -581,10 +610,22 @@ class _CommandPaletteState extends State<CommandPalette> {
         children: [
           Expanded(
             child: Wrap(
-              spacing: 12,
+              spacing: 14,
+              runSpacing: 4,
               children: [
-                for (final hint in ['↑ ↓ move', 'Enter open', 'Tab next group'])
-                  Text(hint, style: hintStyle),
+                for (final (key, hint) in [
+                  ('↑ ↓', 'move'),
+                  ('Enter', 'open'),
+                  ('Tab', 'next group'),
+                ])
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    spacing: 5,
+                    children: [
+                      KeyCap(key),
+                      Flexible(child: Text(hint, style: hintStyle)),
+                    ],
+                  ),
               ],
             ),
           ),

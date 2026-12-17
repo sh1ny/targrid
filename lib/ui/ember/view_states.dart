@@ -8,14 +8,19 @@ import 'theme_access.dart';
 class EmberEmptyState extends StatelessWidget {
   const EmberEmptyState({
     super.key,
-    required this.icon,
+    this.icon,
+    this.glyph,
     required this.title,
     required this.instruction,
     this.panel = false,
     this.action,
-  });
+  }) : assert((icon == null) != (glyph == null));
 
-  final IconData icon;
+  /// The Material icon, when the caller does not supply a line glyph.
+  final IconData? icon;
+
+  /// The Targrid line glyph, when the caller does not supply a Material icon.
+  final EmberGlyph? glyph;
   final String title;
   final String instruction;
 
@@ -49,11 +54,20 @@ class EmberEmptyState extends StatelessWidget {
                     shape: BoxShape.circle,
                     color: colors.raised,
                   ),
-                  child: Icon(
-                    icon,
-                    size: EmberSize.icon,
-                    color: colors.inkSecondary,
-                  ),
+                  child: switch (glyph) {
+                    final glyph? => Center(
+                      child: EmberIcon(
+                        glyph,
+                        size: EmberSize.icon,
+                        color: colors.inkSecondary,
+                      ),
+                    ),
+                    null => Icon(
+                      icon,
+                      size: EmberSize.icon,
+                      color: colors.inkSecondary,
+                    ),
+                  },
                 ),
               Text(
                 title,

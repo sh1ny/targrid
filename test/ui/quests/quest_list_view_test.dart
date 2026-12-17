@@ -16,6 +16,7 @@ import 'package:targrid/domain/local_progress_store.dart';
 import 'package:targrid/maps/prepared_map.dart';
 import 'package:targrid/maps/quest_map_lookup.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
+import 'package:targrid/ui/ember/ember_icon.dart';
 import 'package:targrid/ui/ember/view_states.dart';
 import 'package:targrid/ui/quests/quest_list_view.dart';
 import 'package:targrid/ui/trader_badge.dart';
@@ -410,6 +411,18 @@ void main() {
     await tester.tap(_key('quest-list-status-locked'));
     await tester.pumpAndSettle();
     expect(find.text('No quests match these filters'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.widgetWithText(
+          EmberEmptyState,
+          'No quests match these filters',
+        ),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is EmberIcon && widget.glyph == EmberGlyph.quests,
+        ),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('No specific trader', (tester) async {

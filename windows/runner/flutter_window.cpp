@@ -2,10 +2,15 @@
 
 #include <flutter/standard_method_codec.h>
 #include <shellapi.h>
+#include <unknwn.h>
+#include <shobjidl.h>
+#include <winrt/base.h>
 
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <utility>
+#include <variant>
 
 #include "flutter/generated_plugin_registrant.h"
 
@@ -28,25 +33,33 @@ auto RegisterReleasePageChannel(flutter::BinaryMessenger* messenger,
       &flutter::StandardMethodCodec::GetInstance());
   channel->SetMethodCallHandler(
       [window](const auto& call, auto result) {
-        if (call.method_name() != "openReleasePage") {
-          result->NotImplemented();
-          return;
-        }
-        const auto* components =
-            std::get_if<flutter::EncodableList>(call.arguments());
-        if (!components || components->size() != 3) {
-          result->Error("invalid_version");
-          return;
-        }
-        std::wstring url = L"https://github.com/sh1ny/targrid/releases/tag/v";
-        for (size_t i = 0; i < components->size(); ++i) {
-          const auto component = VersionComponent((*components)[i]);
-          if (!component) {
+        std::wstring url = L"https://github.com/sh1ny/targrid/releases";
+        if (call.method_name() == "openReleasePage") {
+          const auto* components =
+              std::get_if<flutter::EncodableList>(call.arguments());
+          if (!components || components->size() != 3) {
             result->Error("invalid_version");
             return;
           }
-          if (i != 0) url += L'.';
-          url += std::to_wstring(*component);
+          url += L"/tag/v";
+          for (size_t i = 0; i < components->size(); ++i) {
+            const auto component = VersionComponent((*components)[i]);
+            if (!component) {
+              result->Error("invalid_version");
+              return;
+            }
+            if (i != 0) url += L'.';
+            url += std::to_wstring(*component);
+          }
+        } else if (call.method_name() == "openReleaseIndex") {
+          if (call.arguments() &&
+              !std::holds_alternative<std::monostate>(*call.arguments())) {
+            result->Error("invalid_arguments");
+            return;
+          }
+        } else {
+          result->NotImplemented();
+          return;
         }
         const auto handle = ShellExecuteW(window, L"open", url.c_str(),
                                           nullptr, nullptr, SW_SHOWNORMAL);
@@ -55,6 +68,66 @@ auto RegisterReleasePageChannel(flutter::BinaryMessenger* messenger,
           return;
         }
         result->Success();
+      });
+  return channel;
+}
+
+auto RegisterGameFolderChannel(flutter::BinaryMessenger* messenger,
+                               HWND window) {
+  auto channel = std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+      messenger, "blackgrid/game_folders",
+      &flutter::StandardMethodCodec::GetInstance());
+  channel->SetMethodCallHandler(
+      [window, busy = std::make_shared<bool>(false)](const auto& call,
+                                                     auto result) {
+        if (call.method_name() != "pickFolder") {
+          result->NotImplemented();
+          return;
+        }
+        if (call.arguments() &&
+            !std::holds_alternative<std::monostate>(*call.arguments())) {
+          result->Error("invalid_arguments");
+          return;
+        }
+        if (std::exchange(*busy, true)) {
+          result->Error("dialog_busy");
+          return;
+        }
+        const auto open = busy;
+        std::optional<std::string> path;
+        bool failed = false;
+        try {
+          winrt::com_ptr<IFileOpenDialog> dialog;
+          winrt::check_hresult(::CoCreateInstance(
+              CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
+              IID_PPV_ARGS(dialog.put())));
+          DWORD options = 0;
+          winrt::check_hresult(dialog->GetOptions(&options));
+          winrt::check_hresult(dialog->SetOptions(
+              options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM |
+              FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR));
+          const HRESULT shown = dialog->Show(window);
+          if (shown != HRESULT_FROM_WIN32(ERROR_CANCELLED)) {
+            winrt::check_hresult(shown);
+            winrt::com_ptr<IShellItem> item;
+            winrt::check_hresult(dialog->GetResult(item.put()));
+            PWSTR name = nullptr;
+            winrt::check_hresult(item->GetDisplayName(SIGDN_FILESYSPATH, &name));
+            std::unique_ptr<wchar_t, decltype(&::CoTaskMemFree)> owned(
+                name, ::CoTaskMemFree);
+            path = winrt::to_string(winrt::hstring(owned.get()));
+          }
+        } catch (const winrt::hresult_error&) {
+          failed = true;
+        }
+        *open = false;
+        if (failed) {
+          result->Error("dialog_failed");
+        } else if (path) {
+          result->Success(flutter::EncodableValue(*path));
+        } else {
+          result->Success();
+        }
       });
   return channel;
 }
@@ -90,6 +163,8 @@ bool FlutterWindow::OnCreate() {
       flutter_controller_->engine()->messenger(), GetHandle());
   release_page_channel_ = RegisterReleasePageChannel(
       flutter_controller_->engine()->messenger(), GetHandle());
+  game_folder_channel_ = RegisterGameFolderChannel(
+      flutter_controller_->engine()->messenger(), GetHandle());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
@@ -106,6 +181,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   release_page_channel_.reset();
+  game_folder_channel_.reset();
   recycle_channel_.reset();
   audio_channel_.reset();
   local_data_channel_.reset();

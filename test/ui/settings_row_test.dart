@@ -40,6 +40,28 @@ void main() {
     expect(changes, [true]);
   });
 
+  testWidgets('a switch keeps keyboard focus when a status appears', (
+    tester,
+  ) async {
+    final changes = <bool>[];
+    Widget row({required bool on, String? status}) => SettingsRow.toggle(
+      name: 'Live scan',
+      explanation: 'Scans on a key press.',
+      value: on,
+      onChanged: changes.add,
+      below: [if (status != null) Text(status)],
+    );
+
+    await _pump(tester, row(on: false));
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await _pump(tester, row(on: true, status: 'Ready'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+    expect(changes, [true, false]);
+  });
+
   testWidgets('shows the name, a one-line explanation and a trailing control', (
     tester,
   ) async {

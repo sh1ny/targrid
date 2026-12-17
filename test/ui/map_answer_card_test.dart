@@ -959,7 +959,7 @@ void main() {
             body: Align(
               alignment: Alignment.topLeft,
               child: SizedBox(
-                width: 920,
+                width: 640,
                 height: 154,
                 child: MapWorkspace(
                   services: h.services,
