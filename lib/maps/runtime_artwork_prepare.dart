@@ -141,7 +141,7 @@ class RuntimeArtworkPreparation {
     required Directory cache,
     required Directory stage,
     required int vectorFormat,
-    void Function(Exception)? onInterruptedFailure,
+    void Function(Exception)? onFailure,
   }) {
     result = _run(
       map,
@@ -149,7 +149,7 @@ class RuntimeArtworkPreparation {
       cache.path,
       stage.path,
       vectorFormat,
-      onInterruptedFailure,
+      onFailure,
     );
   }
 
@@ -170,7 +170,7 @@ class RuntimeArtworkPreparation {
     String cache,
     String stage,
     int vectorFormat,
-    void Function(Exception)? onInterruptedFailure,
+    void Function(Exception)? onFailure,
   ) async {
     final events = ReceivePort();
     try {
@@ -187,13 +187,17 @@ class RuntimeArtworkPreparation {
       await for (final event in events) {
         if (event == null) break;
         if (event is VerifiedRuntimeArtwork) verified = event;
-        if (event is (Exception, String)) failure = event;
+        if (event case (Exception error, String _)) {
+          failure = event;
+          onFailure?.call(error);
+        }
         if (event case [final String message, final String stack]) {
-          failure = (FormatException(message), stack);
+          final error = FormatException(message);
+          failure = (error, stack);
+          onFailure?.call(error);
         }
       }
       if (_cancelled) {
-        if (failure case (final error, _)) onInterruptedFailure?.call(error);
         throw const RuntimeArtworkPreparationStopped();
       }
       if (failure case (final error, final stack)) {

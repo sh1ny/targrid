@@ -117,7 +117,10 @@ class RuntimeArtworkInstaller {
     });
 
     void keep(RuntimeArtworkFailure evidence) {
-      failure ??= evidence;
+      final cleanup =
+          evidence.step == RuntimeArtworkStep.cleanup ||
+          evidence.step == RuntimeArtworkStep.lease;
+      failure ??= cleanup ? deadlineFailure ?? evidence : evidence;
     }
 
     Exception cause(Exception error) =>
@@ -200,11 +203,7 @@ class RuntimeArtworkInstaller {
               () => activeWriter.save(source, bytes),
             ),
             onDownloading: () => stage(map, RuntimeArtworkStage.downloading),
-            onInterruptedFailure: (error) {
-              if (cause(error) is FileSystemException) {
-                record(error);
-              }
-            },
+            onFailure: record,
           );
           _checkActive();
           step = RuntimeArtworkStep.preparing;
@@ -218,11 +217,7 @@ class RuntimeArtworkInstaller {
               cache: _store.cacheDirectory,
               stage: temporary,
               vectorFormat: plan.vectorFormat,
-              onInterruptedFailure: (error) {
-                if (cause(error) is FileSystemException) {
-                  record(error);
-                }
-              },
+              onFailure: record,
             );
             final verified = await worker.result;
             _worker = null;
@@ -248,7 +243,6 @@ class RuntimeArtworkInstaller {
                 await temporary.delete(recursive: true);
               }
             } on FileSystemException catch (error) {
-              if (deadlineFailure case final timedOut?) keep(timedOut);
               throw RuntimeArtworkOperationException(
                 RuntimeArtworkStep.cleanup,
                 error,

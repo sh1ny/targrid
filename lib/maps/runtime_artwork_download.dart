@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -6,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 import '../data/conditional_download.dart';
+import 'runtime_artwork_failure.dart';
 import 'runtime_artwork_plan.dart';
 import 'runtime_artwork_png.dart';
 
@@ -73,12 +75,13 @@ class RuntimeArtworkDownloader {
   /// plan's chosen carrier for each hash and runs one map batch at a time.
   /// [save] receives only an exact original file or a verified canonical PNG.
   /// After failure, admitted requests settle before the batch returns.
+  /// [onFailure] observes genuine source errors before the batch settles.
   Future<void> acquire(
     Iterable<RuntimeArtworkSource> sources, {
     required Future<bool> Function(RuntimeArtworkSource) cached,
     required Future<void> Function(RuntimeArtworkSource, Uint8List) save,
     void Function()? onDownloading,
-    void Function(Exception)? onInterruptedFailure,
+    void Function(Exception)? onFailure,
   }) async {
     _checkStopped();
     final pending = {for (final source in sources) source.sha256: source}
@@ -109,14 +112,18 @@ class RuntimeArtworkDownloader {
           await save(source, bytes);
         } on Exception catch (error, stack) {
           failure ??= (error, stack);
+          final original = error is RuntimeArtworkOperationException
+              ? error.cause
+              : error;
+          if (original is! RuntimeArtworkDownloadStopped &&
+              (_stopped == null || original is FileSystemException)) {
+            onFailure?.call(error);
+          }
         }
       }
     }
 
     await Future.wait([for (var i = 0; i < 4; i++) worker()]);
-    if (failure case (final error, _) when _stopped != null) {
-      onInterruptedFailure?.call(error);
-    }
     _checkStopped();
     if (failure case (final error, final stack)) {
       Error.throwWithStackTrace(error, stack);

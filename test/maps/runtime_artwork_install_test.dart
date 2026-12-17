@@ -374,6 +374,44 @@ void main() {
     expect(result.failure.toString(), 'map=factory step=preparing');
   });
 
+  test(
+    'deadline during a successful move precedes a later lease close failure',
+    () async {
+      for (final fixture in [a, b]) {
+        await installArtworkFixture(
+          RuntimeArtworkInstaller(store, _Http.originals(fixture.originals)),
+          fixture.plan,
+        );
+      }
+      final c = await syntheticArtwork(revision: 3);
+      const runDeadline = Duration(minutes: 13);
+      late void Function() expire;
+      final expiring = RuntimeArtworkStore(
+        profile,
+        rename: (stage, path) async {
+          expire();
+          return stage.rename(path);
+        },
+        closePruneLease: (handle) async {
+          await handle.close();
+          throw _storageError('private');
+        },
+      );
+      final result = await _withRunDeadline(
+        () => RuntimeArtworkInstaller(
+          expiring,
+          _Http.originals(c.originals),
+          runDeadline: runDeadline,
+        ).install(c.plan),
+        runDeadline,
+        (callback) => expire = callback,
+      );
+      expect(result.status, RuntimeArtworkRun.stopped);
+      expect(result.message, 'Artwork installation timed out.');
+      expect(result.failure.toString(), 'map=factory step=publishing');
+    },
+  );
+
   test('writer lease failure names no map', () async {
     final result = await RuntimeArtworkInstaller(
       _RefusingWriterStore(profile),

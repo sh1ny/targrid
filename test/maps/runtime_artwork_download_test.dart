@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -81,6 +82,42 @@ void main() {
     await expectLater(_acquire(downloader, [source]), throwsException);
     expect(client.requests, [source.uri]);
   });
+
+  test(
+    'reports a socket failure before cancellation drains other requests',
+    () async {
+      final other = plan.maps['factory']!.sources.values.single;
+      final otherStarted = Completer<void>();
+      final socketFailure = const SocketException(
+        'refused',
+        osError: OSError('refused', 10061),
+      );
+      final client = _Http((request) async {
+        if (request.url == source.uri) {
+          await otherStarted.future;
+          throw socketFailure;
+        }
+        otherStarted.complete();
+        await (request as http.AbortableRequest).abortTrigger;
+        throw http.RequestAbortedException(request.url);
+      });
+      final downloader = RuntimeArtworkDownloader(client);
+      final failures = <Exception>[];
+      await expectLater(
+        downloader.acquire(
+          [source, other],
+          cached: (_) async => false,
+          save: (_, _) async => fail('Unexpected admitted source'),
+          onFailure: (failure) {
+            failures.add(failure);
+            downloader.cancel();
+          },
+        ),
+        throwsA(isA<RuntimeArtworkDownloadStopped>()),
+      );
+      expect(failures, [same(socketFailure)]);
+    },
+  );
 
   test('deduplicates and never has more than four requests active', () async {
     final six = plan.sourcesByHash.values

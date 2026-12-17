@@ -277,6 +277,42 @@ void main() {
     expect(await leftover.exists(), isTrue);
   });
 
+  test(
+    'a deferred cleanup failure is kept even when the last map publishes',
+    () async {
+      await _install(store, a);
+      await _install(store, b);
+      final c = await syntheticArtwork(revision: 3);
+      await _install(
+        store,
+        (
+          plan: c.plan,
+          originals: Map.of(c.originals)
+            ..removeWhere((uri, _) => !uri.path.endsWith('/factory.svg')),
+        ),
+        notReady: {'customs'},
+      );
+      final faulty = RuntimeArtworkStore(
+        profile,
+        deleteGeneration: (_) async {
+          throw const FileSystemException(
+            'Cannot prune',
+            '',
+            OSError('denied', 5),
+          );
+        },
+      );
+      final result = await installArtworkFixture(
+        RuntimeArtworkInstaller(faulty, _FixtureClient(c.originals)),
+        c.plan,
+      );
+      expect(result.failure.toString(), 'map=customs step=cleanup osCode=5');
+      final customs = await store.resolve(c.plan.maps['customs']!);
+      expect(customs.availability, RuntimeArtworkAvailability.current);
+      await customs.generation?.close();
+    },
+  );
+
   test('deferred cleanup refusal names the map whose cleanup failed', () async {
     await _install(store, a);
     await _install(store, b);
