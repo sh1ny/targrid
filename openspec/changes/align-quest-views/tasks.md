@@ -113,8 +113,8 @@
 
 ## 6. Fixture comparison and integration
 
-- [ ] 6.1 Capture List, Tree, Progress and inspector with bundled fonts and Windows density at 960 px dark and 1,920 px light, plus 1,920 px dark for the key screens. Outside the checkout, pair every render with the approved design and classify each visible difference in comparison.md; fix and recapture any unexplained difference.
-- [ ] 6.2 Verify impacted test files, the pinned analyzer, strict OpenSpec validation and icon freshness. Run each locally allowed gate once or record the identical CI run if the gaming check bars heavy local work. No live app or profile checks; the in-game check stays at milestone close.
+- [x] 6.1 Capture List, Tree, Progress and inspector with bundled fonts and Windows density at 960 px dark and 1,920 px light, plus 1,920 px dark for the key screens. Outside the checkout, pair every render with the approved design and classify each visible difference in comparison.md; fix and recapture any unexplained difference.
+- [x] 6.2 Verify impacted test files, the pinned analyzer, strict OpenSpec validation and icon freshness. Run each locally allowed gate once or record the identical CI run if the gaming check bars heavy local work. No live app or profile checks; the in-game check stays at milestone close.
 
 ## Workflow follow-up
 
