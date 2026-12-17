@@ -185,6 +185,72 @@ void main() {
     expect(list.status, QuestStatusGroup.availableNow);
   });
 
+  for (final (woodsTherapist, remoteFence, action) in [
+    (true, false, 'Show all traders'),
+    (false, true, 'Clear map filter'),
+    (true, true, 'Clear map filter'),
+  ]) {
+    testWidgets(
+      'Recover Locked with map=$remoteFence and trader=$woodsTherapist',
+      (tester) async {
+        final list = await _mount(
+          tester,
+          QuestTestRig(),
+          catalog: questSnapshot(
+            traders: _catalog.progressCatalog!.traders,
+            tasks: [
+              if (woodsTherapist)
+                listQuest(
+                  'local',
+                  name: 'Local quest',
+                  mapId: 'woods',
+                  level: 99,
+                  kappa: true,
+                ),
+              if (remoteFence)
+                listQuest(
+                  'remote',
+                  name: 'Remote quest',
+                  trader: 'fence',
+                  level: 99,
+                  kappa: true,
+                ),
+            ],
+          ),
+          lookup: QuestMapLookup(
+            loadSource: (_) async => preparedJsonBytes({
+              'data': {'maps': <String, Object?>{}},
+            }),
+          ),
+        );
+        await tester.runAsync(
+          () => list.updateMapInventory(_pack, loading: false),
+        );
+        final woods = list.plan!.maps.single;
+        const fence = (id: 'fence', all: false);
+        list.selectStatus(QuestStatusGroup.locked);
+        list.selectMap(woods);
+        list.selectTrader(fence);
+        list.setKappaOnly(true);
+        list.setGroupByMap(false);
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text(action));
+        await tester.pumpAndSettle();
+        final clearMap = remoteFence;
+        expect(
+          find.text(clearMap ? 'Remote quest' : 'Local quest'),
+          findsOneWidget,
+        );
+        expect(list.map, clearMap ? isNull : woods);
+        expect(list.trader, clearMap ? fence : allQuestTraders);
+        expect(list.kappaOnly, isTrue);
+        expect(list.groupByMap, isFalse);
+        expect(list.status, QuestStatusGroup.locked);
+      },
+    );
+  }
+
   testWidgets('Several filters must change', (tester) async {
     final list = await _mount(
       tester,

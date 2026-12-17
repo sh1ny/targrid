@@ -338,9 +338,8 @@ class QuestInspector extends StatelessWidget {
                 ),
               ),
               Expanded(
-                child: Tooltip(
+                child: QuestEvidenceTooltip(
                   message: description,
-                  excludeFromSemantics: true,
                   child: Text(
                     description,
                     maxLines: 1,

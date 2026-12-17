@@ -22,7 +22,7 @@ import '../picture_viewport.dart';
 import '../trader_badge.dart';
 import 'quest_availability_text.dart';
 import 'quest_collector_progress.dart';
-import 'quest_visuals.dart' show QuestBorder;
+import 'quest_visuals.dart' show QuestBorder, QuestEvidenceTooltip;
 
 /// The missing-input pane shared by the Tree and Progress views.
 class QuestDataPlaceholder extends StatelessWidget {
@@ -579,19 +579,13 @@ class _Goal extends StatelessWidget {
                 ),
               ),
               if (countExplanation case final explanation?)
-                Tooltip(
+                QuestEvidenceTooltip(
                   message: explanation,
-                  excludeFromSemantics: true,
-                  triggerMode: TooltipTriggerMode.tap,
-                  child: Semantics(
-                    label: explanation,
-                    child: const SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: Center(
-                        child: EmberIcon(EmberGlyph.info, size: 14),
-                      ),
-                    ),
+                  information: true,
+                  child: const SizedBox(
+                    width: 24,
+                    height: 24,
+                    child: Center(child: EmberIcon(EmberGlyph.info, size: 14)),
                   ),
                 ),
             ],

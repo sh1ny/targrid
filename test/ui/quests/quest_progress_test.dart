@@ -1011,6 +1011,30 @@ void main() {
     );
   });
 
+  testWidgets('Kappa count explanation opens from keyboard focus', (
+    tester,
+  ) async {
+    final rig = _rig();
+    await tester.runAsync(() => rig.start(_snapshot(), attach: true));
+    await pumpQuests(tester, rig.quests);
+    await _progress(tester);
+    final tooltip = find.byWidgetPredicate(
+      (widget) =>
+          widget is Tooltip && (widget.message?.contains('Collector') ?? false),
+    );
+    final message = tester.widget<Tooltip>(tooltip).message!;
+    final explanation = find.text(message, findRichText: true);
+    expect(explanation, findsNothing);
+    Focus.of(tester.element(tooltip)).requestFocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(explanation, findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(explanation, findsNothing);
+  });
+
   testWidgets('Recorded level meets next loyalty requirement', (tester) async {
     final rig = QuestTestRig();
     addTearDown(rig.close);

@@ -157,6 +157,40 @@ void main() {
     expect(find.text('1 of 3 listed objectives complete'), findsOneWidget);
   });
 
+  testWidgets(
+    'Keyboard activation reveals a long objective without growing its row',
+    (tester) async {
+      const description =
+          'Recover the sealed folder from the fourth drawer behind the western stairs of the three-storey Dorms.';
+      final h = await pumpM1(tester, size: const Size(960, 720));
+      await installQuestCatalog(
+        tester,
+        h,
+        questSnapshot(
+          traders: traders,
+          tasks: [
+            listQuest(
+              'q',
+              objectives: [TaskObjective(id: 'long', description: description)],
+            ),
+          ],
+        ),
+      );
+      await _tap(tester, 'nav-quests');
+      await _tap(tester, 'quest-list-row-q');
+
+      final row = find.byKey(const ValueKey('quest-inspector-objective-long'));
+      expect(tester.getSize(row).height, 30);
+      expect(find.text(description, findRichText: true), findsOneWidget);
+      Focus.of(tester.element(find.text(description))).requestFocus();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(find.text(description, findRichText: true), findsNWidgets(2));
+      expect(tester.getSize(row).height, 30);
+    },
+  );
+
   testWidgets('Current progress cannot be read', (tester) async {
     final db = QuestWidgetDatabase();
     final rig = QuestTestRig(database: db);
