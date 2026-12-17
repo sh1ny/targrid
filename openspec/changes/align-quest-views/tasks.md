@@ -103,8 +103,8 @@
 
 ## 4. Tree geometry, contrast and focus
 
-- [ ] 4.1 Add gutter bounds and 22 px grid proof; check the 26 px candidate including selected and multi-column routes before using it. Run frozen-catalog geometry tests and record the settled values in X15.
-- [ ] 4.2 Test both rooms' actual off-path contrast and pointer versus keyboard focus, including Enter and closing a menu opened by each input method. Adjust rendering without changing quest selection, reward matches, state edits or Undo. Run the Tree geometry, navigation, evidence and menu tests.
+- [x] 4.1 Add gutter bounds and 22 px grid proof; check the 26 px candidate including selected and multi-column routes before using it. Run frozen-catalog geometry tests and record the settled values in X15.
+- [x] 4.2 Test both rooms' actual off-path contrast and pointer versus keyboard focus, including Enter and closing a menu opened by each input method. Adjust rendering without changing quest selection, reward matches, state edits or Undo. Run the Tree geometry, navigation, evidence and menu tests.
 
 ## 5. Progress and inspector routing
 

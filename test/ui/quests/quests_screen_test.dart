@@ -6,6 +6,7 @@ import 'package:targrid/domain/local_progress_store.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
 import 'package:targrid/ui/ember/view_states.dart';
 import 'package:targrid/ui/map_quests_section.dart';
+import 'package:targrid/ui/quests/quest_canvas.dart';
 import 'package:targrid/ui/quests/quest_visuals.dart';
 import 'package:targrid/ui/trader_badge.dart';
 import 'package:targrid_progress/targrid_progress.dart';
@@ -450,9 +451,9 @@ void main() {
     await pumpQuests(tester, h.quests);
     await clickNode(tester, node('airmail'));
     await tester.pump();
-    expect(_opacity(tester, 'signal'), .32);
-    expect(_opacity(tester, 'supply'), .32);
-    expect(_opacity(tester, 'quality'), 1);
+    expect(_dimmed(tester, 'signal'), isTrue);
+    expect(_dimmed(tester, 'supply'), isTrue);
+    expect(_dimmed(tester, 'quality'), isFalse);
     expect(
       tester.getSemantics(_nodeSemantics('airmail')),
       matchesSemantics(
@@ -474,13 +475,13 @@ void main() {
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
-    expect(_opacity(tester, 'supply'), 1);
+    expect(_dimmed(tester, 'supply'), isFalse);
     await clickNode(tester, node('airmail'));
     await tester.pump();
     final graph = tester.getRect(find.byKey(const ValueKey('quest-viewport')));
     await tester.tapAt(graph.bottomLeft + const Offset(10, -12));
     await tester.pump();
-    expect(_opacity(tester, 'signal'), 1);
+    expect(_dimmed(tester, 'signal'), isFalse);
   });
 
   testWidgets('quest-tree: States from the store', (tester) async {
@@ -550,7 +551,7 @@ void main() {
       find.descendant(of: node('supply'), matching: find.text('×2')),
       findsOneWidget,
     );
-    expect(_opacity(tester, 'airmail'), .32);
+    expect(_dimmed(tester, 'airmail'), isTrue);
     await tester.ensureVisible(node('airmail'));
     await clickNode(tester, node('airmail'));
     await tester.pump();
@@ -558,12 +559,12 @@ void main() {
       find.descendant(of: node('supply'), matching: find.text('×2')),
       findsOneWidget,
     );
-    expect(_opacity(tester, 'supply'), .32);
-    expect(_opacity(tester, 'airmail'), 1);
+    expect(_dimmed(tester, 'supply'), isTrue);
+    expect(_dimmed(tester, 'airmail'), isFalse);
     await tester.tap(find.byTooltip('Clear reward filter'));
     await tester.pump();
     expect(find.text('×2'), findsNothing);
-    expect(_opacity(tester, 'supply'), .32);
+    expect(_dimmed(tester, 'supply'), isTrue);
     expect(h.quests.selectedId, 'airmail');
   });
 
@@ -937,11 +938,8 @@ void main() {
   });
 }
 
-double _opacity(WidgetTester tester, String id) => tester
-    .widget<Opacity>(
-      find.descendant(of: node(id), matching: find.byType(Opacity)).first,
-    )
-    .opacity;
+bool _dimmed(WidgetTester tester, String id) =>
+    tester.widget<QuestCanvasNode>(node(id)).dimmed;
 
 Finder _nodeSemantics(String id) =>
     find.byKey(ValueKey('quest-node-$id-semantics'));

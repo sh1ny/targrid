@@ -28,4 +28,6 @@ enum EmberGlyph {
   wifioff,
   bolt,
   image,
+  box,
+  close,
 }

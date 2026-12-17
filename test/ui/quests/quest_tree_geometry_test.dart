@@ -1,7 +1,9 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:targrid/application/quest_view_input.dart';
 import 'package:targrid/domain/catalog.dart';
+import 'package:targrid/ui/ember/ember_tokens.dart';
 import 'package:targrid/ui/quests/quest_canvas.dart';
 import 'package:targrid/ui/quests/quest_tree_layout.dart';
 import 'package:targrid/ui/quests/quests_screen.dart' show QuestView;
@@ -33,6 +35,72 @@ Future<void> _quests(WidgetTester tester) async {
 void main() {
   late Map<String, ProgressCatalog> fixtures;
   setUpAll(() => fixtures = questTreeFixtures());
+
+  testWidgets('Tree grid dots repeat every 22 logical pixels', (tester) async {
+    await tester.runAsync(() async {
+      final recorder = ui.PictureRecorder();
+      const colors = EmberColors.dark;
+      const QuestGraphBackground(colors)
+          .paint(Canvas(recorder), const Size(54, 54));
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(54, 54);
+      try {
+        final pixels = (await image.toByteData())!;
+        int at(int x, int y) => pixels.getUint32(4 * (y * 54 + x));
+        expect(at(11, 11), isNot(at(21, 21)));
+        expect(at(11, 11), at(33, 11));
+        expect(at(11, 11), at(11, 33));
+        expect(at(11, 11), at(33, 33));
+      } finally {
+        image.dispose();
+        picture.dispose();
+      }
+    });
+  });
+  for (final room in Brightness.values) {
+    testWidgets('Selection dims unrelated quests in ${room.name}', (
+      tester,
+    ) async {
+      final rig = QuestTestRig();
+      addTearDown(rig.close);
+      await tester.runAsync(
+        () => rig.start(
+          questSnapshot(
+            tasks: [
+              quest('first'),
+              quest('chosen', prerequisites: [needs('first')]),
+              quest('unrelated', name: 'Unrelated quest'),
+            ],
+          ),
+          attach: true,
+        ),
+      );
+      await pumpQuests(tester, rig.quests, brightness: room);
+      rig.quests.chooseQuest('chosen');
+      await tester.pumpAndSettle();
+      final unrelated = node('unrelated');
+      expect(tester.widget<QuestCanvasNode>(unrelated).dimmed, isTrue);
+      final box = tester.widget<ColoredBox>(
+        find.descendant(of: unrelated, matching: find.byType(ColoredBox)).first,
+      );
+      final labels = find.descendant(
+        of: unrelated,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Text && widget.style?.color != null,
+        ),
+      );
+      final ratios = [
+        for (final label in tester.widgetList<Text>(labels))
+          _contrast(label.style!.color!, box.color),
+      ];
+      expect(ratios, isNotEmpty);
+      expect(ratios, everyElement(greaterThanOrEqualTo(4.5)));
+      expect(
+        find.descendant(of: unrelated, matching: find.byType(Opacity)),
+        findsNothing,
+      );
+    });
+  }
 
   for (final size in _sizes) {
     testWidgets('quest-tree: Every trader at both widths (${size.width})', (
@@ -229,6 +297,9 @@ void _checkGeometry(WidgetTester tester, QuestViewInput view, String label) {
       );
       switch (segment) {
         case QuestCubicSegment(:final control1, :final control2):
+          expect(right - left, 26, reason: label);
+          expect(control1.dx, left + 13, reason: label);
+          expect(control2.dx, right - 13, reason: label);
           for (final control in [control1, control2]) {
             expect(
               control.dx,
@@ -288,6 +359,12 @@ void _checkText(Element element, Rect node, Offset origin, String reason) {
     }
   }
   element.visitChildren((child) => _checkText(child, node, origin, reason));
+}
+
+double _contrast(Color text, Color background) {
+  final a = Color.alphaBlend(text, background).computeLuminance();
+  final b = background.computeLuminance();
+  return (math.max(a, b) + .05) / (math.min(a, b) + .05);
 }
 
 bool _inside(Rect outer, Rect inner) =>
