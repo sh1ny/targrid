@@ -152,6 +152,44 @@ void main() {
     },
   );
 
+  test('leftover prune refusal names its map and cleanup step', () async {
+    await _install(store, a);
+    await _install(store, b);
+    const identity = '000000000000-fedcba9876543210';
+    final leftover = await Directory(
+      '${profile.path}/map-art/maps/factory/$identity',
+    ).create();
+    await File('${profile.path}/map-art/leases/factory/$identity.lock')
+        .create();
+    final c = await syntheticArtwork(revision: 3);
+    String? pruned;
+    final faulty = RuntimeArtworkStore(
+      profile,
+      deleteGeneration: (directory) async {
+        pruned = directory.uri.pathSegments
+            .where((part) => part.isNotEmpty)
+            .last;
+        throw const FileSystemException(
+          'Cannot prune',
+          '',
+          OSError('denied', 5),
+        );
+      },
+    );
+    final result = await installArtworkFixture(
+      RuntimeArtworkInstaller(faulty, _FixtureClient(c.originals)),
+      c.plan,
+      status: RuntimeArtworkRun.stopped,
+      ready: c.plan.maps.keys.toSet()..removeAll({'factory', 'customs'}),
+    );
+    expect(
+      result.failures.single.toString(),
+      'map=factory step=cleanup osCode=5',
+    );
+    expect(pruned, identity);
+    expect(await leftover.exists(), isTrue);
+  });
+
   test('deferred cleanup refusal names the map whose cleanup failed', () async {
     await _install(store, a);
     await _install(store, b);

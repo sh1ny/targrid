@@ -226,17 +226,17 @@ class RuntimeMapArtworkController extends ChangeNotifier {
     }
   }
 
-  Future<void> _resolve(
+  Future<RuntimeArtworkStep?> _resolve(
     RuntimeArtworkPlan plan,
     String id, {
     bool expectCurrent = false,
   }) async {
-    if (_closed) return;
+    if (_closed) return null;
     final choice = await _store.resolve(plan.maps[id]!);
     final generation = choice.generation;
     if (_closed) {
       await generation?.close();
-      return;
+      return null;
     }
     final status = _state(id);
     final previous = status.bound;
@@ -247,13 +247,13 @@ class RuntimeMapArtworkController extends ChangeNotifier {
       status.resolved = true;
       if (expectCurrent) _failedHandoff(status, id);
       _notify();
-      return;
+      return expectCurrent ? RuntimeArtworkStep.verifying : null;
     }
 
     final key = (id, generation.identity);
     final offer = _generations.putIfAbsent(key, () => generation);
     if (!identical(offer, generation)) await generation.close();
-    if (_closed) return;
+    if (_closed) return null;
     var accepted = false;
     try {
       await _bind?.call(offer.map, () {
@@ -270,10 +270,12 @@ class RuntimeMapArtworkController extends ChangeNotifier {
         await _retire(offer);
       }
     }
-    if (_closed) return;
-    if (!accepted ||
+    if (_closed) return null;
+    final failed =
+        !accepted ||
         (expectCurrent &&
-            choice.availability != RuntimeArtworkAvailability.current)) {
+            choice.availability != RuntimeArtworkAvailability.current);
+    if (failed) {
       _failedHandoff(
         status,
         id,
@@ -281,6 +283,8 @@ class RuntimeMapArtworkController extends ChangeNotifier {
       );
     }
     _notify();
+    if (!expectCurrent || !failed) return null;
+    return accepted ? RuntimeArtworkStep.verifying : RuntimeArtworkStep.handoff;
   }
 
   _MapArtworkState _state(String id) =>

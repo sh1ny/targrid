@@ -529,12 +529,21 @@ class RuntimeArtworkWriter {
   }
 
   Future<bool> _pruneOldest(String id, (String, Directory) oldest) async {
-    final lock = await _store._openLease(id, oldest.$1, FileLock.exclusive);
+    final lock = await _leaseOperation(
+      id,
+      () => _store._openLease(id, oldest.$1, FileLock.exclusive),
+    );
     if (lock == null) return false;
     try {
-      await oldest.$2.delete(recursive: true);
+      await _store._deleteGeneration(oldest.$2);
+    } on FileSystemException catch (error) {
+      throw RuntimeArtworkOperationException(
+        RuntimeArtworkStep.cleanup,
+        error,
+        mapId: id,
+      );
     } finally {
-      await lock.close();
+      await _leaseOperation(id, lock.close);
     }
     await _deleteLease(id, oldest.$1);
     return true;

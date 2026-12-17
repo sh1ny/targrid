@@ -127,6 +127,12 @@ void verifyRuntimeArtworkCandidate(
   );
 }
 
+/// An intentional stop of the preparation worker, not a map failure.
+final class RuntimeArtworkPreparationStopped implements Exception {
+  /// Creates the worker's cancellation signal.
+  const RuntimeArtworkPreparationStopped();
+}
+
 /// An owned preparation isolate whose result settles only after its exit.
 class RuntimeArtworkPreparation {
   RuntimeArtworkPreparation({
@@ -188,7 +194,7 @@ class RuntimeArtworkPreparation {
       }
       if (_cancelled) {
         if (failure case (final error, _)) onInterruptedFailure?.call(error);
-        throw const FormatException('Artwork preparation stopped');
+        throw const RuntimeArtworkPreparationStopped();
       }
       if (failure case (final error, final stack)) {
         Error.throwWithStackTrace(error, StackTrace.fromString(stack));

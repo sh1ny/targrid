@@ -53,10 +53,12 @@ class RuntimeArtworkInstaller {
     this._store,
     this._client, {
     this.runDeadline = const Duration(minutes: 20),
+    this._downloadRunLimit = runtimeArtworkRunLimit,
   });
 
   final RuntimeArtworkStore _store;
   final http.Client _client;
+  final int _downloadRunLimit;
 
   /// A run-wide hang guard, independent of the individual request timeout.
   final Duration runDeadline;
@@ -71,13 +73,14 @@ class RuntimeArtworkInstaller {
   /// Installs missing current maps and leaves earlier verified files untouched.
   ///
   /// [onReady] observes a finished, already visible commit or a verified current
-  /// map installed by another run. A repeated action shares the in-flight run.
+  /// map installed by another run. It returns a step if the consumer cannot
+  /// open the map. A repeated action shares the in-flight run.
   /// Failure attribution is captured at the operation, separately from cleanup,
   /// without changing stop/continue classification or the player-facing text.
   Future<RuntimeArtworkInstallResult> install(
     RuntimeArtworkPlan plan, {
     void Function(RuntimeArtworkProgress)? onProgress,
-    FutureOr<void> Function(String mapId)? onReady,
+    FutureOr<RuntimeArtworkStep?> Function(String mapId)? onReady,
   }) {
     if (_active case final current?) return current;
     _stopMessage = null;
@@ -109,7 +112,7 @@ class RuntimeArtworkInstaller {
   Future<RuntimeArtworkInstallResult> _run(
     RuntimeArtworkPlan plan,
     void Function(RuntimeArtworkProgress)? progress,
-    FutureOr<void> Function(String)? ready,
+    FutureOr<RuntimeArtworkStep?> Function(String)? ready,
   ) async {
     final deadline = Timer(
       runDeadline,
@@ -141,6 +144,17 @@ class RuntimeArtworkInstaller {
       String? text,
     ]) => progress?.call((mapId: map.id, stage: value, message: text));
 
+    Future<void> reportReady(RuntimeArtworkMap map) async {
+      step = RuntimeArtworkStep.handoff;
+      final failedStep = await ready?.call(map.id);
+      if (failedStep != null) {
+        final failure = RuntimeArtworkFailure(failedStep, mapId: map.id);
+        failures.add(failure);
+        primary = failure;
+      }
+      stage(map, RuntimeArtworkStage.ready);
+    }
+
     Future<void> run() async {
       writer = _writer = await _store.tryLockWriter();
       final activeWriter = writer;
@@ -158,9 +172,7 @@ class RuntimeArtworkInstaller {
         await existing.generation?.close();
         _checkActive();
         if (existing.availability == RuntimeArtworkAvailability.current) {
-          step = RuntimeArtworkStep.handoff;
-          await ready?.call(map.id);
-          stage(map, RuntimeArtworkStage.ready);
+          await reportReady(map);
         } else {
           stage(map, RuntimeArtworkStage.queued);
           pending.add(map);
@@ -170,7 +182,10 @@ class RuntimeArtworkInstaller {
       mapId = null;
       step = RuntimeArtworkStep.storagePreparation;
       await activeWriter.prepare(plan);
-      final downloader = _download = RuntimeArtworkDownloader(_client);
+      final downloader = _download = RuntimeArtworkDownloader(
+        _client,
+        runLimit: _downloadRunLimit,
+      );
       for (final map in pending) {
         mapId = map.id;
         step = RuntimeArtworkStep.downloading;
@@ -203,6 +218,7 @@ class RuntimeArtworkInstaller {
           stage(map, RuntimeArtworkStage.preparing);
           final temporary = await activeWriter.stage();
           Exception? workError;
+          var preparationStorageFailure = false;
           try {
             _checkActive();
             final worker = _worker = RuntimeArtworkPreparation(
@@ -212,7 +228,10 @@ class RuntimeArtworkInstaller {
               stage: temporary,
               vectorFormat: plan.vectorFormat,
               onInterruptedFailure: (error) {
-                if (cause(error) is FileSystemException) record(error);
+                if (cause(error) is FileSystemException) {
+                  record(error);
+                  preparationStorageFailure = true;
+                }
               },
             );
             final verified = await worker.result;
@@ -225,6 +244,9 @@ class RuntimeArtworkInstaller {
               verified,
               release: plan.version,
             );
+          } on RuntimeArtworkPreparationStopped {
+            _checkActive();
+            rethrow;
           } on Exception catch (error) {
             workError = error;
             rethrow;
@@ -240,6 +262,7 @@ class RuntimeArtworkInstaller {
                 record(workError);
                 cleanupMaskedWork = true;
               }
+              cleanupMaskedWork |= preparationStorageFailure;
               throw RuntimeArtworkOperationException(
                 RuntimeArtworkStep.cleanup,
                 error,
@@ -258,9 +281,7 @@ class RuntimeArtworkInstaller {
           stage(map, RuntimeArtworkStage.failed, original.toString());
           continue;
         }
-        step = RuntimeArtworkStep.handoff;
-        await ready?.call(map.id);
-        stage(map, RuntimeArtworkStage.ready);
+        await reportReady(map);
       }
       _checkActive();
     }

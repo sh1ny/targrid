@@ -261,6 +261,39 @@ void main() {
     );
   });
 
+  test(
+    'preparation cancellation records only a real stage cleanup failure',
+    () async {
+      final installer = RuntimeArtworkInstaller(
+        store,
+        _Http.originals(a.originals),
+      );
+      final result = await IOOverrides.runWithIOOverrides(
+        () => installer.install(a.plan),
+        _CancelDuringStageCleanup(installer.cancel),
+      );
+      expect(result.status, RuntimeArtworkRun.stopped);
+      expect(result.message, 'Artwork installation stopped.');
+      expect(result.failures.map((failure) => failure.toString()), [
+        'map=factory step=cleanup osCode=5',
+      ]);
+    },
+  );
+
+  test(
+    'download byte limit records the active map without an OS error',
+    () async {
+      final result = await RuntimeArtworkInstaller(
+        store,
+        _Http.originals(a.originals),
+        downloadRunLimit: 1,
+      ).install(a.plan);
+      expect(result.status, RuntimeArtworkRun.stopped);
+      expect(result.message, 'Artwork installation limit reached.');
+      expect(result.failures.single.toString(), 'map=factory step=downloading');
+    },
+  );
+
   test('writer lease failure names no map', () async {
     final result = await RuntimeArtworkInstaller(
       _RefusingWriterStore(profile),
@@ -698,6 +731,70 @@ void main() {
 
 FileSystemException _storageError(String path, {int code = 5}) =>
     FileSystemException('Refused', path, OSError('denied', code));
+
+final class _CancelDuringStageCleanup extends IOOverrides {
+  _CancelDuringStageCleanup(this.cancel);
+
+  final void Function() cancel;
+
+  @override
+  Directory createDirectory(String path) {
+    final directory = super.createDirectory(path);
+    return path.replaceAll('\\', '/').endsWith('/map-art/staging')
+        ? _StagingDirectory(directory, cancel)
+        : directory;
+  }
+}
+
+class _StagingDirectory implements Directory {
+  _StagingDirectory(this._directory, this._cancel);
+
+  final Directory _directory;
+  final void Function() _cancel;
+
+  @override
+  Future<Directory> create({bool recursive = false}) =>
+      _directory.create(recursive: recursive);
+
+  @override
+  Stream<FileSystemEntity> list({
+    bool recursive = false,
+    bool followLinks = true,
+  }) => _directory.list(recursive: recursive, followLinks: followLinks);
+
+  @override
+  String get path => _directory.path;
+
+  @override
+  Future<Directory> createTemp([String? prefix]) async =>
+      _Stage(await _directory.createTemp(prefix), _cancel);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Stage implements Directory {
+  _Stage(this._directory, this._cancel);
+
+  final Directory _directory;
+  final void Function() _cancel;
+
+  @override
+  String get path {
+    scheduleMicrotask(_cancel);
+    return _directory.path;
+  }
+
+  @override
+  Future<bool> exists() => _directory.exists();
+
+  @override
+  Future<Directory> delete({bool recursive = false}) async =>
+      throw _storageError(_directory.path);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 final class _RefusingCacheWrite extends IOOverrides {
   _RefusingCacheWrite(this.hash, this.cancel);

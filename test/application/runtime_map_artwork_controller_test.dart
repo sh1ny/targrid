@@ -53,6 +53,10 @@ void main() {
       final logs = <String?>[];
       debugPrint = (message, {wrapWidth}) => logs.add(message);
       try {
+        await artwork.open((_, bind) async {
+          bind();
+          return true;
+        });
         await withArtworkRenameTimers(artwork.install, []);
         expect(logs, [
           'Map artwork install failure: map=factory step=publishing osCode=5',
@@ -94,6 +98,10 @@ void main() {
     );
     addTearDown(client.close);
     addTearDown(artwork.close);
+    await artwork.open((_, bind) async {
+      bind();
+      return true;
+    });
     await artwork.install();
     final failure = artwork.lastInstallFailure;
     expect(failure.toString(), 'map=factory step=publishing');
@@ -155,6 +163,10 @@ void main() {
     final logs = <String?>[];
     debugPrint = (message, {wrapWidth}) => logs.add(message);
     try {
+      await artwork.open((_, bind) async {
+        bind();
+        return true;
+      });
       await withArtworkRenameTimers(artwork.install, []);
       expect(logs, [
         'Map artwork install failure: map=customs step=publishing osCode=5',
@@ -164,6 +176,85 @@ void main() {
         artwork.lastInstallFailure.toString(),
         'map=customs step=publishing osCode=5',
       );
+    } finally {
+      debugPrint = prior;
+      await artwork.close();
+      client.close();
+    }
+  });
+
+  test('plan loading failure records its step and OS code', () async {
+    final profile = await Directory.systemTemp.createTemp(
+      'targrid-artwork-plan-',
+    );
+    addTearDown(() => profile.delete(recursive: true));
+    final store = RuntimeArtworkStore(profile);
+    final client = MockClient(
+      (_) async => fail('Plan failure must not make requests'),
+    );
+    final artwork = RuntimeMapArtworkController(
+      store: store,
+      installer: RuntimeArtworkInstaller(store, client),
+      loadPlan: () async => throw const FileSystemException(
+        'Read refused',
+        '',
+        OSError('denied', 5),
+      ),
+    );
+    final prior = debugPrint;
+    final logs = <String?>[];
+    debugPrint = (message, {wrapWidth}) => logs.add(message);
+    try {
+      await artwork.install();
+      expect(artwork.message, 'Map artwork could not be installed.');
+      expect(logs, ['Map artwork install failure: step=planLoading osCode=5']);
+      expect(
+        artwork.lastInstallFailure.toString(),
+        'step=planLoading osCode=5',
+      );
+    } finally {
+      debugPrint = prior;
+      await artwork.close();
+      client.close();
+    }
+  });
+
+  test('a rejected ready map is logged without stopping other maps', () async {
+    final fixture = await syntheticArtwork();
+    final profile = await Directory.systemTemp.createTemp(
+      'targrid-artwork-bind-',
+    );
+    addTearDown(() => profile.delete(recursive: true));
+    final store = RuntimeArtworkStore(profile);
+    final client = MockClient(
+      (req) async => http.Response.bytes(fixture.originals[req.url]!, 200),
+    );
+    final artwork = RuntimeMapArtworkController(
+      store: store,
+      installer: RuntimeArtworkInstaller(store, client),
+      loadPlan: () async => fixture.plan,
+    );
+    final prior = debugPrint;
+    final logs = <String?>[];
+    debugPrint = (message, {wrapWidth}) => logs.add(message);
+    try {
+      await artwork.open((map, bind) async {
+        if (map.id == 'factory') return false;
+        bind();
+        return true;
+      });
+      await artwork.install();
+      expect(artwork.message, isNull);
+      expect(
+        artwork.statusFor('factory').progress?.stage,
+        RuntimeArtworkStage.failed,
+      );
+      expect(
+        artwork.statusFor('customs').availability,
+        RuntimeArtworkAvailability.current,
+      );
+      expect(logs, ['Map artwork install failure: map=factory step=handoff']);
+      expect(artwork.lastInstallFailure.toString(), 'map=factory step=handoff');
     } finally {
       debugPrint = prior;
       await artwork.close();
