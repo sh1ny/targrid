@@ -2,6 +2,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid/domain/local_progress.dart';
+import 'package:targrid/ui/ember/ember_icon.dart';
 import 'package:targrid/ui/ember/theme_access.dart';
 import 'package:targrid/ui/quests/quest_canvas.dart';
 import 'package:targrid/ui/quests/quest_visuals.dart';
@@ -216,7 +217,10 @@ void main() {
         expect(
           find.descendant(
             of: node('failed'),
-            matching: find.byIcon(Icons.close),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is EmberIcon && widget.glyph == EmberGlyph.close,
+            ),
           ),
           findsOneWidget,
         );

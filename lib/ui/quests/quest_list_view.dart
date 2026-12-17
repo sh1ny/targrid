@@ -247,7 +247,7 @@ class QuestListViewState extends State<QuestListView> {
           mode: quests.mode,
           loading: quests.areaState is QuestLoading,
           onOpenItemData: widget.onOpenItemData,
-          rowHeight: _listRowStandardHeight,
+          rowHeight: _questRowExtent(context),
           picture: true,
         );
       },
@@ -287,6 +287,13 @@ class QuestListViewState extends State<QuestListView> {
                   children: [
                     if (progressNotice)
                       QuestProgressReadNotice(mode: session.quests.mode),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: Text(
+                        _traderName(plan, session.trader),
+                        style: EmberType.title,
+                      ),
+                    ),
                     _ListControls(
                       session,
                       plan,
@@ -325,6 +332,44 @@ class QuestListViewState extends State<QuestListView> {
     },
   );
 
+  Widget _emptyFilters(QuestListPlan plan) {
+    final session = widget.session;
+    final recovery = session.emptyRecovery;
+    final filters = [
+      if (session.kappaOnly) 'Kappa only',
+      if (session.map case final map?) map.name,
+      if (!session.trader.all) _traderName(plan, session.trader),
+    ];
+    final emptyStatus = switch (session.status) {
+      QuestStatusGroup.availableNow => 'No quests available now',
+      QuestStatusGroup.active => 'No active quests',
+      QuestStatusGroup.locked => 'No locked quests',
+      QuestStatusGroup.done => 'No done quests',
+    };
+    return EmberEmptyState(
+      panel: true,
+      icon: Icons.checklist_outlined,
+      title: recovery == null ? emptyStatus : 'No quests match these filters',
+      instruction: filters.isEmpty
+          ? 'Choose a different status to see more quests.'
+          : 'Active filters: ${filters.join(' · ')}',
+      action: recovery == null
+          ? null
+          : TextButton(
+              onPressed: () {
+                session.recoverEmpty(recovery);
+                _region.requestFocus();
+              },
+              child: Text(switch (recovery) {
+                QuestListRecovery.kappa => 'Turn off Kappa only',
+                QuestListRecovery.map => 'Clear map filter',
+                QuestListRecovery.trader => 'Show all traders',
+                QuestListRecovery.all => 'Clear filters',
+              }),
+            ),
+    );
+  }
+
   List<Widget> _rowSlivers(QuestListPlan plan) {
     final session = widget.session;
     final rows = session.rows;
@@ -348,12 +393,7 @@ class QuestListViewState extends State<QuestListView> {
                 title: 'Quest progress is unknown',
                 instruction: 'Choose Locked to see quests without confirmed availability.',
               ),
-            _ => const EmberEmptyState(
-              panel: true,
-              icon: Icons.checklist_outlined,
-              title: 'No quests match these filters',
-              instruction: 'Choose a different status, trader or map.',
-            ),
+            _ => _emptyFilters(plan),
           },
         ),
       ];
@@ -409,11 +449,36 @@ class QuestListViewState extends State<QuestListView> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(2, 8, 2, 4),
               child: Semantics(
+                key: ValueKey(
+                  'quest-list-map-heading-${placement.map?.id ?? (placement.multiple ? 'multiple' : 'unknown')}',
+                ),
                 header: true,
-                child: Text(
-                  placement.map?.name ??
-                      (placement.multiple ? 'Multiple maps' : 'Map not known'),
-                  style: EmberType.control,
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    EmberIcon(
+                      EmberGlyph.map,
+                      size: 12,
+                      color: context.ember.inkTertiary,
+                    ),
+                    Flexible(
+                      child: Text(
+                        placement.map?.name ??
+                            (placement.multiple
+                                ? 'Multiple maps'
+                                : 'Map not known'),
+                        style: EmberType.label.copyWith(
+                          color: context.ember.inkTertiary,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      formatCount(section.length),
+                      style: EmberType.label.copyWith(
+                        color: context.ember.inkTertiary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -423,6 +488,10 @@ class QuestListViewState extends State<QuestListView> {
     ];
   }
 }
+
+String _traderName(QuestListPlan plan, QuestTraderFilter filter) => filter.all
+    ? 'All traders'
+    : plan.projection.traders[filter.id]?.name ?? 'Other';
 
 String _statusName(QuestStatusGroup status) => switch (status) {
   QuestStatusGroup.availableNow => 'Available now',
@@ -529,9 +598,7 @@ class _TraderRoster extends StatelessWidget {
   final bool compact;
   final PictureCache? pictures;
 
-  String _name(QuestTraderFilter filter) => filter.all
-      ? 'All traders'
-      : plan.projection.traders[filter.id]?.name ?? 'Other';
+  String _name(QuestTraderFilter filter) => _traderName(plan, filter);
   String _count(QuestTraderFilter filter) {
     final count = filter.all
         ? plan.availableTotal
@@ -587,22 +654,85 @@ class _TraderRoster extends StatelessWidget {
         children: [
           const Padding(
             padding: EdgeInsets.fromLTRB(8, 4, 8, 8),
-            child: Text('Traders', style: EmberType.uiHeading),
+            child: Text('Available now, per trader', style: EmberType.label),
           ),
           for (final choice in choices)
-            ListTile(
-              key: ValueKey(
-                'quest-list-trader-${choice.all ? 'all' : choice.id ?? 'other'}',
-              ),
-              dense: true,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-              selected: choice == session.trader,
-              selectedTileColor: context.ember.segmentOn,
-              leading: _badge(choice, pictures),
-              title: _labels(choice, menu: false),
-              onTap: () => session.selectTrader(choice),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 2),
+              child: _rosterRow(context, choice),
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _rosterRow(BuildContext context, QuestTraderFilter choice) {
+    final colors = context.ember;
+    final selected = choice == session.trader;
+    final count = choice.all
+        ? plan.availableTotal
+        : plan.availableFor(choice.id);
+    final loyalty = _loyalty(choice);
+    final level = plan.projection.loyaltyByTrader[choice.id]?.currentLevel;
+    final shape = BorderRadius.circular(EmberRadius.s);
+    return SizedBox(
+      key: ValueKey(
+        'quest-list-trader-${choice.all ? 'all' : choice.id ?? 'other'}',
+      ),
+      height: _scaledExtent(context, 38),
+      child: Material(
+        color: selected ? colors.hover : Colors.transparent,
+        borderRadius: shape,
+        child: InkWell(
+          borderRadius: shape,
+          onTap: () => session.selectTrader(choice),
+          child: Semantics(
+            selected: selected,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                spacing: 8,
+                children: [
+                  _badge(choice, pictures) ??
+                      SizedBox(
+                        width: 28,
+                        child: EmberIcon(
+                          EmberGlyph.quests,
+                          color: colors.inkSecondary,
+                        ),
+                      ),
+                  Expanded(
+                    child: Text(
+                      _name(choice),
+                      style: EmberType.control.copyWith(
+                        color: selected ? colors.ink : colors.inkSecondary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (loyalty != null)
+                    Tooltip(
+                      message: loyalty,
+                      excludeFromSemantics: true,
+                      child: Text(
+                        level == null ? 'LL ?' : 'LL${formatCount(level)}',
+                        semanticsLabel: loyalty,
+                        style: EmberType.label.copyWith(
+                          color: colors.inkTertiary,
+                        ),
+                      ),
+                    ),
+                  Text(
+                    count == null ? '–' : formatCount(count),
+                    semanticsLabel: _count(choice),
+                    style: EmberType.label.copyWith(color: colors.ink),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -623,7 +753,7 @@ class _TraderRoster extends StatelessWidget {
           );
   }
 
-  Widget _labels(QuestTraderFilter choice, {bool menu = true}) {
+  Widget _labels(QuestTraderFilter choice) {
     final labels = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -639,7 +769,7 @@ class _TraderRoster extends StatelessWidget {
         Text(_count(choice), style: EmberType.label),
       ],
     );
-    final badge = menu ? _badge(choice, null) : null;
+    final badge = _badge(choice, null);
     return badge == null
         ? labels
         : Row(
@@ -675,17 +805,18 @@ class _OtherIdeasLabel extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
         ),
-        Icon(Icons.arrow_drop_down, size: 16),
+        EmberIcon(EmberGlyph.down, size: 12),
       ],
     ),
   );
 }
 
-const _listRowVerticalInset = 8.0;
-const _listRowGap = 4.0;
-// Keep the row baseline independent of platform tap density. Wrapped text can
-// still make a loaded row taller.
-const _listRowStandardHeight = 68.0;
+double _scaledExtent(BuildContext context, double extent) =>
+    MediaQuery.textScalerOf(context)
+        .scale(extent)
+        .clamp(extent, double.infinity);
+
+double _questRowExtent(BuildContext context) => _scaledExtent(context, 44);
 
 class _QuestListRow extends StatefulWidget {
   const _QuestListRow({
@@ -737,8 +868,16 @@ class _QuestListRowState extends State<_QuestListRow> {
       message: label,
       excludeFromSemantics: true,
       child: TextButton(
+        style: _compactMapAction,
         onPressed: () => widget.onOpenMap(map.id),
-        child: Text('Map', semanticsLabel: label),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 4,
+          children: [
+            const EmberIcon(EmberGlyph.map, size: 12),
+            Flexible(child: Text('Map', semanticsLabel: label)),
+          ],
+        ),
       ),
     );
   }
@@ -753,98 +892,199 @@ class _QuestListRowState extends State<_QuestListRow> {
     final entryWord =
         questEntryWord(row) ?? (row.displayState == null ? 'Locked' : null);
     final colors = context.ember;
-    return Container(
-      constraints: const BoxConstraints(minHeight: _listRowStandardHeight),
-      padding: const EdgeInsets.only(bottom: _listRowGap),
+    final metadata = [
+      ?entryWord,
+      if (row.recordedState != null || entryWord == null)
+        questRecordedSummary(row),
+      trader?.name ?? 'Other trader',
+      ?lock,
+      if (row.lightkeeper == QuestGoalMembership.required)
+        'Lightkeeper required',
+    ].join(' · ');
+    final metaStyle = EmberType.label.copyWith(
+      color: colors.inkTertiary,
+      fontSize: 11.5,
+    );
+    final selected = widget.selected;
+    return SizedBox(
+      height: _questRowExtent(context),
       child: Material(
-        color: widget.selected ? colors.segmentOn : colors.canvas,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(EmberRadius.s),
-          side: BorderSide(
-            color: widget.selected ? colors.hairlineStrong : colors.hairline,
-          ),
-        ),
+        color: selected ? colors.accentSoft : Colors.transparent,
+        borderRadius: selected ? BorderRadius.circular(EmberRadius.s) : null,
         child: InkWell(
           focusNode: _focus,
           onTap: widget.onInspect,
           child: Semantics(
-            selected: widget.selected,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 10,
-                vertical: _listRowVerticalInset,
+            selected: selected,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(
+                  left: selected
+                      ? BorderSide(width: 3, color: colors.accent)
+                      : BorderSide.none,
+                  bottom: BorderSide(color: colors.hairline),
+                ),
               ),
-              child: Row(
-                spacing: 8,
-                children: [
-                  if (trader != null)
-                    TraderBadge(
-                      name: trader.name,
-                      trader: trader,
-                      cache: widget.pictures,
-                      state: row.displayState,
-                    )
-                  else
-                    const SizedBox(
-                      width: 32,
-                      child: Icon(Icons.assignment_outlined, size: 16),
-                    ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 3,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final scale = _scaledExtent(context, 1);
+                    final showMapTag = constraints.maxWidth >= 500 * scale;
+                    final showMeter = constraints.maxWidth >= 270 * scale;
+                    return Row(
+                      spacing: 8,
                       children: [
-                        Text(
-                          row.task.name,
-                          style: EmberType.control,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                        SizedBox(
+                          width: 30,
+                          child: trader != null
+                              ? Center(
+                                  child: TraderBadge(
+                                    name: trader.name,
+                                    trader: trader,
+                                    cache: widget.pictures,
+                                    state: row.displayState,
+                                  ),
+                                )
+                              : const EmberIcon(EmberGlyph.quests, size: 16),
                         ),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 2,
-                          children: [
-                            if (entryWord != null)
-                              Text(entryWord, style: EmberType.label),
-                            if (row.recordedState != null || entryWord == null)
-                              Text(
-                                questRecordedSummary(row),
-                                style: EmberType.label,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Row(
+                                spacing: 4,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      row.task.name,
+                                      style: EmberType.control.copyWith(
+                                        color: colors.ink,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  if (row.kappa == QuestGoalMembership.required)
+                                    Tooltip(
+                                      message: 'Needed for Kappa',
+                                      excludeFromSemantics: true,
+                                      child: Semantics(
+                                        label: 'Needed for Kappa',
+                                        child: const EmberIcon(
+                                          EmberGlyph.star,
+                                          size: 12,
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
-                            Text(
-                              trader?.name ?? 'Other trader',
-                              style: EmberType.label.copyWith(
-                                color: colors.inkTertiary,
+                              Tooltip(
+                                message: metadata,
+                                excludeFromSemantics: true,
+                                child: Text(
+                                  metadata,
+                                  style: metaStyle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (showMapTag)
+                          SizedBox(
+                            width: 112 * scale,
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: _ListTag(
+                                map?.name ??
+                                    (widget.placement.multiple
+                                        ? 'Multiple maps'
+                                        : 'Map not known'),
                               ),
                             ),
-                            if (row.kappa == QuestGoalMembership.required)
-                              const Text(
-                                'Kappa required',
-                                style: EmberType.label,
-                              ),
-                            if (row.lightkeeper == QuestGoalMembership.required)
-                              const Text(
-                                'Lightkeeper required',
-                                style: EmberType.label,
-                              ),
-                            if (summary != null) _ObjectiveMeter(summary),
-                          ],
-                        ),
-                        if (lock != null)
-                          Text(
-                            lock,
-                            style: EmberType.label,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
                           ),
+                        if (showMeter)
+                          SizedBox(
+                            width: 116 * scale,
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: summary != null
+                                  ? _ObjectiveMeter(summary)
+                                  : row.group == QuestStatusGroup.availableNow
+                                  ? const _ListTag(
+                                      'Ready to start',
+                                      ready: true,
+                                    )
+                                  : null,
+                            ),
+                          ),
+                        SizedBox(
+                          width: 68 * scale,
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: map == null ? null : _mapAction(map),
+                          ),
+                        ),
                       ],
-                    ),
-                  ),
-                  if (map != null) _mapAction(map),
-                ],
+                    );
+                  },
+                ),
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+final _compactMapAction = TextButton.styleFrom(
+  minimumSize: const Size(0, 26),
+  padding: const EdgeInsets.symmetric(horizontal: 6),
+  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+);
+
+class _ListTag extends StatelessWidget {
+  const _ListTag(this.label, {this.ready = false});
+
+  final String label;
+  final bool ready;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.ember;
+    final ink = colors.inkSecondary;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: colors.hairlineStrong),
+        borderRadius: BorderRadius.circular(EmberRadius.s),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 4,
+          children: [
+            if (ready)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.ok,
+                  shape: BoxShape.circle,
+                ),
+                child: const SizedBox.square(dimension: 5),
+              ),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: EmberType.label.copyWith(color: ink),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -895,79 +1135,74 @@ class _NextRaid extends StatelessWidget {
         progressNotice ? null : 'Progress unavailable',
       QuestRaidStatus.checkingMaps => 'Checking map data',
       QuestRaidStatus.mapsUnavailable => 'Map data unavailable',
-      QuestRaidStatus.ready => 'No next raid suggestion',
+      QuestRaidStatus.ready => null,
     };
-    return DecoratedBox(
+    if (best == null) {
+      return status == null
+          ? const SizedBox.shrink()
+          : KeyedSubtree(
+              key: const ValueKey('quest-next-raid-status'),
+              child: Text(
+                status,
+                style: EmberType.label.copyWith(color: colors.inkTertiary),
+              ),
+            );
+    }
+    final total = best.active + best.pickups;
+    return Container(
       key: const ValueKey('quest-next-raid'),
+      constraints: BoxConstraints(minHeight: _scaledExtent(context, 58)),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: colors.canvas,
+        color: colors.panel,
         border: Border.all(color: colors.hairline),
         borderRadius: BorderRadius.circular(EmberRadius.s),
       ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Next raid', style: EmberType.uiHeading),
-            if (best == null)
-              SizedBox(
-                key: const ValueKey('quest-next-raid-status'),
-                height: MediaQuery.textScalerOf(context).scale(24),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: status == null
-                      ? null
-                      : Text(
-                          status,
-                          style: EmberType.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+      alignment: Alignment.centerLeft,
+      child: Row(
+        spacing: 10,
+        children: [
+          const EmberIcon(EmberGlyph.bolt, size: 16),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Next raid: ${best.map.name} moves ${formatCount(total)} '
+                  '${total == 1 ? 'quest' : 'quests'} at once',
+                  style: EmberType.uiHeading,
                 ),
-              )
-            else ...[
-              Row(
-                spacing: 8,
-                children: [
-                  Expanded(
-                    child: Text(
-                      best.map.name,
-                      style: EmberType.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                Text(
+                  _raidSummary(best),
+                  style: EmberType.label.copyWith(color: colors.inkTertiary),
+                ),
+              ],
+            ),
+          ),
+          TextButton(
+            style: _compactMapAction,
+            onPressed: () => onOpenMap(best.map.id),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 4,
+              children: [EmberIcon(EmberGlyph.map, size: 12), Text('Map')],
+            ),
+          ),
+          if (plan.raidMaps.length > 1)
+            PopupMenuButton<QuestMap>(
+              tooltip: 'Other ideas',
+              onSelected: (map) => onOpenMap(map.id),
+              itemBuilder: (_) => [
+                for (final idea in plan.raidMaps.skip(1))
+                  EmberPopupMenuItem(
+                    value: idea.map,
+                    child: Text('${idea.map.name} · ${_raidSummary(idea)}'),
                   ),
-                  TextButton(
-                    onPressed: () => onOpenMap(best.map.id),
-                    child: const Text('Map'),
-                  ),
-                  if (plan.raidMaps.length > 1)
-                    PopupMenuButton<QuestMap>(
-                      tooltip: 'Other ideas',
-                      onSelected: (map) => onOpenMap(map.id),
-                      itemBuilder: (_) => [
-                        for (final idea in plan.raidMaps.skip(1))
-                          EmberPopupMenuItem(
-                            value: idea.map,
-                            child: Text(
-                              '${idea.map.name} · ${_raidSummary(idea)}',
-                            ),
-                          ),
-                      ],
-                      child: const _OtherIdeasLabel(),
-                    ),
-                ],
-              ),
-              Text(
-                _raidSummary(best),
-                style: EmberType.label,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ],
-        ),
+              ],
+              child: const _OtherIdeasLabel(),
+            ),
+        ],
       ),
     );
   }

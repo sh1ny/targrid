@@ -6,6 +6,88 @@ import '../../domain/local_progress.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 
+/// Keeps a quest detail tooltip available by mouse and keyboard.
+class QuestEvidenceTooltip extends StatefulWidget {
+  /// Creates an evidence hint or a named information action.
+  const QuestEvidenceTooltip({
+    super.key,
+    required this.message,
+    required this.child,
+    this.information = false,
+  });
+
+  /// The full evidence hidden by the compact layout.
+  final String message;
+
+  /// The compact text or information glyph.
+  final Widget child;
+
+  /// Whether this is an information action instead of read-only text.
+  final bool information;
+
+  @override
+  State<QuestEvidenceTooltip> createState() => _QuestEvidenceTooltipState();
+}
+
+class _QuestEvidenceTooltipState extends State<QuestEvidenceTooltip> {
+  final _tooltip = GlobalKey<TooltipState>();
+  bool _focused = false;
+  bool _activated = false;
+  late final _actions = <Type, Action<Intent>>{
+    ActivateIntent: CallbackAction<ActivateIntent>(
+      onInvoke: (_) {
+        _show();
+        return null;
+      },
+    ),
+  };
+
+  void _show() {
+    if (_tooltip.currentState?.ensureTooltipVisible() == true) {
+      _activated = true;
+    }
+  }
+
+  void _focus(bool focused) {
+    setState(() => _focused = focused);
+    if (!focused && _activated) {
+      _activated = false;
+      Tooltip.dismissAllToolTips();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FocusableActionDetector(
+    actions: _actions,
+    onFocusChange: _focus,
+    child: Tooltip(
+      key: _tooltip,
+      message: widget.message,
+      excludeFromSemantics: true,
+      triggerMode: widget.information
+          ? TooltipTriggerMode.tap
+          : TooltipTriggerMode.longPress,
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(EmberRadius.s),
+          border: _focused
+              ? Border.all(color: context.ember.focus, width: 2)
+              : null,
+        ),
+        child: widget.information
+            ? Semantics(
+                button: true,
+                label: widget.message,
+                onTap: _show,
+                child: widget.child,
+              )
+            : widget.child,
+      ),
+    ),
+  );
+}
+
 /// Player-facing order for the Mark controls and the graph legend.
 const questEditStates = [
   ProgressTaskStatus.started,

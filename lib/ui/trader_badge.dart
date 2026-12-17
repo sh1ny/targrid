@@ -6,6 +6,7 @@ import 'package:targrid_progress/targrid_progress.dart';
 
 import '../application/picture_cache.dart';
 import '../application/quest_state_projection.dart' show QuestDisplayState;
+import 'ember/ember_icon.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
 import 'picture_viewport.dart';
@@ -146,7 +147,7 @@ class _QuestCatalogPictureState
   Widget build(BuildContext context) {
     final colors = context.ember;
     final placeholder = Center(
-      child: Icon(Icons.image_outlined, size: 20, color: colors.inkTertiary),
+      child: EmberIcon(EmberGlyph.image, size: 20, color: colors.inkTertiary),
     );
     return AspectRatio(
       aspectRatio: 2,

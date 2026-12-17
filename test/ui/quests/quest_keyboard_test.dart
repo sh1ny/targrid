@@ -1,4 +1,5 @@
 import 'package:targrid/application/quest_view_input.dart';
+import 'package:targrid/ui/quests/quest_canvas.dart';
 import 'package:targrid/ui/quests/quest_navigation.dart';
 import 'package:targrid/ui/quests/quest_tree_layout.dart';
 import 'package:targrid_progress/targrid_progress.dart';
@@ -17,6 +18,62 @@ QuestViewInput _view(List<CatalogTask> tasks) {
 }
 
 void main() {
+  testWidgets('Tree keeps keyboard focus separate from pointer selection', (
+    tester,
+  ) async {
+    final rig = QuestTestRig();
+    addTearDown(rig.close);
+    await tester.runAsync(
+      () => rig.start(
+        questSnapshot(tasks: [quest('first'), quest('second')]),
+        attach: true,
+      ),
+    );
+    await pumpQuests(tester, rig.quests);
+    bool outlined(String id) =>
+        tester.widget<QuestCanvasNode>(node(id)).focused;
+
+    await clickNode(tester, node('first'));
+    expect(rig.quests.selectedId, 'first');
+    expect(outlined('first'), isFalse);
+    await rightClick(tester, node('first'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(outlined('first'), isFalse);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    await tester.pump();
+    expect(rig.quests.selectedId, 'first');
+    expect(rig.quests.focusedId, 'second');
+    expect(outlined('second'), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(rig.quests.selectedId, 'second');
+    expect(outlined('second'), isTrue);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.f10);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(outlined('second'), isTrue);
+
+    await clickNode(tester, node('first'));
+    expect(rig.quests.selectedId, 'first');
+    expect(outlined('first'), isFalse);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(outlined('first'), isFalse);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect(outlined('first'), isTrue);
+    expect(rig.quests.selectedId, 'first');
+  });
+
   test('quest-tree: Moving along a chain', () {
     final view = _view([
       quest('root'),

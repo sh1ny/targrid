@@ -3,12 +3,14 @@ import 'package:targrid/ui/ember/ember_segments.dart';
 import 'dart:async';
 
 import 'package:drift/native.dart';
-import 'package:flutter/gestures.dart' show PointerScrollEvent;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, PointerScrollEvent;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/local_progress.dart';
+import 'package:targrid/ui/quests/quest_canvas.dart';
 import 'package:targrid/ui/quests/quests_screen.dart'
     show QuestsScreen, QuestView;
 import 'package:targrid/ui/settings/settings_section.dart';
@@ -21,6 +23,7 @@ import '../support/pump_async.dart';
 import '../support/quest_list_fixtures.dart';
 import '../support/quest_shell_fixture.dart';
 import '../support/quest_test_rig.dart';
+import '../support/real_fonts.dart';
 import 'quests/quest_widget_harness.dart';
 
 Finder _key(String value) => find.byKey(ValueKey(value));
@@ -188,7 +191,10 @@ void main() {
     await _tap(tester, 'quest-list-status-done');
     final row = _key('quest-list-row-q');
     expect(
-      find.descendant(of: row, matching: find.text('Done · Set by hand')),
+      find.descendant(
+        of: row,
+        matching: find.textContaining('Done · Set by hand'),
+      ),
       findsOneWidget,
     );
     expect(
@@ -229,6 +235,51 @@ void main() {
     expect(tester.getTopLeft(row), original);
   });
 
+  for (final scale in [1.0, 1.5]) {
+    testWidgets('Compact Inspector fits its Kappa label at $scale', (
+      tester,
+    ) async {
+      await tester.runAsync(loadRealFonts);
+      final h = await pumpM1(tester, size: const Size(960, 720), scale: scale);
+      await installQuestCatalog(
+        tester,
+        h,
+        questSnapshot(
+          traders: traders,
+          tasks: [
+            listQuest(
+              'label',
+              name: 'Supply run',
+              trader: 'therapist',
+              mapId: 'customs',
+              level: 8,
+              kappa: true,
+            ),
+          ],
+        ),
+      );
+      await tester.runAsync(() => h.recordPlayerLevel(16));
+      await _openListWithMaps(tester, h);
+      await _tap(tester, 'quest-list-row-label');
+      final label = _panel(find.text('Kappa'));
+      final metadata = _panel(find.text('Therapist · Customs · level 8'));
+      final panel = tester.getRect(_key('shell-inspector'));
+      expect(
+        tester.getRect(metadata).left,
+        lessThan(tester.getRect(label).left),
+      );
+      expect(tester.getRect(label).right, lessThan(panel.right));
+      final semantics = tester.ensureSemantics();
+      try {
+        await tester.pump();
+        expect(tester.getSemantics(label).label, 'Needed for Kappa');
+      } finally {
+        semantics.dispose();
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('Tree destinations work from List', (tester) async {
     final h = await pumpM1(tester);
     await installQuestCatalog(
@@ -242,9 +293,13 @@ void main() {
     await _tap(tester, 'nav-quests');
     await _tap(tester, 'quest-list-row-q');
     expect(h.services.questTree.selectedId, isNull);
-    await tester.tap(_panel(find.text('Open in Tree')));
+    await tester.tap(
+      _panel(find.text('Open in Tree')),
+      kind: PointerDeviceKind.mouse,
+    );
     await tester.pumpAndSettle();
     expect(node('q').hitTestable(), findsOneWidget);
+    expect(tester.widget<QuestCanvasNode>(node('q')).focused, isFalse);
     expect(h.services.questTree.selectedId, 'q');
     await _tap(tester, 'quest-view-list');
     expect(_panel(find.text('Supply run')), findsOneWidget);
@@ -363,11 +418,11 @@ void main() {
     const state = 'Failed · Set by hand';
     final row = _key('quest-list-row-locked');
     expect(
-      find.descendant(of: row, matching: find.text(reason)),
+      find.descendant(of: row, matching: find.textContaining(reason)),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: row, matching: find.text(state)),
+      find.descendant(of: row, matching: find.textContaining(state)),
       findsOneWidget,
     );
     expect(

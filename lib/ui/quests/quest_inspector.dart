@@ -10,6 +10,7 @@ import '../../application/quest_tree_controller.dart';
 import '../../domain/local_progress.dart';
 import '../../domain/number_text.dart';
 import '../ember/blackgrid_tokens.dart';
+import '../ember/ember_icon.dart';
 import '../ember/ember_segments.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
@@ -120,6 +121,28 @@ class QuestInspector extends StatelessWidget {
     final map = session.plan
         ?.placement(task.id, filteredMap: forList ? session.map : null)
         .map;
+    final onKappaPath =
+        !forList &&
+        shownView == QuestView.tree &&
+        q.treeScope == QuestTreeScope.kappaPath;
+    final metadata = [
+      trader?.name ?? 'Other trader',
+      if (map != null) map.name,
+      if (task.minPlayerLevel case final level?) 'level ${formatCount(level)}',
+    ].join(' · ');
+    final availability = state.availability;
+    final loyaltyBlocks =
+        state.group == QuestStatusGroup.locked &&
+        availability != null &&
+        (availability.checked.any(
+              (reason) =>
+                  reason is LoyaltyTooLow && reason.traderId == task.traderId,
+            ) ||
+            availability.unchecked.any(
+              (reason) =>
+                  reason is LoyaltyUnset && reason.traderId == task.traderId,
+            ));
+
     return [
       QuestCatalogPicture(
         key: const ValueKey('quest-inspector-picture'),
@@ -129,74 +152,99 @@ class QuestInspector extends StatelessWidget {
       const SizedBox(height: 8),
       Text(task.name, style: EmberType.title),
       const SizedBox(height: 4),
-      if (trader == null)
-        const _Note('Other trader')
-      else
-        Row(
-          spacing: 8,
-          children: [
+      Row(
+        spacing: 8,
+        children: [
+          if (trader != null)
             TraderBadge(
               name: trader.name,
               trader: trader,
               cache: pictures,
               state: state.displayState,
             ),
-            Flexible(
-              child: _Note(switch (state.loyalty?.currentLevel) {
-                final level? =>
-                  '${trader.name} · Loyalty level ${formatCount(level)}',
-                null => trader.name,
-              }),
+          Flexible(child: _Note(metadata)),
+          if (state.kappa == QuestGoalMembership.required)
+            Tooltip(
+              message: 'Needed for Kappa',
+              excludeFromSemantics: true,
+              child: Semantics(
+                label: 'Needed for Kappa',
+                excludeSemantics: true,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 4,
+                  children: [
+                    EmberIcon(
+                      EmberGlyph.star,
+                      size: 12,
+                      color: context.ember.inkTertiary,
+                    ),
+                    const _Note('Kappa'),
+                  ],
+                ),
+              ),
             ),
-          ],
-        ),
-      if (state.loyalty?.next case final next?)
+        ],
+      ),
+      if (state.loyalty?.next case final next? when loyaltyBlocks)
         _Note(
           'Loyalty level ${formatCount(next.level)} needs '
           'player level ${next.playerLevel == null ? 'unknown' : formatCount(next.playerLevel!)} '
           'and standing ${next.uncheckedStanding?.toStringAsFixed(2) ?? 'unknown'} (unchecked).',
         ),
-      if (forList && path != null ||
-          !forList && trader != null && q.showsNodeTrader(task.id))
-        Align(
-          alignment: Alignment.centerLeft,
-          child: OutlinedButton(
-            onPressed: () => (forList
-                ? onOpenQuest
-                : onOpenOwningTrader ?? q.openInTrader)(task.id),
-            child: Text(
-              forList ? 'Open in Tree' : "Open in ${trader!.name}'s quests",
-            ),
-          ),
+      if (onKappaPath ||
+          state.kappa == QuestGoalMembership.unchecked ||
+          state.lightkeeper != QuestGoalMembership.notRequired) ...[
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          children: [
+            if (state.kappa == QuestGoalMembership.unchecked ||
+                (onKappaPath && state.kappa == QuestGoalMembership.notRequired))
+              _Flag('Kappa', state.kappa, kappaPath: onKappaPath),
+            if (onKappaPath ||
+                state.lightkeeper != QuestGoalMembership.notRequired)
+              _Flag('Lightkeeper', state.lightkeeper),
+          ],
         ),
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 6,
-        runSpacing: 4,
-        children: [
-          _Flag(
-            'Kappa',
-            state.kappa,
-            kappaPath:
-                !forList &&
-                view.value == QuestView.tree &&
-                q.treeScope == QuestTreeScope.kappaPath,
-          ),
-          _Flag('Lightkeeper', state.lightkeeper),
-          if ((forList, onOpenInList) case (false, final action?))
-            OutlinedButton(
-              onPressed: () => action(task.id, scope, shownView),
-              child: const Text('Open in List'),
-            ),
-          if (map != null)
-            OutlinedButton(
-              key: const ValueKey('quest-inspector-map'),
-              onPressed: () => onOpenMap(map.id),
-              child: Text('Map · ${map.name}'),
-            ),
-        ],
+      ],
+      if (task.objectives.isNotEmpty)
+        _objectives(context, task, q.questStates!),
+      Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Wrap(
+          key: const ValueKey('quest-inspector-navigation'),
+          spacing: 6,
+          runSpacing: 4,
+          children: [
+            if ((forList && path != null) ||
+                (!forList && trader != null && q.showsNodeTrader(task.id)))
+              OutlinedButton(
+                style: _navigationStyle,
+                onPressed: () => (forList
+                    ? onOpenQuest
+                    : onOpenOwningTrader ?? q.openInTrader)(task.id),
+                child: Text(
+                  forList ? 'Open in Tree' : "Open in ${trader!.name}'s quests",
+                ),
+              ),
+            if ((forList, onOpenInList) case (false, final action?))
+              OutlinedButton(
+                style: _navigationStyle,
+                onPressed: () => action(task.id, scope, shownView),
+                child: const Text('Open in List'),
+              ),
+            if (map != null)
+              OutlinedButton(
+                key: const ValueKey('quest-inspector-map'),
+                style: _navigationStyle,
+                onPressed: () => onOpenMap(map.id),
+                child: Text('Map · ${map.name}'),
+              ),
+          ],
+        ),
       ),
-      if (task.objectives.isNotEmpty) _objectives(task, q.questStates!),
       _Section(
         'State',
         key: const ValueKey('quest-inspector-state'),
@@ -232,57 +280,83 @@ class QuestInspector extends StatelessWidget {
     ];
   }
 
-  Widget _objectives(CatalogTask task, QuestStateProjection projection) {
+  Widget _objectives(
+    BuildContext context,
+    CatalogTask task,
+    QuestStateProjection projection,
+  ) {
     final rows = <Widget>[];
     final summary = projection.objectiveSummary(task);
+    final readable = projection.unavailableReason == null;
+    final colors = context.ember;
+    final extent = MediaQuery.textScalerOf(context)
+        .scale(30)
+        .clamp(30.0, double.infinity);
+    var unrecorded = 0;
     for (final objective in task.objectives) {
       final readout = projection.objectiveProgress(objective);
+      final description =
+          objective.description ?? 'Objective description not known';
+      final done = readout.done == true;
+      if (readable && readout.done == null) unrecorded++;
+      final label = switch (readout.done) {
+        true => 'Complete',
+        false => 'Incomplete',
+        null => readable ? 'Progress not recorded' : 'Progress unavailable',
+      };
       rows.add(
-        Padding(
+        ConstrainedBox(
           key: ValueKey('quest-inspector-objective-${objective.id}'),
-          padding: const EdgeInsets.symmetric(vertical: 4),
+          constraints: BoxConstraints(minHeight: extent),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 8,
             children: [
-              Icon(
-                readout.done == true
-                    ? Icons.check_circle_outline
-                    : Icons.radio_button_unchecked,
-                size: 16,
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 3,
-                  children: [
-                    Text(
-                      objective.description ??
-                          'Objective description not known',
-                      style: EmberType.body,
+              Semantics(
+                container: true,
+                label: label,
+                child: CustomPaint(
+                  foregroundPainter: QuestBorder(
+                    color: done ? colors.inkSecondary : colors.hairlineStrong,
+                    radius: EmberRadius.s,
+                    dashed: readout.done == null,
+                  ),
+                  child: Container(
+                    width: 16,
+                    height: 16,
+                    decoration: BoxDecoration(
+                      color: done ? colors.inkSecondary : null,
+                      borderRadius: BorderRadius.circular(EmberRadius.s),
                     ),
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        if ((readout.count, readout.target) case (
-                          final count?,
-                          final target?,
-                        ))
-                          _Note(
-                            '${formatCount(count)} of ${formatCount(target)}',
-                          ),
-                        if (readout.done == true)
-                          const _Note('Complete')
-                        else if (readout.done == null)
-                          const _Note('Unknown')
-                        else if (readout.count == null)
-                          const _Note('Incomplete'),
-                        if (objective.optional == true) const _Note('Optional'),
-                      ],
-                    ),
-                  ],
+                    child: done
+                        ? EmberIcon(
+                            EmberGlyph.check,
+                            size: 12,
+                            color: colors.canvas,
+                          )
+                        : null,
+                  ),
                 ),
               ),
+              Expanded(
+                child: QuestEvidenceTooltip(
+                  message: description,
+                  child: Text(
+                    description,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: EmberType.body.copyWith(
+                      color: done ? colors.inkTertiary : colors.ink,
+                      decoration: done ? TextDecoration.lineThrough : null,
+                    ),
+                  ),
+                ),
+              ),
+              if ((readout.count, readout.target) case (
+                final count?,
+                final target?,
+              ))
+                _DetailTag('${formatCount(count)} of ${formatCount(target)}'),
+              if (objective.optional == true) const _DetailTag('Optional'),
             ],
           ),
         ),
@@ -293,7 +367,14 @@ class QuestInspector extends StatelessWidget {
       synopsis: summary == null
           ? null
           : '${formatCount(summary.done)} of ${formatCount(summary.total)} listed objectives complete',
-      children: rows,
+      children: [
+        if (unrecorded > 0)
+          _Note(
+            'Progress not recorded for ${formatCount(unrecorded)} '
+            'of ${formatCount(task.objectives.length)}',
+          ),
+        ...rows,
+      ],
     );
   }
 
@@ -465,6 +546,41 @@ String? _statuses(List<TaskStatus>? statuses) {
     }
   }
   return known.isEmpty ? null : known.join(' or ');
+}
+
+final _navigationStyle = OutlinedButton.styleFrom(
+  minimumSize: const Size(0, 26),
+  padding: const EdgeInsets.symmetric(horizontal: 8),
+  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+);
+
+class _DetailTag extends StatelessWidget {
+  const _DetailTag(this.label, {this.detail});
+
+  final String label;
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: context.ember.panel,
+      borderRadius: BorderRadius.circular(EmberRadius.s),
+      border: Border.all(color: context.ember.hairline),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      child: detail == null
+          ? _Note(label)
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 4,
+              children: [
+                Flexible(child: _Note(label)),
+                _Note(detail!),
+              ],
+            ),
+    ),
+  );
 }
 
 String _quantity(int? quantity) =>
@@ -654,19 +770,14 @@ class _Phase extends StatelessWidget {
       const SizedBox(height: 3),
       if (grants case final rows?) ...[
         if (rows.isEmpty) const _Note('None'),
-        for (final row in rows)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 3),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(itemName(row.itemId), style: EmberType.control),
-                ),
-                const SizedBox(width: 8),
-                _Note(_quantity(row.quantity)),
-              ],
-            ),
-          ),
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          children: [
+            for (final row in rows)
+              _DetailTag(itemName(row.itemId), detail: _quantity(row.quantity)),
+          ],
+        ),
       ] else
         _Note(unchecked),
     ],

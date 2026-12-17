@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show Listenable, ValueListenable;
+import 'package:flutter/gestures.dart'
+    show GestureBinding, PointerDownEvent, PointerEvent;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -222,6 +224,8 @@ class QuestsScreenState extends State<QuestsScreen> {
   final _list = GlobalKey<QuestListViewState>();
   final _menu = GlobalKey<QuestNodeMenuState>();
   final _graphFocus = FocusNode(debugLabel: 'Quest graph');
+  bool _showNodeFocus = true;
+  LogicalKeyboardKey? _lastInputKey;
   final _searchFocus = FocusNode(debugLabel: 'Quest search');
   late final _horizontal = ScrollController(
     onAttach: (_) {
@@ -251,6 +255,8 @@ class QuestsScreenState extends State<QuestsScreen> {
   Size _nodeSize = const Size(196, 50);
   late Path _lockedBorder;
   QuestScrollRequest? _handledScroll;
+  QuestScrollRequest? _modalityScroll;
+  bool _scrollWithKeyboard = false;
   bool _scrollScheduled = false;
   final _cameras = <GameMode, _QuestTreeCamera>{};
   var _cameraMode = GameMode.unknown;
@@ -323,6 +329,19 @@ class QuestsScreenState extends State<QuestsScreen> {
     super.initState();
     _cameraMode = _q.mode;
     _attach(_q);
+    FocusManager.instance.addEarlyKeyEventHandler(_rememberKey);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_rememberPointer);
+  }
+
+  KeyEventResult _rememberKey(KeyEvent event) {
+    if (event is KeyDownEvent || event is KeyRepeatEvent) {
+      _lastInputKey = event.logicalKey;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  void _rememberPointer(PointerEvent event) {
+    if (event is PointerDownEvent) _lastInputKey = null;
   }
 
   void _attach(QuestTreeController q) {
@@ -347,6 +366,8 @@ class QuestsScreenState extends State<QuestsScreen> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_rememberKey);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_rememberPointer);
     _detach(_q);
     _graphFocus.dispose();
     _searchFocus.dispose();
@@ -356,6 +377,11 @@ class QuestsScreenState extends State<QuestsScreen> {
   }
 
   void _changed() {
+    final request = _q.scrollRequest;
+    if (!identical(_modalityScroll, request)) {
+      _modalityScroll = request;
+      _scrollWithKeyboard = _lastInputKey != null;
+    }
     if (_cameraMode != _q.mode) {
       _camera.offset = Offset(
         _savedX ?? (_horizontal.hasClients ? _horizontal.offset : 0),
@@ -482,7 +508,10 @@ class QuestsScreenState extends State<QuestsScreen> {
         if (target != null) _reveal(target);
       } else if (request.questId case final id?) {
         _reveal(id);
-        if (request.focus && _showingTree) _graphFocus.requestFocus();
+        if (request.focus && _showingTree) {
+          _setNodeFocusOutline(_scrollWithKeyboard);
+          _graphFocus.requestFocus();
+        }
       }
     });
   }
@@ -547,7 +576,13 @@ class QuestsScreenState extends State<QuestsScreen> {
   Rect? _nodeRect(String id) => _chain?.nodes[id] ?? _grid?.nodes[id];
 
   void _focusChanged(bool focused) {
-    setState(() {});
+    setState(() {
+      // Tab traversal takes keyboard focus. Other restores keep the outline
+      // state of the opener, including a pointer-opened sheet closed by Esc.
+      if (focused && _lastInputKey == LogicalKeyboardKey.tab) {
+        _showNodeFocus = true;
+      }
+    });
     final id = _navigation?.first;
     if (focused && _q.focusedId == null && id != null) {
       _q.focusQuest(id);
@@ -555,7 +590,12 @@ class QuestsScreenState extends State<QuestsScreen> {
     }
   }
 
-  void _pick(String id) {
+  void _setNodeFocusOutline(bool show) {
+    if (_showNodeFocus != show) setState(() => _showNodeFocus = show);
+  }
+
+  void _pick(String id, {bool keyboard = false}) {
+    _setNodeFocusOutline(keyboard);
     _q.selectQuest(id);
     _graphFocus.requestFocus();
   }
@@ -591,7 +631,7 @@ class QuestsScreenState extends State<QuestsScreen> {
     if (key == LogicalKeyboardKey.enter ||
         key == LogicalKeyboardKey.numpadEnter ||
         key == LogicalKeyboardKey.space) {
-      _pick(current);
+      _pick(current, keyboard: true);
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.contextMenu ||
@@ -600,6 +640,7 @@ class QuestsScreenState extends State<QuestsScreen> {
       final rect = _nodeRect(current)!;
       final render = _viewport.currentContext?.findRenderObject() as RenderBox?;
       if (render != null) {
+        _setNodeFocusOutline(true);
         _reveal(current);
         _openMenu(
           current,
@@ -623,6 +664,7 @@ class QuestsScreenState extends State<QuestsScreen> {
       _ => null,
     };
     if (move == null) return KeyEventResult.ignored;
+    _setNodeFocusOutline(true);
     if (navigation.move(current, move) case final next?) {
       _q.focusQuest(next);
       _reveal(next);
@@ -944,9 +986,9 @@ class QuestsScreenState extends State<QuestsScreen> {
                 final width = math.max(canvasWidth, drawn.width);
                 final height = math.max(viewport.maxHeight, drawn.height);
                 final graph = PictureViewport(
-                  child: ColoredBox(
+                  child: CustomPaint(
                     key: _viewport,
-                    color: colors.canvas,
+                    painter: QuestGraphBackground(colors),
                     child: QuestNodeMenu(
                       key: _menu,
                       controller: q,
@@ -1186,7 +1228,8 @@ class QuestsScreenState extends State<QuestsScreen> {
                 : '${formatCount(summary.done)} of ${formatCount(summary.total)} objectives'),
         selected: q.selectedId == id,
         onPath: q.onPath(id),
-        focused: _graphFocus.hasPrimaryFocus && q.focusedId == id,
+        focused:
+            _showNodeFocus && _graphFocus.hasPrimaryFocus && q.focusedId == id,
         dimmed: q.nodeDimmed(id),
         saving: q.saving(id),
         notSaved: q.saveFailure(id) != null,
@@ -1196,7 +1239,10 @@ class QuestsScreenState extends State<QuestsScreen> {
             : null,
         onSelect: () => _pick(id),
         onDetails: () => _details(id),
-        onMenu: (event) => _openMenu(id, event.globalPosition),
+        onMenu: (event) {
+          _setNodeFocusOutline(false);
+          _openMenu(id, event.globalPosition);
+        },
       ),
     );
   }
@@ -1254,7 +1300,7 @@ class _TraderPicker extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               spacing: 3,
               children: [
-                Icon(questRewardIcon, size: 12, color: colors.inkSecondary),
+                EmberIcon(EmberGlyph.box, size: 12, color: colors.inkSecondary),
                 Text(
                   formatCount(q.matchCount(trader.id)),
                   style: BlackgridType.label,
@@ -1301,10 +1347,10 @@ class _RewardChip extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      avatar: Icon(questRewardIcon, color: colors.inkSecondary, size: 14),
+      avatar: EmberIcon(EmberGlyph.box, color: colors.inkSecondary, size: 14),
       onDeleted: clear,
       deleteButtonTooltipMessage: 'Clear reward filter',
-      deleteIcon: const Icon(Icons.close, size: 14),
+      deleteIcon: const EmberIcon(EmberGlyph.close, size: 14),
       backgroundColor: colors.raised,
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       visualDensity: VisualDensity.compact,

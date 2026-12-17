@@ -161,6 +161,66 @@ void main() {
     });
   });
 
+  group('the UI icon freshness gate', () {
+    ProcessResult runIconGate({
+      required bool task,
+      required bool tool,
+      String tag = 'v0.5.0',
+    }) {
+      final gates = (toPlain(
+        loadYaml(File('.github/workflows/gates.yml').readAsStringSync()),
+      ) as Map).cast<String, dynamic>();
+      final steps = ((gates['jobs'] as Map)['gates'] as Map)['steps'] as List;
+      final step = steps.singleWhere(
+        (s) => (s as Map)['name'] == 'UI icon freshness check',
+      ) as Map;
+      final dir = Directory('${h.root.path}/tree')..createSync();
+      File('${dir.path}/mise.toml').writeAsStringSync(
+        task ? '[tasks."ui-icons:check"]\nrun = "x"\n' : '[tasks.analyze]\n',
+      );
+      if (tool) {
+        Directory('${dir.path}/tool/ui_icons').createSync(recursive: true);
+      }
+      final script = File('${h.root.path}/icon-gate.ps1')
+        ..writeAsStringSync(
+          "function mise { Write-Output \"mise command: \$args\" }\n"
+          "${step['run']}",
+        );
+      return Process.runSync(
+        'pwsh',
+        ['-NoProfile', '-File', script.path],
+        workingDirectory: dir.path,
+        environment: {'RELEASE_TAG': tag},
+      );
+    }
+
+    test('An otherwise eligible tag predates the UI icon check', () {
+      final result = runIconGate(task: false, tool: false);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(result.stdout, contains('predates the UI icon check'));
+      expect(result.stdout, isNot(contains('mise command')));
+    });
+
+    test('Tag has partial UI icon tooling', () {
+      final result = runIconGate(task: true, tool: false);
+      expect(result.exitCode, isNot(0));
+      expect(result.stderr, contains('Incomplete UI icon tooling'));
+      expect(result.stdout, isNot(contains('mise command')));
+    });
+
+    test('Current release tree runs the icon check', () {
+      final result = runIconGate(task: true, tool: true);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(result.stdout, contains('mise command: run ui-icons:check'));
+    });
+
+    test('A regular CI checkout cannot skip the check', () {
+      final result = runIconGate(task: false, tool: false, tag: '');
+      expect(result.exitCode, isNot(0));
+      expect(result.stderr, contains('Incomplete UI icon tooling'));
+    });
+  });
+
   group('the tooling guard', () {
     Map<String, dynamic> guard() {
       final gates = (toPlain(

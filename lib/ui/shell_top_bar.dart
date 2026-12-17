@@ -73,6 +73,7 @@ class _ShellTopBar extends StatelessWidget {
     required this.searchOpener,
     required this.onSearch,
     required this.onOpenTimers,
+    required this.showInspector,
     required this.inspectorFocus,
     required this.inspectorOpen,
     required this.onInspector,
@@ -86,6 +87,7 @@ class _ShellTopBar extends StatelessWidget {
   final FocusNode searchOpener;
   final VoidCallback onSearch;
   final VoidCallback onOpenTimers;
+  final bool showInspector;
   final FocusNode inspectorFocus;
   final bool inspectorOpen;
   final VoidCallback? onInspector;
@@ -131,8 +133,7 @@ class _ShellTopBar extends StatelessWidget {
             : _barGap + _ClockChip.width(metrics, entries, timerDensity)) +
         _barGap +
         metrics.mode(modeLabelText) +
-        _barGap +
-        metrics.inspector;
+        (showInspector ? _barGap + metrics.inspector : 0);
 
     if (fixed() + searchWidth > allWidth) {
       wordmark = false;
@@ -169,14 +170,16 @@ class _ShellTopBar extends StatelessWidget {
       _GameModeChip(services: services, mode: mode),
       width: metrics.mode(modeLabelText),
     );
-    final inspector = cell(
-      _InspectorButton(
-        focusNode: inspectorFocus,
-        open: inspectorOpen,
-        onPressed: onInspector,
-      ),
-      width: metrics.inspector,
-    );
+    final inspector = !showInspector
+        ? null
+        : cell(
+            _InspectorButton(
+              focusNode: inspectorFocus,
+              open: inspectorOpen,
+              onPressed: onInspector,
+            ),
+            width: metrics.inspector,
+          );
     final left = [
       cell(const AppLogo(), width: _railWidth),
       if (wordmark)
@@ -272,7 +275,7 @@ class _ShellTopBar extends StatelessWidget {
               key: const Key('shell-top-stacked'),
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Wrap(spacing: _barGap, children: [...left, inspector]),
+                Wrap(spacing: _barGap, children: [...left, ?inspector]),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
@@ -292,8 +295,7 @@ class _ShellTopBar extends StatelessWidget {
                 if (clock != null) ...[gap, clock],
                 gap,
                 modeChip,
-                gap,
-                inspector,
+                if (inspector != null) ...[gap, inspector],
               ],
             ),
     );

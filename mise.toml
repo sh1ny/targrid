@@ -67,6 +67,14 @@ run = "dart run tool/vision/fetch_runtime.dart"
 description = "Check a built Release bundle offline; pass the bundle directory after --"
 run = "dart run tool/vision/check_bundle.dart"
 
+[tasks."ui-icons:check"]
+description = "Check that the bundled UI line icons reproduce byte for byte from the source SVGs"
+run = "dart run tool/ui_icons/icons.dart --check"
+
+[tasks."ui-icons:rebuild"]
+description = "Compile Targrid's UI line icons from the unbundled source SVGs"
+run = "dart run tool/ui_icons/icons.dart --rebuild"
+
 [tasks."maps:check"]
 description = "Reproduce the downloaded-art pack from rehashed cached pins, fetching missing sources; pass --cache-only after -- to forbid HTTP"
 run = "dart run tool/maps/prepare.dart check --packs assets/maps"

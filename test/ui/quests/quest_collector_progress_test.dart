@@ -15,10 +15,7 @@ import '../../support/quest_test_rig.dart';
 import 'quest_widget_harness.dart';
 
 final _toggle = find.byKey(const ValueKey('collector-toggle'));
-final _access = find.widgetWithText(
-  CheckboxListTile,
-  'I have Lightkeeper access',
-);
+final _access = find.byKey(const ValueKey('quest-progress-lightkeeper-access'));
 final _progress = find.byKey(const ValueKey('quest-progress-scroll'));
 
 const _handInNote =
@@ -512,7 +509,7 @@ void main() {
     try {
       await tester.tap(_check(collectorItemA));
       await pumpUntilComplete(tester, () => append.entered);
-      expect(tester.widget<CheckboxListTile>(_access).onChanged, isNull);
+      expect(tester.widget<Checkbox>(_access).onChanged, isNull);
       final sibling = _box(tester, collectorItemB).focusNode!;
       await _focus(tester, sibling);
       await tester.sendKeyEvent(LogicalKeyboardKey.space);
@@ -527,7 +524,7 @@ void main() {
       await _finishReadback(tester, rig);
     }
     expect(_box(tester, collectorItemA).value, isTrue);
-    expect(tester.widget<CheckboxListTile>(_access).onChanged, isNotNull);
+    expect(tester.widget<Checkbox>(_access).onChanged, isNotNull);
     await _act(tester, rig, _check(collectorItemB));
     expect(find.text('2 of 2'), findsOneWidget);
   });
@@ -541,7 +538,7 @@ void main() {
     await _act(tester, rig, _check(collectorItemA));
     expect(find.text('None marked yet'), findsOneWidget);
     expect(find.text('Not saved: Local progress is busy.'), findsOneWidget);
-    expect(tester.widget<CheckboxListTile>(_access).onChanged, isNotNull);
+    expect(tester.widget<Checkbox>(_access).onChanged, isNotNull);
     await _act(tester, rig, _check(collectorItemA));
     store.undoFailure = const ProgressStorageFailure('Disk is full.');
     await _act(tester, rig, _undo(collectorItemA));

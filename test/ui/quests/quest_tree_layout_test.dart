@@ -408,9 +408,11 @@ void _assertGeometry(QuestChainLayout chains, double paneWidth) {
           :final control2,
           :final end,
         ):
-          expect(end.dx - start.dx, 64);
-          expect((start.dx - 16 - _node.width) % 252, 0);
-          expect((end.dx - 16) % 252, 0);
+          const gutter = 26;
+          final pitch = _node.width + gutter;
+          expect(end.dx - start.dx, gutter);
+          expect((start.dx - 16 - _node.width) % pitch, 0);
+          expect((end.dx - 16) % pitch, 0);
           for (final control in [control1, control2]) {
             expect(control.dx, allOf(greaterThan(start.dx), lessThan(end.dx)));
           }
@@ -424,7 +426,7 @@ void _assertGeometry(QuestChainLayout chains, double paneWidth) {
     }
     expect(route.arrow.tip, to.centerLeft);
     for (final base in [route.arrow.upper, route.arrow.lower]) {
-      expect(base.dx, allOf(greaterThan(to.left - 64), lessThan(to.left)));
+      expect(base.dx, allOf(greaterThan(to.left - 26), lessThan(to.left)));
     }
   }
 }

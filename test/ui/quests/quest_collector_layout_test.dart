@@ -230,6 +230,15 @@ void main() {
 
         await tester.tap(toggle);
         await tester.pumpAndSettle();
+        if (wide) {
+          final kappa = tester.getRect(_key('quest-progress-card-Kappa'));
+          final lightkeeper = tester.getRect(
+            _key('quest-progress-card-Lightkeeper'),
+          );
+          expect(kappa.top, lightkeeper.top);
+          expect(kappa.bottom, lightkeeper.bottom);
+          expect(kappa.right, lessThan(lightkeeper.left));
+        }
         List<Rect> bounds() => [
           for (final item in items) tester.getRect(_row(item.id)),
         ];
