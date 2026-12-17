@@ -102,7 +102,7 @@ class SettingsRow extends StatelessWidget {
             ),
     );
     final body = Padding(
-      padding: const EdgeInsets.symmetric(vertical: EmberSpace.sm),
+      padding: const EdgeInsets.symmetric(vertical: EmberSpace.md),
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: EmberSize.row * scale),
         child: Center(child: line),
@@ -138,6 +138,11 @@ class SettingsRow extends StatelessWidget {
           ),
       ],
     );
-    return column;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: ember.hairline)),
+      ),
+      child: column,
+    );
   }
 }

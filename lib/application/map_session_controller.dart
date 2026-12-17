@@ -63,7 +63,13 @@ final class _ModePick {
   }
 }
 
+/// One input binding: a new revision has a null path until it resolves.
+typedef GameFolderBinding = ({int revision, String? path, bool failed});
+
 /// The sole ephemeral selection/evidence authority. No Scanner collaborator.
+///
+/// Owns the effective game folders; Settings observes these bindings instead
+/// of running its own discovery.
 class MapSessionController extends ChangeNotifier {
   MapSessionController({
     required this.settings,
@@ -88,7 +94,20 @@ class MapSessionController extends ChangeNotifier {
 
   /// Locates unconfigured inputs; null keeps empty settings disabled.
   final GamePathDiscovery? _discovery;
-  String _logDirectory = '';
+  GameFolderBinding _logFolder = (revision: 0, path: null, failed: false);
+  GameFolderBinding _screenshotFolder = (
+    revision: 0,
+    path: null,
+    failed: false,
+  );
+
+  /// The current game log folder, independent of the first reader scan.
+  GameFolderBinding get logFolder => _logFolder;
+
+  /// The current screenshots folder, independent of its first listing.
+  GameFolderBinding get screenshotFolder => _screenshotFolder;
+
+  String get _logDirectory => _logFolder.path ?? '';
   SessionLogState _log = const SessionLogState();
   GameMode _reportedMode = GameMode.unknown;
   _ModePick? _modePick;
@@ -324,42 +343,72 @@ class MapSessionController extends ChangeNotifier {
       ++_epoch;
     }
     if (logChanged) {
-      _logBinding = _logBinding.then((_) async {
-        if (_closed) return;
-        if (_unchanged(next, (p) => p.gameLogDirectory)) {
-          try {
-            final root = next.gameLogDirectory.isNotEmpty
-                ? next.gameLogDirectory
-                : await _discovery?.logs() ?? '';
-            if (_unchanged(next, (p) => p.gameLogDirectory)) {
-              _logDirectory = root;
-              notifyListeners();
-              await _logs.bind(root);
-            }
-          } catch (error) {
-            if (!_closed) {
-              _onLog(
-                SessionLogState(
-                  status: MapInputStatus.error,
-                  message: 'Log input could not be bound: $error',
-                ),
-              );
-            }
-          }
-        }
-      });
+      final revision = _logFolder.revision + 1;
+      _logFolder = (revision: revision, path: null, failed: false);
+      _logBinding = _bindLogs(next.gameLogDirectory, revision);
     }
     if (screenshotsChanged) {
-      _screenshotBinding = _screenshots.bindResolved(
-        () => _resolveScreenshotDirectory(next.screenshotDirectory),
+      final revision = _screenshotFolder.revision + 1;
+      _screenshotFolder = (revision: revision, path: null, failed: false);
+      final resolution = _resolveScreenshots(
+        next.screenshotDirectory,
+        revision,
       );
+      _screenshotBinding = _screenshots.bindResolved(() async {
+        final resolved = await resolution;
+        if (_screenshotFolder.revision != revision) return '';
+        if (resolved.failure case final failure?) throw failure;
+        return resolved.path;
+      });
     }
     notifyListeners();
   }
 
-  /// Whether [input] still has the value it had in [next].
-  bool _unchanged(AppSettings next, String Function(AppSettings) input) =>
-      !_closed && _preferences != null && input(_preferences!) == input(next);
+  Future<void> _bindLogs(String configured, int revision) async {
+    bool current() => !_closed && _logFolder.revision == revision;
+    try {
+      final path = configured.isNotEmpty
+          ? configured
+          : await _discovery?.logs() ?? '';
+      if (!current()) return;
+      _logFolder = (revision: revision, path: path, failed: false);
+      notifyListeners();
+      if (current()) await _logs.bind(path);
+    } catch (error) {
+      if (!current()) return;
+      if (_logFolder.path == null) {
+        _logFolder = (revision: revision, path: '', failed: true);
+      }
+      _onLog(
+        SessionLogState(
+          status: MapInputStatus.error,
+          message: 'Log input could not be bound: $error',
+        ),
+      );
+    }
+  }
+
+  Future<({String path, Object? failure})> _resolveScreenshots(
+    String configured,
+    int revision,
+  ) async {
+    var path = '';
+    Object? failure;
+    try {
+      path = await _resolveScreenshotDirectory(configured);
+    } catch (error) {
+      failure = error;
+    }
+    if (!_closed && _screenshotFolder.revision == revision) {
+      _screenshotFolder = (
+        revision: revision,
+        path: path,
+        failed: failure != null,
+      );
+      notifyListeners();
+    }
+    return (path: path, failure: failure);
+  }
 
   void _onLog(SessionLogState log) {
     if (_closed) return;

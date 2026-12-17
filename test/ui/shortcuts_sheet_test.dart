@@ -84,7 +84,9 @@ void main() {
 
       await tester.tap(_key('nav-settings'));
       await tester.pumpAndSettle();
-      final field = find.widgetWithText(TextField, 'Run-through length (m:ss)');
+      final field = find.byKey(
+        const ValueKey('commit-field-Run-through length (m:ss)'),
+      );
       await tester.ensureVisible(field);
       await tester.showKeyboard(field);
       final opener = FocusManager.instance.primaryFocus;

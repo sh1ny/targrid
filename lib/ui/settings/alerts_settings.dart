@@ -270,6 +270,8 @@ class _AlertsSettingsState extends State<AlertsSettings> {
                       divisions: max - min,
                       value: value.clamp(min.toDouble(), max.toDouble()),
                       label: label(value.round()),
+                      activeColor: context.ember.inkSecondary,
+                      inactiveColor: context.ember.hairlineStrong,
                       semanticFormatterCallback: (value) =>
                           label(value.round()),
                       onChanged: onDrag,

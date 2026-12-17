@@ -5,6 +5,8 @@ import '../../application/app_services.dart';
 import '../../application/alerts_controller.dart';
 import '../../application/app_version.dart' as app_version;
 import '../../application/screenshot_cleanup_controller.dart';
+import 'game_folder_checks.dart';
+import '../ember/ember_icon.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import '../evidence_panels.dart';
@@ -109,16 +111,23 @@ class _SettingsPageState extends State<SettingsPage> {
 
   AppServices get _services => widget.services;
 
+  late GameFolderChecks _folderChecks;
+
   @override
   void initState() {
     super.initState();
     _scroll.addListener(_trackSection);
+    _folderChecks = GameFolderChecks(_services.mapSession);
     _target();
   }
 
   @override
   void didUpdateWidget(SettingsPage old) {
     super.didUpdateWidget(old);
+    if (old.services.mapSession != _services.mapSession) {
+      _folderChecks.dispose();
+      _folderChecks = GameFolderChecks(_services.mapSession);
+    }
     if (old.request != widget.request || old.section != widget.section) {
       _target();
     }
@@ -131,6 +140,7 @@ class _SettingsPageState extends State<SettingsPage> {
     }
     _pageTitleFocus.dispose();
     _scroll.dispose();
+    _folderChecks.dispose();
     super.dispose();
   }
 
@@ -251,7 +261,7 @@ class _SettingsPageState extends State<SettingsPage> {
     ),
   );
 
-  Widget _sidebar(BuildContext context, {double width = EmberSize.sidebar}) {
+  Widget _sidebar(BuildContext context, {double width = 220}) {
     final ember = context.ember;
     return Container(
       key: const Key('settings-sidebar'),
@@ -267,7 +277,7 @@ class _SettingsPageState extends State<SettingsPage> {
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
               onPressed: widget.onBack,
-              icon: const Icon(Icons.arrow_back, size: EmberSize.icon),
+              icon: const EmberIcon(EmberGlyph.left),
               label: Text(widget.backLabel),
             ),
           ),
@@ -285,17 +295,68 @@ class _SettingsPageState extends State<SettingsPage> {
                 child: InkWell(
                   borderRadius: BorderRadius.circular(EmberRadius.m),
                   onTap: () => setState(() => _reveal(section)),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: EmberSpace.md,
-                      vertical: EmberSpace.sm,
-                    ),
-                    child: Text(
-                      section.title,
-                      style: EmberType.control.copyWith(
-                        color: section == _currentSection
-                            ? ember.ink
-                            : ember.inkSecondary,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 32),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 3,
+                      ),
+                      child: Row(
+                        spacing: 10,
+                        children: [
+                          EmberIcon(
+                            _sectionGlyph(section),
+                            size: 14,
+                            color: ember.inkSecondary,
+                          ),
+                          Expanded(
+                            child: Text(
+                              section.title,
+                              style: EmberType.control.copyWith(
+                                color: section == _currentSection
+                                    ? ember.ink
+                                    : ember.inkSecondary,
+                              ),
+                            ),
+                          ),
+                          if (section == SettingsSection.gameFiles ||
+                              section == SettingsSection.itemData)
+                            ListenableBuilder(
+                              listenable: section == SettingsSection.gameFiles
+                                  ? _folderChecks
+                                  : Listenable.merge([
+                                      _services.catalog,
+                                      _services.mapData,
+                                    ]),
+                              builder: (context, _) {
+                                final attention =
+                                    section == SettingsSection.gameFiles
+                                    ? _folderChecks.needsAttention
+                                    : itemMapDataNeedsAttention(
+                                        _services.catalog,
+                                        _services.mapData.state,
+                                      );
+                                return attention
+                                    ? Semantics(
+                                        label: 'Needs attention',
+                                        child: DecoratedBox(
+                                          key: Key(
+                                            'settings-attention-${section.name}',
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: ember.warnInk,
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: const SizedBox.square(
+                                            dimension: 6,
+                                          ),
+                                        ),
+                                      )
+                                    : const SizedBox.shrink();
+                              },
+                            ),
+                        ],
                       ),
                     ),
                   ),
@@ -394,8 +455,11 @@ class _SettingsPageState extends State<SettingsPage> {
           context,
           SettingsSection.gameFiles,
           GameFilesSettings(
+            checks: _folderChecks,
             logs: settings.settings.gameLogDirectory,
             screenshots: settings.settings.screenshotDirectory,
+            readLogs: () => settings.settings.gameLogDirectory,
+            readScreenshots: () => settings.settings.screenshotDirectory,
             followLogs: settings.settings.followGameLogs,
             cleanUp: settings.settings.cleanUpRaidScreenshots,
             setLogs: (path) => settings.setMapInputs(gameLogDirectory: path),
@@ -481,6 +545,30 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  EmberGlyph _sectionGlyph(SettingsSection section) => switch (section) {
+    SettingsSection.general => EmberGlyph.settings,
+    SettingsSection.liveScan => EmberGlyph.scanner,
+    SettingsSection.itemData => EmberGlyph.download,
+    SettingsSection.localProgress => EmberGlyph.user,
+    SettingsSection.gameFiles => EmberGlyph.folder,
+    SettingsSection.raidTimers => EmberGlyph.clock,
+    SettingsSection.alerts => EmberGlyph.bolt,
+    SettingsSection.maps => EmberGlyph.map,
+    SettingsSection.shortcuts => EmberGlyph.keyb,
+    SettingsSection.diagnostics => EmberGlyph.help,
+  };
+
+  String? _sectionIntroduction(SettingsSection section) => switch (section) {
+    SettingsSection.gameFiles =>
+      'Folder checks only read the folders Targrid uses.',
+    SettingsSection.itemData =>
+      'See how old your saved item and map data is, and refresh it here.',
+    SettingsSection.shortcuts => 'Single keys work when no text field has focus. Press ? to see the shortcuts.',
+    SettingsSection.alerts =>
+      'Choose when Targrid plays an alert and how it sounds.',
+    _ => null,
+  };
+
   /// A titled section. Its title is the target of links and of the sidebar.
   Widget _section(
     BuildContext context,
@@ -510,7 +598,16 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
           ),
-          const SizedBox(height: EmberSpace.sm),
+          if (_sectionIntroduction(section) case final introduction?)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 12),
+              child: Text(
+                introduction,
+                style: EmberType.control.copyWith(color: ember.inkTertiary),
+              ),
+            )
+          else
+            const SizedBox(height: EmberSpace.sm),
           content,
         ],
       ),

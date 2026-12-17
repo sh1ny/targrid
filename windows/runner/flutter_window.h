@@ -35,6 +35,8 @@ class FlutterWindow : public Win32Window {
       local_data_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       release_page_channel_;
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      game_folder_channel_;
   std::unique_ptr<AudioChannel> audio_channel_;
   std::unique_ptr<RecycleChannel> recycle_channel_;
 };

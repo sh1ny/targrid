@@ -36,6 +36,11 @@ enum EmberGlyph {
   help,
   pin,
   close,
+  left,
+  download,
+  bolt,
+  keyb,
+  user,
 }
 
 /// Paints a decorative Targrid glyph in the surrounding control's ink.

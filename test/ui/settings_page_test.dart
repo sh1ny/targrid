@@ -28,6 +28,7 @@ import 'package:targrid/ui/settings/settings_section.dart';
 import 'package:drift/native.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -215,6 +216,15 @@ Future<void> _overlapSettingsEdit(
   }
 }
 
+Future<void> _openFolderField(WidgetTester tester, String kind) async {
+  final label = kind == 'logs' ? 'Game log folder' : 'Screenshot folder';
+  if (find.byKey(ValueKey('commit-field-$label')).evaluate().isNotEmpty) return;
+  final toggle = find.byKey(ValueKey('type-folder-$kind'));
+  await _show(tester, toggle);
+  await tester.tap(toggle);
+  await tester.pumpAndSettle();
+}
+
 /// Types [text] in the field labelled [label] and commits it with the done
 /// action, the way a user presses Enter.
 Future<void> _typeAndSubmit(
@@ -222,7 +232,13 @@ Future<void> _typeAndSubmit(
   String label,
   String text,
 ) async {
-  final field = find.widgetWithText(TextField, label);
+  if (label == 'Game log folder' || label == 'Screenshot folder') {
+    await _openFolderField(
+      tester,
+      label == 'Game log folder' ? 'logs' : 'screenshots',
+    );
+  }
+  final field = find.byKey(ValueKey('commit-field-$label'));
   await _show(tester, field);
   await tester.enterText(field, text);
   // A saved folder binds its watchers, so the commit starts in the real zone.
@@ -298,6 +314,31 @@ class _CleanupRig {
 }
 
 void main() {
+  testWidgets('Settings uses the compact sidebar and data columns', (
+    tester,
+  ) async {
+    await _pumpHarness(tester, section: SettingsSection.itemData);
+    expect(
+      tester.getSize(find.byKey(const Key('settings-sidebar'))).width,
+      220,
+    );
+    expect(find.text('Age'), findsOneWidget);
+    expect(find.text('Source'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Game files reports missing automatic folders without inventing a path',
+    (tester) async {
+      await _pumpHarness(tester, section: SettingsSection.gameFiles);
+      expect(find.text('Folder not found'), findsNWidgets(2));
+      expect(
+        find.byKey(const Key('settings-attention-gameFiles')),
+        findsOneWidget,
+      );
+      expect(find.text('Change'), findsNWidgets(2));
+    },
+  );
+
   group('Screenshot cleanup', () {
     testWidgets(
       'settings-page: The cleanup switch sits under the screenshot folder',
@@ -311,13 +352,7 @@ void main() {
         expect(_settings(h).cleanUpRaidScreenshots, isFalse);
         expect(
           tester.getTopLeft(row).dy,
-          greaterThan(
-            tester
-                .getBottomLeft(
-                  find.widgetWithText(TextField, 'Screenshot folder'),
-                )
-                .dy,
-          ),
+          greaterThan(tester.getBottomLeft(find.text('Screenshot folder')).dy),
         );
         expect(
           tester.getBottomLeft(row).dy,
@@ -837,6 +872,7 @@ void main() {
       );
       await _pump(tester, h.services);
       final before = db.saved.length;
+      await _openFolderField(tester, 'screenshots');
       final logs = find.widgetWithText(TextField, 'Game log folder');
       await _overlapSettingsEdit(
         tester,
@@ -1240,6 +1276,43 @@ void main() {
   });
 
   group('Game files', () {
+    testWidgets('Change saves a typed draft before choosing the replacement', (
+      tester,
+    ) async {
+      final h = await _pumpHarness(tester, section: SettingsSection.gameFiles);
+      const typed = 'C:/targrid-synthetic-missing/typed';
+      const picked = 'C:/targrid-synthetic-missing/picked';
+      const channel = MethodChannel('blackgrid/game_folders');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final seen = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'pickFolder');
+        seen.add(_settings(h).screenshotDirectory);
+        return seen.length == 1 ? picked : null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await _openFolderField(tester, 'screenshots');
+      final field = find.byKey(const Key('commit-field-Screenshot folder'));
+      await _show(tester, field);
+      await tester.enterText(field, typed);
+      final change = find.descendant(
+        of: find.byKey(const Key('game-folder-screenshots')),
+        matching: find.widgetWithText(OutlinedButton, 'Change'),
+      );
+      await _show(tester, change);
+      await tester.runAsync(() => tester.tap(change));
+      await pumpUntil(tester, () => _settings(h).screenshotDirectory == picked);
+      expect(seen, [typed]);
+      await tester.runAsync(() => tester.tap(change));
+      await pumpUntil(tester, () => seen.length == 2);
+      expect(seen, [typed, picked]);
+      expect(_settings(h).screenshotDirectory, picked);
+      final automatic = find.text('Use automatic');
+      await _show(tester, automatic);
+      await tester.runAsync(() => tester.tap(automatic));
+      await pumpUntil(tester, () => _settings(h).screenshotDirectory.isEmpty);
+    });
+
     testWidgets('settings-page: Save a folder on Enter', (tester) async {
       final h = await _pumpHarness(tester);
       final logsBefore = _settings(h).gameLogDirectory;
@@ -1268,6 +1341,8 @@ void main() {
 
     testWidgets('settings-page: Save on leaving', (tester) async {
       final h = await _pumpHarness(tester);
+      await _openFolderField(tester, 'logs');
+      await _openFolderField(tester, 'screenshots');
       final logs = find.widgetWithText(TextField, 'Game log folder');
       await _show(tester, logs);
       await tester.enterText(logs, 'C:/blackgrid-synthetic-missing/logs');
@@ -1334,6 +1409,7 @@ void main() {
       final flush = SettingsFlushController();
       final h = await _harness(tester);
       await _pump(tester, h.services, flush: flush);
+      await _openFolderField(tester, 'screenshots');
       final field = find.widgetWithText(TextField, 'Screenshot folder');
       await _show(tester, field);
       await tester.enterText(
@@ -1354,6 +1430,8 @@ void main() {
   group('reachability', () {
     testWidgets('settings-page: All controls present', (tester) async {
       await _pumpHarness(tester, ports: ScanFakePorts());
+      await _openFolderField(tester, 'logs');
+      await _openFolderField(tester, 'screenshots');
       // Open Diagnostics so its toggle sits in the tree with the rest.
       Future<void> present(Finder finder, String what) async {
         expect(finder, findsOneWidget, reason: what);
@@ -1388,11 +1466,11 @@ void main() {
         await present(_rowNamed(name), name);
       }
       await present(
-        find.widgetWithText(TextField, 'Run-through length (m:ss)'),
+        find.byKey(const ValueKey('commit-field-Run-through length (m:ss)')),
         'run-through length',
       );
       await present(
-        find.widgetWithText(TextField, 'Fence reputation'),
+        find.byKey(const ValueKey('commit-field-Fence reputation')),
         'fence reputation',
       );
       await present(find.byKey(const Key('live-scan-switch')), 'live scan');
