@@ -3,7 +3,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Game files section
-Game files SHALL hold the game log folder and the screenshot folder, each saved on Enter or when focus leaves the field, then the screenshot cleanup switch "Delete a raid's screenshots after it ends", saved as soon as it is toggled, with its last-result line under it, and Follow logs. An empty preference SHALL use the existing automatic location. Each row SHALL show the effective path when known and its current folder status, with Change and a way to restore automatic selection. A folder save that fails SHALL keep the typed text and show that it was not saved.
+Game files SHALL show log and screenshot folders, then "Delete a raid's screenshots after it ends" with its last result below, then Follow logs. The cleanup switch SHALL save on toggle. Folder rows SHALL show the effective path when known, status, Change and a way to restore automatic. Paths SHALL save on Enter or loss of focus; an empty path uses the automatic location. A failed folder save SHALL keep the typed text and report that it was not saved.
 
 #### Scenario: Save a folder on Enter
 - **WHEN** the player types `D:\Shots` in the screenshot folder and presses Enter
