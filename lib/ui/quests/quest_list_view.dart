@@ -634,7 +634,15 @@ class _TraderRoster extends StatelessWidget {
         initialValue: session.trader,
         itemBuilder: (context) => [
           for (final choice in choices)
-            EmberPopupMenuItem(value: choice, child: _labels(choice)),
+            EmberPopupMenuItem(
+              value: choice,
+              child: _menuDetails(
+                context,
+                leading: _badge(choice, null),
+                name: _name(choice),
+                details: [?_loyalty(choice), _count(choice)],
+              ),
+            ),
         ],
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 200),
@@ -752,34 +760,40 @@ class _TraderRoster extends StatelessWidget {
             size: size,
           );
   }
+}
 
-  Widget _labels(QuestTraderFilter choice) {
-    final labels = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
+/// A popup menu entry's [name] with quieter [details] on the lines below it.
+///
+/// The space that separates entries belongs here, not in [EmberPopupMenuItem]:
+/// padding there would also make every single-line menu taller.
+Widget _menuDetails(
+  BuildContext context, {
+  Widget? leading,
+  required String name,
+  required List<String> details,
+}) {
+  final detailStyle = EmberType.label.copyWith(
+    color: context.ember.inkTertiary,
+  );
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: EmberSpace.sm),
+    child: Row(
+      spacing: EmberSpace.sm,
       children: [
-        Text(
-          _name(choice),
-          style: EmberType.control,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        if (_loyalty(choice) case final loyalty?)
-          Text(loyalty, style: EmberType.label),
-        Text(_count(choice), style: EmberType.label),
-      ],
-    );
-    final badge = _badge(choice, null);
-    return badge == null
-        ? labels
-        : Row(
-            spacing: 8,
+        ?leading,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              badge,
-              Expanded(child: labels),
+              Text(name, style: EmberType.control),
+              for (final detail in details) Text(detail, style: detailStyle),
             ],
-          );
-  }
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _OtherIdeasLabel extends StatelessWidget {
@@ -1193,11 +1207,15 @@ class _NextRaid extends StatelessWidget {
             PopupMenuButton<QuestMap>(
               tooltip: 'Other ideas',
               onSelected: (map) => onOpenMap(map.id),
-              itemBuilder: (_) => [
+              itemBuilder: (context) => [
                 for (final idea in plan.raidMaps.skip(1))
                   EmberPopupMenuItem(
                     value: idea.map,
-                    child: Text('${idea.map.name} · ${_raidSummary(idea)}'),
+                    child: _menuDetails(
+                      context,
+                      name: idea.map.name,
+                      details: [_raidSummary(idea)],
+                    ),
                   ),
               ],
               child: const _OtherIdeasLabel(),
