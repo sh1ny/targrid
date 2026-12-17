@@ -12,6 +12,13 @@ enum GameFolderStatus { checking, missing, unreadable, found }
 /// Folder availability and the newest matching file's last-write time.
 typedef GameFolderCheck = ({GameFolderStatus status, DateTime? newest});
 
+/// A metadata-only scan of one resolved folder, cancellable between reads.
+typedef GameFolderProbe = Future<GameFolderCheck> Function(
+  String path,
+  GameFolderKind kind,
+  bool Function() cancelled,
+);
+
 /// Checks the same direct entries as intake, without opening file contents.
 ///
 /// [cancelled] stops the scan after the current filesystem operation completes;

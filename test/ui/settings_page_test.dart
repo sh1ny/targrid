@@ -2,6 +2,7 @@ import 'package:targrid/ui/ember/ember_segments.dart';
 import 'package:targrid/ui/ember/ember_compact_controls.dart';
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:targrid/application/app_services.dart';
 import 'package:targrid/application/catalog_controller.dart';
@@ -1093,6 +1094,8 @@ void main() {
   });
 
   group('Item and map data', () {
+    final attention = find.byKey(const Key('settings-attention-itemData'));
+
     Future<SettingsRig> rig(
       WidgetTester tester, {
       required GameMode mode,
@@ -1150,6 +1153,7 @@ void main() {
         'Refreshing map data…',
       );
       expect(tester.widget<OutlinedButton>(running).onPressed, isNull);
+      expect(attention, findsNothing);
 
       await tester.runAsync(() async {
         final done = r.whenState((state) => !state.refreshing);
@@ -1160,6 +1164,7 @@ void main() {
 
       expect(find.text('Refreshing map data…'), findsNothing);
       expect(button(tester, 'Refresh map data').onPressed, isNotNull);
+      expect(attention, findsOneWidget);
     });
 
     testWidgets('settings-page: Unknown mode', (tester) async {
@@ -1170,6 +1175,7 @@ void main() {
       expect(button(tester, 'Refresh item data').onPressed, isNull);
       expect(button(tester, 'Refresh map data').onPressed, isNull);
       expect(find.text('Choose a game mode in the top bar.'), findsWidgets);
+      expect(attention, findsNothing);
     });
 
     testWidgets('settings-page: No map data available', (tester) async {
@@ -1190,7 +1196,11 @@ void main() {
       h.failNetwork = true;
       await tester.runAsync(h.services.catalog.refresh);
       expect(h.services.catalog.status, CatalogStatus.stale);
+      await tester.runAsync(
+        () => h.services.mapData.selectMode(mode: GameMode.unknown, pack: null),
+      );
       await _pump(tester, h.services);
+      expect(attention, findsOneWidget);
       final section = find.byKey(const Key('settings-item-data'));
       await _show(tester, section);
 
@@ -1219,6 +1229,9 @@ void main() {
       tester,
     ) async {
       final h = await _harness(tester);
+      await tester.runAsync(
+        () => h.services.mapData.selectMode(mode: GameMode.unknown, pack: null),
+      );
       h.failNetwork = true;
       await tester.runAsync(h.services.catalog.refresh);
       await _pump(tester, h.services);
@@ -1236,6 +1249,7 @@ void main() {
       await tester.runAsync(h.services.catalog.refresh);
       await tester.pumpAndSettle();
 
+      expect(attention, findsNothing);
       expect(
         find.descendant(of: section, matching: find.text('Up to date')),
         findsOneWidget,
@@ -1276,6 +1290,110 @@ void main() {
   });
 
   group('Game files', () {
+    testWidgets(
+      'empty folders are healthy; newest matching files replace the empty status',
+      (tester) async {
+        final h = await _harness(tester);
+        final dirs = (await tester.runAsync(() async {
+          final root = h.createTempDirectory('folder-status-');
+          final logs = await Directory.fromUri(root.uri.resolve('logs/'))
+              .create();
+          final shots = await Directory.fromUri(root.uri.resolve('shots/'))
+              .create();
+          await h.services.settings.setMapInputs(
+            gameLogDirectory: logs.path,
+            screenshotDirectory: shots.path,
+          );
+          return (logs: logs, shots: shots);
+        }))!;
+        await _pump(tester, h.services, section: SettingsSection.gameFiles);
+        final emptyLogs = find.text('Found · no logs yet');
+        final emptyShots = find.text('Found · no screenshots yet');
+        await pumpUntil(
+          tester,
+          () =>
+              emptyLogs.evaluate().isNotEmpty &&
+              emptyShots.evaluate().isNotEmpty,
+        );
+        final attention = find.byKey(const Key('settings-attention-gameFiles'));
+        expect(attention, findsNothing);
+        expect(find.text(dirs.logs.path), findsOneWidget);
+        expect(find.text(dirs.shots.path), findsOneWidget);
+
+        final replacement = (await tester.runAsync(() async {
+          final replacement = h.createTempDirectory('current-logs-');
+          final session = await Directory.fromUri(
+            replacement.uri.resolve('log_2026.12.16_00-00-00/'),
+          ).create();
+          final log = await File.fromUri(session.uri.resolve('application.log'))
+              .writeAsString('fixture');
+          final screenshots = h.createTempDirectory('current-screenshots-');
+          final shot = await File.fromUri(
+            screenshots.uri.resolve('fixture.png'),
+          ).writeAsBytes([1]);
+          final now = DateTime.now();
+          await log.setLastModified(
+            now.subtract(const Duration(hours: 2, minutes: 1)),
+          );
+          await shot.setLastModified(
+            now.subtract(const Duration(minutes: 2, seconds: 1)),
+          );
+          await h.services.settings.setMapInputs(
+            gameLogDirectory: replacement.path,
+            screenshotDirectory: screenshots.path,
+          );
+          return replacement;
+        }))!;
+        final logAge = find.text('Found · newest log 2 h ago');
+        final shotAge = find.text('Found · newest screenshot 2 min ago');
+        await pumpUntil(
+          tester,
+          () => logAge.evaluate().isNotEmpty && shotAge.evaluate().isNotEmpty,
+        );
+        expect(attention, findsNothing);
+        expect(find.text(replacement.path), findsOneWidget);
+        expect(find.text(dirs.logs.path), findsNothing);
+
+        final missing = Directory.fromUri(replacement.uri.resolve('missing/'))
+            .path;
+        await tester.runAsync(
+          () => h.services.settings.setMapInputs(gameLogDirectory: missing),
+        );
+        final logs = find.byKey(const Key('game-folder-logs'));
+        final problem = find.descendant(
+          of: logs,
+          matching: find.text('Folder not found'),
+        );
+        await pumpUntil(tester, () => problem.evaluate().isNotEmpty);
+        expect(find.text(missing), findsOneWidget);
+        expect(attention, findsOneWidget);
+      },
+    );
+
+    testWidgets('hiding a path keeps an unsaved draft and its error visible', (
+      tester,
+    ) async {
+      final h = await _pumpHarness(tester, section: SettingsSection.gameFiles);
+      final before = _settings(h).screenshotDirectory;
+      await _breakSettingsSaves(tester, h);
+      await _openFolderField(tester, 'screenshots');
+      final field = find.byKey(const Key('commit-field-Screenshot folder'));
+      const draft = 'C:/targrid-synthetic-missing/unsaved';
+      await _show(tester, field);
+      await tester.enterText(field, draft);
+      final hide = find.byKey(const Key('type-folder-screenshots'));
+      await _show(tester, hide);
+      await tester.runAsync(() => tester.tap(hide));
+      await tester.pumpAndSettle();
+      expect(field, findsOneWidget);
+      await pumpUntil(
+        tester,
+        () => find.text(notSavedMessage).evaluate().isNotEmpty,
+      );
+      expect(tester.widget<TextField>(field).controller!.text, draft);
+      expect(_settings(h).screenshotDirectory, before);
+    });
+
     testWidgets('Change saves a typed draft before choosing the replacement', (
       tester,
     ) async {

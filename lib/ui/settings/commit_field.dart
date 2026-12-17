@@ -15,7 +15,7 @@ final class CommitFieldSubmission {
     if (field == null) return true;
     final operation = field._takePending()?.call() ?? field._inFlight;
     await operation;
-    return field.mounted && field.error == null;
+    return field.mounted && field.error == null && !field._editing;
   }
 }
 

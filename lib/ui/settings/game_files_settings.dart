@@ -109,14 +109,21 @@ class _FolderRowState extends State<_FolderRow> {
   var _busy = false;
   String? _error;
 
-  Future<void> _change({bool automatic = false}) async {
+  Future<void> _afterDraftSaved(Future<void> Function() action) async {
     if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      if (!await _submission.submit() || !mounted) return;
+      if (await _submission.submit() && mounted) await action();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _change({bool automatic = false}) => _afterDraftSaved(() async {
+    try {
       final before = widget.readSaved();
       final path = automatic ? '' : await pickGameFolder();
       if (!mounted || path == null || widget.readSaved() != before) return;
@@ -125,8 +132,14 @@ class _FolderRowState extends State<_FolderRow> {
       _error = 'Could not open the folder chooser. Type a path instead.';
     } on MissingPluginException {
       _error = 'Could not open the folder chooser. Type a path instead.';
-    } finally {
-      if (mounted) setState(() => _busy = false);
+    }
+  });
+
+  Future<void> _togglePathField() async {
+    if (_typing) {
+      await _afterDraftSaved(() async => _typing = false);
+    } else {
+      setState(() => _typing = true);
     }
   }
 
@@ -224,9 +237,7 @@ class _FolderRowState extends State<_FolderRow> {
               children: [
                 TextButton(
                   key: ValueKey('type-folder-${widget.kind.name}'),
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() => _typing = !_typing),
+                  onPressed: _busy ? null : _togglePathField,
                   child: Text(_typing ? 'Hide path field' : 'Type a path'),
                 ),
                 if (widget.saved.isNotEmpty)

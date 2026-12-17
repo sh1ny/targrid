@@ -44,22 +44,23 @@ The Test name column names scenario coverage; extend the existing assertion wher
 | settings-page → Game files section | Save fails | `test/ui/settings_page_test.dart` | Save fails | green |
 | settings-page → Game files section | The cleanup switch sits under the screenshot folder | `test/ui/settings_page_test.dart` | The cleanup switch sits under the screenshot folder | green |
 | settings-page → Game files section | Switching cleanup on | `test/ui/settings_page_test.dart` | Switching cleanup on | green |
-| settings-page → Game files section | Folder and newest file found | `test/ui/settings_page_test.dart` | Folder and newest file found | green |
+| settings-page → Game files section | Folder and newest file found | `test/ui/settings_page_test.dart` | empty folders are healthy; newest matching files replace the empty status | green |
 | settings-page → Game files section | No path discovered | `test/ui/settings_page_test.dart` | No path discovered | green |
-| settings-page → Game files section | A saved folder is missing | `test/ui/settings_page_test.dart` | A saved folder is missing | green |
-| settings-page → Game files section | A folder is unreadable | `test/ui/settings_page_test.dart` | A folder is unreadable | green |
-| settings-page → Game files section | Cancel folder selection | `test/ui/settings_page_test.dart` | Cancel folder selection | green |
-| settings-page → Game files section | Return to automatic | `test/ui/settings_page_test.dart` | Return to automatic | green |
-| settings-page → Game files section | Folder resolution is pending | `test/ui/settings_page_test.dart` | Folder resolution is pending | green |
-| settings-page → Game files section | Replace a stalled log folder | `test/ui/settings_page_test.dart` | Replace a stalled log folder | green |
-| settings-page → Game files section | Change after typing a draft | `test/ui/settings_page_test.dart` | Change after typing a draft | green |
-| settings-page → Game files section | Recheck or changed preference | `test/ui/settings_page_test.dart` | Recheck or changed preference | green |
+| settings-page → Game files section | A saved folder is missing | `test/ui/settings_page_test.dart` | empty folders are healthy; newest matching files replace the empty status | green |
+| settings-page → Game files section | A folder is unreadable | `test/ui/game_folder_checks_test.dart` | a pending or unreadable binding reports the right status | green |
+| settings-page → Game files section | Cancel folder selection | `test/ui/settings_page_test.dart` | Change saves a typed draft before choosing the replacement | green |
+| settings-page → Game files section | Return to automatic | `test/ui/settings_page_test.dart` | Change saves a typed draft before choosing the replacement | green |
+| settings-page → Game files section | Folder resolution is pending | `test/ui/game_folder_checks_test.dart` | a pending or unreadable binding reports the right status | green |
+| settings-page → Game files section | Replace a stalled log folder | `test/application/map_session_controller_test.dart` | a saved replacement resolves before the previous first scan returns | green |
+| settings-page → Game files section | Change after typing a draft | `test/ui/settings_page_test.dart` | Change saves a typed draft before choosing the replacement | green |
+| settings-page → Game files section | Recheck or changed preference | `test/ui/game_folder_checks_test.dart` | a retired scan cannot replace the new binding; rechecks retain the result | green |
+| settings-page → Game files section | Save fails when hiding the field | `test/ui/settings_page_test.dart` | hiding a path keeps an unsaved draft and its error visible | green |
 | settings-page → Item and map data section | Refresh map data | `test/ui/settings_page_test.dart` | Refresh map data | green |
 | settings-page → Item and map data section | Unknown mode | `test/ui/settings_page_test.dart` | Unknown mode | green |
 | settings-page → Item and map data section | No map data available | `test/ui/settings_page_test.dart` | No map data available | green |
 | settings-page → Item and map data section | Map data refresh fails | `test/ui/settings_page_test.dart` | Map data refresh fails | green |
-| settings-page → Settings navigation distinguishes problems from status | Missing folder and stale data | `test/ui/settings_page_test.dart` | Missing folder and stale data | green |
-| settings-page → Settings navigation distinguishes problems from status | Empty but readable folder | `test/ui/settings_page_test.dart` | Empty but readable folder | green |
+| settings-page → Settings navigation distinguishes problems from status | Missing folder and stale data | `test/ui/settings_page_test.dart` | empty folders are healthy; newest matching files replace the empty status; catalog-authority: Failure shown in the panel | green |
+| settings-page → Settings navigation distinguishes problems from status | Empty but readable folder | `test/ui/settings_page_test.dart` | empty folders are healthy; newest matching files replace the empty status | green |
 | release-awareness → What's New separates installed notes from an available release | Offline installed notes | `test/ui/whats_new_test.dart` | Offline installed notes | green |
 | release-awareness → What's New separates installed notes from an available release | Available release and explicit navigation | `test/ui/whats_new_test.dart` | Available release and explicit navigation | green |
 | release-awareness → What's New separates installed notes from an available release | The result cannot name a different browser target | `test/ui/whats_new_test.dart` | The result cannot name a different browser target | green |

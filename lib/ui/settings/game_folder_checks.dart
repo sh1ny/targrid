@@ -10,12 +10,15 @@ typedef GameFolderView = ({String? path, GameFolderCheck check});
 
 /// Checks the current Map input bindings while Settings is mounted.
 final class GameFolderChecks extends ChangeNotifier {
-  GameFolderChecks(this.session) {
+  /// Watches the Map session; [check] reads metadata for a resolved binding.
+  GameFolderChecks(this.session, {GameFolderProbe check = checkGameFolder})
+    : _check = check {
     session.addListener(_sync);
     _sync();
   }
 
   final MapSessionController session;
+  final GameFolderProbe _check;
   final _logs = _Slot(GameFolderKind.logs);
   final _screenshots = _Slot(GameFolderKind.screenshots);
   Timer? _timer;
@@ -95,7 +98,7 @@ final class GameFolderChecks extends ChangeNotifier {
   }
 
   Future<void> _run(_Slot slot, _Scan scan, String path) async {
-    final result = await checkGameFolder(path, slot.kind, () => scan.cancelled);
+    final result = await _check(path, slot.kind, () => scan.cancelled);
     slot.inFlight--;
     if (_closed) return;
     if (scan.cancelled) {

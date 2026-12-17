@@ -27,6 +27,7 @@ import '../support/quest_test_rig.dart' show questSnapshot;
 
 import '../support/m1_widget_harness.dart';
 import '../support/map_widget_harness.dart';
+import '../support/pump_async.dart';
 
 /// An OCR whose recognition never finishes until [gate] is completed.
 final class _GatedOcr extends RaidPanelOcr {
@@ -723,6 +724,33 @@ void main() {
       (actual.point.x, actual.point.y),
       (expected.point.x, expected.point.y),
     );
+  });
+
+  testWidgets('map-controls: Add pin before layout', (tester) async {
+    final h = (await tester.runAsync(() => MapWidgetHarness.create()))!;
+    addPumpedTearDown(tester, h.dispose);
+    final maps = h.services.maps;
+    expect(maps.preparedMap, isNotNull);
+    expect(maps.unavailable, isFalse);
+    expect(maps.viewportSize, Size.zero);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => addMapPinAtCenter(context, h.services),
+              child: const Text('Add pin'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Add pin'));
+    await tester.pumpAndSettle();
+    final actual = tester
+        .widget<PinEditor>(find.byType(PinEditor))
+        .coordinates!;
+    expect((actual.point.x, actual.point.y), (.5, .5));
   });
 
   testWidgets('map-controls: Add pin without drawable artwork', (tester) async {
