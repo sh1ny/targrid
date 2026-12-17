@@ -1,0 +1,66 @@
+## ADDED Requirements
+
+### Requirement: Artwork installation records the failed step
+
+For each map failure or install stopped by an error, deadline or download limit, the result and app log SHALL identify the step, affected map when known, and any OS error code. Log details SHALL contain only admitted map IDs, fixed step labels and numeric codes, never raw exception text or paths. Requested cancellation SHALL record no failure for the cancellation itself. Installation, fallback and existing install messages SHALL remain unchanged.
+
+#### Scenario: Installation succeeds or another writer has the lock
+- **WHEN** an installation succeeds or returns busy because another writer holds the lock
+- **THEN** it records no failure for that outcome
+
+#### Scenario: Publishing a map is refused by the operating system
+- **WHEN** publication rename fails with OS error code 5
+- **THEN** the stopped result and app diagnostics identify that map, publishing and code 5, without recording the path or OS message
+- **AND** the failed generation is not visible, previously published usable maps remain usable, and an explicit retry makes no requests for sources still present in the verified cache
+
+#### Scenario: One map fails a check without an OS error
+- **WHEN** verification rejects a prepared candidate without an OS error and installation continues
+- **THEN** the settled result and app diagnostics identify the failed map and verification step without inventing an OS code
+
+#### Scenario: Installation stops before reaching a map
+- **WHEN** an OS error prevents writer lease acquisition
+- **THEN** the stopped result and app diagnostics identify the lease step and available OS code without assigning the failure to a map
+
+#### Scenario: Closing the writer fails after another failure
+- **WHEN** publication is refused and releasing the writer lock then also fails
+- **THEN** the stopped result and app diagnostics retain the publication failure with its map and code, and record the lock release as a separate failure
+
+#### Scenario: Earlier cleanup stops a later map
+- **WHEN** removing one map's old generation fails and that failure stops the next map's publication
+- **THEN** the stopped result and app diagnostics identify the first map and the cleanup step, not the next map or publishing
+
+#### Scenario: The player or app cancels installation
+- **WHEN** installation stops because cancellation was requested
+- **THEN** the result is stopped, keeps its existing message and records no failure for the cancellation
+
+#### Scenario: Cancellation follows a storage error
+- **WHEN** a storage error occurs and cancellation is requested before the run settles
+- **THEN** the result and diagnostics retain the storage error's step, map when known and OS code
+
+#### Scenario: The run deadline expires
+- **WHEN** the run deadline expires while a map is downloading
+- **THEN** the stopped result and app diagnostics identify that map and the downloading step without an OS code
+
+### Requirement: Map inputs shows the last artwork installation failure
+
+Settings > Diagnostics SHALL show the latest artwork install failure as the last plain-text line in Map inputs, with the group's existing styling and no new control. It SHALL use the same safe record as the log, display the map name when known and a short step label, include the Windows error code only when available, and never display exception text, URLs or paths. The record SHALL live only in memory.
+
+#### Scenario: No failure has been recorded this session
+- **WHEN** Diagnostics opens before any failure or after an app restart
+- **THEN** Map inputs has no failure line or empty gap
+
+#### Scenario: An install fails while Diagnostics is open
+- **WHEN** publication of Customs fails with Windows error 5 while Diagnostics is open
+- **THEN** the final Map inputs line updates to “Last map install failure: Customs, moving the folder into place, Windows error 5” in the same style as adjacent plain text, without showing a path, URL or raw error
+
+#### Scenario: A newer failure has no OS code
+- **WHEN** a newer failure without an OS code settles after a recorded failure
+- **THEN** the single line replaces the old failure and omits the Windows error clause
+
+#### Scenario: Success or requested cancellation follows a failure
+- **WHEN** a later install succeeds or is deliberately cancelled without a new failure
+- **THEN** the last failure line remains unchanged
+
+#### Scenario: One install records several failures
+- **WHEN** publication of Customs is refused with Windows error 5 and releasing the writer lock then also fails
+- **THEN** the log contains both failures, and the Map inputs line shows the Customs publication failure
