@@ -231,7 +231,10 @@ class _ReleaseNotesBody extends StatelessWidget {
         ),
         (_, final code?, _) => TextSpan(
           text: code,
-          style: const TextStyle(fontFamily: 'monospace'),
+          style: TextStyle(
+            fontFamily: EmberType.mono.fontFamily,
+            fontFamilyFallback: EmberType.mono.fontFamilyFallback,
+          ),
         ),
         (_, _, final label) => TextSpan(text: label),
       });

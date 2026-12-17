@@ -929,9 +929,11 @@ class MapWorkspaceState extends State<MapWorkspace> {
     return Text(
       count == null ? '–' : formatCount(count),
       style: EmberType.label.copyWith(color: context.ember.inkTertiary),
-      semanticsLabel: count == null
-          ? 'Quest count unknown'
-          : '$count quests to work on',
+      semanticsLabel: switch (count) {
+        null => 'Quest count unknown',
+        1 => '1 quest to work on',
+        _ => '${formatCount(count)} quests to work on',
+      },
     );
   }
 

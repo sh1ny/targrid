@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:targrid/data/database.dart';
 import 'package:targrid/data/release_awareness_store.dart';
 import 'package:targrid/domain/settings.dart';
+import 'package:targrid/ui/ember/ember_tokens.dart';
 import 'package:targrid/ui/ember/theme_access.dart';
 import 'package:targrid/ui/settings/settings_page.dart';
 
@@ -101,7 +102,14 @@ void main() {
       await _open(tester);
       expect(find.text("What's new in 0.12.0"), findsOneWidget);
       expect(find.text('Added'), findsOneWidget);
-      expect(find.text('Fast maps with offline notes.'), findsOneWidget);
+      final bullet = find.text('Fast maps with offline notes.');
+      expect(bullet, findsOneWidget);
+      final span = tester.widget<Text>(bullet).textSpan! as TextSpan;
+      final code = span.children!.whereType<TextSpan>().singleWhere(
+        (child) => child.text == 'offline',
+      );
+      expect(code.style!.fontFamily, EmberType.mono.fontFamily);
+      expect(code.style!.fontFamilyFallback, contains('Consolas'));
       expect(find.text('A reference'), findsOneWidget);
       expect(launches, isEmpty);
       await tester.tap(find.text('All release notes'));

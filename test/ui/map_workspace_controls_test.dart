@@ -674,6 +674,16 @@ void main() {
                 ),
               ],
             ),
+          listQuest(
+            'coast',
+            objectives: [
+              TaskObjective(
+                id: 'coast-work',
+                optional: false,
+                mapIds: ['shoreline'],
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -699,6 +709,10 @@ void main() {
         find.descendant(of: _item(id), matching: find.text(label));
     await pumpUntil(tester, () => count('woods', '3').evaluate().isNotEmpty);
     expect(count('customs', '0'), findsOneWidget);
+    expect(
+      tester.widget<Text>(count('shoreline', '1')).semanticsLabel,
+      '1 quest to work on',
+    );
   });
 
   testWidgets('map-controls: Browse from the overlay', (tester) async {
