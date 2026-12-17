@@ -12,6 +12,7 @@ import '../../domain/catalog.dart';
 import '../../domain/local_progress.dart';
 import '../../domain/number_text.dart';
 import '../ember/blackgrid_tokens.dart';
+import '../ember/ember_icon.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/progress_bar.dart';
 import '../ember/theme_access.dart';
@@ -21,6 +22,7 @@ import '../picture_viewport.dart';
 import '../trader_badge.dart';
 import 'quest_availability_text.dart';
 import 'quest_collector_progress.dart';
+import 'quest_visuals.dart' show QuestBorder;
 
 /// The missing-input pane shared by the Tree and Progress views.
 class QuestDataPlaceholder extends StatelessWidget {
@@ -151,8 +153,8 @@ class _QuestProgressViewState extends State<QuestProgressView> {
 
     final current = progress.projectionCurrent;
     final level = switch (current ? progress.value(playerLevelTarget) : null) {
-      ProgressInteger(:final value) => 'Level ${formatCount(value)}',
-      _ => 'Level: Unknown',
+      ProgressInteger(:final value) => value,
+      _ => null,
     };
     final projection = controller.questStates;
     if (!identical(_summaryInput, projection)) {
@@ -220,7 +222,12 @@ class _QuestProgressViewState extends State<QuestProgressView> {
                                       horizontal: EmberSpace.sm,
                                       vertical: EmberSpace.xs,
                                     ),
-                                    child: Text(level, style: note),
+                                    child: Text(
+                                      level == null
+                                          ? 'Level: Unknown'
+                                          : 'Level ${formatCount(level)}',
+                                      style: note,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -239,30 +246,60 @@ class _QuestProgressViewState extends State<QuestProgressView> {
                           isFinished: _isFinished,
                           pictures: widget.pictures,
                         ),
-                        const SizedBox(height: EmberSpace.sm),
-                        const Text('Trader loyalty', style: EmberType.title),
-                        if (traders.isNotEmpty)
-                          Text(
-                            "Standing is unchecked because the game logs don't record it.",
-                            style: note,
-                          ),
-                        if (missingTraders)
-                          Text(
-                            'Some trader loyalty levels are not known',
-                            style: note,
-                          )
-                        else if (traders.isEmpty)
-                          Text(
-                            'No traders with multiple loyalty levels',
-                            style: note,
-                          ),
                       ],
                     ),
                   ),
                 ),
-                // The rows must see the pinned header's overlap in their
-                // viewport clip so TraderBadge releases fully covered images.
+                SliverToBoxAdapter(
+                  child: DecoratedBox(
+                    decoration: traders.isEmpty
+                        ? _progressPanel(context)
+                        : _progressPanel(context).copyWith(
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(EmberRadius.l),
+                            ),
+                          ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        spacing: 6,
+                        children: [
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 12,
+                            runSpacing: 4,
+                            children: [
+                              const Text(
+                                'Trader loyalty',
+                                style: EmberType.uiHeading,
+                              ),
+                              if (traders.isNotEmpty)
+                                Text(
+                                  "Standing is unchecked because the game logs don't record it.",
+                                  style: note,
+                                ),
+                            ],
+                          ),
+                          if (missingTraders)
+                            Text(
+                              'Some trader loyalty levels are not known',
+                              style: note,
+                            )
+                          else if (traders.isEmpty)
+                            Text(
+                              'No traders with multiple loyalty levels',
+                              style: note,
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
                 if (traders.isNotEmpty) ...[
+                  // Keep the pinned header beside the rows in the viewport:
+                  // a sliver group hides its overlap from TraderBadge.
                   PinnedHeaderSliver(
                     child: _LoyaltyHeading(standingWidth: standingWidth),
                   ),
@@ -281,6 +318,7 @@ class _QuestProgressViewState extends State<QuestProgressView> {
                               ? _recordedLoyalty(progress, trader.id)
                               : null,
                         ),
+                        playerLevel: level,
                         standingWidth: standingWidth,
                       );
                     },
@@ -345,12 +383,11 @@ class _KappaOpenWork extends StatelessWidget {
     if (counts == null) return Text('Open quests: Unknown', style: note);
     final rows = [
       if (counts.available > 0)
-        ('Available now', counts.available, Icons.bolt_outlined),
-      if (counts.active > 0)
-        ('Active', counts.active, Icons.play_circle_outline),
+        ('Available now', counts.available, EmberGlyph.bolt),
+      if (counts.active > 0) ('Active', counts.active, EmberGlyph.target),
       for (final bucket in QuestLockBucket.values)
         if (counts.locks[bucket.index] > 0)
-          (bucket.label, counts.locks[bucket.index], Icons.lock_outline),
+          (bucket.label, counts.locks[bucket.index], _lockGlyph(bucket)),
     ];
     if (rows.isEmpty) return Text('No open listed quests', style: note);
     return Column(
@@ -360,7 +397,7 @@ class _KappaOpenWork extends StatelessWidget {
           Row(
             spacing: EmberSpace.sm,
             children: [
-              Icon(icon, size: 14, color: context.ember.inkSecondary),
+              EmberIcon(icon, size: 14, color: context.ember.inkSecondary),
               Expanded(child: Text(label, style: EmberType.control)),
               Text(formatCount(amount), style: BlackgridType.control),
             ],
@@ -369,6 +406,28 @@ class _KappaOpenWork extends StatelessWidget {
     );
   }
 }
+
+EmberGlyph _lockGlyph(QuestLockBucket bucket) => switch (bucket) {
+  QuestLockBucket.playerLevel ||
+  QuestLockBucket.playerLevelUnchecked => EmberGlyph.user,
+  QuestLockBucket.traderLevel ||
+  QuestLockBucket.traderLevelUnchecked => EmberGlyph.lock,
+  QuestLockBucket.prerequisite ||
+  QuestLockBucket.prerequisiteUnchecked => EmberGlyph.tree,
+  QuestLockBucket.alternative ||
+  QuestLockBucket.alternativeUnchecked => EmberGlyph.branch,
+  QuestLockBucket.faction ||
+  QuestLockBucket.factionUnchecked => EmberGlyph.quests,
+  QuestLockBucket.edition ||
+  QuestLockBucket.editionUnchecked => EmberGlyph.folder,
+  QuestLockBucket.mode => EmberGlyph.settings,
+  QuestLockBucket.standing => EmberGlyph.stats,
+  QuestLockBucket.dialogue => EmberGlyph.chat,
+  QuestLockBucket.delay => EmberGlyph.clock,
+  QuestLockBucket.condition => EmberGlyph.filter,
+  QuestLockBucket.prestige => EmberGlyph.trend,
+  QuestLockBucket.other => EmberGlyph.info,
+};
 
 class _GoalCards extends StatelessWidget {
   const _GoalCards({
@@ -393,56 +452,78 @@ class _GoalCards extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final wide = constraints.maxWidth >= 1000;
-      final flex = wide ? 1 : 0;
       final collector = progress.collectorCatalog;
-      return Flex(
-        direction: wide ? Axis.horizontal : Axis.vertical,
-        crossAxisAlignment: wide
-            ? CrossAxisAlignment.start
-            : CrossAxisAlignment.stretch,
-        spacing: EmberSpace.lg,
-        children: [
-          Expanded(
-            flex: flex,
-            child: _Goal(
-              key: const ValueKey('quest-progress-goal-Kappa'),
-              name: 'Kappa',
-              goal: kappa,
+      final kappaCard = _Goal(
+        key: const ValueKey('quest-progress-goal-Kappa'),
+        name: 'Kappa',
+        glyph: EmberGlyph.star,
+        goal: kappa,
+        note: note,
+        questLabel: 'listed',
+        countExplanation: "This count excludes trader loyalty, player level and Collector's item hand-ins.",
+        detail: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: EmberSpace.sm,
+          children: [
+            _KappaOpenWork(openCounts, note),
+            QuestCollectorProgress(
+              catalog: collector,
+              progress: progress,
+              scope: progress.writeScope,
+              finished: collector != null && isFinished(collector.quest.id),
+              multiColumn: wide,
               note: note,
-              questLabel: 'listed',
-              detail: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: EmberSpace.sm,
-                children: [
-                  Text(
-                    "This count excludes trader loyalty, player level and Collector's item hand-ins.",
-                    style: note,
-                  ),
-                  _KappaOpenWork(openCounts, note),
-                  QuestCollectorProgress(
-                    catalog: collector,
-                    progress: progress,
-                    scope: progress.writeScope,
-                    finished:
-                        collector != null && isFinished(collector.quest.id),
-                    multiColumn: wide,
-                    note: note,
-                    pictures: pictures,
-                  ),
-                ],
-              ),
+              pictures: pictures,
+            ),
+          ],
+        ),
+      );
+      final lightkeeperCard = _Goal(
+        key: const ValueKey('quest-progress-goal-Lightkeeper'),
+        name: 'Lightkeeper',
+        glyph: EmberGlyph.target,
+        goal: lightkeeper,
+        note: note,
+        questLabel: 'required',
+        detail: _LightkeeperAccess(progress, note),
+      );
+
+      Widget panel(String name, [Widget? child]) => DecoratedBox(
+        key: ValueKey('quest-progress-card-$name'),
+        decoration: _progressPanel(context),
+        child: child,
+      );
+      if (!wide) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: EmberSpace.lg,
+          children: [
+            panel('Kappa', kappaCard),
+            panel('Lightkeeper', lightkeeperCard),
+          ],
+        );
+      }
+      // The content row determines height normally, including an open
+      // Collector. Only the backgrounds stretch to match that height.
+      return Stack(
+        children: [
+          Positioned.fill(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: EmberSpace.lg,
+              children: [
+                Expanded(child: panel('Kappa')),
+                Expanded(child: panel('Lightkeeper')),
+              ],
             ),
           ),
-          Expanded(
-            flex: flex,
-            child: _Goal(
-              key: const ValueKey('quest-progress-goal-Lightkeeper'),
-              name: 'Lightkeeper',
-              goal: lightkeeper,
-              note: note,
-              questLabel: 'required',
-              detail: _LightkeeperAccess(progress, note),
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: EmberSpace.lg,
+            children: [
+              Expanded(child: kappaCard),
+              Expanded(child: lightkeeperCard),
+            ],
           ),
         ],
       );
@@ -450,20 +531,30 @@ class _GoalCards extends StatelessWidget {
   );
 }
 
+BoxDecoration _progressPanel(BuildContext context) => BoxDecoration(
+  color: context.ember.panel,
+  borderRadius: BorderRadius.circular(EmberRadius.l),
+  border: Border.all(color: context.ember.hairline),
+);
+
 class _Goal extends StatelessWidget {
   const _Goal({
     super.key,
     required this.name,
+    required this.glyph,
     required this.goal,
     required this.note,
     required this.questLabel,
+    this.countExplanation,
     required this.detail,
   });
 
   final String name;
+  final EmberGlyph glyph;
   final QuestGoalProgress? goal;
   final TextStyle note;
   final String questLabel;
+  final String? countExplanation;
   final Widget detail;
 
   @override
@@ -471,67 +562,90 @@ class _Goal extends StatelessWidget {
     final colors = context.ember;
     final value = goal;
     final questNoun = value?.flags.requiredCount == 1 ? 'quest' : 'quests';
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.canvas,
-        borderRadius: BorderRadius.circular(EmberRadius.m),
-        border: Border.all(color: colors.hairline),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(EmberSpace.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: EmberSpace.sm,
-          children: [
-            Text(name, style: EmberType.title),
-            if (value case (:final flags, :final finishedCount)) ...[
-              if (finishedCount != null && flags.requiredCount > 0) ...[
-                Text.rich(
-                  TextSpan(
-                    children: [
-                      TextSpan(
-                        text: formatCount(finishedCount),
-                        style: BlackgridType.heading.copyWith(
-                          fontSize: 34,
-                          height: 1,
-                        ),
-                      ),
-                      TextSpan(
-                        text:
-                            ' of ${formatCount(flags.requiredCount)} $questLabel $questNoun finished',
-                      ),
-                    ],
-                  ),
-                  style: BlackgridType.control,
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: EmberSpace.sm,
+        children: [
+          Row(
+            spacing: 6,
+            children: [
+              EmberIcon(glyph, size: 14, color: colors.inkSecondary),
+              Expanded(
+                child: Text(
+                  name,
+                  style: EmberType.uiHeading.copyWith(fontSize: 13),
                 ),
-                ExcludeSemantics(
-                  child: EmberProgressBar(
-                    done: finishedCount,
-                    total: flags.requiredCount,
-                    label: name,
-                    headline: true,
-                    allowComplete: flags.uncheckedCount == 0,
+              ),
+              if (countExplanation case final explanation?)
+                Tooltip(
+                  message: explanation,
+                  excludeFromSemantics: true,
+                  triggerMode: TooltipTriggerMode.tap,
+                  child: Semantics(
+                    label: explanation,
+                    child: const SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: Center(
+                        child: EmberIcon(EmberGlyph.info, size: 14),
+                      ),
+                    ),
                   ),
                 ),
-              ] else
-                Text(
-                  finishedCount == null
-                      ? 'Finished quests unknown · ${formatCount(flags.requiredCount)} $questLabel $questNoun'
-                      : '${formatCount(finishedCount)} of ${formatCount(flags.requiredCount)} $questLabel $questNoun finished',
-                  style: BlackgridType.control,
+            ],
+          ),
+          if (value case (:final flags, :final finishedCount)) ...[
+            if (finishedCount != null && flags.requiredCount > 0) ...[
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: formatCount(finishedCount),
+                      style: BlackgridType.heading.copyWith(
+                        fontSize: 34,
+                        height: 1,
+                      ),
+                    ),
+                    TextSpan(
+                      text: ' of ${formatCount(flags.requiredCount)}',
+                      style: note.copyWith(fontSize: 15),
+                    ),
+                  ],
                 ),
+                semanticsLabel:
+                    '${formatCount(finishedCount)} of ${formatCount(flags.requiredCount)} $questLabel $questNoun finished',
+                style: BlackgridType.control,
+              ),
+              ExcludeSemantics(
+                child: EmberProgressBar(
+                  done: finishedCount,
+                  total: flags.requiredCount,
+                  label: name,
+                  headline: true,
+                  allowComplete: flags.uncheckedCount == 0,
+                ),
+              ),
+            ] else
+              Text(
+                finishedCount == null
+                    ? 'Finished quests unknown · ${formatCount(flags.requiredCount)} $questLabel $questNoun'
+                    : '${formatCount(finishedCount)} of ${formatCount(flags.requiredCount)} $questLabel $questNoun finished',
+                style: BlackgridType.control,
+              ),
+            if (flags.uncheckedCount > 0)
               Text(
                 '${formatCount(flags.uncheckedCount)} unchecked',
                 style: note,
               ),
-            ] else
-              const Text(
-                'Requirements unavailable for this mode',
-                style: EmberType.control,
-              ),
-            detail,
-          ],
-        ),
+          ] else
+            const Text(
+              'Requirements unavailable for this mode',
+              style: EmberType.control,
+            ),
+          detail,
+        ],
       ),
     );
   }
@@ -557,34 +671,47 @@ class _LightkeeperAccess extends StatelessWidget {
     final failure = current ? progress.failure(target) : null;
     final fence = progress.writeFence();
     final undo = event?.undoOf == null;
+    final checked = value is ProgressBoolean && value.value;
+    void change(bool? next) =>
+        unawaited(progress.setLightkeeperAccess(next!, fence: fence));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Material(
           type: MaterialType.transparency,
-          child: CheckboxListTile(
-            title: const Text(
-              'I have Lightkeeper access',
-              style: EmberType.control,
+          child: MergeSemantics(
+            child: GestureDetector(
+              excludeFromSemantics: true,
+              behavior: HitTestBehavior.opaque,
+              onTap: ready ? () => change(!checked) : null,
+              child: Row(
+                spacing: 6,
+                children: [
+                  Checkbox(
+                    key: const ValueKey('quest-progress-lightkeeper-access'),
+                    value: checked,
+                    onChanged: ready ? change : null,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  const Expanded(
+                    child: Text(
+                      'I have Lightkeeper access',
+                      style: EmberType.control,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            subtitle: Text(
-              !current
-                  ? 'Access status unknown.'
-                  : value is ProgressBoolean
-                  ? 'Set by you. Targrid does not verify access.'
-                  : 'Not set by you.',
-              style: note,
-            ),
-            contentPadding: EdgeInsets.zero,
-            controlAffinity: ListTileControlAffinity.leading,
-            dense: true,
-            value: value is ProgressBoolean && value.value,
-            onChanged: ready
-                ? (checked) => unawaited(
-                    progress.setLightkeeperAccess(checked!, fence: fence),
-                  )
-                : null,
           ),
+        ),
+        Text(
+          !current
+              ? 'Access status unknown.'
+              : value is ProgressBoolean
+              ? 'Set by you. Targrid does not verify access.'
+              : 'Not set by you.',
+          style: note,
         ),
         if (event != null)
           OutlinedButton(
@@ -643,14 +770,14 @@ class _LoyaltyHeading extends StatelessWidget {
     return DecoratedBox(
       key: const ValueKey('quest-progress-trader-heading'),
       decoration: BoxDecoration(
-        color: colors.canvas,
+        color: colors.panel,
         border: Border(bottom: BorderSide(color: colors.hairline)),
       ),
       child: Padding(
         padding: const EdgeInsets.only(top: 10, bottom: 9),
         child: _LoyaltyCells(
           trader: heading('Trader'),
-          level: heading('Level', right: true),
+          level: heading('Level'),
           standingWidth: standingWidth,
           standing: standingWidth == null
               ? null
@@ -681,7 +808,7 @@ class _LoyaltyCells extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     children: [
       Expanded(
-        flex: standingWidth == null ? 12 : 3,
+        flex: standingWidth == null ? 12 : 2,
         child: Padding(
           padding: const EdgeInsets.only(left: 16, right: 8),
           child: trader,
@@ -703,7 +830,7 @@ class _LoyaltyCells extends StatelessWidget {
           ),
         ),
       Expanded(
-        flex: standingWidth == null ? 21 : 4,
+        flex: standingWidth == null ? 21 : 6,
         child: Padding(
           padding: const EdgeInsets.only(left: 8, right: 16),
           child: requirements,
@@ -719,12 +846,14 @@ class _Loyalty extends StatefulWidget {
     required this.trader,
     required this.pictures,
     required this.loyalty,
+    required this.playerLevel,
     required this.standingWidth,
   });
 
   final CatalogTraderLevels trader;
   final PictureCache? pictures;
   final TraderLoyaltyProgress loyalty;
+  final int? playerLevel;
   final double? standingWidth;
 
   @override
@@ -748,7 +877,7 @@ class _LoyaltyState extends State<_Loyalty> {
       onExit: (_) => setState(() => _hovered = false),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: _hovered ? colors.hover : colors.canvas,
+          color: _hovered ? colors.hover : colors.panel,
           border: Border(bottom: BorderSide(color: colors.hairline)),
         ),
         child: Padding(
@@ -784,13 +913,12 @@ class _LoyaltyState extends State<_Loyalty> {
                 ? Text(
                     'Unknown',
                     semanticsLabel: 'Loyalty level unknown',
-                    textAlign: TextAlign.right,
                     style: body,
                   )
                 : Row(
                     spacing: 8,
                     children: [
-                      Expanded(
+                      Flexible(
                         child: _LoyaltyPips(
                           levels: trader.levels!,
                           current: currentLevel,
@@ -805,11 +933,18 @@ class _LoyaltyState extends State<_Loyalty> {
                   ),
             standingWidth: standingWidth,
             standing: standingWidth != null && next != null
-                ? Text('Unchecked', textAlign: TextAlign.right, style: note)
+                ? Align(
+                    alignment: Alignment.centerRight,
+                    child: _UncheckedStanding(style: note),
+                  )
                 : null,
             requirements: next != null
                 ? _LoyaltyNeeds(
                     next: next,
+                    levelMet:
+                        next.playerLevel != null &&
+                        widget.playerLevel != null &&
+                        widget.playerLevel! >= next.playerLevel!,
                     body: body,
                     note: note,
                     showStanding: standingWidth != null,
@@ -827,12 +962,14 @@ class _LoyaltyState extends State<_Loyalty> {
 class _LoyaltyNeeds extends StatelessWidget {
   const _LoyaltyNeeds({
     required this.next,
+    required this.levelMet,
     required this.body,
     required this.note,
     required this.showStanding,
   });
 
   final TraderLoyaltyTarget next;
+  final bool levelMet;
   final TextStyle body;
   final TextStyle note;
   final bool showStanding;
@@ -854,19 +991,61 @@ class _LoyaltyNeeds extends StatelessWidget {
               semanticsLabel: 'Next loyalty level $rank',
               style: body,
             ),
-            Text(
-              'Player level: ${playerLevel == null ? 'Unknown' : formatCount(playerLevel)}',
-              style: body,
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 4,
+              children: [
+                if (levelMet)
+                  EmberIcon(
+                    EmberGlyph.check,
+                    size: 12,
+                    color: context.blackgrid.okInk,
+                  ),
+                Flexible(
+                  child: Text(
+                    'Player level: ${playerLevel == null ? 'Unknown' : formatCount(playerLevel)}',
+                    semanticsLabel: levelMet
+                        ? 'Player level requirement met: ${formatCount(playerLevel!)}'
+                        : null,
+                    style: levelMet
+                        ? body.copyWith(color: context.blackgrid.okInk)
+                        : body,
+                  ),
+                ),
+              ],
             ),
           ],
         ),
-        Text(
-          'Standing: $standing${showStanding ? '' : ' · Unchecked'}',
-          style: note,
+        Wrap(
+          spacing: 5,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('Standing: $standing', style: note),
+            if (!showStanding) _UncheckedStanding(style: note),
+          ],
         ),
       ],
     );
   }
+}
+
+class _UncheckedStanding extends StatelessWidget {
+  const _UncheckedStanding({required this.style});
+
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    foregroundPainter: QuestBorder(
+      color: context.ember.hairlineStrong,
+      radius: EmberRadius.s,
+      dashed: true,
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      child: Text('Unchecked', style: style),
+    ),
+  );
 }
 
 class _LoyaltyPips extends StatelessWidget {
@@ -887,7 +1066,7 @@ class _LoyaltyPips extends StatelessWidget {
       final fill = current == levels.last ? colors.ok : colors.inkSecondary;
       return ExcludeSemantics(
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
           spacing: gap,
           children: [
             for (final level in levels)

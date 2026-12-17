@@ -116,7 +116,7 @@ Kappa SHALL show recorded finishes out of listed quests and print the unchecked 
 
 #### Scenario: Kappa counts recorded finishes only
 - **WHEN** a fixture lists four Kappa quests with one log finish, one manual finish, one failure and one without a recorded state
-- **THEN** Kappa shows "2 of 4 listed quests finished" and an information control names the three excluded requirements without printing a zero unchecked count
+- **THEN** Kappa shows "2 of 4" with the accessible label "2 of 4 listed quests finished"; an information control names the three excluded requirements without printing a zero unchecked count
 
 #### Scenario: Lightkeeper root missing
 - **WHEN** the mode’s task catalog has no affirmative Lightkeeper flag and the current wipe has recorded quest finishes

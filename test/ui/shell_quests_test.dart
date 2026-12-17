@@ -7,6 +7,7 @@ import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/inspection_context.dart';
 import 'package:targrid/domain/map_coordinates.dart' show ViewportPoint;
 import 'package:targrid/ui/map_inspector.dart';
+import 'package:targrid/ui/quests/quest_canvas.dart';
 import 'package:targrid/ui/quests/quest_inspector.dart';
 import 'package:targrid/ui/quests/quests_screen.dart';
 import 'package:targrid/ui/scanner_inspector.dart';
@@ -627,7 +628,33 @@ void main() {
     );
     expect(h.services.questTree.focusedId, 'q');
     expect(h.services.questTree.selectedId, 'q');
+    expect(tester.widget<QuestCanvasNode>(node('q')).focused, isTrue);
   });
+
+  testWidgets(
+    'pointer-opened Inspector restores focus without a node outline',
+    (tester) async {
+      final h = await _mount(tester, size: _compact);
+      await _nav(tester, 'quests');
+      await _showTree(tester);
+      await rightClick(tester, node('q'));
+      await tester.tap(find.widgetWithText(MenuItemButton, 'Show details'));
+      await tester.pumpAndSettle();
+      expect(_key('inspector-scrim'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(_key('inspector-scrim'), findsNothing);
+      expect(h.services.questTree.focusedId, 'q');
+      expect(
+        tester
+            .widget<Focus>(_key('quest-graph-focus'))
+            .focusNode!
+            .hasPrimaryFocus,
+        isTrue,
+      );
+      expect(tester.widget<QuestCanvasNode>(node('q')).focused, isFalse);
+    },
+  );
 
   testWidgets(
     'closing quest details after switching to an empty trader focuses the toggle',

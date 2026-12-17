@@ -30,4 +30,11 @@ enum EmberGlyph {
   image,
   box,
   close,
+  target,
+  user,
+  lock,
+  branch,
+  chat,
+  filter,
+  trend,
 }

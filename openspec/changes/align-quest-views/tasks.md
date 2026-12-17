@@ -108,8 +108,8 @@
 
 ## 5. Progress and inspector routing
 
-- [ ] 5.1 Test goal and loyalty values, card height with Collector open, compact and wide panels, and met player level versus dashed unchecked standing. Align the cards/table without intrinsic sizing of the Collector. Run Progress and Collector tests and record C3, dimensions and column rules in X15.
-- [ ] 5.2 Test Progress hiding the inspector at docked and overlay widths, retaining intent across ordinary tab switches, ignoring Escape and the hidden toggle, and giving explicit Find its focus. Implement one effective visibility/admission gate, preserve visible-overlay behavior on List and Tree, run shell and Quests tests, and record C2 and C4 in X11, X15 and X16 and their deltas.
+- [x] 5.1 Test goal and loyalty values, card height with Collector open, compact and wide panels, and met player level versus dashed unchecked standing. Align the cards/table without intrinsic sizing of the Collector. Run Progress and Collector tests and record C3, dimensions and column rules in X15.
+- [x] 5.2 Test Progress hiding the inspector at docked and overlay widths, retaining intent across ordinary tab switches, ignoring Escape and the hidden toggle, and giving explicit Find its focus. Implement one effective visibility/admission gate, preserve visible-overlay behavior on List and Tree, run shell and Quests tests, and record C2 and C4 in X11, X15 and X16 and their deltas.
 
 ## 6. Fixture comparison and integration
 
