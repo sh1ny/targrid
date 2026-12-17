@@ -78,6 +78,7 @@ class RuntimeArtworkDownloader {
     required Future<bool> Function(RuntimeArtworkSource) cached,
     required Future<void> Function(RuntimeArtworkSource, Uint8List) save,
     void Function()? onDownloading,
+    void Function(Exception)? onInterruptedFailure,
   }) async {
     _checkStopped();
     final pending = {for (final source in sources) source.sha256: source}
@@ -113,6 +114,9 @@ class RuntimeArtworkDownloader {
     }
 
     await Future.wait([for (var i = 0; i < 4; i++) worker()]);
+    if (failure case (final error, _) when _stopped != null) {
+      onInterruptedFailure?.call(error);
+    }
     _checkStopped();
     if (failure case (final error, final stack)) {
       Error.throwWithStackTrace(error, stack);

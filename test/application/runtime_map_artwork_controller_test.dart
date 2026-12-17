@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -21,6 +22,154 @@ import '../maps/support/runtime_artwork_fixture.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'diagnostics log map, publishing and code without raw error text',
+    () async {
+      final fixture = await syntheticArtwork();
+      final profile = await Directory.systemTemp.createTemp(
+        'targrid-artwork-log-',
+      );
+      addTearDown(() => profile.delete(recursive: true));
+      final store = RuntimeArtworkStore(
+        profile,
+        rename: (_, destination) async {
+          throw const FileSystemException(
+            'Private message https://example.invalid/path',
+            r'C:\Users\private\stage',
+            OSError('A private OS message', 5),
+          );
+        },
+      );
+      final client = MockClient(
+        (req) async => http.Response.bytes(fixture.originals[req.url]!, 200),
+      );
+      final artwork = RuntimeMapArtworkController(
+        store: store,
+        installer: RuntimeArtworkInstaller(store, client),
+        loadPlan: () async => fixture.plan,
+      );
+      final previous = debugPrint;
+      final logs = <String?>[];
+      debugPrint = (message, {wrapWidth}) => logs.add(message);
+      try {
+        await artwork.install();
+        expect(logs, [
+          'Map artwork install failure: map=factory step=publishing osCode=5',
+        ]);
+        expect(
+          artwork.lastInstallFailure.toString(),
+          'map=factory step=publishing osCode=5',
+        );
+      } finally {
+        debugPrint = previous;
+        await artwork.close();
+        client.close();
+      }
+    },
+  );
+
+  test('success and requested cancellation keep the last failure', () async {
+    final fixture = await syntheticArtwork();
+    final profile = await Directory.systemTemp.createTemp(
+      'targrid-artwork-last-',
+    );
+    addTearDown(() => profile.delete(recursive: true));
+    var refuse = true;
+    final store = RuntimeArtworkStore(
+      profile,
+      rename: (stage, destination) async {
+        if (refuse) throw const FileSystemException('Rename refused');
+        return stage.rename(destination);
+      },
+    );
+    final client = MockClient(
+      (req) async => http.Response.bytes(fixture.originals[req.url]!, 200),
+    );
+    final installer = RuntimeArtworkInstaller(store, client);
+    final artwork = RuntimeMapArtworkController(
+      store: store,
+      installer: installer,
+      loadPlan: () async => fixture.plan,
+    );
+    addTearDown(client.close);
+    addTearDown(artwork.close);
+    await artwork.install();
+    final failure = artwork.lastInstallFailure;
+    expect(failure.toString(), 'map=factory step=publishing');
+
+    void cancelOnDownload() {
+      if (artwork.statusFor('customs').progress?.stage ==
+          RuntimeArtworkStage.downloading) {
+        installer.cancel();
+      }
+    }
+
+    refuse = false;
+    artwork.addListener(cancelOnDownload);
+    await artwork.install();
+    artwork.removeListener(cancelOnDownload);
+    expect(artwork.message, 'Artwork installation stopped.');
+    expect(artwork.lastInstallFailure, same(failure));
+    await artwork.install();
+    expect(artwork.message, isNull);
+    expect(artwork.lastInstallFailure, same(failure));
+  });
+
+  test('a lock release failure does not replace the failure that stopped the install', () async {
+    final fixture = await syntheticArtwork();
+    final profile = await Directory.systemTemp.createTemp(
+      'targrid-artwork-release-',
+    );
+    addTearDown(() => profile.delete(recursive: true));
+    final store = RuntimeArtworkStore(
+      profile,
+      rename: (stage, destination) async {
+        if (destination.replaceAll('\\', '/').contains('/customs/')) {
+          throw const FileSystemException(
+            'Rename refused',
+            '',
+            OSError('denied', 5),
+          );
+        }
+        return stage.rename(destination);
+      },
+      releaseWriter: (handle) async {
+        await handle.close();
+        throw const FileSystemException(
+          'Close refused',
+          '',
+          OSError('denied', 6),
+        );
+      },
+    );
+    final client = MockClient(
+      (req) async => http.Response.bytes(fixture.originals[req.url]!, 200),
+    );
+    final artwork = RuntimeMapArtworkController(
+      store: store,
+      installer: RuntimeArtworkInstaller(store, client),
+      loadPlan: () async => fixture.plan,
+    );
+    final prior = debugPrint;
+    final logs = <String?>[];
+    debugPrint = (message, {wrapWidth}) => logs.add(message);
+    try {
+      await artwork.install();
+      expect(logs, [
+        'Map artwork install failure: map=customs step=publishing osCode=5',
+        'Map artwork install failure: step=lease osCode=6',
+      ]);
+      expect(
+        artwork.lastInstallFailure.toString(),
+        'map=customs step=publishing osCode=5',
+      );
+    } finally {
+      debugPrint = prior;
+      await artwork.close();
+      client.close();
+    }
+  });
 
   test('an app restart resolves and renders the committed local map without any GET', () async {
     final fixture = await syntheticArtwork();

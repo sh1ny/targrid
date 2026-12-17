@@ -28,13 +28,17 @@ void main() {
 
   test('publishes Factory before Customs finishes and preserves an interrupted earlier Customs on restart', () async {
     final older = a.plan.maps['customs']!;
-    await RuntimeArtworkInstaller(
-      store,
-      _Http.originals(
-        a.originals,
-        allow: (uri) => uri.host == 'assets.tarkov.dev',
+    await installArtworkFixture(
+      RuntimeArtworkInstaller(
+        store,
+        _Http.originals(
+          a.originals,
+          allow: (uri) => uri.host == 'assets.tarkov.dev',
+        ),
       ),
-    ).install(a.plan);
+      a.plan,
+      ready: {'customs'},
+    );
     expect(
       await _availability(store, older),
       RuntimeArtworkAvailability.current,
@@ -73,7 +77,13 @@ void main() {
     );
     expect(identical(installer.install(b.plan), started), isTrue);
     installer.cancel();
-    expect(await started, RuntimeArtworkRun.stopped);
+    final interrupted = await started;
+    expect(
+      interrupted.status,
+      RuntimeArtworkRun.stopped,
+      reason: '$interrupted',
+    );
+    expect(interrupted.failures, isEmpty);
     expect(seen.where((url) => url.host == 'assets.tarkov.dev'), hasLength(1));
     final reopened = RuntimeArtworkStore(profile);
     final kept = await reopened.resolve(updating);
@@ -87,10 +97,10 @@ void main() {
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('rejects a wrong SVG hash, keeps its old map and installs independent Customs', () async {
-    await RuntimeArtworkInstaller(
-      store,
-      _Http.originals(a.originals),
-    ).install(a.plan);
+    await installArtworkFixture(
+      RuntimeArtworkInstaller(store, _Http.originals(a.originals)),
+      a.plan,
+    );
     final factory = b.plan.maps['factory']!.sources.values.single;
     final errors = <RuntimeArtworkProgress>[];
     final httpClient = _Http(
@@ -100,10 +110,12 @@ void main() {
             : b.originals[request.url],
       ),
     );
-    await RuntimeArtworkInstaller(
-      store,
-      httpClient,
-    ).install(b.plan, onProgress: errors.add);
+    await installArtworkFixture(
+      RuntimeArtworkInstaller(store, httpClient),
+      b.plan,
+      ready: b.plan.maps.keys.toSet()..remove('factory'),
+      onProgress: errors.add,
+    );
     expect(
       errors.where((event) => event.mapId == 'factory').last.stage,
       RuntimeArtworkStage.failed,
@@ -137,7 +149,7 @@ void main() {
         request.url == blank.uri ? alternative : a.originals[request.url],
       );
     });
-    await RuntimeArtworkInstaller(store, client).install(a.plan);
+    await installArtworkFixture(RuntimeArtworkInstaller(store, client), a.plan);
     final canonical = File('${store.cacheDirectory.path}/${blank.sha256}');
     expect(fixtureSha(await canonical.readAsBytes()), blank.png!.fileSha256);
     expect(requested.where((uri) => uri == blank.uri), hasLength(1));
@@ -148,10 +160,10 @@ void main() {
     await installed.close();
     await File('${installed.directory.path}/$tile').writeAsBytes([1]);
     await canonical.writeAsBytes([1]);
-    await RuntimeArtworkInstaller(
-      RuntimeArtworkStore(profile),
-      client,
-    ).install(a.plan);
+    await installArtworkFixture(
+      RuntimeArtworkInstaller(RuntimeArtworkStore(profile), client),
+      a.plan,
+    );
     expect(requested.where((uri) => uri == blank.uri), hasLength(2));
     expect(fixtureSha(await canonical.readAsBytes()), blank.png!.fileSha256);
     expect(
@@ -196,7 +208,9 @@ void main() {
       installer.cancel();
       await events.cancel();
     }
-    expect(await interrupted, RuntimeArtworkRun.stopped);
+    final stopped = await interrupted;
+    expect(stopped.status, RuntimeArtworkRun.stopped, reason: '$stopped');
+    expect(stopped.failures, isEmpty);
     expect(fixtureSha(await pin.readAsBytes()), good.sha256);
     expect(
       await _availability(store, map),
@@ -210,11 +224,142 @@ void main() {
         return _response(a.originals[request.url]);
       }),
     );
-    expect(await retry.install(a.plan), RuntimeArtworkRun.complete);
+    await installArtworkFixture(retry, a.plan);
     expect(fetched, contains(held.uri));
     expect(fetched, isNot(contains(good.uri)));
     expect(await _availability(store, map), RuntimeArtworkAvailability.current);
   }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test(
+    'candidate verification failure is recorded while other maps finish',
+    () async {
+      final fixture = await syntheticArtwork(badFactoryOutput: true);
+      final result = await installArtworkFixture(
+        RuntimeArtworkInstaller(store, _Http.originals(fixture.originals)),
+        fixture.plan,
+        ready: fixture.plan.maps.keys.toSet()..remove('factory'),
+      );
+      expect(result.failures.single.toString(), 'map=factory step=verifying');
+    },
+  );
+
+  test('cancellation does not hide a prior cache write failure', () async {
+    final installer = RuntimeArtworkInstaller(
+      store,
+      _Http.originals(a.originals),
+    );
+    final hash = a.plan.maps['factory']!.sources.values.single.sha256;
+    final result = await _RefusingCacheWrite(
+      hash,
+      installer.cancel,
+    ).run(() => installer.install(a.plan));
+    expect(result.status, RuntimeArtworkRun.stopped, reason: '$result');
+    expect(result.message, 'Artwork installation stopped.');
+    expect(
+      result.failures.single.toString(),
+      'map=factory step=cacheWrite osCode=5',
+    );
+  });
+
+  test('writer lease failure names no map', () async {
+    final result = await RuntimeArtworkInstaller(
+      _RefusingWriterStore(profile),
+      _Http.originals(a.originals),
+    ).install(a.plan);
+    expect(result.status, RuntimeArtworkRun.stopped, reason: '$result');
+    expect(result.failures.single.toString(), 'step=lease osCode=5');
+  });
+
+  test('closing a failed writer keeps both failures', () async {
+    final faulty = RuntimeArtworkStore(
+      profile,
+      rename: (_, destination) async => throw _storageError(destination),
+      releaseWriter: (handle) async {
+        await handle.close();
+        throw const FileSystemException(
+          'Close refused',
+          'private',
+          OSError('denied', 6),
+        );
+      },
+    );
+    final result = await RuntimeArtworkInstaller(
+      faulty,
+      _Http.originals(a.originals),
+    ).install(a.plan);
+    expect(result.status, RuntimeArtworkRun.stopped, reason: '$result');
+    expect(result.failures.map((error) => error.toString()), [
+      'map=factory step=publishing osCode=5',
+      'step=lease osCode=6',
+    ]);
+    expect(result.primaryFailure, same(result.failures.first));
+    expect(result.message, 'Map artwork could not be installed.');
+  });
+
+  test(
+    'cancellation does not hide a prior publication storage error',
+    () async {
+      final refusing = Completer<void>();
+      final proceed = Completer<void>();
+      final faulty = RuntimeArtworkStore(
+        profile,
+        rename: (_, destination) async {
+          final refusal = _storageError(destination);
+          refusing.complete();
+          await proceed.future;
+          throw refusal;
+        },
+      );
+      final installer = RuntimeArtworkInstaller(
+        faulty,
+        _Http.originals(a.originals),
+      );
+      final installing = installer.install(a.plan);
+      await refusing.future;
+      installer.cancel();
+      proceed.complete();
+      final result = await installing;
+      expect(result.status, RuntimeArtworkRun.stopped, reason: '$result');
+      expect(result.message, 'Artwork installation stopped.');
+      expect(
+        result.failures.single.toString(),
+        'map=factory step=publishing osCode=5',
+      );
+    },
+  );
+
+  test('deadline while downloading records the active map', () async {
+    const runDeadline = Duration(minutes: 13);
+    final started = Completer<void>();
+    late void Function() expire;
+    final client = _Http((request) async {
+      started.complete();
+      await (request as http.AbortableRequest).abortTrigger;
+      throw http.RequestAbortedException(request.url);
+    });
+    final installing = runZoned(
+      () => RuntimeArtworkInstaller(
+        store,
+        client,
+        runDeadline: runDeadline,
+      ).install(a.plan),
+      zoneSpecification: ZoneSpecification(
+        createTimer: (self, parent, zone, duration, callback) {
+          if (duration != runDeadline) {
+            return parent.createTimer(zone, duration, callback);
+          }
+          expire = () => zone.run(callback);
+          return parent.createTimer(zone, duration, () {});
+        },
+      ),
+    );
+    await started.future;
+    expire();
+    final result = await installing;
+    expect(result.status, RuntimeArtworkRun.stopped, reason: '$result');
+    expect(result.message, 'Artwork installation timed out.');
+    expect(result.failures.single.toString(), 'map=factory step=downloading');
+  });
 
   test(
     'a second writer does not request anything and later uses published maps',
@@ -227,25 +372,81 @@ void main() {
         return _response(a.originals[request.url]);
       });
       try {
-        expect(
-          await RuntimeArtworkInstaller(secondStore, client).install(a.plan),
-          RuntimeArtworkRun.busy,
+        final busy = await installArtworkFixture(
+          RuntimeArtworkInstaller(secondStore, client),
+          a.plan,
+          status: RuntimeArtworkRun.busy,
+          ready: {},
         );
+        expect(busy.failures, isEmpty);
         expect(calls, isEmpty);
       } finally {
         await locked.close();
       }
-      await RuntimeArtworkInstaller(
-        store,
-        _Http.originals(a.originals),
-      ).install(a.plan);
-      expect(
-        await RuntimeArtworkInstaller(secondStore, client).install(a.plan),
-        RuntimeArtworkRun.complete,
+      final first = await installArtworkFixture(
+        RuntimeArtworkInstaller(store, _Http.originals(a.originals)),
+        a.plan,
       );
+      expect(first.failures, isEmpty);
+      final second = await installArtworkFixture(
+        RuntimeArtworkInstaller(secondStore, client),
+        a.plan,
+      );
+      expect(second.failures, isEmpty);
       expect(calls, isEmpty);
     },
   );
+}
+
+FileSystemException _storageError(String path) =>
+    FileSystemException('Refused', path, const OSError('denied', 5));
+
+final class _RefusingCacheWrite extends IOOverrides {
+  _RefusingCacheWrite(this.hash, this.cancel);
+
+  final String hash;
+  final void Function() cancel;
+
+  Future<T> run<T>(Future<T> Function() body) =>
+      IOOverrides.runWithIOOverrides(body, this);
+
+  @override
+  File createFile(String path) => path.endsWith('$hash.tmp')
+      ? _DeniedFile(path, cancel)
+      : super.createFile(path);
+}
+
+class _DeniedFile implements File {
+  _DeniedFile(this.path, this.cancel);
+
+  @override
+  final String path;
+  final void Function() cancel;
+
+  @override
+  Future<bool> exists() async => false;
+
+  @override
+  Future<File> writeAsBytes(
+    List<int> bytes, {
+    FileMode mode = FileMode.write,
+    bool flush = false,
+  }) {
+    final refusal = Future<File>.error(_storageError(path));
+    cancel();
+    return refusal;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _RefusingWriterStore extends RuntimeArtworkStore {
+  _RefusingWriterStore(super.profile);
+
+  @override
+  Future<RuntimeArtworkWriter?> tryLockWriter() async =>
+      throw _storageError('private');
 }
 
 class _Http extends http.BaseClient {

@@ -8,6 +8,7 @@ import '../domain/map_session.dart';
 import '../domain/number_text.dart';
 import '../domain/raid_lifecycle.dart';
 import '../domain/raid_panel_text_parser.dart';
+import '../maps/runtime_artwork_failure.dart';
 import 'labels.dart';
 
 /// The map input status lines: log, screenshot and raid-panel state, the
@@ -75,10 +76,12 @@ class _MapDiagnosticsState extends State<MapDiagnostics> {
       widget.services.mapSession,
       widget.services.raidLifecycle,
       widget.services.settings,
+      widget.services.artwork,
     ]),
     builder: (context, _) {
       final services = widget.services;
       final state = services.mapSession.state;
+      final artworkFailure = services.artwork?.lastInstallFailure;
       final sample = state.playerSample;
       final savedModifiedAt = state.savedScreenshotModifiedAt;
       final age = savedModifiedAt == null
@@ -180,10 +183,33 @@ class _MapDiagnosticsState extends State<MapDiagnostics> {
                 '${formatCount(state.raidHighlightIds.length)} matched exits from the completed panel evidence.',
               ),
           ],
+          if (artworkFailure != null) Text(_artworkFailureLine(artworkFailure)),
         ],
       );
     },
   );
+}
+
+String _artworkFailureLine(RuntimeArtworkFailure failure) {
+  final step = switch (failure.step) {
+    RuntimeArtworkStep.planLoading => 'reading the download list',
+    RuntimeArtworkStep.lease => 'opening or releasing a file lock',
+    RuntimeArtworkStep.verifying => 'checking the map picture',
+    RuntimeArtworkStep.storagePreparation => 'getting map storage ready',
+    RuntimeArtworkStep.downloading => 'downloading the map picture',
+    RuntimeArtworkStep.cacheRead => 'reading saved downloads',
+    RuntimeArtworkStep.cacheWrite => 'saving the download',
+    RuntimeArtworkStep.preparing => 'preparing the map picture',
+    RuntimeArtworkStep.publishing => 'moving the folder into place',
+    RuntimeArtworkStep.cleanup => 'removing old files',
+    RuntimeArtworkStep.handoff => 'opening the downloaded map picture',
+  };
+  final details = [
+    if (failure.mapId case final id?) mapLabel(id),
+    step,
+    if (failure.osCode case final code?) 'Windows error $code',
+  ];
+  return 'Last map install failure: ${details.join(', ')}';
 }
 
 /// The "Raid:" line: the phase in plain words, the map while a raid is being

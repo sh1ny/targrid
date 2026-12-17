@@ -8,6 +8,7 @@ import 'artwork_prepare.dart';
 import 'live_map_normalizer.dart' show canonicalJson;
 import 'prepared_map.dart' show preparedVectorCodecFormat;
 import 'runtime_artwork_cache.dart';
+import 'runtime_artwork_failure.dart';
 import 'runtime_artwork_plan.dart';
 
 /// The verified artwork inventory of a complete unpublished map.
@@ -74,17 +75,25 @@ Future<VerifiedRuntimeArtwork> prepareRuntimeArtwork({
     metadata,
     svgSource: map.svgRecord,
   );
-  verifyRuntimeArtworkCandidate(
-    map,
-    scene: {
-      ...prepared.record,
-      'markers': map.record['markers'],
-      'labels': map.record['labels'],
-    },
-    outputs: outputs,
-    canonicalSources: canonicalSources,
-    vectorFormat: vectorFormat,
-  );
+  try {
+    verifyRuntimeArtworkCandidate(
+      map,
+      scene: {
+        ...prepared.record,
+        'markers': map.record['markers'],
+        'labels': map.record['labels'],
+      },
+      outputs: outputs,
+      canonicalSources: canonicalSources,
+      vectorFormat: vectorFormat,
+    );
+  } on Exception catch (error) {
+    throw RuntimeArtworkOperationException(
+      RuntimeArtworkStep.verifying,
+      error,
+      mapId: map.id,
+    );
+  }
   return (outputs: outputs, canonicalSources: canonicalSources);
 }
 
@@ -126,8 +135,16 @@ class RuntimeArtworkPreparation {
     required Directory cache,
     required Directory stage,
     required int vectorFormat,
+    void Function(Exception)? onInterruptedFailure,
   }) {
-    result = _run(map, metadata, cache.path, stage.path, vectorFormat);
+    result = _run(
+      map,
+      metadata,
+      cache.path,
+      stage.path,
+      vectorFormat,
+      onInterruptedFailure,
+    );
   }
 
   /// The verified output or the failure observed before worker exit.
@@ -147,6 +164,7 @@ class RuntimeArtworkPreparation {
     String cache,
     String stage,
     int vectorFormat,
+    void Function(Exception)? onInterruptedFailure,
   ) async {
     final events = ReceivePort();
     try {
@@ -169,6 +187,7 @@ class RuntimeArtworkPreparation {
         }
       }
       if (_cancelled) {
+        if (failure case (final error, _)) onInterruptedFailure?.call(error);
         throw const FormatException('Artwork preparation stopped');
       }
       if (failure case (final error, final stack)) {

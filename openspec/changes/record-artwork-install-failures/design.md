@@ -21,6 +21,8 @@ The installer currently returns status separately from mutable `lastError`, and 
 
 `MapDiagnostics` already observes services using `ListenableBuilder` and renders its status as a column of plain `Text` (`lib/ui/map_diagnostics.dart:72-80`, `:102-116`, `:159-178`). Settings composes Map inputs before Scans and Data sources in `lib/ui/settings/settings_diagnostics_body.dart:24-35`.
 
+No Targrid handle was shown to remain under staging at rename. Output writes await `writeAsBytes`; the installer awaits the preparation isolate's result and exit (`lib/maps/runtime_artwork_prepare.dart:65-71`, `:169-194`, `:210-222`). The writer awaits the receipt write and fully walks the stage before rename (`lib/maps/runtime_artwork_store.dart:368-370`, `:416-422`, `:547-561`). Dart 3.14.3's Windows directory listing unwinds its search handles before reporting completion (`runtime/bin/directory.cc`, `ListNext`, and `runtime/bin/directory_win.cc`, `DirectoryListingEntry` destructor). The profile lock and map lease files are not below staging (`lib/maps/runtime_artwork_store.dart:118-119`, `:203-206`, `:243-251`). The test child holds a published generation's separate lease and does not change its working directory (`test/maps/runtime_artwork_store_test.dart`, search `Process.start`). `openfiles /query` could not enumerate local handles because local tracking was disabled; its remote query was denied. The observed error 5 does not name a process.
+
 ## Decisions
 
 ### D1: Return failure details with the run
@@ -55,16 +57,26 @@ The installer currently returns status separately from mutable `lastError`, and 
 - **Important:** No; the owner chose the visible behavior in S2 and delegated its mechanics.
 - **Chosen by:** Agent.
 
+### D5: Bound and cancel retries at the publication rename
+
+- **Choice:** Keep verification, the private stage, the profile writer and applicable leases in place. Retry just `Directory.rename` on Windows errors 5 and 32, using one writer-wide sequence of 50, 150, 350, 750 and 1,200 ms waits (2,500 ms total). At refusal and again before a reattempt, require an absent destination and a directory at the stage path without following links. If a check fails or a stop has been requested, report the most recent refusal. A requested stop or expired deadline stays in effect for the writer run: check it before starting a wait and, after the path checks, immediately before each reattempt. Stopping during a wait completes it at once. A move already in progress may finish; a successful move creates no failure record. Tests inject the timer, rename and Windows check. Another window's writer admission is non-blocking, and the change adds at most 2,500 ms of scheduled delay per writer run, excluding the filesystem calls themselves.
+- **Rejected:** Retry the whole publish or reinstall the map; that repeats verified work and lengthens the writer hold.
+- **Reversal cost:** Low.
+- **Important:** No; the owner chose the behavior in S3 and delegated the bounds and mechanics.
+- **Chosen by:** Agent.
+
 ### Decision summary
 
 | # | Decision | Choice | Rejected | Reversal cost | Important | Chosen by |
 |---|---|---|---|---|---|---|
 | S1 | Deliberate cancellation | No cancellation failure; keep any preceding storage error | Log deliberate stops as errors | Low | Yes | User |
 | S2 | Diagnostic visibility | Last failure in Map inputs and existing log | Console only | Low | Yes | User |
+| S3 | Temporary Windows move refusal | Bounded retry only at the move | Leave the refusal unfixed | Low | Yes | User |
 | D1 | Failure ownership | Return with status, log in controller | Mutable diagnostics or progress only | Low | No | Agent |
 | D2 | Failure attribution | Attribute at operation boundaries | Infer from progress or text | Low | No | Agent |
 | D3 | Regression seam | Inject the real writer's rename | Depend on Windows handle sharing | Low | No | Agent |
 | D4 | Display ownership | One controller record consumed by Map inputs | Parse the log or persist another copy | Low | No | Agent |
+| D5 | Retry boundary | One cancellable writer-wide move budget | Retry the complete publication or install | Low | No | Agent |
 
 ## Assumptions
 
@@ -76,6 +88,7 @@ The installer currently returns status separately from mutable `lastError`, and 
 - **C2:** Attribute a failure where its operation runs, and keep it separate from cleanup failures. Attribution must not change the exception type that decides stop or continue, or the text shown to players. Kind: invariant. Destination: doc comment: `lib/maps/runtime_artwork_install.dart` `RuntimeArtworkInstaller.install`.
 - **C3:** A prune failure after the last publication leaves the run complete and unreported. Kind: deliberate gap. Destination: doc comment: `lib/maps/runtime_artwork_store.dart` `RuntimeArtworkWriter.publish`.
 - **C4:** The optional Diagnostics line uses the same safe record as the log and is session-only. Kind: invariant. Destination: spec: specs/prepared-map-packs/spec.md → Requirement: Map inputs shows the last artwork installation failure.
+- **C5:** Retry only the publication rename on eligible Windows refusals, without repeating verification or cache writes. Kind: invariant. Destination: spec: specs/prepared-map-packs/spec.md → Requirement: Windows artwork publication tolerates a temporary move refusal.
 
 ## Diagrams (FULL)
 
@@ -125,6 +138,7 @@ flowchart LR
 | In-progress operation | Operation that owns the failure | One operation or map | Replaced at each boundary | Operation-local context |
 | Published generations and cache | Existing writer and store | Profile | Existing verification and retention | Verified files |
 | Latest failure | Artwork controller | Current app session | Replaced by a newer failure; empty on restart | Same safe record sent to the log |
+| Rename wait budget | Profile writer | One admitted run | Consumed as waits begin; new writer starts fresh | Writer's next wait |
 
 ## Failure & Visibility (FULL)
 
@@ -141,6 +155,7 @@ flowchart LR
 |---|---|---|---|---|
 | Failure collection | At most one reported failure per failed map plus terminal/cleanup failure records | No new work scheduled | Run deadline unchanged | Fixed plan admission keeps bound |
 | Controller history | One failure record | Replace on newer failure | Session lifetime | Constant size |
+| Rename wait | D5, no more than one live timer | Last refusal stops the run | Cancels at requested stop or run deadline | Same writer-wide bound |
 | Cache, staging and requests | 8 MiB per body and 128 MiB per run (`lib/maps/runtime_artwork_plan.dart:13-16`), existing cache admission (`lib/maps/runtime_artwork_cache.dart:81-89`), scratch output check (`lib/maps/runtime_artwork_prepare.dart:58-61`) and four download workers (`lib/maps/runtime_artwork_download.dart:115`) | Existing refusal behavior | Existing request and run deadlines | Same bounds; no added work queue |
 
 ## Flow & State Gaps (FULL)
@@ -155,7 +170,8 @@ Requested cancellation records no failure. A deadline or download-limit stop rec
 |---|---|---|---|
 | Safe result and existing log | Yes | Two tests obscured the operation that failed | A replacement shared diagnostics contract |
 | Rename injection | Reuse | Deterministic proof at publication boundary | Existing seam no longer reaches real writer |
-| Automatic retry, new log or longer timeout | No | None identifies the original failure; changes are out of scope | Separate owner-approved change |
+| Bounded rename retry | Yes | Windows error 5 stopped publication twice; no proven Targrid stage-handle leak | A demonstrated owned handle can be closed at its source |
+| Retries outside this move, new log or longer timeout | No | Out of scope | Separate owner-approved change |
 
 ## Risks / Trade-offs
 

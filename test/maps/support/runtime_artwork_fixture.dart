@@ -50,7 +50,7 @@ Uint8List testRgbaPng(Uint8List rgba) {
 String fixtureSha(List<int> bytes) => sha256.convert(bytes).toString();
 
 Future<({RuntimeArtworkPlan plan, Map<Uri, Uint8List> originals})>
-syntheticArtwork({int revision = 1}) async {
+syntheticArtwork({int revision = 1, bool badFactoryOutput = false}) async {
   const gitRev = '1111111111111111111111111111111111111111';
   const bounds = [
     [0, 0],
@@ -210,8 +210,13 @@ syntheticArtwork({int revision = 1}) async {
     'supportedMapIds': supportedMaps.toList(),
     'maps': records,
     'outputs': [
-      for (final entry in outputs.entries)
-        {'path': entry.key, 'sha256': fixtureSha(entry.value)},
+      for (final (index, entry) in outputs.entries.indexed)
+        {
+          'path': entry.key,
+          'sha256': badFactoryOutput && index == 0
+              ? fixtureSha([0])
+              : fixtureSha(entry.value),
+        },
       for (final entry in files.entries)
         {'path': entry.key, 'sha256': fixtureSha(entry.value)},
     ],
@@ -245,9 +250,21 @@ Future<File> seedSyntheticFactory(
         : http.Response('', 404),
   );
   try {
-    await RuntimeArtworkInstaller(store, client).install(fixture.plan);
+    final result = await installArtworkFixture(
+      RuntimeArtworkInstaller(store, client),
+      fixture.plan,
+      ready: {'factory'},
+    );
     final chosen = await store.resolve(fixture.plan.maps['factory']!);
-    final generation = chosen.generation!;
+    final generation = chosen.generation;
+    if (chosen.availability != RuntimeArtworkAvailability.current ||
+        generation == null) {
+      await generation?.close();
+      throw StateError(
+        'Factory resolved as ${chosen.availability.name} '
+        '(rejected local: ${chosen.rejectedLocal}) after $result',
+      );
+    }
     try {
       return File(
         '${generation.directory.path}/${generation.outputs.keys.singleWhere((path) => path.endsWith('.vec'))}',
@@ -258,6 +275,35 @@ Future<File> seedSyntheticFactory(
   } finally {
     client.close();
   }
+}
+
+/// Installs a fixture and checks the outcome and exact ready set.
+Future<RuntimeArtworkInstallResult> installArtworkFixture(
+  RuntimeArtworkInstaller installer,
+  RuntimeArtworkPlan plan, {
+  Set<String>? ready,
+  RuntimeArtworkRun status = RuntimeArtworkRun.complete,
+  void Function(RuntimeArtworkProgress)? onProgress,
+}) async {
+  final expected = ready ?? plan.maps.keys.toSet();
+  final actual = <String>{};
+  final result = await installer.install(
+    plan,
+    onProgress: (progress) {
+      if (progress.stage == RuntimeArtworkStage.ready) {
+        actual.add(progress.mapId);
+      }
+      onProgress?.call(progress);
+    },
+  );
+  if (result.status != status ||
+      actual.length != expected.length ||
+      !actual.containsAll(expected)) {
+    throw StateError(
+      'Expected ${status.name}, ready $expected; got $result, ready $actual',
+    );
+  }
+  return result;
 }
 
 /// Simulates an on-disk change between installer admission and its UI recheck.

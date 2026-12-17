@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../maps/map_artwork_assets.dart';
 import '../maps/prepared_map.dart';
+import '../maps/runtime_artwork_failure.dart';
 import '../maps/runtime_artwork_install.dart';
 import '../maps/runtime_artwork_plan.dart';
 import '../maps/runtime_artwork_store.dart';
@@ -59,6 +60,10 @@ class RuntimeMapArtworkController extends ChangeNotifier {
   Future<void>? _opening;
   Future<void>? _running;
   String? _message;
+  RuntimeArtworkFailure? _lastInstallFailure;
+
+  /// The latest install failure selected from the records sent to diagnostics.
+  RuntimeArtworkFailure? get lastInstallFailure => _lastInstallFailure;
   bool _checkingSaved = false;
   bool _installStopped = false;
   bool _offeredPrompt = false;
@@ -168,10 +173,13 @@ class RuntimeMapArtworkController extends ChangeNotifier {
     for (final state in _maps.values) {
       state.progress = null;
     }
+    var loadingPlan = false;
     try {
       await _opening;
       if (_closed) return;
+      loadingPlan = true;
       final plan = await _releasePlan();
+      loadingPlan = false;
       if (_closed) return;
       final run = await _installer.install(
         plan,
@@ -186,12 +194,16 @@ class RuntimeMapArtworkController extends ChangeNotifier {
         },
         onReady: (id) => _resolve(plan, id, expectCurrent: true),
       );
-      _installStopped = run == RuntimeArtworkRun.stopped;
-      _message = switch (run) {
+      for (final failure in run.failures) {
+        debugPrint('Map artwork install failure: $failure');
+      }
+      _lastInstallFailure = run.primaryFailure ?? _lastInstallFailure;
+      _installStopped = run.status == RuntimeArtworkRun.stopped;
+      _message = switch (run.status) {
         RuntimeArtworkRun.complete => null,
         RuntimeArtworkRun.busy => 'Another Targrid window is downloading maps. When it finishes, use Download maps again or restart Targrid to use them.',
         RuntimeArtworkRun.stopped =>
-          _installer.lastError ?? 'Artwork installation stopped.',
+          run.message ?? 'Artwork installation stopped.',
       };
       for (final state in _maps.values) {
         final stage = state.progress?.stage;
@@ -200,7 +212,15 @@ class RuntimeMapArtworkController extends ChangeNotifier {
           state.progress = null;
         }
       }
-    } on Exception {
+    } on Exception catch (error) {
+      if (loadingPlan) {
+        final failure = RuntimeArtworkFailure.fromError(
+          RuntimeArtworkStep.planLoading,
+          error,
+        );
+        _lastInstallFailure = failure;
+        debugPrint('Map artwork install failure: $failure');
+      }
       _installStopped = true;
       _message = 'Map artwork could not be installed.';
     }

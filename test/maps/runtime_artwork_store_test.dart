@@ -67,7 +67,7 @@ void main() {
         plan: a.plan,
         originals: Map.of(a.originals)
           ..removeWhere((uri, _) => !uri.path.endsWith('/factory.svg')),
-      ));
+      ), notReady: a.plan.maps.keys.toSet()..remove('factory'));
       expect(
         (await store.resolve(a.plan.maps['customs']!)).availability,
         RuntimeArtworkAvailability.unavailable,
@@ -94,19 +94,26 @@ void main() {
   );
 
   test(
-    'a failed directory rename leaves the last good map published',
+    'rename refusal preserves published maps and retry uses verified cache',
     () async {
       await _install(store, a);
-      final old = (await store.resolve(a.plan.maps['factory']!)).generation!;
+      final old = (await store.resolve(a.plan.maps['customs']!)).generation!;
       final previous = old.identity;
       await old.close();
       var attempted = false;
       final locked = RuntimeArtworkStore(
         profile,
         rename: (stage, destination) async {
+          if (!destination.replaceAll('\\', '/').contains('/customs/')) {
+            return stage.rename(destination);
+          }
           attempted = true;
           expect(await File('${stage.path}/receipt.json').exists(), isTrue);
-          throw FileSystemException('Rename refused', destination);
+          throw FileSystemException(
+            'Rename refused',
+            destination,
+            const OSError('Access denied', 5),
+          );
         },
       );
       final run = await RuntimeArtworkInstaller(
@@ -114,14 +121,62 @@ void main() {
         _FixtureClient(b.originals),
       ).install(b.plan);
       expect(attempted, isTrue);
-      expect(run, RuntimeArtworkRun.stopped);
-      final retained = await RuntimeArtworkStore(profile)
-          .resolve(b.plan.maps['factory']!);
+      expect(run.status, RuntimeArtworkRun.stopped, reason: '$run');
+      expect(
+        run.failures.single.toString(),
+        'map=customs step=publishing osCode=5',
+      );
+      final reopened = RuntimeArtworkStore(profile);
+      final factory = await reopened.resolve(b.plan.maps['factory']!);
+      expect(factory.availability, RuntimeArtworkAvailability.current);
+      await factory.generation?.close();
+      final retained = await reopened.resolve(b.plan.maps['customs']!);
       expect(retained.availability, RuntimeArtworkAvailability.earlier);
       expect(retained.generation!.identity, previous);
       await retained.generation!.close();
+      final client = _FixtureClient(b.originals);
+      await installArtworkFixture(
+        RuntimeArtworkInstaller(reopened, client),
+        b.plan,
+      );
+      final customsSources = b.plan.maps['customs']!.sources.values.map(
+        (source) => b.plan.sourcesByHash[source.sha256]!.uri,
+      );
+      expect(client.requests.where(customsSources.contains), isEmpty);
+      final current = await reopened.resolve(b.plan.maps['customs']!);
+      expect(current.availability, RuntimeArtworkAvailability.current);
+      await current.generation?.close();
     },
   );
+
+  test('deferred cleanup refusal names the map whose cleanup failed', () async {
+    await _install(store, a);
+    await _install(store, b);
+    final c = await syntheticArtwork(revision: 3);
+    final faulty = RuntimeArtworkStore(
+      profile,
+      deleteGeneration: (directory) async {
+        throw FileSystemException(
+          'Cannot prune',
+          directory.path,
+          const OSError('denied', 5),
+        );
+      },
+    );
+    final result = await installArtworkFixture(
+      RuntimeArtworkInstaller(faulty, _FixtureClient(c.originals)),
+      c.plan,
+      status: RuntimeArtworkRun.stopped,
+      ready: c.plan.maps.keys.toSet()..remove('customs'),
+    );
+    expect(
+      result.failures.single.toString(),
+      'map=factory step=cleanup osCode=5',
+    );
+    final customs = await store.resolve(c.plan.maps['customs']!);
+    expect(customs.availability, RuntimeArtworkAvailability.earlier);
+    await customs.generation?.close();
+  });
 
   test('a canonical receipt is current only when its files use the stated representation', () async {
     final map = a.plan.maps['customs']!;
@@ -249,7 +304,7 @@ void main() {
             .first;
         expect(signal, 'locked');
         await _install(store, b);
-        await _install(store, c);
+        await _install(store, c, notReady: {'factory'});
         final chosen = await store.resolve(c.plan.maps['factory']!);
         expect(chosen.availability, RuntimeArtworkAvailability.earlier);
         await chosen.generation!.close();
@@ -305,7 +360,7 @@ void main() {
                 }
               },
             );
-        expect(result, RuntimeArtworkRun.complete);
+        expect(result.status, RuntimeArtworkRun.complete, reason: '$result');
         expect(failed, ['factory']);
         final customs = await store.resolve(c.plan.maps['customs']!);
         expect(customs.availability, RuntimeArtworkAvailability.current);
@@ -330,18 +385,25 @@ Future<void> _install(
   RuntimeArtworkStore store,
   Fixture fixture, {
   Map<Uri, Uint8List> overrides = const {},
+  Set<String> notReady = const {},
 }) async {
-  await RuntimeArtworkInstaller(
-    store,
-    _FixtureClient({...fixture.originals, ...overrides}),
-  ).install(fixture.plan);
+  await installArtworkFixture(
+    RuntimeArtworkInstaller(
+      store,
+      _FixtureClient({...fixture.originals, ...overrides}),
+    ),
+    fixture.plan,
+    ready: fixture.plan.maps.keys.toSet()..removeAll(notReady),
+  );
 }
 
 class _FixtureClient extends http.BaseClient {
   _FixtureClient(this.responses);
   final Map<Uri, Uint8List> responses;
+  final requests = <Uri>[];
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    requests.add(request.url);
     final bytes = responses[request.url];
     return bytes == null
         ? http.StreamedResponse(const Stream.empty(), 503)

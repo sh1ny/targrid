@@ -1,53 +1,54 @@
-# Review: M6 required-change recheck
+# Review: rename retry addition (S3/D5/C5)
 
-**Round:** 2, recheck of its three required changes only. This is not a new full review. I compared D4, the added scenario and the test map row with `review.md`. I edited no files, ran no tests and had no app or game interaction.
+## Metadata
 
-## Recheck result
+- **Change:** `record-artwork-install-failures`
+- **Round:** 3, recheck of the nine required M7 to M10 changes only
+- **Compared with:** the Required Changes in the existing `review.md`, and the current `design.md`, `proposal.md`, `tasks.md` and `specs/prepared-map-packs/spec.md`
+- **Carried forward:** M1 to M6 stay accepted. The round 3 scope checks that passed still stand and were not reopened.
+- **Limits:** I read the planning files only. I did not recheck the implementation or run any tests, edited nothing, and had no app or game interaction.
 
-| # | Required change | Result | Evidence |
-|---|---|---|---|
-| 1 | D4 Choice says which failure to keep | Confirmed, wording matches | `design.md:52`: it keeps the failure that stopped the run, or the last map failure if the run completed. A lock-release failure is kept only when it is the sole failure, and every record is still logged. |
-| 2 | Scenario "One install records several failures" | Confirmed, wording matches | `spec.md:64-66`, under the Map inputs requirement (`spec.md:44`) |
-| 3 | Test map row for that scenario | Confirmed, wording matches | `tasks.md:20`; "same" correctly refers to the Map inputs requirement from `tasks.md:16` |
+## Required change recheck
 
-The three edits agree with each other and with the existing "Closing the writer fails after another failure" scenario (`spec.md:24-26`). Both failures are logged, and Map inputs shows the publication failure. No gap remains in M6.
+| # | Finding | Location | Result | Evidence |
+|---|---|---|---|---|
+| 1 | M7 | `design.md:62` | Applied | A requested stop or expired deadline stays in effect for the writer run. It is checked before each wait and, after the path checks, immediately before each reattempt. Stopping completes a wait at once, and a move in progress may finish. |
+| 2 | M7, M8 | `spec.md:70` | Applied, condensed | Retry is limited to a Windows publication rename refused with code 5 or 32. All maps in a writer run share at most 2,500 ms of growing waits. No attempt follows a stop request, expired deadline, existing destination, or missing or non-directory stage. |
+| 3 | M7 | `spec.md:88-90` | Applied | "A stop arrives outside the wait" covers cancellation and the deadline, both during a move and during the checks before a retry. |
+| 4 | M8 | `spec.md:92-94` | Applied | "Several maps meet temporary refusals" limits a later map to the remaining waits. |
+| 5 | M7, M8 | `tasks.md:25-26` | Applied | Both red rows are present with the required test names and file. The linked scenario requires both cancellation and deadline coverage. |
+| 6 | M9 | `design.md:62` | Applied | "Tests inject the timer, rename and Windows check." |
+| 7 | M9 | `tasks.md:23`, `:34` | Applied, condensed | The test is renamed to include the non-Windows platform. Task 1.5 injects the platform and timer, and extends timer injection to existing code 5 or 32 rename tests. |
+| 8 | M10 | `spec.md:5` | Applied | "Recording a failure SHALL not change installation, fallback or existing install messages." |
+| 9 | M10 | `proposal.md:31` | Applied | The capability description now includes the brief rename retry and limits the no-change claim to fallback behavior. |
 
-## Findings
+The condensed wording in changes 2 and 7 keeps the required meaning. For change 2, the new scenarios spell out when a stop can arrive.
+
+## Finding resolutions
 
 ### Critical
 
 None.
 
-### Moderate: all resolved
+### Moderate
 
-| Finding | Resolution | Current location |
-|---|---|---|
-| **M1.** Some stopped installs never produced the logged result | Round 1, changes 1 and 2 | `design.md:28`, `:136`; `spec.md:24-26` |
-| **M2.** A deferred prune failure was blamed on the wrong map | Round 1, change 3 | `design.md:36`, `:77`; `spec.md:28-30` |
-| **M3.** Cancellation, deadline and limit stops had no defined record | Round 1, changes 4 to 6 and the owner's extension | `design.md:62`, `:150`; `spec.md:5`, `:32-42` |
-| **M4.** Carried constraints were weak or missing | Round 1, change 7 | `design.md:76-77` |
-| **M5.** Some claims lacked supporting citations | Round 1, changes 8 and 9 | `design.md:144`, `:148` |
-| **M6.** A lock-release failure could replace the useful failure in the only visible line | Round 2, changes 1 to 3, confirmed here | `design.md:52`; `spec.md:64-66`; `tasks.md:20` |
+- **M7, cancellation only defined during the wait: resolved.** The design, requirement, scenario and test map now cover a stop during a move, a wait or the checks before a retry. The run deadline is included.
+- **M8, shared budget missing from the spec and tests: resolved.** The 2,500 ms limit per writer run is in the requirement, with its own scenario and mapped test.
+- **M9, test plan not deterministic or complete: resolved in the plan.** The Windows check can be injected, the non-Windows case is mapped, and existing refusal tests must not use production waits.
+- **M10, existing text contradicted the retry: resolved.** The spec and proposal no longer say installation behavior is unchanged.
 
-M1 to M5 are carried forward as accepted and were not reopened. The other round 2 scope checks also stand. The two marked "Pass, apart from M6" (session-only single record and test mapping) are now full passes.
+### Suggestions (non-blocking)
 
-### Suggestions: carried forward, non-blocking
+S10 to S15 remain non-blocking and do not affect this verdict.
 
-- **S5:** Cover every step label with an exhaustive switch, and test that each has plain words.
-- **S6:** Keep real-font style and layout assertions in their own test file.
-- **S7:** Plan the widget fixture, because `MapWidgetHarness` cannot supply an artwork store.
-- **S8:** Check for path leaks in the failure line only, and keep user names out of the screenshots.
-- **S9:** Record the `_failedHandoff` case, or note that it stays visible only under Maps.
-- **Round 1:** Preparation masking and S1 to S3 are addressed. S4 (decision labels) is partly addressed and optional.
+- **S10 to S13:** Carried forward for implementation. I did not check them against code.
+- **S14:** Adopted. Task 1.5 sets ten pre-fix samples and an equally sized post-fix sample.
+- **S15:** Partly adopted. C5 now says "publication rename". The Store and writer row of the failure table (`design.md:147`) still lists only an explicit retry.
 
 ## Verdict
 
-All three required changes are applied, and M6 is resolved.
+All nine required changes are present, and M7 to M10 are resolved in the planning artifacts. No specific gap remains. The owner's S3 decision and the earlier accepted findings are unchanged.
 
 VERDICT: APPROVE_WITH_CHANGES
 
 CHANGES_APPLIED: yes
-
-## Rebuttals
-
-None.

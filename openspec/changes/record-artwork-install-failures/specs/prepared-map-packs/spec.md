@@ -2,14 +2,14 @@
 
 ### Requirement: Artwork installation records the failed step
 
-For each map failure or install stopped by an error, deadline or download limit, the result and app log SHALL identify the step, affected map when known, and any OS error code. Log details SHALL contain only admitted map IDs, fixed step labels and numeric codes, never raw exception text or paths. Requested cancellation SHALL record no failure for the cancellation itself. Installation, fallback and existing install messages SHALL remain unchanged.
+For each map failure or install stopped by an error, deadline or download limit, the result and app log SHALL identify the step, affected map when known, and any OS error code. Log details SHALL contain only admitted map IDs, fixed step labels and numeric codes, never raw exception text or paths. Requested cancellation SHALL record no failure for the cancellation itself. Recording a failure SHALL not change installation, fallback or existing install messages.
 
 #### Scenario: Installation succeeds or another writer has the lock
 - **WHEN** an installation succeeds or returns busy because another writer holds the lock
 - **THEN** it records no failure for that outcome
 
 #### Scenario: Publishing a map is refused by the operating system
-- **WHEN** publication rename fails with OS error code 5
+- **WHEN** publication rename still fails with Windows error 5 after retry
 - **THEN** the stopped result and app diagnostics identify that map, publishing and code 5, without recording the path or OS message
 - **AND** the failed generation is not visible, previously published usable maps remain usable, and an explicit retry makes no requests for sources still present in the verified cache
 
@@ -50,7 +50,7 @@ Settings > Diagnostics SHALL show the latest artwork install failure as the last
 - **THEN** Map inputs has no failure line or empty gap
 
 #### Scenario: An install fails while Diagnostics is open
-- **WHEN** publication of Customs fails with Windows error 5 while Diagnostics is open
+- **WHEN** publication of Customs still fails with Windows error 5 after retry while Diagnostics is open
 - **THEN** the final Map inputs line updates to “Last map install failure: Customs, moving the folder into place, Windows error 5” in the same style as adjacent plain text, without showing a path, URL or raw error
 
 #### Scenario: A newer failure has no OS code
@@ -62,5 +62,33 @@ Settings > Diagnostics SHALL show the latest artwork install failure as the last
 - **THEN** the last failure line remains unchanged
 
 #### Scenario: One install records several failures
-- **WHEN** publication of Customs is refused with Windows error 5 and releasing the writer lock then also fails
+- **WHEN** publication of Customs exhausts retries with Windows error 5 and releasing the writer lock then also fails
 - **THEN** the log contains both failures, and the Map inputs line shows the Customs publication failure
+
+### Requirement: Windows artwork publication tolerates a temporary move refusal
+
+The installer SHALL retry only a Windows publication rename refused with OS code 5 or 32. All maps in one writer run SHALL share growing waits totalling at most 2,500 ms. No attempt SHALL follow a stop request or expired deadline, existing destination, or missing or non-directory stage. The profile's writer and applicable publication leases SHALL remain owned across attempts. Verification and other file operations SHALL not be retried.
+
+#### Scenario: An eligible move refusal clears on retry
+- **WHEN** Windows temporarily refuses the verified stage rename with code 5 or 32 and a later attempt succeeds
+- **THEN** the generation is published once without a new download or a failure record
+
+#### Scenario: The move remains refused through the wait budget
+- **WHEN** eligible refusals continue through the final allowed move attempt
+- **THEN** the install stops and records the last refusal, without exposing the staged generation
+
+#### Scenario: The move cannot safely be retried
+- **WHEN** the move has a different error code, runs outside Windows, finds its destination now exists, or finds its stage gone
+- **THEN** it stops without another rename attempt and records the refusal
+
+#### Scenario: Cancellation interrupts a pending move retry
+- **WHEN** requested cancellation occurs during an eligible move wait
+- **THEN** the wait ends without another rename, the existing cancelled message remains, and the preceding storage refusal is recorded
+
+#### Scenario: A stop arrives outside the wait
+- **WHEN** cancellation is requested or the run deadline expires while an eligible move is in progress or during the checks before a retry, and the latest move was refused
+- **THEN** no further wait or rename starts, the existing cancelled or timed-out message remains, and the storage refusal is recorded
+
+#### Scenario: Several maps meet temporary refusals
+- **WHEN** one map uses part of the wait sequence and a later map in the same run is also refused
+- **THEN** the later map uses only the remaining waits, and a refusal after they are spent stops the install

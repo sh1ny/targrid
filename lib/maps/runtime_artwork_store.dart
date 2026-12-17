@@ -10,6 +10,7 @@ import 'live_map_normalizer.dart' show canonicalJson;
 import 'map_artwork_assets.dart';
 import 'prepared_map.dart';
 import 'runtime_artwork_cache.dart';
+import 'runtime_artwork_failure.dart';
 import 'runtime_artwork_plan.dart';
 import 'runtime_artwork_prepare.dart';
 
@@ -101,11 +102,17 @@ class RuntimeArtworkGeneration {
 
 /// Profile-local map generations and their source cache.
 class RuntimeArtworkStore {
-  RuntimeArtworkStore(Directory profile, {this._rename = _renameGeneration})
-    : _root = Directory('${profile.absolute.path}/map-art');
+  RuntimeArtworkStore(
+    Directory profile, {
+    this._rename = _renameGeneration,
+    this._releaseWriter = _closeWriter,
+    this._deleteGeneration = _removeGeneration,
+  }) : _root = Directory('${profile.absolute.path}/map-art');
 
   final Directory _root;
   final Future<Directory> Function(Directory, String) _rename;
+  final Future<void> Function(RandomAccessFile) _releaseWriter;
+  final Future<void> Function(Directory) _deleteGeneration;
   Directory get _maps => Directory('${_root.path}/maps');
   Directory get _staging => Directory('${_root.path}/staging');
   Directory get _leases => Directory('${_root.path}/leases');
@@ -280,14 +287,14 @@ class RuntimeArtworkWriter {
   final _usage = <String, List<(String, int)>>{};
   final _blockedPrunes = <String>{};
   bool _closed = false;
-  FileSystemException? _pruneFailure;
+  RuntimeArtworkOperationException? _pruneFailure;
 
   /// Releases the profile lock after all admitted work has settled.
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
     try {
-      await _handle.close();
+      await _store._releaseWriter(_handle);
     } finally {
       _processWriters.remove(_key);
     }
@@ -338,6 +345,9 @@ class RuntimeArtworkWriter {
   Future<Directory> stage() => _store._staging.createTemp('work-');
 
   /// Publishes a complete map by directory rename, then safely prunes its oldest version.
+  ///
+  /// A deferred prune failure refuses the next publication, but does not stop
+  /// or report a run that performs no further publication.
   Future<void> publish(
     Directory stage,
     RuntimeArtworkMap map,
@@ -377,7 +387,10 @@ class RuntimeArtworkWriter {
     final victim = existing.length == 2 ? existing.last : null;
     final prune = victim == null
         ? null
-        : await _store._openLease(map.id, victim.$1, FileLock.exclusive);
+        : await _leaseOperation(
+            map.id,
+            () => _store._openLease(map.id, victim.$1, FileLock.exclusive),
+          );
     if (victim != null && prune == null) {
       throw RuntimeArtworkRetentionFailure(map.id);
     }
@@ -390,19 +403,21 @@ class RuntimeArtworkWriter {
           destination.path,
         );
       }
-      final newLease = await _store._openLease(
-        map.id,
-        identity,
-        FileLock.exclusive,
-        create: true,
-      );
-      if (newLease == null) {
-        throw FileSystemException(
-          'Cannot initialize a generation lease',
-          destination.path,
+      await _leaseOperation(map.id, () async {
+        final newLease = await _store._openLease(
+          map.id,
+          identity,
+          FileLock.exclusive,
+          create: true,
         );
-      }
-      await newLease.close();
+        if (newLease == null) {
+          throw FileSystemException(
+            'Cannot initialize a generation lease',
+            destination.path,
+          );
+        }
+        await newLease.close();
+      });
       try {
         await _store._rename(stage, destination.path);
       } on FileSystemException {
@@ -415,9 +430,13 @@ class RuntimeArtworkWriter {
       ];
       if (victim != null) {
         try {
-          await victim.$2.delete(recursive: true);
+          await _store._deleteGeneration(victim.$2);
         } on FileSystemException catch (error) {
-          _pruneFailure = error;
+          _pruneFailure = RuntimeArtworkOperationException(
+            RuntimeArtworkStep.cleanup,
+            error,
+            mapId: map.id,
+          );
         }
       }
     } finally {
@@ -445,7 +464,11 @@ class RuntimeArtworkWriter {
     try {
       await lease.delete();
     } on FileSystemException catch (error) {
-      _pruneFailure = error;
+      _pruneFailure = RuntimeArtworkOperationException(
+        RuntimeArtworkStep.cleanup,
+        error,
+        mapId: map,
+      );
     }
   }
 }
@@ -460,6 +483,24 @@ final class RuntimeArtworkRetentionFailure implements Exception {
   @override
   String toString() =>
       'An earlier version of $mapId is in use in another window.';
+}
+
+Future<T> _leaseOperation<T>(String mapId, Future<T> Function() work) async {
+  try {
+    return await work();
+  } on FileSystemException catch (error) {
+    throw RuntimeArtworkOperationException(
+      RuntimeArtworkStep.lease,
+      error,
+      mapId: mapId,
+    );
+  }
+}
+
+Future<void> _closeWriter(RandomAccessFile handle) => handle.close();
+
+Future<void> _removeGeneration(Directory directory) async {
+  await directory.delete(recursive: true);
 }
 
 Future<RandomAccessFile?> _lock(
