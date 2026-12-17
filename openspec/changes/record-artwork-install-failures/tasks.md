@@ -14,7 +14,7 @@
 | same | Earlier cleanup stops a later map | `test/maps/runtime_artwork_store_test.dart` | deferred cleanup refusal names the map whose cleanup failed | green |
 | same | The player or app cancels installation | `test/maps/runtime_artwork_install_test.dart` | an interrupted map resumes from the verified source cache | green |
 | same | Cancellation follows a storage error | `test/maps/runtime_artwork_install_test.dart` | cancellation does not hide a prior cache write failure; cancellation does not hide a prior publication storage error | green |
-| same | A stop arrives while the preparation worker owns a file | `test/maps/runtime_artwork_prepare_test.dart` | cancellation drains an open file before permitting stage deletion; cancellation before the worker starts is idempotent | green |
+| same | A stop arrives while the preparation worker owns a file | `test/maps/runtime_artwork_prepare_test.dart` | cancellation drains an open file before permitting stage deletion; cancellation before the worker starts is idempotent; stopping an open cache read releases the input file | green |
 | same | The run deadline expires | `test/maps/runtime_artwork_install_test.dart` | deadline while downloading records the active map | green |
 | prepared-map-packs → Map inputs shows the last artwork installation failure | No failure has been recorded this session | `test/ui/runtime_artwork_diagnostics_test.dart` | Map inputs has no failure row in a fresh session | green |
 | same | An install fails while Diagnostics is open | `test/ui/runtime_artwork_diagnostics_test.dart` | open Map inputs shows the sanitized Windows failure as its last line | green |

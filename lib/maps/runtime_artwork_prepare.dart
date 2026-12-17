@@ -176,6 +176,7 @@ class RuntimeArtworkPreparation {
   bool _cancelled = false;
 
   /// Stops an unpublished candidate; await [result] before deleting its files.
+  /// Never kill a worker while it may hold an open file, even on a timeout.
   void cancel() {
     if (_cancelled) return;
     _cancelled = true;

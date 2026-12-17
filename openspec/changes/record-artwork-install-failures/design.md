@@ -84,6 +84,7 @@ The Windows runner quits on close; Flutter disposal starts service shutdown with
 | D3 | Regression seam | Inject the real writer's rename | Depend on Windows handle sharing | Low | No | Agent |
 | D4 | Display ownership | One controller record consumed by Map inputs | Parse the log or persist another copy | Low | No | Agent |
 | D5 | Retry boundary | One cancellable writer-wide move budget | Retry the complete publication or install | Low | No | Agent |
+| D6 | Worker cancellation | Drain the current file before exit | Kill the worker immediately | Low | Yes | User |
 
 ## Assumptions
 
@@ -96,6 +97,7 @@ The Windows runner quits on close; Flutter disposal starts service shutdown with
 - **C3:** A prune failure after the last publication leaves the run complete even when reported. Kind: deliberate gap. Destination: doc comment: `lib/maps/runtime_artwork_store.dart` `RuntimeArtworkWriter.publish`.
 - **C4:** The optional Diagnostics line uses the same safe record as the log and is session-only. Kind: invariant. Destination: spec: specs/prepared-map-packs/spec.md → Requirement: Map inputs shows the last artwork installation failure.
 - **C5:** Retry only the publication rename on eligible Windows refusals, without repeating verification or cache writes. Kind: invariant. Destination: spec: specs/prepared-map-packs/spec.md → Requirement: Windows artwork publication tolerates a temporary move refusal.
+- **C6:** Never kill the preparation worker while it may hold a file, even on a timeout. Kind: invariant. Destination: doc comment: `lib/maps/runtime_artwork_prepare.dart` `RuntimeArtworkPreparation.cancel`.
 
 ## Diagrams (FULL)
 

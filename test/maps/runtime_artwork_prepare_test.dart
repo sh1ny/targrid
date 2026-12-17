@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:targrid/maps/runtime_artwork_cache.dart';
 import 'package:targrid/maps/runtime_artwork_plan.dart';
 import 'package:targrid/maps/runtime_artwork_prepare.dart';
 import 'package:targrid/maps/runtime_artwork_png.dart';
@@ -158,6 +159,7 @@ void main() {
       try {
         job.cancel();
         job.cancel();
+        await Future<void>(() {});
         expect(settled, isFalse);
       } finally {
         release.send(null);
@@ -168,6 +170,27 @@ void main() {
       expect(await stage.exists(), isFalse);
     },
   );
+
+  test('stopping an open cache read releases the input file', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'targrid-map-read-stop-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    final file = await File('${root.path}/cached').writeAsBytes([1]);
+    const stop = RuntimeArtworkPreparationStopped();
+    var checkpoints = 0;
+    await expectLater(
+      readBoundedArtworkFile(
+        file,
+        limit: 1,
+        checkpoint: () async {
+          if (++checkpoints == 3) throw stop;
+        },
+      ),
+      throwsA(same(stop)),
+    );
+    await file.delete();
+  });
 
   test('cancellation before the worker starts is idempotent', () async {
     final failures = <Exception>[];
