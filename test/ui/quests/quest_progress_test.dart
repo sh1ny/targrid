@@ -1132,6 +1132,7 @@ void main() {
     await chooseQuestView(tester, QuestView.list);
     expect(inspector.hitTestable(), findsOneWidget);
     expect(scrim, findsOneWidget);
+    expect(FocusScope.of(tester.element(inspector)).hasFocus, isTrue);
 
     await chooseQuestView(tester, QuestView.progress);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
