@@ -11,6 +11,56 @@ import '../support/rendered_text_style.dart';
 Finder _key(String label) => find.byKey(Key(label));
 
 void main() {
+  for (final width in [960.0, 520.0]) {
+    testWidgets('item and map labels stay beside their names at $width px', (
+      tester,
+    ) async {
+      await tester.runAsync(loadRealFonts);
+      await pumpM1(
+        tester,
+        size: Size(width, 720),
+        shapeWire: (wire) {
+          wire['items_en']['data']['item-a Name'] = 'Test component';
+        },
+      );
+      await tester.tap(_key('top-search-opener'));
+      await tester.pumpAndSettle();
+      final input = _key('palette-query');
+      final panel = _key('command-palette');
+      if (width == 960) {
+        expect(tester.getSize(panel).width, 640);
+      } else {
+        expect(tester.getSize(panel).width, lessThan(640));
+      }
+      Finder inRow(Finder row, String text) =>
+          find.descendant(of: row, matching: find.text(text));
+      void expectAdjacent(Finder row, String name, String kind) {
+        final title = tester.getRect(inRow(row, name));
+        final label = tester.getRect(inRow(row, kind));
+        expect(label.left - title.right, closeTo(8, .01));
+      }
+
+      await tester.enterText(input, 'Test component');
+      await tester.pumpAndSettle();
+      final item = _key('palette-row-items-item-a');
+      expectAdjacent(item, 'Test component', 'Item');
+      final verdict = find.descendant(
+        of: item,
+        matching: find.byType(VerdictPlate),
+      );
+      expect(
+        tester.getRect(item).right - tester.getRect(verdict).right,
+        closeTo(10, .01),
+      );
+
+      await tester.enterText(input, 'Shoreline');
+      await tester.pumpAndSettle();
+      expectAdjacent(_key('palette-row-maps-shoreline'), 'Shoreline', 'Map');
+      expect(_key('palette-all-shortcuts').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets(
     'a narrow palette keeps long quest labels inside and omits an unknown map',
     (tester) async {

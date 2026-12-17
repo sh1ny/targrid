@@ -427,7 +427,9 @@ class _CommandPaletteState extends State<CommandPalette> {
         ? null
         : CompactItemQuote.fromDecision(decision);
     final kind = EmberType.label.copyWith(color: ember.inkTertiary);
-    final quest = match && group == PaletteGroup.quests;
+    final secondary = match && group == PaletteGroup.quests
+        ? row.secondary ?? 'Other'
+        : row.secondary;
     return Semantics(
       key: ValueKey(
         'palette-row-${group.name}-${match ? row.id.value : row.id.role.name}',
@@ -454,14 +456,14 @@ class _CommandPaletteState extends State<CommandPalette> {
                         : services.pictures.peek(item.id, item.iconLink),
                   ),
                 Expanded(
-                  child: quest
+                  child: secondary != null
                       ? Row(
                           spacing: 8,
                           children: [
                             Flexible(child: _label(row)),
                             Flexible(
                               child: Text(
-                                row.secondary ?? 'Other',
+                                secondary,
                                 style: kind,
                                 overflow: TextOverflow.ellipsis,
                                 maxLines: 1,
@@ -471,35 +473,16 @@ class _CommandPaletteState extends State<CommandPalette> {
                         )
                       : _label(row),
                 ),
-                if (row.secondary case final text? when !quest)
-                  Flexible(
+                if (row.detail case final detail?)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 112),
                     child: Text(
-                      text,
+                      detail,
                       style: kind,
                       overflow: TextOverflow.ellipsis,
                       maxLines: 1,
                     ),
                   ),
-                if (row.detail case final detail?)
-                  if (quest)
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 112),
-                      child: Text(
-                        detail,
-                        style: kind,
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
-                      ),
-                    )
-                  else
-                    Flexible(
-                      child: Text(
-                        detail,
-                        style: kind,
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
-                      ),
-                    ),
                 if (row.keycap case final binding?) KeyCap(binding),
                 if (price != null)
                   Text(

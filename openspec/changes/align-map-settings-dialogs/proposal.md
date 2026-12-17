@@ -9,7 +9,7 @@ Map controls take up more of the map than intended, Settings does not show which
 - Keep zoom in, zoom out, fit and center on player at the bottom right. Keep Pin in Pins, put Browse markers in Markers and put Map help last in the map menu. Keep the shortcuts.
 - Show the next-raid quest count for each map, compact Raid rows and mute the map credit without losing contrast.
 - Show the folders in use and their newest file ages. Align Settings rows, the sidebar, data table and fields.
-- Show the installed version and formatted notes in What's New. Keep Close and add All release notes. The palette uses plain input with an amber caret, trader initials beside quest names, and key caps in the footer.
+- Show the installed version and formatted notes in What's New. Keep Close and add All release notes. The palette uses plain input with an amber caret and key caps in the footer. Quest rows start with the trader initials, put the trader's name 8 px after the quest name, and end with the known map at the right.
 - Leave the Quest List, Tree, Progress, quest inspector, trader badge, Scanner, first run and raid guidance to their own changes.
 
 ## Capabilities
