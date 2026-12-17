@@ -68,3 +68,7 @@ CHANGES_APPLIED: yes
 
 ## Rebuttals
 None. The revision accepted all seven Required Changes.
+
+## Kappa indicator amendment review
+
+The owner selected the visible word “Kappa” alongside the inspector star, with the single accessible name “Needed for Kappa”. List rows still show only the star. Claude Opus approved the amendment without required changes and confirmed the existing tag behavior is unchanged, including unavailable Lightkeeper requirements. The amendment also makes placement explicit and adds a scenario for the indicator.

@@ -55,7 +55,7 @@ When quest data is ready and filters leave the chosen status empty, List SHALL n
 - **THEN** the List region receives focus when the button disappears
 
 ### Requirement: Inspector keeps quest navigation below objectives
-The inspector SHALL group available quest navigation actions below the objectives and show rewards as tags under their existing phases. It SHALL show affirmative and unchecked goal flags, with all flags visible on Kappa path. It SHALL show the detailed loyalty line only when loyalty locks the quest.
+The inspector SHALL group available quest navigation actions below the objectives, show phase-specific reward tags, and show the detailed loyalty line only when loyalty locks the quest. It SHALL use the same goal indicators as the Tree inspector.
 
 #### Scenario: Quest with several navigation destinations
 - **WHEN** a selected quest has navigation actions and rewards in both phases

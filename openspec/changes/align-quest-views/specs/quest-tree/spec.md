@@ -30,11 +30,15 @@ Tree SHALL show a separate focus outline for keyboard focus, not for pointer-onl
 
 ### Requirement: Inspector shows the selected quest
 
-The Quests inspector SHALL show the quest selected in List or Tree. It SHALL show its trader, affirmative and unchecked Kappa and Lightkeeper tags (and non-applicable tags only on Kappa path), availability and lock reasons, recorded state with source and controls, unlock path, direct unlocks with their required states, and start and finish item rewards. An unknown flag SHALL read "not checked" with a dashed tag, except the Kappa tag in Kappa path SHALL read "Kappa: Unknown" when its flag is unknown. If Lightkeeper requirements are unavailable for the mode, its tag SHALL read "Lightkeeper: not checked" with a dashed border, not "Lightkeeper: not required". With no selection and no reward filter it SHALL say "No quest selected". Goal totals and the full trader loyalty list SHALL stay in Progress. A selected quest can show its trader's known loyalty and next level requirements without claiming standing is met.
+The Quests inspector SHALL show the quest selected in List or Tree. It SHALL show its trader with a star labelled "Kappa" beside the trader metadata for required membership, including on Kappa path, with one accessible name "Needed for Kappa". Affirmative Lightkeeper membership and unchecked goal flags SHALL use tags, with non-applicable tags shown only on Kappa path. It SHALL show availability and lock reasons, recorded state with source and controls, unlock path, direct unlocks with their required states, and start and finish item rewards. An unknown flag SHALL read "not checked" with a dashed tag, except the Kappa tag in Kappa path SHALL read "Kappa: Unknown" when its flag is unknown. If Lightkeeper requirements are unavailable for the mode, its tag SHALL read "Lightkeeper: not checked" with a dashed border, not "Lightkeeper: not required". With no selection and no reward filter it SHALL say "No quest selected". Goal totals and the full trader loyalty list SHALL stay in Progress. A selected quest can show its trader's known loyalty and next level requirements without claiming standing is met.
 
 #### Scenario: Full details
 - **WHEN** Gunsmith Part 13 is selected
 - **THEN** the inspector lists 12 quests before it in unlock order, each with its recorded state and "needed finished", what it unlocks, and its rewards by phase
+
+#### Scenario: Kappa membership has one spoken label
+- **WHEN** a quest needed for Kappa is selected in List or Tree, including on Kappa path
+- **THEN** the inspector shows a star and the word "Kappa" beside the trader metadata, with the single spoken label "Needed for Kappa"
 
 #### Scenario: Unknown flags and rewards
 - **GIVEN** a quest with an unknown Kappa flag and unknown finish rewards
