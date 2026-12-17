@@ -292,6 +292,7 @@ Future<T> withArtworkRenameTimers<T>(
   Future<T> Function() work,
   List<Duration> waits, {
   void Function(void Function())? onWait,
+  void Function(Duration)? onDuration,
 }) => runZoned(
   work,
   zoneSpecification: ZoneSpecification(
@@ -300,6 +301,7 @@ Future<T> withArtworkRenameTimers<T>(
         return parent.createTimer(zone, delay, callback);
       }
       waits.add(delay);
+      onDuration?.call(delay);
       final timer = _ManualRenameTimer(() => zone.run(callback));
       if (onWait == null) {
         zone.scheduleMicrotask(timer.fire);

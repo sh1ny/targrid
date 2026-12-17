@@ -512,16 +512,20 @@ void main() {
     test(
       'retries each eligible Windows code and publishes once ($code)',
       () async {
-        final waits = <Duration>[];
+        final waitsByMap = <String, List<Duration>>{};
         final stages = <RuntimeArtworkStage>[];
+        late String movingMap;
         final calls = <Uri>[];
         var moves = 0;
         final faulty = RuntimeArtworkStore(
           profile,
           windowsRenameRetry: true,
           rename: (stage, destination) async {
-            if (destination.replaceAll('\\', '/').contains('/factory/')) {
-              if (++moves == 1) throw _storageError(destination, code: code);
+            movingMap = File(destination).parent.uri.pathSegments
+                .where((segment) => segment.isNotEmpty)
+                .last;
+            if (movingMap == 'factory' && ++moves == 1) {
+              throw _storageError(destination, code: code);
             }
             return stage.rename(destination);
           },
@@ -538,11 +542,13 @@ void main() {
               if (progress.mapId == 'factory') stages.add(progress.stage);
             },
           ),
-          waits,
+          [],
+          onDuration: (duration) =>
+              (waitsByMap[movingMap] ??= []).add(duration),
         );
         expect(result.failure, isNull);
         expect(moves, 2);
-        expect(waits, [const Duration(milliseconds: 50)]);
+        expect(waitsByMap['factory'], [const Duration(milliseconds: 50)]);
         expect(
           stages.where((stage) => stage == RuntimeArtworkStage.preparing),
           hasLength(1),
@@ -602,7 +608,23 @@ void main() {
       windowsRenameRetry: true,
       rename: (stage, destination) async {
         if (destination.replaceAll('\\', '/').contains('/factory/')) {
-          if (++factory == 3) return stage.rename(destination);
+          if (++factory == 3) {
+            // Publish the verified fixture without an uncontrolled OS rename.
+            final published = Directory(destination)..createSync();
+            for (final entity in stage.listSync(recursive: true)) {
+              final target =
+                  '${published.path}${entity.path.substring(stage.path.length)}';
+              switch (entity) {
+                case Directory():
+                  Directory(target).createSync(recursive: true);
+                case File():
+                  File(target).parent.createSync(recursive: true);
+                  entity.copySync(target);
+              }
+            }
+            stage.deleteSync(recursive: true);
+            return published;
+          }
         } else {
           customs++;
         }
