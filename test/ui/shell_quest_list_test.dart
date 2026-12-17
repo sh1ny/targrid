@@ -1,3 +1,4 @@
+import 'package:targrid/ui/ember/ember_popup_menu_item.dart';
 import 'package:targrid/ui/ember/ember_segments.dart';
 
 import 'dart:async';
@@ -8,6 +9,7 @@ import 'package:flutter/gestures.dart'
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:targrid/maps/quest_map_lookup.dart' show QuestMap;
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/local_progress.dart';
 import 'package:targrid/ui/quests/quest_canvas.dart';
@@ -537,9 +539,16 @@ void main() {
     );
   });
 
-  for (final destination in ['stay', 'scanner', 'tree']) {
+  for (final (destination, keyboard) in [
+    ('stay', false),
+    ('stay', true),
+    ('scanner', false),
+    ('tree', false),
+  ]) {
     testWidgets(
-      'Picking a raid alternate after the popup closes ($destination)',
+      keyboard
+          ? 'Picking a raid alternate with the keyboard'
+          : 'Picking a raid alternate after the popup closes ($destination)',
       (tester) async {
         final db = GatedDatabase(NativeDatabase.memory());
         final h = await pumpM1(tester, database: db);
@@ -570,10 +579,22 @@ void main() {
         await _openListWithMaps(tester, h);
         await tester.tap(find.byTooltip('Other ideas'));
         await tester.pumpAndSettle();
-        final option = find.textContaining('Customs ·').hitTestable();
+        final option = find
+            .byWidgetPredicate(
+              (widget) =>
+                  widget is EmberPopupMenuItem<QuestMap> &&
+                  widget.value?.name == 'Customs',
+            )
+            .hitTestable();
+        expect(option, findsOneWidget);
         final gate = db.saveGate = Completer<void>();
         try {
-          await tester.tap(option);
+          if (keyboard) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+            await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+          } else {
+            await tester.tap(option);
+          }
           await pumpUntilComplete(tester, () => db.saveEntered.future);
           await tester.pumpAndSettle();
           expect(option, findsNothing);
