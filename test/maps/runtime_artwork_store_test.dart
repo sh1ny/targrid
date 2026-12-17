@@ -125,10 +125,7 @@ void main() {
       );
       expect(attempted, isTrue);
       expect(run.status, RuntimeArtworkRun.stopped, reason: '$run');
-      expect(
-        run.failures.single.toString(),
-        'map=customs step=publishing osCode=5',
-      );
+      expect(run.failure.toString(), 'map=customs step=publishing osCode=5');
       final reopened = RuntimeArtworkStore(profile);
       final factory = await reopened.resolve(b.plan.maps['factory']!);
       expect(factory.availability, RuntimeArtworkAvailability.current);
@@ -169,7 +166,7 @@ void main() {
         status: RuntimeArtworkRun.stopped,
         ready: {},
       );
-      expect(refused.failures.single.toString(), 'map=factory step=lease');
+      expect(refused.failure.toString(), 'map=factory step=lease');
     },
   );
 
@@ -207,14 +204,35 @@ void main() {
           status: RuntimeArtworkRun.stopped,
           ready: c.plan.maps.keys.toSet()..removeAll({'factory', 'customs'}),
         );
-        expect(result.failures.map((failure) => failure.toString()), [
-          if (failMove) 'map=factory step=publishing osCode=6',
-          'map=factory step=lease osCode=5',
-        ]);
-        expect(result.primaryFailure, same(result.failures.first));
+        expect(
+          result.failure.toString(),
+          failMove
+              ? 'map=factory step=publishing osCode=6'
+              : 'map=factory step=lease osCode=5',
+        );
       },
     );
   }
+
+  test('retained storage budget refusal names the map', () async {
+    await _install(store, a);
+    final factory = (await store.resolve(a.plan.maps['factory']!)).generation!;
+    final directory = factory.directory;
+    await factory.close();
+    final result = await IOOverrides.runWithIOOverrides(
+      () => installArtworkFixture(
+        RuntimeArtworkInstaller(store, _FixtureClient(b.originals)),
+        b.plan,
+        status: RuntimeArtworkRun.stopped,
+        ready: b.plan.maps.keys.toSet()..removeAll({'factory', 'customs'}),
+      ),
+      _UnreadableRetainedTree(directory),
+    );
+    expect(
+      result.failure.toString(),
+      'map=factory step=storagePreparation osCode=5',
+    );
+  });
 
   test('leftover prune refusal names its map and cleanup step', () async {
     await _install(store, a);
@@ -239,6 +257,14 @@ void main() {
           OSError('denied', 5),
         );
       },
+      closePruneLease: (handle) async {
+        await handle.close();
+        throw const FileSystemException(
+          'Close refused',
+          '',
+          OSError('denied', 6),
+        );
+      },
     );
     final result = await installArtworkFixture(
       RuntimeArtworkInstaller(faulty, _FixtureClient(c.originals)),
@@ -246,10 +272,7 @@ void main() {
       status: RuntimeArtworkRun.stopped,
       ready: c.plan.maps.keys.toSet()..removeAll({'factory', 'customs'}),
     );
-    expect(
-      result.failures.single.toString(),
-      'map=factory step=cleanup osCode=5',
-    );
+    expect(result.failure.toString(), 'map=factory step=cleanup osCode=5');
     expect(pruned, identity);
     expect(await leftover.exists(), isTrue);
   });
@@ -274,10 +297,7 @@ void main() {
       status: RuntimeArtworkRun.stopped,
       ready: c.plan.maps.keys.toSet()..remove('customs'),
     );
-    expect(
-      result.failures.single.toString(),
-      'map=factory step=cleanup osCode=5',
-    );
+    expect(result.failure.toString(), 'map=factory step=cleanup osCode=5');
     final customs = await store.resolve(c.plan.maps['customs']!);
     expect(customs.availability, RuntimeArtworkAvailability.earlier);
     await customs.generation?.close();
@@ -410,7 +430,7 @@ void main() {
         expect(signal, 'locked');
         await _install(store, b);
         final refused = await _install(store, c, notReady: {'factory'});
-        expect(refused.failures.single.toString(), 'map=factory step=lease');
+        expect(refused.failure.toString(), 'map=factory step=lease');
         final chosen = await store.resolve(c.plan.maps['factory']!);
         expect(chosen.availability, RuntimeArtworkAvailability.earlier);
         await chosen.generation!.close();
@@ -501,6 +521,70 @@ Future<RuntimeArtworkInstallResult> _install(
     fixture.plan,
     ready: fixture.plan.maps.keys.toSet()..removeAll(notReady),
   );
+}
+
+final class _UnreadableRetainedTree extends IOOverrides {
+  _UnreadableRetainedTree(Directory root)
+    : _identity = root.uri.pathSegments.where((part) => part.isNotEmpty).last;
+
+  final String _identity;
+
+  @override
+  Directory createDirectory(String path) {
+    final dir = super.createDirectory(path);
+    return path.replaceAll('\\', '/').endsWith('/map-art/maps/factory')
+        ? _ParentWithUnreadableGeneration(dir, _identity)
+        : dir;
+  }
+}
+
+class _ParentWithUnreadableGeneration implements Directory {
+  _ParentWithUnreadableGeneration(this._directory, this._identity);
+
+  final Directory _directory;
+  final String _identity;
+
+  @override
+  String get path => _directory.path;
+
+  @override
+  Stream<FileSystemEntity> list({
+    bool recursive = false,
+    bool followLinks = true,
+  }) async* {
+    await for (final entry in _directory.list(
+      recursive: recursive,
+      followLinks: followLinks,
+    )) {
+      final name = entry.uri.pathSegments.where((part) => part.isNotEmpty).last;
+      yield name == _identity ? _UnreadableDirectory(entry.path) : entry;
+    }
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _UnreadableDirectory implements Directory {
+  _UnreadableDirectory(this.path);
+
+  @override
+  final String path;
+
+  @override
+  Stream<FileSystemEntity> list({
+    bool recursive = false,
+    bool followLinks = true,
+  }) async* {
+    throw FileSystemException(
+      'Cannot list retained tree',
+      path,
+      const OSError('denied', 5),
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _FixtureClient extends http.BaseClient {

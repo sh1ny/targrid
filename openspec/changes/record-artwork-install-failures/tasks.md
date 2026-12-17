@@ -8,7 +8,9 @@
 | same | Publishing a map is refused by the operating system | `test/maps/runtime_artwork_store_test.dart`; `test/application/runtime_map_artwork_controller_test.dart` | rename refusal preserves published maps and retry uses verified cache; diagnostics log map, publishing and code without raw error text | green |
 | same | One map fails a check without an OS error | `test/maps/runtime_artwork_install_test.dart` | candidate verification failure is recorded while other maps finish | green |
 | same | Installation stops before reaching a map | `test/maps/runtime_artwork_install_test.dart` | writer lease failure names no map | green |
-| same | Closing the writer fails after another failure | `test/maps/runtime_artwork_install_test.dart` | closing a failed writer keeps both failures | green |
+| same | Closing the writer fails after another failure | `test/maps/runtime_artwork_install_test.dart` | closing a failed writer keeps the first failure | green |
+| same | Cleanup is the first failure | `test/maps/runtime_artwork_store_test.dart` | closing the predecessor lease reports lease (move failed: false) | green |
+| same | Checking retained files fails for a known map | `test/maps/runtime_artwork_store_test.dart` | retained storage budget refusal names the map | green |
 | same | Earlier cleanup stops a later map | `test/maps/runtime_artwork_store_test.dart` | deferred cleanup refusal names the map whose cleanup failed | green |
 | same | The player or app cancels installation | `test/maps/runtime_artwork_install_test.dart` | an interrupted map resumes from the verified source cache | green |
 | same | Cancellation follows a storage error | `test/maps/runtime_artwork_install_test.dart` | cancellation does not hide a prior cache write failure; cancellation does not hide a prior publication storage error | green |

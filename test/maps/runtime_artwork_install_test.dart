@@ -83,7 +83,7 @@ void main() {
       RuntimeArtworkRun.stopped,
       reason: '$interrupted',
     );
-    expect(interrupted.failures, isEmpty);
+    expect(interrupted.failure, isNull);
     expect(seen.where((url) => url.host == 'assets.tarkov.dev'), hasLength(1));
     final reopened = RuntimeArtworkStore(profile);
     final kept = await reopened.resolve(updating);
@@ -210,7 +210,7 @@ void main() {
     }
     final stopped = await interrupted;
     expect(stopped.status, RuntimeArtworkRun.stopped, reason: '$stopped');
-    expect(stopped.failures, isEmpty);
+    expect(stopped.failure, isNull);
     expect(fixtureSha(await pin.readAsBytes()), good.sha256);
     expect(
       await _availability(store, map),
@@ -239,7 +239,7 @@ void main() {
         fixture.plan,
         ready: fixture.plan.maps.keys.toSet()..remove('factory'),
       );
-      expect(result.failures.single.toString(), 'map=factory step=verifying');
+      expect(result.failure.toString(), 'map=factory step=verifying');
     },
   );
 
@@ -255,10 +255,7 @@ void main() {
     ).run(() => installer.install(a.plan));
     expect(result.status, RuntimeArtworkRun.stopped, reason: '$result');
     expect(result.message, 'Artwork installation stopped.');
-    expect(
-      result.failures.single.toString(),
-      'map=factory step=cacheWrite osCode=5',
-    );
+    expect(result.failure.toString(), 'map=factory step=cacheWrite osCode=5');
   });
 
   test(
@@ -274,11 +271,24 @@ void main() {
       );
       expect(result.status, RuntimeArtworkRun.stopped);
       expect(result.message, 'Artwork installation stopped.');
-      expect(result.failures.map((failure) => failure.toString()), [
-        'map=factory step=cleanup osCode=5',
-      ]);
+      expect(result.failure.toString(), 'map=factory step=cleanup osCode=5');
     },
   );
+
+  test('verification failure is kept when stage cleanup also fails', () async {
+    final fixture = await syntheticArtwork(badFactoryOutput: true);
+    final installer = RuntimeArtworkInstaller(
+      store,
+      _Http.originals(fixture.originals),
+    );
+    final result = await IOOverrides.runWithIOOverrides(
+      () => installer.install(fixture.plan),
+      _CancelDuringStageCleanup(() {}),
+    );
+    expect(result.status, RuntimeArtworkRun.stopped);
+    expect(result.message, startsWith('Could not use map storage:'));
+    expect(result.failure.toString(), 'map=factory step=verifying');
+  });
 
   test(
     'download byte limit records the active map without an OS error',
@@ -290,28 +300,27 @@ void main() {
       ).install(a.plan);
       expect(result.status, RuntimeArtworkRun.stopped);
       expect(result.message, 'Artwork installation limit reached.');
-      expect(result.failures.single.toString(), 'map=factory step=downloading');
+      expect(result.failure.toString(), 'map=factory step=downloading');
     },
   );
 
-  test('download-limit stop is primary after an earlier map fails', () async {
-    final factory = a.plan.maps['factory']!.sources.values.single.uri;
-    final client = _Http(
-      (request) async =>
-          _response(a.originals[request.url], allow: request.url != factory),
-    );
-    final result = await RuntimeArtworkInstaller(
-      store,
-      client,
-      downloadRunLimit: 1,
-    ).install(a.plan);
-    expect(result.status, RuntimeArtworkRun.stopped);
-    expect(result.failures.map((failure) => failure.toString()), [
-      'map=factory step=downloading',
-      'map=customs step=downloading',
-    ]);
-    expect(result.primaryFailure, same(result.failures.last));
-  });
+  test(
+    'an earlier map failure is kept when a later download hits the limit',
+    () async {
+      final factory = a.plan.maps['factory']!.sources.values.single.uri;
+      final client = _Http(
+        (request) async =>
+            _response(a.originals[request.url], allow: request.url != factory),
+      );
+      final result = await RuntimeArtworkInstaller(
+        store,
+        client,
+        downloadRunLimit: 1,
+      ).install(a.plan);
+      expect(result.status, RuntimeArtworkRun.stopped);
+      expect(result.failure.toString(), 'map=factory step=downloading');
+    },
+  );
 
   test(
     'deadline during a successful move names that move, not the next map',
@@ -336,7 +345,7 @@ void main() {
       );
       expect(result.status, RuntimeArtworkRun.stopped);
       expect(result.message, 'Artwork installation timed out.');
-      expect(result.failures.single.toString(), 'map=factory step=publishing');
+      expect(result.failure.toString(), 'map=factory step=publishing');
       expect(
         await _availability(expiring, a.plan.maps['factory']!),
         RuntimeArtworkAvailability.current,
@@ -344,7 +353,7 @@ void main() {
     },
   );
 
-  test('deadline and stage cleanup failure are both recorded', () async {
+  test('a deadline is kept when stage cleanup also fails', () async {
     const runDeadline = Duration(minutes: 13);
     late void Function() expire;
     final installer = RuntimeArtworkInstaller(
@@ -362,11 +371,7 @@ void main() {
     );
     expect(result.status, RuntimeArtworkRun.stopped);
     expect(result.message, 'Artwork installation timed out.');
-    expect(result.failures.map((failure) => failure.toString()), [
-      'map=factory step=preparing',
-      'map=factory step=cleanup osCode=5',
-    ]);
-    expect(result.primaryFailure, same(result.failures.first));
+    expect(result.failure.toString(), 'map=factory step=preparing');
   });
 
   test('writer lease failure names no map', () async {
@@ -375,10 +380,10 @@ void main() {
       _Http.originals(a.originals),
     ).install(a.plan);
     expect(result.status, RuntimeArtworkRun.stopped, reason: '$result');
-    expect(result.failures.single.toString(), 'step=lease osCode=5');
+    expect(result.failure.toString(), 'step=lease osCode=5');
   });
 
-  test('closing a failed writer keeps both failures', () async {
+  test('closing a failed writer keeps the first failure', () async {
     final faulty = RuntimeArtworkStore(
       profile,
       rename: (_, destination) async => throw _storageError(destination),
@@ -399,11 +404,7 @@ void main() {
       [],
     );
     expect(result.status, RuntimeArtworkRun.stopped, reason: '$result');
-    expect(result.failures.map((error) => error.toString()), [
-      'map=factory step=publishing osCode=5',
-      'step=lease osCode=6',
-    ]);
-    expect(result.primaryFailure, same(result.failures.first));
+    expect(result.failure.toString(), 'map=factory step=publishing osCode=5');
     expect(result.message, 'Map artwork could not be installed.');
   });
 
@@ -432,10 +433,7 @@ void main() {
       final result = await installing;
       expect(result.status, RuntimeArtworkRun.stopped, reason: '$result');
       expect(result.message, 'Artwork installation stopped.');
-      expect(
-        result.failures.single.toString(),
-        'map=factory step=publishing osCode=5',
-      );
+      expect(result.failure.toString(), 'map=factory step=publishing osCode=5');
     },
   );
 
@@ -469,7 +467,7 @@ void main() {
     final result = await installing;
     expect(result.status, RuntimeArtworkRun.stopped, reason: '$result');
     expect(result.message, 'Artwork installation timed out.');
-    expect(result.failures.single.toString(), 'map=factory step=downloading');
+    expect(result.failure.toString(), 'map=factory step=downloading');
   });
 
   for (final code in [5, 32]) {
@@ -504,7 +502,7 @@ void main() {
           ),
           waits,
         );
-        expect(result.failures, isEmpty);
+        expect(result.failure, isNull);
         expect(moves, 2);
         expect(waits, [const Duration(milliseconds: 50)]);
         expect(
@@ -545,7 +543,7 @@ void main() {
       );
       expect(result.status, RuntimeArtworkRun.stopped);
       expect(
-        result.failures.single.toString(),
+        result.failure.toString(),
         'map=factory step=publishing osCode=32',
       );
       expect(waits, artworkRenameWaits);
@@ -582,10 +580,7 @@ void main() {
       ),
       waits,
     );
-    expect(
-      result.failures.single.toString(),
-      'map=customs step=publishing osCode=5',
-    );
+    expect(result.failure.toString(), 'map=customs step=publishing osCode=5');
     expect(waits, artworkRenameWaits);
     expect((factory, customs), (3, 4));
   });
@@ -631,10 +626,7 @@ void main() {
       final result = await work;
       expect(result.status, RuntimeArtworkRun.stopped);
       expect(result.message, 'Artwork installation stopped.');
-      expect(
-        result.failures.single.toString(),
-        'map=factory step=publishing osCode=5',
-      );
+      expect(result.failure.toString(), 'map=factory step=publishing osCode=5');
       expect(waits, [artworkRenameWaits.first]);
       expect(attempts, 1);
     },
@@ -665,7 +657,7 @@ void main() {
         );
         expect(result.status, RuntimeArtworkRun.stopped);
         expect(
-          result.failures.single.toString(),
+          result.failure.toString(),
           'map=factory step=publishing osCode=${block == 'code' ? 123 : 5}',
         );
         expect(waits, isEmpty);
@@ -699,10 +691,7 @@ void main() {
       }),
     );
     expect(result.status, RuntimeArtworkRun.stopped);
-    expect(
-      result.failures.single.toString(),
-      'map=factory step=publishing osCode=5',
-    );
+    expect(result.failure.toString(), 'map=factory step=publishing osCode=5');
     expect(waits, [artworkRenameWaits.first]);
     expect(attempts, 1);
     expect(destination.listSync(), isEmpty);
@@ -758,7 +747,7 @@ void main() {
               : 'Artwork installation stopped.',
         );
         expect(
-          result.failures.single.toString(),
+          result.failure.toString(),
           'map=factory step=publishing osCode=5',
         );
         expect(waits, useDeadline ? isEmpty : [artworkRenameWaits.first]);
@@ -784,7 +773,7 @@ void main() {
           status: RuntimeArtworkRun.busy,
           ready: {},
         );
-        expect(busy.failures, isEmpty);
+        expect(busy.failure, isNull);
         expect(calls, isEmpty);
       } finally {
         await locked.close();
@@ -793,12 +782,12 @@ void main() {
         RuntimeArtworkInstaller(store, _Http.originals(a.originals)),
         a.plan,
       );
-      expect(first.failures, isEmpty);
+      expect(first.failure, isNull);
       final second = await installArtworkFixture(
         RuntimeArtworkInstaller(secondStore, client),
         a.plan,
       );
-      expect(second.failures, isEmpty);
+      expect(second.failure, isNull);
       expect(calls, isEmpty);
     },
   );

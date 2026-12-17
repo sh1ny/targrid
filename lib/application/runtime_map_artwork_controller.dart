@@ -194,10 +194,9 @@ class RuntimeMapArtworkController extends ChangeNotifier {
         },
         onReady: (id) => _resolve(plan, id, expectCurrent: true),
       );
-      for (final failure in run.failures) {
-        debugPrint('Map artwork install failure: $failure');
+      if (run.failure case final failure?) {
+        _recordInstallFailure(failure);
       }
-      _lastInstallFailure = run.primaryFailure ?? _lastInstallFailure;
       _installStopped = run.status == RuntimeArtworkRun.stopped;
       _message = switch (run.status) {
         RuntimeArtworkRun.complete => null,
@@ -218,12 +217,16 @@ class RuntimeMapArtworkController extends ChangeNotifier {
           RuntimeArtworkStep.planLoading,
           error,
         );
-        _lastInstallFailure = failure;
-        debugPrint('Map artwork install failure: $failure');
+        _recordInstallFailure(failure);
       }
       _installStopped = true;
       _message = 'Map artwork could not be installed.';
     }
+  }
+
+  void _recordInstallFailure(RuntimeArtworkFailure failure) {
+    _lastInstallFailure = failure;
+    debugPrint('Map artwork install failure: $failure');
   }
 
   Future<RuntimeArtworkStep?> _resolve(

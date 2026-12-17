@@ -89,7 +89,7 @@ Future<void> main(List<String> args) async {
       RuntimeArtworkInstaller(store, client),
       plan,
     );
-    if (run.failures.isNotEmpty ||
+    if (run.failure != null ||
         client.requests.length != fakes.length ||
         !client.requests.containsAll(fakes.keys)) {
       throw StateError('AOT install: $run, requests ${client.requests}');

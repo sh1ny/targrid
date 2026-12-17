@@ -2,7 +2,7 @@
 
 ### Requirement: Artwork installation records the failed step
 
-For each map failure or install stopped by an error, deadline or download limit, the result and app log SHALL identify the step, affected map when known, and any OS error code. Log details SHALL contain only admitted map IDs, fixed step labels and numeric codes, never raw exception text or paths. Requested cancellation SHALL record no failure for the cancellation itself. Recording a failure SHALL not change installation, fallback or existing install messages.
+The install result and app log SHALL keep only the first real failure, identifying its step, affected map when known and any OS error code. A later cleanup or lease-close failure SHALL NOT replace it. Log details SHALL contain only admitted map IDs, fixed step labels and numeric codes, never raw exception text or paths. Requested cancellation SHALL record no failure for the cancellation itself. Recording a failure SHALL not change installation, fallback or existing install messages.
 
 #### Scenario: Installation succeeds or another writer has the lock
 - **WHEN** an installation succeeds or returns busy because another writer holds the lock
@@ -23,7 +23,15 @@ For each map failure or install stopped by an error, deadline or download limit,
 
 #### Scenario: Closing the writer fails after another failure
 - **WHEN** publication is refused and releasing the writer lock then also fails
-- **THEN** the stopped result and app diagnostics retain the publication failure with its map and code, and record the lock release as a separate failure
+- **THEN** the stopped result and app diagnostics retain only the publication failure with its map and code
+
+#### Scenario: Cleanup is the first failure
+- **WHEN** releasing a lease fails and no earlier operation has failed
+- **THEN** the result and log identify the lease step, map when known and any OS code
+
+#### Scenario: Checking retained files fails for a known map
+- **WHEN** the installer cannot count retained storage for a map
+- **THEN** the result and log name that map, storage preparation and any OS code
 
 #### Scenario: Earlier cleanup stops a later map
 - **WHEN** removing one map's old generation fails and that failure stops the next map's publication
@@ -63,7 +71,7 @@ Settings > Diagnostics SHALL show the latest artwork install failure as the last
 
 #### Scenario: One install records several failures
 - **WHEN** publication of Customs exhausts retries with Windows error 5 and releasing the writer lock then also fails
-- **THEN** the log contains both failures, and the Map inputs line shows the Customs publication failure
+- **THEN** the log and Map inputs line show the Customs publication failure only
 
 ### Requirement: Windows artwork publication tolerates a temporary move refusal
 
