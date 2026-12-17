@@ -31,9 +31,9 @@ The Test name column names scenario coverage; extend the existing assertion wher
 | map-controls → Map actions stay on the map | Browse from the overlay | `test/ui/map_workspace_controls_test.dart` | Browse from the overlay | green |
 | map-controls → Map actions stay on the map | Add pin before layout | `test/ui/map_workspace_controls_test.dart` | Add pin before layout | green |
 | map-controls → Map actions stay on the map | Add pin without drawable artwork | `test/ui/map_workspace_controls_test.dart` | Add pin without drawable artwork | green |
-| map-controls → The map picker shows quests to work on | Known count | `test/ui/map_workspace_controls_test.dart` | Known count | green |
+| map-controls → The map picker shows quests to work on | Known count | `test/ui/map_workspace_controls_test.dart` | Map counts match the unfiltered next-raid plan | green |
 | map-controls → The map picker shows quests to work on | Missing counts | `test/ui/map_workspace_controls_test.dart` | Missing counts | green |
-| map-controls → The map picker shows quests to work on | Known map with no eligible work | `test/ui/map_workspace_controls_test.dart` | Known map with no eligible work | green |
+| map-controls → The map picker shows quests to work on | Known map with no eligible work | `test/ui/map_workspace_controls_test.dart` | Map counts match the unfiltered next-raid plan | green |
 | map-controls → Raid rows remain readable | A quest has objectives | `test/ui/map_inspector_test.dart` | Raid shows this map's objectives without an extract reading | green |
 | map-controls → Raid rows remain readable | No matched extracts | `test/ui/map_inspector_test.dart` | No reading | green |
 | map-help → The map toolbar has a help button | Open and close the help | `test/ui/map_help_test.dart` | Open and close the help | green |
@@ -67,7 +67,7 @@ The Test name column names scenario coverage; extend the existing assertion wher
 | release-awareness → What's New separates installed notes from an available release | Missing installed notes or browser launch failure | `test/ui/whats_new_test.dart` | Missing installed notes or browser launch failure | green |
 | release-awareness → What's New separates installed notes from an available release | Formatted notes and the release index | `test/ui/whats_new_test.dart` | Formatted notes and the release index | green |
 | workspace-shell → The palette keeps input and results visually distinct | Search for a quest | `test/ui/command_palette_layout_test.dart` | Search for a quest | green |
-| workspace-shell → The palette keeps input and results visually distinct | Narrow row or missing map | `test/ui/command_palette_layout_test.dart` | Narrow row or missing map | green |
+| workspace-shell → The palette keeps input and results visually distinct | Narrow row or missing map | `test/ui/command_palette_layout_test.dart` | a narrow palette keeps long quest labels inside and omits an unknown map | green |
 
 ## 1. Map controls and Raid
 

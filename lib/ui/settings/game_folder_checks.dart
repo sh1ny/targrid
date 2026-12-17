@@ -11,8 +11,7 @@ typedef GameFolderView = ({String? path, GameFolderCheck check});
 /// Checks the current Map input bindings while Settings is mounted.
 final class GameFolderChecks extends ChangeNotifier {
   /// Watches the Map session; [check] reads metadata for a resolved binding.
-  GameFolderChecks(this.session, {GameFolderProbe check = checkGameFolder})
-    : _check = check {
+  GameFolderChecks(this.session, {this._check = checkGameFolder}) {
     session.addListener(_sync);
     _sync();
   }

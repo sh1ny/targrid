@@ -11,6 +11,62 @@ import '../support/rendered_text_style.dart';
 Finder _key(String label) => find.byKey(Key(label));
 
 void main() {
+  testWidgets(
+    'a narrow palette keeps long quest labels inside and omits an unknown map',
+    (tester) async {
+      await tester.runAsync(loadRealFonts);
+      const title =
+          'Long fixture quest to recover the documents hidden near the fenced warehouse';
+      const trader = 'Long fixture trader name for a cramped palette row';
+      const unknownMap = 'not-a-catalog-map';
+      await pumpM1(
+        tester,
+        size: const Size(960, 720),
+        scale: 1.5,
+        shapeWire: (wire) {
+          wire['tasks_en']['data']['task-a name'] = title;
+          wire['tasks_en']['data']['unknown name'] =
+              'Long fixture quest with unknown location';
+          wire['traders_en']['data']['trader-a Nickname'] = trader;
+          final tasks = wire['tasks']['data']['tasks'] as Map;
+          tasks['task-a']['map'] = 'shoreline';
+          tasks['unknown'] = {
+            ...tasks['task-a'] as Map,
+            'id': 'unknown',
+            'name': 'unknown name',
+            'normalizedName': 'unknown-location',
+            'map': unknownMap,
+            'objectives': <Object>[],
+          };
+        },
+      );
+      await tester.tap(_key('top-search-opener'));
+      await tester.pumpAndSettle();
+      await tester.enterText(_key('palette-query'), 'long fixture quest');
+      await tester.pumpAndSettle();
+
+      final palette = tester.getRect(_key('command-palette'));
+      final known = _key('palette-row-quests-task-a');
+      final unknown = _key('palette-row-quests-unknown');
+      Finder inside(Finder parent, String text) =>
+          find.descendant(of: parent, matching: find.text(text));
+      for (final row in [known, unknown]) {
+        final bounds = tester.getRect(row);
+        expect(palette.contains(bounds.topLeft), isTrue);
+        expect(bounds.right, lessThanOrEqualTo(palette.right));
+        final name = inside(row, trader);
+        expect(tester.getRect(name).right, lessThanOrEqualTo(bounds.right));
+      }
+      final map = inside(known, 'Shoreline');
+      expect(map, findsOneWidget);
+      expect(tester.getSize(map).width, lessThanOrEqualTo(112));
+      expect(inside(unknown, unknownMap), findsNothing);
+      expect(inside(unknown, 'Shoreline'), findsNothing);
+      expect(_key('palette-all-shortcuts').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final room in Brightness.values) {
     for (final size in [
       const Size(960, 720),

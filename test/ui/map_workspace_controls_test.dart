@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:targrid/application/manual_progress_controller.dart';
 import 'package:targrid/data/raid_panel_ocr.dart';
 import 'package:targrid/domain/local_progress.dart';
 import 'package:targrid/domain/map_coordinates.dart';
@@ -28,6 +29,7 @@ import '../support/quest_test_rig.dart' show questSnapshot;
 import '../support/m1_widget_harness.dart';
 import '../support/map_widget_harness.dart';
 import '../support/pump_async.dart';
+import '../support/raid_timer_support.dart' show pumpUntil;
 
 /// An OCR whose recognition never finishes until [gate] is completed.
 final class _GatedOcr extends RaidPanelOcr {
@@ -654,35 +656,48 @@ void main() {
     tester,
   ) async {
     final h = await pumpM1(tester);
+    const active = ['active-a', 'active-b'];
     await installQuestCatalog(
       tester,
       h,
       questSnapshot(
         traders: traders,
         tasks: [
-          listQuest(
-            'q',
-            name: 'Unpinned work',
-            objectives: [
-              TaskObjective(id: 'work', optional: false, mapIds: ['woods']),
-            ],
-          ),
+          for (final id in [...active, 'pickup'])
+            listQuest(
+              id,
+              objectives: [
+                TaskObjective(
+                  id: 'work-$id',
+                  optional: false,
+                  mapIds: ['woods'],
+                ),
+              ],
+            ),
         ],
       ),
     );
-    final workspace = tester.widget<MapWorkspace>(find.byType(MapWorkspace));
-    final maps = h.services.maps;
-    await tester.runAsync(
-      () => workspace.questList!.updateMapInventory(
-        maps.pack,
-        loading: maps.inventoryLoading,
-      ),
-    );
+    await tester.runAsync(() async {
+      for (final id in active) {
+        expect(
+          await h.services.manualProgress.setTaskState(
+            id,
+            ProgressTaskStatus.started,
+          ),
+          isA<ProgressWritten>(),
+        );
+      }
+    });
+    await pumpUntilComplete(tester, () => h.services.localProgress.settled);
+    final list = tester
+        .widget<MapWorkspace>(find.byType(MapWorkspace))
+        .questList!;
+    list.setKappaOnly(true);
     await tester.pumpAndSettle();
     await _openPicker(tester);
     Finder count(String id, String label) =>
         find.descendant(of: _item(id), matching: find.text(label));
-    expect(count('woods', '1'), findsOneWidget);
+    await pumpUntil(tester, () => count('woods', '3').evaluate().isNotEmpty);
     expect(count('customs', '0'), findsOneWidget);
   });
 
