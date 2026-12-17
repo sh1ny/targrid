@@ -294,6 +294,81 @@ void main() {
     },
   );
 
+  test('download-limit stop is primary after an earlier map fails', () async {
+    final factory = a.plan.maps['factory']!.sources.values.single.uri;
+    final client = _Http(
+      (request) async =>
+          _response(a.originals[request.url], allow: request.url != factory),
+    );
+    final result = await RuntimeArtworkInstaller(
+      store,
+      client,
+      downloadRunLimit: 1,
+    ).install(a.plan);
+    expect(result.status, RuntimeArtworkRun.stopped);
+    expect(result.failures.map((failure) => failure.toString()), [
+      'map=factory step=downloading',
+      'map=customs step=downloading',
+    ]);
+    expect(result.primaryFailure, same(result.failures.last));
+  });
+
+  test(
+    'deadline during a successful move names that move, not the next map',
+    () async {
+      const runDeadline = Duration(minutes: 13);
+      late void Function() expire;
+      final expiring = RuntimeArtworkStore(
+        profile,
+        rename: (stage, path) async {
+          expire();
+          return stage.rename(path);
+        },
+      );
+      final result = await _withRunDeadline(
+        () => RuntimeArtworkInstaller(
+          expiring,
+          _Http.originals(a.originals),
+          runDeadline: runDeadline,
+        ).install(a.plan),
+        runDeadline,
+        (callback) => expire = callback,
+      );
+      expect(result.status, RuntimeArtworkRun.stopped);
+      expect(result.message, 'Artwork installation timed out.');
+      expect(result.failures.single.toString(), 'map=factory step=publishing');
+      expect(
+        await _availability(expiring, a.plan.maps['factory']!),
+        RuntimeArtworkAvailability.current,
+      );
+    },
+  );
+
+  test('deadline and stage cleanup failure are both recorded', () async {
+    const runDeadline = Duration(minutes: 13);
+    late void Function() expire;
+    final installer = RuntimeArtworkInstaller(
+      store,
+      _Http.originals(a.originals),
+      runDeadline: runDeadline,
+    );
+    final result = await _withRunDeadline(
+      () => IOOverrides.runWithIOOverrides(
+        () => installer.install(a.plan),
+        _CancelDuringStageCleanup(() => expire()),
+      ),
+      runDeadline,
+      (callback) => expire = callback,
+    );
+    expect(result.status, RuntimeArtworkRun.stopped);
+    expect(result.message, 'Artwork installation timed out.');
+    expect(result.failures.map((failure) => failure.toString()), [
+      'map=factory step=preparing',
+      'map=factory step=cleanup osCode=5',
+    ]);
+    expect(result.primaryFailure, same(result.failures.first));
+  });
+
   test('writer lease failure names no map', () async {
     final result = await RuntimeArtworkInstaller(
       _RefusingWriterStore(profile),
@@ -728,6 +803,21 @@ void main() {
     },
   );
 }
+
+Future<T> _withRunDeadline<T>(
+  Future<T> Function() work,
+  Duration duration,
+  void Function(void Function()) capture,
+) => runZoned(
+  work,
+  zoneSpecification: ZoneSpecification(
+    createTimer: (_, parent, zone, delay, callback) {
+      if (delay != duration) return parent.createTimer(zone, delay, callback);
+      capture(() => zone.run(callback));
+      return parent.createTimer(zone, delay, () {});
+    },
+  ),
+);
 
 FileSystemException _storageError(String path, {int code = 5}) =>
     FileSystemException('Refused', path, OSError('denied', code));
