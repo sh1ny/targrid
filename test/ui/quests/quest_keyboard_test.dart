@@ -62,6 +62,16 @@ void main() {
     await clickNode(tester, node('first'));
     expect(rig.quests.selectedId, 'first');
     expect(outlined('first'), isFalse);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    expect(outlined('first'), isFalse);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect(outlined('first'), isTrue);
+    expect(rig.quests.selectedId, 'first');
   });
 
   test('quest-tree: Moving along a chain', () {

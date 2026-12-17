@@ -169,7 +169,19 @@ class QuestInspector extends StatelessWidget {
               excludeFromSemantics: true,
               child: Semantics(
                 label: 'Needed for Kappa',
-                child: const EmberIcon(EmberGlyph.star, size: 12),
+                excludeSemantics: true,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 4,
+                  children: [
+                    EmberIcon(
+                      EmberGlyph.star,
+                      size: 12,
+                      color: context.ember.inkTertiary,
+                    ),
+                    const _Note('Kappa'),
+                  ],
+                ),
               ),
             ),
         ],

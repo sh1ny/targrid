@@ -1,8 +1,11 @@
+import 'package:targrid/application/quest_tree_controller.dart'
+    show QuestTreeScope;
 import 'package:targrid/domain/local_progress.dart';
 import 'package:targrid_progress/targrid_progress.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../support/quest_list_fixtures.dart';
 import '../../support/quest_test_rig.dart';
 import 'quest_widget_harness.dart';
 
@@ -69,6 +72,7 @@ void main() {
       expect(_inside(word), findsOneWidget, reason: word);
     }
     expect(_inside('Lightkeeper: not required'), findsNothing);
+    expect(_inside('Kappa'), findsOneWidget);
     expect(
       find.descendant(
         of: _inspector,
@@ -94,9 +98,64 @@ void main() {
     expect(_inside('Gunsmith Part 14'), findsOneWidget);
     expect(_inside('MS2000 marker'), findsNWidgets(2));
     expect(
-      find.descendant(of: _inspector, matching: find.textContaining('loyalty')),
+      find.descendant(
+        of: _inspector,
+        matching: find.textContaining('Loyalty level'),
+      ),
       findsNothing,
     );
+    h.quests.chooseTreeScope(QuestTreeScope.kappaPath);
+    await tester.pumpAndSettle();
+    expect(_inside('Kappa'), findsOneWidget);
+    expect(_inside('Lightkeeper: not required'), findsOneWidget);
+  });
+
+  testWidgets('Only a loyalty lock explains the next trader level', (
+    tester,
+  ) async {
+    final h = _rig();
+    await tester.runAsync(() async {
+      await h.start(
+        questSnapshot(
+          traders: [
+            CatalogTraderLevels(
+              id: 'therapist',
+              name: 'Therapist',
+              levels: [1, 2],
+              levelRequirements: const {
+                2: (playerLevel: 13, standing: .15, commerce: null),
+              },
+            ),
+          ],
+          tasks: [
+            listQuest('open'),
+            listQuest(
+              'locked',
+              traderRequirements: const [
+                TraderRequirement(
+                  traderId: 'therapist',
+                  type: TraderRequirementType.level,
+                  comparison: Comparison.atLeast,
+                  value: 2,
+                ),
+              ],
+            ),
+          ],
+        ),
+        attach: true,
+      );
+      await h.manual.setLoyalty('therapist', 1);
+      await h.log.settled;
+    });
+    h.quests.chooseQuest('locked');
+    await pumpQuests(tester, h.quests, inspector: true);
+    final requirement = _inside(
+      'Loyalty level 2 needs player level 13 and standing 0.15 (unchecked).',
+    );
+    expect(requirement, findsOneWidget);
+    h.quests.chooseQuest('open');
+    await tester.pumpAndSettle();
+    expect(requirement, findsNothing);
   });
 
   testWidgets('quest-tree: Unknown flags and rewards', (tester) async {

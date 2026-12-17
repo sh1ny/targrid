@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show Listenable, ValueListenable;
+import 'package:flutter/gestures.dart'
+    show GestureBinding, PointerDownEvent, PointerEvent;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -223,6 +225,7 @@ class QuestsScreenState extends State<QuestsScreen> {
   final _menu = GlobalKey<QuestNodeMenuState>();
   final _graphFocus = FocusNode(debugLabel: 'Quest graph');
   bool _showNodeFocus = true;
+  LogicalKeyboardKey? _lastInputKey;
   final _searchFocus = FocusNode(debugLabel: 'Quest search');
   late final _horizontal = ScrollController(
     onAttach: (_) {
@@ -252,6 +255,8 @@ class QuestsScreenState extends State<QuestsScreen> {
   Size _nodeSize = const Size(196, 50);
   late Path _lockedBorder;
   QuestScrollRequest? _handledScroll;
+  QuestScrollRequest? _modalityScroll;
+  bool _scrollWithKeyboard = false;
   bool _scrollScheduled = false;
   final _cameras = <GameMode, _QuestTreeCamera>{};
   var _cameraMode = GameMode.unknown;
@@ -324,6 +329,19 @@ class QuestsScreenState extends State<QuestsScreen> {
     super.initState();
     _cameraMode = _q.mode;
     _attach(_q);
+    FocusManager.instance.addEarlyKeyEventHandler(_rememberKey);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_rememberPointer);
+  }
+
+  KeyEventResult _rememberKey(KeyEvent event) {
+    if (event is KeyDownEvent || event is KeyRepeatEvent) {
+      _lastInputKey = event.logicalKey;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  void _rememberPointer(PointerEvent event) {
+    if (event is PointerDownEvent) _lastInputKey = null;
   }
 
   void _attach(QuestTreeController q) {
@@ -348,6 +366,8 @@ class QuestsScreenState extends State<QuestsScreen> {
 
   @override
   void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_rememberKey);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(_rememberPointer);
     _detach(_q);
     _graphFocus.dispose();
     _searchFocus.dispose();
@@ -357,6 +377,11 @@ class QuestsScreenState extends State<QuestsScreen> {
   }
 
   void _changed() {
+    final request = _q.scrollRequest;
+    if (!identical(_modalityScroll, request)) {
+      _modalityScroll = request;
+      _scrollWithKeyboard = _lastInputKey != null;
+    }
     if (_cameraMode != _q.mode) {
       _camera.offset = Offset(
         _savedX ?? (_horizontal.hasClients ? _horizontal.offset : 0),
@@ -484,10 +509,7 @@ class QuestsScreenState extends State<QuestsScreen> {
       } else if (request.questId case final id?) {
         _reveal(id);
         if (request.focus && _showingTree) {
-          _setNodeFocusOutline(
-            FocusManager.instance.highlightMode ==
-                FocusHighlightMode.traditional,
-          );
+          _setNodeFocusOutline(_scrollWithKeyboard);
           _graphFocus.requestFocus();
         }
       }
@@ -554,7 +576,13 @@ class QuestsScreenState extends State<QuestsScreen> {
   Rect? _nodeRect(String id) => _chain?.nodes[id] ?? _grid?.nodes[id];
 
   void _focusChanged(bool focused) {
-    setState(() {});
+    setState(() {
+      // Tab traversal takes keyboard focus. Other restores keep the outline
+      // state of the opener, including a pointer-opened sheet closed by Esc.
+      if (focused && _lastInputKey == LogicalKeyboardKey.tab) {
+        _showNodeFocus = true;
+      }
+    });
     final id = _navigation?.first;
     if (focused && _q.focusedId == null && id != null) {
       _q.focusQuest(id);

@@ -2,87 +2,16 @@
 
 ## Test map
 
-| Requirement | Scenario | Test file | Test name | State |
-|---|---|---|---|---|
-| continuous-integration → Bundled UI icons reproduce from source | Current assets reproduce | `test/tool/ui_icons/icon_set_test.dart` | Current assets reproduce | red |
-| continuous-integration → Bundled UI icons reproduce from source | An icon is stale, missing, or unexpected | `test/tool/ui_icons/icon_set_test.dart` | An icon is stale, missing, or unexpected | red |
-| continuous-integration → CI runs the gates in order and stops at the first failure | All gates pass | `test/tool/ci/workflow_test.dart` | All gates pass | red |
-| continuous-integration → CI runs the gates in order and stops at the first failure | Analysis fails | `test/tool/ci/workflow_test.dart` | Analysis fails | red |
-| continuous-integration → CI runs the gates in order and stops at the first failure | The bundle check fails | `test/tool/ci/workflow_test.dart` | The bundle check fails | red |
-| continuous-integration → CI runs the gates in order and stops at the first failure | Packaging fails | `test/tool/ci/workflow_test.dart` | Packaging fails | red |
-| continuous-integration → CI runs the gates in order and stops at the first failure | The installer probe fails | `test/tool/ci/workflow_test.dart` | The installer probe fails | red |
-| release-publishing → The published bundle passed every offline gate | All gates pass | `test/tool/ci/release_workflow_scripts_test.dart` | All gates pass | red |
-| release-publishing → The published bundle passed every offline gate | A gate fails | `test/tool/ci/release_workflow_scripts_test.dart` | A gate fails | red |
-| release-publishing → The published bundle passed every offline gate | Gates match CI | `test/tool/ci/release_workflow_scripts_test.dart` | Gates match CI | red |
-| release-publishing → The published bundle passed every offline gate | Installer verification fails | `test/tool/ci/release_workflow_scripts_test.dart` | Installer verification fails | red |
-| release-publishing → The published bundle passed every offline gate | An otherwise eligible tag predates the UI icon check | `test/tool/ci/release_workflow_scripts_test.dart` | An otherwise eligible tag predates the UI icon check | red |
-| release-publishing → The published bundle passed every offline gate | Tag has partial UI icon tooling | `test/tool/ci/release_workflow_scripts_test.dart` | Tag has partial UI icon tooling | red |
-| quest-list → List rows align quest work | Wide List | `test/ui/quests/quest_list_layout_test.dart` | Wide List | red |
-| quest-list → List rows align quest work | Tight List | `test/ui/quests/quest_list_layout_test.dart` | Tight List | red |
-| quest-list → List rows align quest work | Larger text at the docked width | `test/ui/quests/quest_list_layout_test.dart` | Larger text at the docked width | red |
-| quest-list → List rows align quest work | Larger text in the trader sidebar | `test/ui/quests/quest_list_layout_test.dart` | Larger text in the trader sidebar | red |
-| quest-list → List rows align quest work | Trader loyalty is known or missing | `test/ui/quests/quest_list_layout_test.dart` | Trader loyalty is known or missing | red |
-| quest-list → List rows align quest work | Missing next-raid suggestion | `test/ui/quests/quest_list_layout_test.dart` | Missing next-raid suggestion | red |
-| quest-list → Empty-filter actions restore quests | Several single removals would work | `test/ui/quests/quest_list_view_test.dart` | Several single removals would work | red |
-| quest-list → Empty-filter actions restore quests | Several filters must change | `test/ui/quests/quest_list_view_test.dart` | Several filters must change | red |
-| quest-list → Empty-filter actions restore quests | Status is genuinely empty | `test/ui/quests/quest_list_view_test.dart` | Status is genuinely empty | red |
-| quest-list → Empty-filter actions restore quests | Catalog or progress is not ready | `test/ui/quests/quest_list_view_test.dart` | Catalog or progress is not ready | red |
-| quest-list → Empty-filter actions restore quests | Recovery moves focus to the List | `test/ui/quests/quest_list_view_test.dart` | Recovery moves focus to the List | red |
-| quest-list → Inspector keeps quest navigation below objectives | Quest with several navigation destinations | `test/ui/quests/quest_inspector_test.dart` | Quest with several navigation destinations | red |
-| quest-list → Inspector keeps quest navigation below objectives | Flag does not apply or loyalty is not blocking | `test/ui/quests/quest_inspector_test.dart` | Flag does not apply or loyalty is not blocking | red |
-| quest-list → Quest details show catalog pictures and recorded objectives | Recorded count and completion show next to unknowns | `test/ui/quests/quest_objective_details_test.dart` | Recorded count and completion show next to unknowns | red |
-| quest-list → Quest details show catalog pictures and recorded objectives | Current progress cannot be read | `test/ui/quests/quest_objective_details_test.dart` | Current progress cannot be read | red |
-| quest-list → Quest details show catalog pictures and recorded objectives | Picture missing or rebound | `test/ui/quests/quest_objective_details_test.dart` | Picture missing or rebound | green |
-| quest-list → Quest details show catalog pictures and recorded objectives | Map action with no marker on the destination | `test/ui/quests/quest_list_view_test.dart` | Map action with no marker on the destination | red |
-| quest-planning → Progress distinguishes met level from unchecked standing | Recorded level meets next loyalty requirement | `test/ui/quests/quest_progress_test.dart` | Recorded level meets next loyalty requirement | red |
-| quest-planning → Progress distinguishes met level from unchecked standing | Level is below the requirement or unknown | `test/ui/quests/quest_progress_test.dart` | Level is below the requirement or unknown | red |
-| quest-planning → Progress distinguishes met level from unchecked standing | Lightkeeper requirements unavailable | `test/ui/quests/quest_progress_test.dart` | Lightkeeper requirements unavailable | red |
-| quest-planning → Next-raid suggestions rank explicit objective maps | Rank stable maps by unique quests | `test/ui/quests/quest_list_view_test.dart` | Rank stable maps by unique quests | red |
-| quest-planning → Next-raid suggestions rank explicit objective maps | Missing evidence and empty suggestions | `test/ui/quests/quest_list_view_test.dart` | Missing evidence and empty suggestions | red |
-| quest-planning → Next-raid suggestions rank explicit objective maps | Catalog lists a map without a pin | `test/ui/quests/quest_list_view_test.dart` | Catalog lists a map without a pin | red |
-| quest-planning → Next-raid suggestions rank explicit objective maps | Only required objectives count | `test/ui/quests/quest_list_view_test.dart` | Only required objectives count | red |
-| quest-planning → Next-raid suggestions rank explicit objective maps | Card names the unavailable input | `test/ui/quests/quest_list_view_test.dart` | Card names the unavailable input | red |
-| quest-planning → Next-raid suggestions rank explicit objective maps | Refresh keeps an eligible result | `test/ui/quests/quest_list_view_test.dart` | Refresh keeps an eligible result | red |
-| quest-tree → Tree keeps dimmed quests readable | Selection dims unrelated quests | `test/ui/quests/quest_tree_evidence_test.dart` | Selection dims unrelated quests | red |
-| quest-tree → Tree keeps dimmed quests readable | A link spans occupied columns | `test/ui/quests/quest_tree_geometry_test.dart` | A link spans occupied columns | red |
-| quest-tree → Tree focus and pointer selection remain distinct | Keyboard movement | `test/ui/quests/quest_keyboard_test.dart` | Keyboard movement | red |
-| quest-tree → Tree focus and pointer selection remain distinct | Keyboard activation keeps focus visible | `test/ui/quests/quest_keyboard_test.dart` | Keyboard activation keeps focus visible | red |
-| quest-tree → Tree focus and pointer selection remain distinct | A click follows keyboard navigation | `test/ui/quests/quest_keyboard_test.dart` | A click follows keyboard navigation | red |
-| quest-tree → Inspector shows the selected quest | Full details | `test/ui/quests/quest_inspector_test.dart` | quest-tree: Full details | green |
-| quest-tree → Inspector shows the selected quest | Unknown flags and rewards | `test/ui/quests/quest_inspector_test.dart` | quest-tree: Unknown flags and rewards | green |
-| quest-tree → Inspector shows the selected quest | Lightkeeper requirements are unavailable | `test/ui/quests/quest_inspector_test.dart` | Lightkeeper requirements are unavailable | red |
-| quest-tree → Inspector shows the selected quest | Reward item missing from item data | `test/ui/quests/quest_inspector_test.dart` | quest-tree: Reward item missing from item data | green |
-| quest-tree → Inspector shows the selected quest | Prerequisite needing a status other than finished | `test/ui/quests/quest_inspector_test.dart` | quest-tree: Prerequisite needing a status other than finished | green |
-| quest-tree → Inspector shows the selected quest | Locked quest has the same reason in both views | `test/ui/quests/quest_inspector_test.dart` | Locked quest has the same reason in both views | red |
-| quest-tree → Quest navigation from Progress returns to Tree | An inspector quest link returns to Tree | `test/ui/quests/quest_progress_test.dart` | An inspector quest link returns to Tree | red |
-| quest-tree → Quest navigation from Progress returns to Tree | Find takes precedence over a covering overlay | `test/ui/quests/quest_progress_test.dart` | Find takes precedence over a covering overlay | red |
-| quest-tree → Quest navigation from Progress returns to Tree | A visible overlay keeps Find unavailable | `test/ui/quests/quest_progress_test.dart` | A visible overlay keeps Find unavailable | red |
-| quest-tree → Quest navigation from Progress returns to Tree | Find preserves a docked inspector | `test/ui/quests/quest_progress_test.dart` | Find preserves a docked inspector | red |
-| quest-tree → Quest navigation from Progress returns to Tree | Ctrl F returns to Tree | `test/ui/quests/quest_progress_test.dart` | Ctrl F returns to Tree | red |
-| quest-tree → Quest navigation from Progress returns to Tree | An ordinary switch keeps Tree hidden | `test/ui/quests/quest_progress_test.dart` | An ordinary switch keeps Tree hidden | red |
-| quest-tree → Quest navigation from Progress returns to Tree | Tree destinations work from List | `test/ui/quests/quest_progress_test.dart` | Tree destinations work from List | red |
-| quest-tree → Progress fits both Quests widths with the real fonts | Both real-font widths | `test/ui/quests/quest_progress_layout_test.dart` | Both real-font widths | red |
-| quest-tree → Progress fits both Quests widths with the real fonts | Narrowest docked pane | `test/ui/quests/quest_progress_layout_test.dart` | Narrowest docked pane | red |
-| quest-tree → Progress fits both Quests widths with the real fonts | Long names or many traders | `test/ui/quests/quest_progress_layout_test.dart` | Long names or many traders | red |
-| quest-tree → Goal text distinguishes listed quests from unavailable requirements | Kappa counts recorded finishes only | `test/ui/quests/quest_progress_test.dart` | Kappa counts recorded finishes only | red |
-| quest-tree → Goal text distinguishes listed quests from unavailable requirements | Lightkeeper root missing | `test/ui/quests/quest_progress_test.dart` | Lightkeeper root missing | red |
-| quest-tree → Progress cards show known quest counts | Known goal counts | `test/ui/quests/quest_progress_test.dart` | goal cards show partial and complete recorded quest counts | green |
-| quest-tree → Progress cards show known quest counts | All listed quests finished with unchecked flags | `test/ui/quests/quest_progress_test.dart` | unchecked flags keep a full Kappa bar neutral | green |
-| quest-tree → Progress cards show known quest counts | A fraction cannot be shown | `test/ui/quests/quest_progress_test.dart` | A fraction cannot be shown | red |
-| workspace-shell → Quests Progress does not show an inspector | An open docked inspector returns | `test/ui/quests/quest_progress_test.dart` | An open docked inspector returns | red |
-| workspace-shell → Quests Progress does not show an inspector | Progress does not activate a hidden overlay | `test/ui/quests/quest_progress_test.dart` | Progress does not activate a hidden overlay | red |
-| workspace-shell → Quests Progress does not show an inspector | Progress does not change hidden Inspector state | `test/ui/quests/quest_progress_test.dart` | Progress does not change hidden Inspector state | red |
-| workspace-shell → Quests Progress does not show an inspector | The restored overlay receives focus | `test/ui/quests/quest_progress_test.dart` | The restored overlay receives focus | red |
-| workspace-shell → Top bar keeps navigation and timers reachable | Wide navigation | `test/ui/app_frame_test.dart` | Wide navigation | red |
-| workspace-shell → Top bar keeps navigation and timers reachable | Narrow navigation and disabled timers | `test/ui/app_frame_test.dart` | Narrow navigation and disabled timers | red |
-| workspace-shell → Top bar keeps navigation and timers reachable | Anchored search results and explicit selection | `test/ui/app_frame_test.dart` | Anchored search results and explicit selection | red |
-| workspace-shell → Top bar keeps navigation and timers reachable | Confirmed item picks lead to a visible answer | `test/ui/app_frame_test.dart` | Confirmed item picks lead to a visible answer | red |
-| workspace-shell → Top bar keeps navigation and timers reachable | Tools reach the right edge on a very wide window | `test/ui/app_frame_test.dart` | Tools reach the right edge on a very wide window | red |
-| workspace-shell → Top bar keeps navigation and timers reachable | Wide tools alignment | `test/ui/app_frame_test.dart` | Wide tools alignment | red |
-| workspace-shell → Top bar keeps navigation and timers reachable | Terminal top bar fallback | `test/ui/app_frame_test.dart` | Terminal top bar fallback | red |
-| workspace-shell → Top bar keeps navigation and timers reachable | Segmented area switch | `test/ui/app_frame_test.dart` | Segmented area switch | red |
-| workspace-shell → Top bar keeps navigation and timers reachable | Three segments at 960 pixels | `test/ui/app_frame_test.dart` | Three segments at 960 pixels | red |
-| workspace-shell → Top bar keeps navigation and timers reachable | Areas stay mounted | `test/ui/app_frame_test.dart` | Areas stay mounted | red |
+| Coverage | Tests and evidence |
+|---|---|
+| Line icon sources, mismatch detection and CI/release order | `test/tool/ui_icons/icon_set_test.dart`: Current assets reproduce; An icon is stale, missing, or unexpected. `test/tool/ci/workflow_test.dart`: ordered gate steps. `test/tool/ci/release_workflow_scripts_test.dart`: An otherwise eligible tag predates the UI icon check; Tag has partial UI icon tooling. |
+| Wide and tight List columns, Map action, Kappa star and ready label | `test/ui/quests/quest_list_layout_test.dart`: List aligns columns and drops the map tag first (1920.0 at 1.0; 1081.0 at 1.5); Docked List keeps trader and state words intact at 150%. |
+| Trader roster, loading row and empty filters | `test/ui/quests/quest_list_view_test.dart`: Larger text in the trader sidebar; Trader filter and rank zero; the loading row matches a Windows quest row with a Map action; Several single removals would work; Several filters must change; Status is genuinely empty. |
+| Inspector goals, rewards, truthful objective evidence and navigation | `test/ui/quests/quest_inspector_test.dart`: quest-tree: Full details; Only a loyalty lock explains the next trader level; quest-tree: Unknown flags and rewards. `test/ui/quests/quest_objective_details_test.dart`: Recorded count and completion show next to unknowns; Current progress cannot be read; Picture missing or rebound. `test/ui/shell_quest_list_test.dart`: Compact Inspector fits its Kappa label at 1.0 and 1.5; Tree destinations work from List; Map action with no marker on the destination. |
+| Tree dots, gutter, off-path contrast and outlines | `test/ui/quests/quest_tree_geometry_test.dart`: Tree grid dots repeat every 22 logical pixels; Selection dims unrelated quests in dark and light; graph geometry at both widths. `test/ui/quests/quest_keyboard_test.dart`: Tree keeps keyboard focus separate from pointer selection. `test/ui/shell_quests_test.dart`: Quest search jumps show an outline only for keyboard activation; compact inspector returns keyboard focus to the opening quest; pointer-opened Inspector restores focus without a node outline. |
+| Progress goals, loyalty, table layout and Collector | `test/ui/quests/quest_progress_test.dart`: goal cards show partial and complete recorded quest counts; unchecked flags keep a full Kappa bar neutral; Recorded level meets next loyalty requirement. `test/ui/quests/quest_progress_layout_test.dart`: real-font Progress layout fits at each frame size; Progress uses the work column at the docking threshold; sticky heading releases a covered trader portrait. `test/ui/quests/quest_collector_layout_test.dart` and `test/ui/quests/quest_collector_progress_test.dart`: Collector layout and recorded-state controls. |
+| Docked/overlay inspector retention and explicit Find admission | `test/ui/quests/quest_progress_test.dart`: Ctrl F on Progress returns to Tree and focuses search; Progress hides and restores the compact Inspector. `test/ui/shell_quests_test.dart`: Ctrl F belongs only to unobscured Quests. `test/ui/app_frame_test.dart` and `test/ui/command_palette_test.dart`: frame and command-palette regressions. |
+| Visual agreement and remaining differences | Compared the four fixture surfaces at 960 × 720 dark and 1,920 × 1,080 in both themes; pairs and classified differences kept outside the checkout. Live checks are owner-only. |
 
 ## 1. Rebuild and check UI icons
 

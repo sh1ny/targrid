@@ -1053,6 +1053,18 @@ void main() {
     await installQuestCatalog(tester, app, _snapshot());
     await tester.tap(find.byKey(const ValueKey('nav-quests')));
     await tester.pumpAndSettle();
+    await _tree(tester);
+    final inspector = find.byKey(const ValueKey('quest-inspector'));
+    app.services.questTree.chooseQuest('a');
+    await tester.pumpAndSettle();
+    expect(inspector, findsOneWidget);
+    final selected = find.descendant(of: inspector, matching: find.text('a'));
+    expect(selected, findsOneWidget);
+    await _progress(tester);
+    expect(inspector, findsNothing);
+    await chooseQuestView(tester, QuestView.tree);
+    expect(inspector, findsOneWidget);
+    expect(selected, findsOneWidget);
     await _progress(tester);
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
@@ -1064,6 +1076,8 @@ void main() {
     );
     expect(tester.widget<EditableText>(editable).focusNode.hasFocus, isTrue);
     expect(_pane, findsNothing);
+    expect(find.byKey(const ValueKey('shell-inspector')), findsOneWidget);
+    expect(find.byKey(const ValueKey('inspector-scrim')), findsNothing);
   });
 
   testWidgets('Progress hides and restores the compact Inspector', (
