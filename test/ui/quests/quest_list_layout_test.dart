@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+import 'dart:ui' show SemanticsRole;
+
 import 'package:targrid/ui/ember/ember_compact_controls.dart';
 import 'package:targrid/ui/trader_badge.dart';
 import 'package:targrid/ui/quests/quests_screen.dart' show QuestsScreen;
@@ -6,6 +9,10 @@ import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:targrid/application/quest_list_session.dart';
+import 'package:targrid/maps/quest_map_lookup.dart' show QuestMap;
+import 'package:targrid/ui/ember/ember_popup_menu_item.dart';
+import 'package:targrid/ui/ember/ember_tokens.dart';
 import 'package:targrid/ui/ember/theme_access.dart';
 import 'package:targrid_progress/targrid_progress.dart';
 
@@ -19,7 +26,218 @@ import 'quest_widget_harness.dart';
 
 Finder _key(String key) => find.byKey(ValueKey(key));
 
+/// The top and bottom of every painted text line in [entry], top to bottom.
+List<(double, double)> _textLines(WidgetTester tester, Finder entry) {
+  final lines = <(double, double)>[];
+  for (final element
+      in find
+          .descendant(of: entry, matching: find.byType(RichText))
+          .evaluate()) {
+    final text = element.renderObject! as RenderParagraph;
+    // A trader badge's initials sit beside the lines, not among them.
+    if (element.findAncestorWidgetOfExactType<TraderBadge>() != null) continue;
+    expect(text.didExceedMaxLines, isFalse, reason: 'a cut-off line');
+    final row = tester.getRect(entry).inflate(0.01);
+    final painted = text.localToGlobal(Offset.zero) & text.textSize;
+    expect(row.contains(painted.topLeft), isTrue, reason: 'text in its entry');
+    expect(
+      row.contains(painted.bottomRight),
+      isTrue,
+      reason: 'text in its entry',
+    );
+    final top = painted.top;
+    for (final box in text.getBoxesForSelection(
+      TextSelection(
+        baseOffset: 0,
+        extentOffset: text.text.toPlainText().length,
+      ),
+    )) {
+      final line = (top + box.top, top + box.bottom);
+      if (lines.isEmpty || line.$1 > lines.last.$1 + 1) lines.add(line);
+    }
+  }
+  return lines;
+}
+
+/// Checks that the space between entries is clearly larger than the space
+/// between the lines inside any of them.
+void _expectDistinct(WidgetTester tester, List<Finder> entries) {
+  final lines = [for (final entry in entries) _textLines(tester, entry)];
+  final inside = [
+    for (final entry in lines)
+      for (var i = 1; i < entry.length; i++) entry[i].$1 - entry[i - 1].$2,
+  ].reduce(math.max);
+  for (var i = 1; i < lines.length; i++) {
+    final between = lines[i].first.$1 - lines[i - 1].last.$2;
+    expect(between, greaterThan(2 * inside), reason: 'space above entry $i');
+    expect(between, greaterThanOrEqualTo(16), reason: 'space above entry $i');
+  }
+}
+
+/// Checks that [entry] is one tappable menu item, read as all of its [lines].
+void _expectOneMenuItem(WidgetTester tester, Finder entry, List<String> lines) {
+  expect(
+    tester.getSemantics(
+      find.descendant(of: entry, matching: find.byType(InkWell)),
+    ),
+    isSemantics(
+      label: lines.join('\n'),
+      isButton: true,
+      hasTapAction: true,
+      role: SemanticsRole.menuItem,
+      children: const <Matcher>[],
+    ),
+  );
+}
+
+void _expectDetailStyle(WidgetTester tester, Finder detail) {
+  final context = tester.element(detail);
+  final style = tester
+      .renderObject<RenderParagraph>(
+        find.descendant(of: detail, matching: find.byType(RichText)),
+      )
+      .text
+      .style!;
+  expect(style.fontSize, EmberType.label.fontSize);
+  expect(style.color, context.ember.inkTertiary);
+}
+
 void main() {
+  for (final room in Brightness.values) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('Other ideas entries are distinct (${room.name}, $scale)', (
+        tester,
+      ) async {
+        await tester.runAsync(loadRealFonts);
+        tester.platformDispatcher.platformBrightnessTestValue = room;
+        addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+        final h = await pumpM1(tester, scale: scale);
+        const names = ['Prapor', 'Ragman', 'Jaeger', 'Lightkeeper', 'Skier'];
+        await installQuestCatalog(
+          tester,
+          h,
+          questSnapshot(
+            traders: [
+              for (final name in names)
+                CatalogTraderLevels(id: name, name: name),
+            ],
+            tasks: [
+              for (final (map, givers) in [
+                ('woods', [...names, ...names]),
+                ('customs', names),
+                ('shoreline', ['Prapor', 'Ragman']),
+                ('the-lab', [null]),
+              ])
+                for (final (i, giver) in givers.indexed)
+                  listQuest(
+                    '$map-$i',
+                    trader: giver,
+                    objectives: [
+                      TaskObjective(
+                        id: '$map-$i-work',
+                        optional: false,
+                        mapIds: [map],
+                      ),
+                    ],
+                  ),
+            ],
+          ),
+        );
+        await tester.runAsync(() => tester.tap(_key('nav-quests')));
+        await tester.pumpAndSettle();
+        final list = tester
+            .widget<QuestsScreen>(find.byType(QuestsScreen))
+            .list;
+        final maps = h.services.maps;
+        await tester.runAsync(
+          () => list.updateMapInventory(
+            maps.pack,
+            loading: maps.inventoryLoading,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Other ideas'));
+        await tester.pumpAndSettle();
+
+        final entries = find.byType(EmberPopupMenuItem<QuestMap>);
+        const expected = [
+          (
+            'Customs',
+            '0 active · 5 to pick up · '
+                'Prapor, Ragman, Jaeger, Lightkeeper, Skier',
+          ),
+          ('Shoreline', '0 active · 2 to pick up · Prapor, Ragman'),
+          ('Labs', '0 active · 1 to pick up'),
+        ];
+        expect(entries, findsNWidgets(expected.length));
+        _expectDistinct(tester, [
+          for (var i = 0; i < expected.length; i++) entries.at(i),
+        ]);
+        // The first entry's details wrap.
+        expect(_textLines(tester, entries.first).length, greaterThan(2));
+        for (final (i, (name, details)) in expected.indexed) {
+          final entry = entries.at(i);
+          final detail = find.descendant(
+            of: entry,
+            matching: find.text(details),
+          );
+          expect(
+            find.descendant(of: entry, matching: find.text(name)),
+            findsOneWidget,
+          );
+          _expectDetailStyle(tester, detail);
+          _expectOneMenuItem(tester, entry, [name, details]);
+        }
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets(
+        'Compact trader picker entries are distinct (${room.name}, $scale)',
+        (tester) async {
+          await tester.runAsync(loadRealFonts);
+          tester.platformDispatcher.platformBrightnessTestValue = room;
+          addTearDown(
+            tester.platformDispatcher.clearPlatformBrightnessTestValue,
+          );
+          final h = await pumpM1(
+            tester,
+            size: const Size(960, 900),
+            scale: scale,
+          );
+          await installQuestCatalog(
+            tester,
+            h,
+            questSnapshot(traders: traders, tasks: [listQuest('quest')]),
+          );
+          await tester.tap(_key('nav-quests'));
+          await tester.pumpAndSettle();
+          await tester.tap(_key('quest-list-trader-picker'));
+          await tester.pumpAndSettle();
+          final entries = find.byType(EmberPopupMenuItem<QuestTraderFilter>);
+          // All traders, the two traders and Other.
+          expect(entries, findsNWidgets(4));
+          _expectDistinct(tester, [for (var i = 0; i < 4; i++) entries.at(i)]);
+          for (final (i, lines) in const [
+            ['All traders', '1 available'],
+            ['Therapist', 'Loyalty level unknown', '1 available'],
+            ['Mechanic', 'Loyalty level unknown', '0 available'],
+            ['Other', '0 available'],
+          ].indexed) {
+            _expectOneMenuItem(tester, entries.at(i), lines);
+          }
+          final therapist = entries.at(1);
+          for (final detail in ['Loyalty level unknown', '1 available']) {
+            _expectDetailStyle(
+              tester,
+              find.descendant(of: therapist, matching: find.text(detail)),
+            );
+          }
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
   for (final room in Brightness.values) {
     testWidgets(
       'List filter chips are compact and selected labels contrast in ${room.name}',
