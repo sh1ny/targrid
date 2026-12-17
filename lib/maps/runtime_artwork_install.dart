@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import 'runtime_artwork_download.dart';
+import 'runtime_artwork_failure.dart';
 import 'runtime_artwork_plan.dart';
 import 'runtime_artwork_prepare.dart';
 import 'runtime_artwork_store.dart';
@@ -21,41 +22,60 @@ typedef RuntimeArtworkProgress = ({
 /// Whether a requested install settled, found a competing writer, or stopped.
 enum RuntimeArtworkRun { complete, busy, stopped }
 
+/// The settled status, existing stop message and safe failure details.
+final class RuntimeArtworkInstallResult {
+  const RuntimeArtworkInstallResult._(this.status, this.message, this.failure);
+
+  /// Whether this run completed, was busy, or stopped.
+  final RuntimeArtworkRun status;
+
+  /// The existing player-facing stop message, if any.
+  final String? message;
+
+  /// The first real failure, unaffected by later cleanup or failed maps.
+  final RuntimeArtworkFailure? failure;
+
+  @override
+  String toString() =>
+      failure == null ? status.name : '${status.name}: $failure';
+}
+
 /// Installs release-pinned artwork independently of the app shell.
 class RuntimeArtworkInstaller {
   RuntimeArtworkInstaller(
     this._store,
     this._client, {
     this.runDeadline = const Duration(minutes: 20),
+    this._downloadRunLimit = runtimeArtworkRunLimit,
   });
 
   final RuntimeArtworkStore _store;
   final http.Client _client;
+  final int _downloadRunLimit;
 
   /// A run-wide hang guard, independent of the individual request timeout.
   final Duration runDeadline;
 
-  Future<RuntimeArtworkRun>? _active;
+  Future<RuntimeArtworkInstallResult>? _active;
   RuntimeArtworkDownloader? _download;
   RuntimeArtworkPreparation? _worker;
-  bool _cancelled = false;
-  String? _lastError;
-
-  /// The message for the last run-wide refusal, if any.
-  String? get lastError => _lastError;
+  RuntimeArtworkWriter? _writer;
+  String? _stopMessage;
 
   /// Installs missing current maps and leaves earlier verified files untouched.
   ///
   /// [onReady] observes a finished, already visible commit or a verified current
-  /// map installed by another run. A repeated action shares the in-flight run.
-  Future<RuntimeArtworkRun> install(
+  /// map installed by another run. It returns a step if the consumer cannot
+  /// open the map. A repeated action shares the in-flight run.
+  /// Failure attribution is captured at the operation, separately from cleanup,
+  /// without changing stop/continue classification or the player-facing text.
+  Future<RuntimeArtworkInstallResult> install(
     RuntimeArtworkPlan plan, {
     void Function(RuntimeArtworkProgress)? onProgress,
-    FutureOr<void> Function(String mapId)? onReady,
+    FutureOr<RuntimeArtworkStep?> Function(String mapId)? onReady,
   }) {
     if (_active case final current?) return current;
-    _cancelled = false;
-    _lastError = null;
+    _stopMessage = null;
     return _active = _run(plan, onProgress, onReady).whenComplete(() {
       _active = null;
     });
@@ -65,66 +85,130 @@ class RuntimeArtworkInstaller {
   void cancel() => _stop('Artwork installation stopped.');
 
   void _stop(String reason) {
-    _lastError ??= reason;
-    _cancelled = true;
+    _stopMessage ??= reason;
     _download?.cancel();
     _worker?.cancel();
+    _writer?.stopRenameRetries();
   }
 
   void _checkActive() {
-    if (_cancelled) throw RuntimeArtworkDownloadStopped(_lastError!);
+    if (_stopMessage case final message?) {
+      throw RuntimeArtworkDownloadStopped(message);
+    }
   }
 
-  Future<RuntimeArtworkRun> _run(
+  Future<RuntimeArtworkInstallResult> _run(
     RuntimeArtworkPlan plan,
     void Function(RuntimeArtworkProgress)? progress,
-    FutureOr<void> Function(String)? ready,
+    FutureOr<RuntimeArtworkStep?> Function(String)? ready,
   ) async {
-    final deadline = Timer(
-      runDeadline,
-      () => _stop('Artwork installation timed out.'),
-    );
     RuntimeArtworkWriter? writer;
+    RuntimeArtworkFailure? failure;
+    var step = RuntimeArtworkStep.lease;
+    String? mapId;
+    String? message;
+    var status = RuntimeArtworkRun.complete;
+    RuntimeArtworkFailure? deadlineFailure;
+    final deadline = Timer(runDeadline, () {
+      if (_stopMessage == null) {
+        deadlineFailure = RuntimeArtworkFailure(step, mapId: mapId);
+      }
+      _stop('Artwork installation timed out.');
+    });
+
+    void keep(RuntimeArtworkFailure evidence) {
+      // An in-flight move can report a refusal that preceded its retry stop.
+      failure ??= evidence.step == RuntimeArtworkStep.publishing
+          ? evidence
+          : deadlineFailure ?? evidence;
+    }
+
+    Exception cause(Exception error) =>
+        error is RuntimeArtworkOperationException ? error.cause : error;
+    void record(Exception error) {
+      if (failure != null) return;
+      keep(
+        error is RuntimeArtworkOperationException
+            ? error.failure
+            : RuntimeArtworkFailure.fromError(step, error, mapId: mapId),
+      );
+    }
+
     void stage(
       RuntimeArtworkMap map,
       RuntimeArtworkStage value, [
-      String? message,
-    ]) => progress?.call((mapId: map.id, stage: value, message: message));
-    try {
-      writer = await _store.tryLockWriter();
-      if (writer == null) return RuntimeArtworkRun.busy;
+      String? text,
+    ]) => progress?.call((mapId: map.id, stage: value, message: text));
+
+    Future<void> reportReady(RuntimeArtworkMap map) async {
+      step = RuntimeArtworkStep.handoff;
+      final failedStep = await ready?.call(map.id);
+      if (failedStep != null) {
+        keep(RuntimeArtworkFailure(failedStep, mapId: map.id));
+      }
+      stage(map, RuntimeArtworkStage.ready);
+    }
+
+    Future<void> run() async {
+      writer = _writer = await _store.tryLockWriter();
+      final activeWriter = writer;
+      if (activeWriter == null) {
+        status = RuntimeArtworkRun.busy;
+        return;
+      }
       _checkActive();
       final pending = <RuntimeArtworkMap>[];
       for (final map in plan.maps.values) {
+        mapId = map.id;
+        step = RuntimeArtworkStep.verifying;
         final existing = await _store.resolve(map);
+        step = RuntimeArtworkStep.lease;
         await existing.generation?.close();
         _checkActive();
         if (existing.availability == RuntimeArtworkAvailability.current) {
-          await ready?.call(map.id);
-          stage(map, RuntimeArtworkStage.ready);
+          await reportReady(map);
         } else {
           stage(map, RuntimeArtworkStage.queued);
           pending.add(map);
         }
       }
-      if (pending.isEmpty) return RuntimeArtworkRun.complete;
-      await writer.prepare(plan);
-      final downloader = _download = RuntimeArtworkDownloader(_client);
+      if (pending.isEmpty) return;
+      mapId = null;
+      step = RuntimeArtworkStep.storagePreparation;
+      await activeWriter.prepare(plan, onDeferredFailure: keep);
+      final downloader = _download = RuntimeArtworkDownloader(
+        _client,
+        runLimit: _downloadRunLimit,
+      );
       for (final map in pending) {
+        mapId = map.id;
+        step = RuntimeArtworkStep.downloading;
         _checkActive();
         try {
-          writer.checkRetention(map.id);
+          step = RuntimeArtworkStep.lease;
+          activeWriter.checkRetention(map.id);
+          step = RuntimeArtworkStep.downloading;
           await downloader.acquire(
             map.sources.values.map(
               (source) => plan.sourcesByHash[source.sha256]!,
             ),
-            cached: writer.contains,
-            save: writer.save,
+            cached: (source) => _at(
+              RuntimeArtworkStep.cacheRead,
+              map.id,
+              () => activeWriter.contains(source),
+            ),
+            save: (source, bytes) => _at(
+              RuntimeArtworkStep.cacheWrite,
+              map.id,
+              () => activeWriter.save(source, bytes),
+            ),
             onDownloading: () => stage(map, RuntimeArtworkStage.downloading),
+            onFailure: record,
           );
           _checkActive();
+          step = RuntimeArtworkStep.preparing;
           stage(map, RuntimeArtworkStage.preparing);
-          final temporary = await writer.stage();
+          final temporary = await activeWriter.stage();
           try {
             _checkActive();
             final worker = _worker = RuntimeArtworkPreparation(
@@ -133,47 +217,101 @@ class RuntimeArtworkInstaller {
               cache: _store.cacheDirectory,
               stage: temporary,
               vectorFormat: plan.vectorFormat,
+              onFailure: record,
             );
             final verified = await worker.result;
             _worker = null;
             _checkActive();
-            await writer.publish(
+            step = RuntimeArtworkStep.publishing;
+            await activeWriter.publish(
               temporary,
               map,
               verified,
               release: plan.version,
+              onDeferredFailure: keep,
             );
+          } on RuntimeArtworkPreparationStopped {
+            _checkActive();
+            rethrow;
+          } on Exception catch (error) {
+            if (cause(error) is! RuntimeArtworkDownloadStopped) record(error);
+            rethrow;
           } finally {
             _worker = null;
-            if (await temporary.exists()) {
-              await temporary.delete(recursive: true);
+            try {
+              if (await temporary.exists()) {
+                await temporary.delete(recursive: true);
+              }
+            } on FileSystemException catch (error) {
+              throw RuntimeArtworkOperationException(
+                RuntimeArtworkStep.cleanup,
+                error,
+                mapId: map.id,
+              );
             }
           }
-        } on RuntimeArtworkDownloadStopped {
-          rethrow;
-        } on FileSystemException {
-          rethrow;
         } on Exception catch (error) {
+          final original = cause(error);
+          if (original is RuntimeArtworkDownloadStopped ||
+              original is FileSystemException) {
+            rethrow;
+          }
+          record(error);
           _checkActive();
-          stage(map, RuntimeArtworkStage.failed, error.toString());
+          stage(map, RuntimeArtworkStage.failed, original.toString());
           continue;
         }
-        await ready?.call(map.id);
-        stage(map, RuntimeArtworkStage.ready);
+        await reportReady(map);
       }
-      return _cancelled
-          ? RuntimeArtworkRun.stopped
-          : RuntimeArtworkRun.complete;
-    } on RuntimeArtworkDownloadStopped catch (error) {
-      _lastError ??= error.message;
-      return RuntimeArtworkRun.stopped;
-    } on FileSystemException catch (error) {
-      _lastError ??= 'Could not use map storage: ${error.message}.';
-      return RuntimeArtworkRun.stopped;
+      _checkActive();
+    }
+
+    try {
+      await run();
+    } on Exception catch (error) {
+      status = RuntimeArtworkRun.stopped;
+      final original = cause(error);
+      if (original is RuntimeArtworkDownloadStopped) {
+        if (deadlineFailure case final timedOut?) {
+          keep(timedOut);
+        } else if (_stopMessage == null) {
+          record(error);
+        }
+        message = _stopMessage ?? original.message;
+      } else if (original is FileSystemException) {
+        record(error);
+        message =
+            _stopMessage ?? 'Could not use map storage: ${original.message}.';
+      } else {
+        record(error);
+        message = 'Map artwork could not be installed.';
+      }
     } finally {
       deadline.cancel();
       _download = null;
-      await writer?.close();
+      _writer = null;
+      try {
+        await writer?.close();
+      } on Exception catch (error) {
+        status = RuntimeArtworkRun.stopped;
+        step = RuntimeArtworkStep.lease;
+        mapId = null;
+        record(error);
+        message = 'Map artwork could not be installed.';
+      }
     }
+    return RuntimeArtworkInstallResult._(status, message, failure);
+  }
+}
+
+Future<T> _at<T>(
+  RuntimeArtworkStep step,
+  String mapId,
+  Future<T> Function() work,
+) async {
+  try {
+    return await work();
+  } on Exception catch (error) {
+    throw RuntimeArtworkOperationException(step, error, mapId: mapId);
   }
 }

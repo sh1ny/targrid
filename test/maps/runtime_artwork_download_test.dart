@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -81,6 +82,94 @@ void main() {
     await expectLater(_acquire(downloader, [source]), throwsException);
     expect(client.requests, [source.uri]);
   });
+
+  test(
+    'reports a socket failure before cancellation drains other requests',
+    () async {
+      final other = plan.maps['factory']!.sources.values.single;
+      final otherStarted = Completer<void>();
+      final socketFailure = const SocketException(
+        'refused',
+        osError: OSError('refused', 10061),
+      );
+      final client = _Http((request) async {
+        if (request.url == source.uri) {
+          await otherStarted.future;
+          throw socketFailure;
+        }
+        otherStarted.complete();
+        await (request as http.AbortableRequest).abortTrigger;
+        throw http.RequestAbortedException(request.url);
+      });
+      final downloader = RuntimeArtworkDownloader(client);
+      final failures = <Exception>[];
+      await expectLater(
+        downloader.acquire(
+          [source, other],
+          cached: (_) async => false,
+          save: (_, _) async => fail('Unexpected admitted source'),
+          onFailure: (failure) {
+            failures.add(failure);
+            downloader.cancel();
+          },
+        ),
+        throwsA(isA<RuntimeArtworkDownloadStopped>()),
+      );
+      expect(failures, [same(socketFailure)]);
+    },
+  );
+
+  for (final cancel in [false, true]) {
+    test(
+      'reports the byte limit before later cache failure or cancellation ($cancel)',
+      () async {
+        final saving = Completer<void>();
+        final released = Completer<void>();
+        final other = plan.maps['factory']!.sources.values.single;
+        late RuntimeArtworkDownloader downloader;
+        final client = _Http((request) async {
+          if (request.url == source.uri) {
+            return http.StreamedResponse(Stream.value(original), 200);
+          }
+          await saving.future;
+          unawaited(
+            (request as http.AbortableRequest).abortTrigger!.then((_) {
+              if (cancel) downloader.cancel();
+              released.complete();
+            }),
+          );
+          return http.StreamedResponse(Stream.value([0]), 200);
+        });
+        downloader = RuntimeArtworkDownloader(
+          client,
+          runLimit: original.length,
+        );
+        final failures = <Exception>[];
+        await expectLater(
+          downloader.acquire(
+            [source, other],
+            cached: (_) async => false,
+            save: (_, _) async {
+              saving.complete();
+              await released.future;
+              if (!cancel) {
+                throw const FileSystemException('Cache write refused');
+              }
+            },
+            onFailure: failures.add,
+          ),
+          throwsA(
+            isA<RuntimeArtworkDownloadStopped>().having(
+              (failure) => failure.message,
+              'message',
+              'Artwork installation limit reached.',
+            ),
+          ),
+        );
+        expect(failures.first, isA<RuntimeArtworkDownloadStopped>());
+      },
+    );
+  }
 
   test('deduplicates and never has more than four requests active', () async {
     final six = plan.sourcesByHash.values

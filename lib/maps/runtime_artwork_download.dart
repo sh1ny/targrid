@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -6,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'package:http/http.dart' as http;
 
 import '../data/conditional_download.dart';
+import 'runtime_artwork_failure.dart';
 import 'runtime_artwork_plan.dart';
 import 'runtime_artwork_png.dart';
 
@@ -73,11 +75,13 @@ class RuntimeArtworkDownloader {
   /// plan's chosen carrier for each hash and runs one map batch at a time.
   /// [save] receives only an exact original file or a verified canonical PNG.
   /// After failure, admitted requests settle before the batch returns.
+  /// [onFailure] observes genuine source errors before the batch settles.
   Future<void> acquire(
     Iterable<RuntimeArtworkSource> sources, {
     required Future<bool> Function(RuntimeArtworkSource) cached,
     required Future<void> Function(RuntimeArtworkSource, Uint8List) save,
     void Function()? onDownloading,
+    void Function(Exception)? onFailure,
   }) async {
     _checkStopped();
     final pending = {for (final source in sources) source.sha256: source}
@@ -99,7 +103,7 @@ class RuntimeArtworkDownloader {
           }
           final Uint8List bytes;
           try {
-            bytes = await _fetch(source);
+            bytes = await _fetch(source, onFailure);
           } on Exception catch (error) {
             if (_stopped == null) _failures[source.sha256] = error;
             rethrow;
@@ -108,6 +112,13 @@ class RuntimeArtworkDownloader {
           await save(source, bytes);
         } on Exception catch (error, stack) {
           failure ??= (error, stack);
+          final original = error is RuntimeArtworkOperationException
+              ? error.cause
+              : error;
+          if (original is! RuntimeArtworkDownloadStopped &&
+              (_stopped == null || original is FileSystemException)) {
+            onFailure?.call(error);
+          }
         }
       }
     }
@@ -119,13 +130,14 @@ class RuntimeArtworkDownloader {
     }
   }
 
-  void _charge(int length) {
+  void _charge(int length, void Function(Exception)? onFailure) {
     _checkStopped();
     if (length > _bytesRemaining) {
       const failure = RuntimeArtworkDownloadStopped(
         'Artwork installation limit reached.',
       );
       _stop(failure);
+      onFailure?.call(failure);
       throw failure;
     }
     _bytesRemaining -= length;
@@ -135,7 +147,10 @@ class RuntimeArtworkDownloader {
     if (_stopped case final reason?) throw reason;
   }
 
-  Future<Uint8List> _fetch(RuntimeArtworkSource source) async {
+  Future<Uint8List> _fetch(
+    RuntimeArtworkSource source,
+    void Function(Exception)? onFailure,
+  ) async {
     final png = source.png;
     final ConditionalDownloadResult result;
     try {
@@ -148,7 +163,7 @@ class RuntimeArtworkDownloader {
         acceptEncoding: 'identity',
         userAgent: 'Targrid/1',
         abortSignal: _abort.stream,
-        onChunk: _charge,
+        onChunk: (length) => _charge(length, onFailure),
       );
     } on DownloadTooLarge {
       throw RuntimeArtworkDownloadFailure(

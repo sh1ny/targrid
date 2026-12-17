@@ -15,7 +15,8 @@ import 'package:targrid/maps/runtime_artwork_store.dart';
 import 'package:vector_graphics_codec/vector_graphics_codec.dart';
 
 import '../../../tool/maps/pinned_artwork.dart';
-import 'runtime_artwork_fixture.dart' show fixtureSha, testRgbaPng;
+import 'runtime_artwork_fixture.dart'
+    show fixtureSha, installArtworkFixture, testRgbaPng;
 
 Future<void> main(List<String> args) async {
   final destination = Directory(args.single);
@@ -84,22 +85,14 @@ Future<void> main(List<String> args) async {
       }
     }
     final client = _Offline(fakes);
-    final failed = <String>[];
-    final run = await RuntimeArtworkInstaller(store, client).install(
+    final run = await installArtworkFixture(
+      RuntimeArtworkInstaller(store, client),
       plan,
-      onProgress: (progress) {
-        if (progress.stage == RuntimeArtworkStage.failed) {
-          failed.add('${progress.mapId}: ${progress.message}');
-        }
-      },
     );
-    if (run != RuntimeArtworkRun.complete ||
-        failed.isNotEmpty ||
+    if (run.failure != null ||
         client.requests.length != fakes.length ||
         !client.requests.containsAll(fakes.keys)) {
-      throw StateError(
-        'AOT install: $run, requests ${client.requests}, failures $failed',
-      );
+      throw StateError('AOT install: $run, requests ${client.requests}');
     }
     for (final map in plan.maps.values) {
       final choice = await store.resolve(map);

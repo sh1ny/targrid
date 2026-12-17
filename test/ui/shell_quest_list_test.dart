@@ -175,13 +175,13 @@ void main() {
     expect(_panel(find.text('Supply run')), findsOneWidget);
 
     final q = h.services.questTree;
-    await tester.runAsync(
-      () => q.setState(
+    await pumpUntilComplete(tester, () async {
+      await q.setState(
         'q',
         ProgressTaskStatus.finished,
         fence: q.progress.writeFence(),
-      ),
-    );
+      );
+    });
     await pumpUntilComplete(tester, () => h.services.localProgress.settled);
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
@@ -260,7 +260,20 @@ void main() {
           ],
         ),
       );
-      await tester.runAsync(() => h.recordPlayerLevel(16));
+      // An earlier projection read can be queued in the test zone. Let a
+      // frame release it while the later write waits on that same queue.
+      final readEntered = Completer<void>();
+      final readCanContinue = Completer<void>();
+      unawaited(
+        h.services.localProgress.enqueueProgress(() async {
+          readEntered.complete();
+          await readCanContinue.future;
+        }),
+      );
+      unawaited(h.services.localProgress.readCurrent(GameMode.pvp));
+      await pumpUntilComplete(tester, () => readEntered.future);
+      tester.binding.addPostFrameCallback((_) => readCanContinue.complete());
+      await pumpUntilComplete(tester, () => h.recordPlayerLevel(16));
       await _openListWithMaps(tester, h);
       await _tap(tester, 'quest-list-row-label');
       final label = _panel(find.text('Kappa'));
@@ -402,7 +415,7 @@ void main() {
       ),
     );
     final quests = h.services.questTree;
-    await tester.runAsync(() async {
+    await pumpUntilComplete(tester, () async {
       await quests.setState(
         'locked',
         ProgressTaskStatus.failed,
@@ -686,7 +699,7 @@ void main() {
         tasks: [listQuest('new', name: 'New mode')],
       ),
     );
-    await tester.runAsync(() => h.recordPlayerLevel(1));
+    await pumpUntilComplete(tester, () => h.recordPlayerLevel(1));
     await installQuestCatalog(
       tester,
       h,
