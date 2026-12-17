@@ -99,11 +99,17 @@ class RuntimeArtworkCache {
   }
 
   /// Returns only bytes that still match an authorized cache representation.
-  Future<CheckedArtworkSource> read(RuntimeArtworkSource source) async {
+  /// [checkpoint] lets a worker stop between operations without leaking a handle.
+  Future<CheckedArtworkSource> read(
+    RuntimeArtworkSource source, {
+    Future<void> Function()? checkpoint,
+  }) async {
     final bytes = await readBoundedArtworkFile(
       _file(source),
       limit: runtimeArtworkBodyLimit,
+      checkpoint: checkpoint,
     );
+    if (checkpoint != null) await checkpoint();
     final hash = sha256.convert(bytes).toString();
     if (!_approved(source, hash, bytes.length)) {
       throw FormatException(
@@ -136,10 +142,13 @@ Future<String> artworkFileDigest(File file, int maximum) async {
 }
 
 /// Reads an owned regular file without buffering more than [limit] bytes.
+/// If [checkpoint] throws, any open handle is closed before the error escapes.
 Future<Uint8List> readBoundedArtworkFile(
   File file, {
   required int limit,
+  Future<void> Function()? checkpoint,
 }) async {
+  if (checkpoint != null) await checkpoint();
   if (await FileSystemEntity.type(file.path, followLinks: false) !=
       FileSystemEntityType.file) {
     throw FileSystemException(
@@ -147,15 +156,19 @@ Future<Uint8List> readBoundedArtworkFile(
       file.path,
     );
   }
+  if (checkpoint != null) await checkpoint();
   final handle = await file.open();
   try {
+    if (checkpoint != null) await checkpoint();
     final length = await handle.length();
     if (length > limit) {
       throw FormatException(
         'Artwork file exceeds its byte limit: ${file.path}',
       );
     }
+    if (checkpoint != null) await checkpoint();
     final bytes = await handle.read(length);
+    if (checkpoint != null) await checkpoint();
     if (bytes.length != length || await handle.readByte() != -1) {
       throw FileSystemException(
         'Artwork file changed during verification',

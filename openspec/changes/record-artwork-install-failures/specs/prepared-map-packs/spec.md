@@ -41,6 +41,12 @@ The install result and app log SHALL keep only the first real failure, identifyi
 - **WHEN** installation stops because cancellation was requested
 - **THEN** the result is stopped, keeps its existing message and records no failure for the cancellation
 
+#### Scenario: A stop arrives while the preparation worker owns a file
+- **WHEN** cancellation is requested before or during preparation
+- **THEN** the worker SHALL stop at a file operation boundary and SHALL let an in-progress operation finish and close before it exits
+- **AND** the stage SHALL NOT be removed until the worker has exited
+- **AND** an early or repeated request SHALL NOT turn cancellation into a new failure
+
 #### Scenario: Cancellation follows a storage error
 - **WHEN** a storage error occurs and cancellation is requested before the run settles
 - **THEN** the result and diagnostics retain the storage error's step, map when known and OS code

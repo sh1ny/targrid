@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:targrid/maps/runtime_artwork_plan.dart';
@@ -124,6 +125,70 @@ void main() {
     expect(failures, [isA<FileSystemException>()]);
   });
 
+  test(
+    'cancellation drains an open file before permitting stage deletion',
+    () async {
+      final root = await Directory.systemTemp.createTemp('targrid-map-drain-');
+      addTearDown(() async {
+        if (await root.exists()) await root.delete(recursive: true);
+      });
+      final cache = await Directory('${root.path}/sources').create();
+      for (final source in map.sources.values) {
+        await File('${cache.path}/${source.sha256}')
+            .writeAsBytes(originals[source.uri]!);
+      }
+      final stage = await Directory('${root.path}/stage').create();
+      final opened = ReceivePort();
+      final job = RuntimeArtworkPreparation(
+        map: map,
+        metadata: plan.metadata,
+        cache: cache,
+        stage: stage,
+        vectorFormat: plan.vectorFormat,
+        writeStageFile: _holdStageWrite(opened.sendPort),
+      );
+      final held = await opened.first as (SendPort, String, int);
+      final (release, path, length) = held;
+      var settled = false;
+      final result = job.result.whenComplete(() => settled = true);
+      final stopped = expectLater(
+        result,
+        throwsA(isA<RuntimeArtworkPreparationStopped>()),
+      );
+      try {
+        job.cancel();
+        job.cancel();
+        expect(settled, isFalse);
+      } finally {
+        release.send(null);
+      }
+      await stopped;
+      expect(await File(path).length(), length);
+      await stage.delete(recursive: true);
+      expect(await stage.exists(), isFalse);
+    },
+  );
+
+  test('cancellation before the worker starts is idempotent', () async {
+    final failures = <Exception>[];
+    final missing = Directory('not-an-artwork-cache');
+    final job = RuntimeArtworkPreparation(
+      map: map,
+      metadata: plan.metadata,
+      cache: missing,
+      stage: missing,
+      vectorFormat: plan.vectorFormat,
+      onFailure: failures.add,
+    );
+    job.cancel();
+    job.cancel();
+    await expectLater(
+      job.result,
+      throwsA(isA<RuntimeArtworkPreparationStopped>()),
+    );
+    expect(failures, isEmpty);
+  });
+
   test('the disposable worker reproduces exact and canonical artwork from pinned sources', () async {
     final chosen = plan.maps['customs']!;
     final root = await Directory.systemTemp.createTemp('targrid-map-worker-');
@@ -161,3 +226,18 @@ void main() {
     }
   }, timeout: const Timeout(Duration(minutes: 2)));
 }
+
+Future<void> Function(File, Uint8List) _holdStageWrite(SendPort opened) =>
+    (file, bytes) async {
+      final release = ReceivePort();
+      final handle = await file.open(mode: FileMode.write);
+      try {
+        opened.send((release.sendPort, file.path, bytes.length));
+        await release.first;
+        await handle.writeFrom(bytes);
+        await handle.flush();
+      } finally {
+        release.close();
+        await handle.close();
+      }
+    };

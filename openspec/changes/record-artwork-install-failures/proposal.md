@@ -44,3 +44,4 @@ Settings > Diagnostics shows the last map artwork install failure, without perso
 
 - Map artwork download failures now identify the affected map and any operating system error code in the diagnostic output.
 - If Windows temporarily refuses to move a verified map into place, Targrid tries again briefly without downloading it again.
+- Cancelling a map artwork install lets the current file operation finish before Targrid removes its unfinished files.

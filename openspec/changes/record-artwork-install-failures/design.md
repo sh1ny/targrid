@@ -57,6 +57,12 @@ No Targrid handle was shown to remain under staging at rename. Output writes awa
 - **Important:** No; the owner chose the visible behavior in S2 and delegated its mechanics.
 - **Chosen by:** Agent.
 
+### D6: Drain the preparation worker before deleting its stage
+
+Cancellation sends a stop request rather than killing the isolate. The worker yields and checks for a stop before starting file operations and at their boundaries, including cached inputs. If a file is already open, its operation and close settle before the worker exits. The installer waits for the real exit before removing the unpublished stage. An early or repeated stop has the same result as one stop; an actual failure still reaches Diagnostics. There is no deletion retry.
+
+The Windows runner quits on close; Flutter disposal starts service shutdown without awaiting it in the widget. Settings has no install Stop button or in-place profile switch. Service disposal still drains the worker before releasing its dependencies. Do not add a timeout that kills a worker holding a file.
+
 ### D5: Bound and cancel retries at the publication rename
 
 - **Choice:** Keep verification, the private stage, the profile writer and applicable leases in place. Retry just `Directory.rename` on Windows errors 5 and 32, using one writer-wide sequence of 50, 150, 350, 750 and 1,200 ms waits (2,500 ms total). At refusal and again before a reattempt, require an absent destination and a directory at the stage path without following links. If a check fails or a stop has been requested, report the most recent refusal. A requested stop or expired deadline stays in effect for the writer run: check it before starting a wait and, after the path checks, immediately before each reattempt. Stopping during a wait completes it at once. A move already in progress may finish; a successful move creates no failure record. Tests inject the timer, rename and Windows check. Another window's writer admission is non-blocking, and the change adds at most 2,500 ms of scheduled delay per writer run, excluding the filesystem calls themselves.

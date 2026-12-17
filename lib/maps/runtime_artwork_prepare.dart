@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
@@ -27,6 +29,8 @@ Future<VerifiedRuntimeArtwork> prepareRuntimeArtwork({
   required Directory cache,
   required Directory stage,
   required int vectorFormat,
+  Future<void> Function()? checkpoint,
+  Future<void> Function(File, Uint8List)? writeStageFile,
 }) async {
   if (vectorFormat != preparedVectorCodecFormat) {
     throw const FormatException('Unsupported artwork vector format');
@@ -44,7 +48,8 @@ Future<VerifiedRuntimeArtwork> prepareRuntimeArtwork({
       }
       final hash = source.sha256;
       if (witnesses[hash] case final verified?) return verified;
-      final checked = await sources.read(source);
+      final checked = await sources.read(source, checkpoint: checkpoint);
+      if (checkpoint != null) await checkpoint();
       if (checked.sha256 != hash) canonicalSources[hash] = checked.sha256;
       final input = (bytes: checked.bytes, originalSha256: hash);
       if (map.outputs.containsKey(emptyTileWitnessPath(hash))) {
@@ -53,6 +58,7 @@ Future<VerifiedRuntimeArtwork> prepareRuntimeArtwork({
       return input;
     },
     write: (path, bytes) async {
+      if (checkpoint != null) await checkpoint();
       if (!map.outputs.containsKey(path) || outputs.containsKey(path)) {
         throw FormatException('Unplanned artwork output: $path');
       }
@@ -66,8 +72,15 @@ Future<VerifiedRuntimeArtwork> prepareRuntimeArtwork({
       }
       outputs[path] = sha256.convert(bytes).toString();
       final file = File('${stage.path}/$path');
+      if (checkpoint != null) await checkpoint();
       await file.parent.create(recursive: true);
-      await file.writeAsBytes(bytes, flush: true);
+      if (checkpoint != null) await checkpoint();
+      if (writeStageFile == null) {
+        await file.writeAsBytes(bytes, flush: true);
+      } else {
+        await writeStageFile(file, bytes);
+      }
+      if (checkpoint != null) await checkpoint();
     },
   );
   final prepared = await preparer.prepare(
@@ -75,6 +88,7 @@ Future<VerifiedRuntimeArtwork> prepareRuntimeArtwork({
     metadata,
     svgSource: map.svgRecord,
   );
+  if (checkpoint != null) await checkpoint();
   try {
     verifyRuntimeArtworkCandidate(
       map,
@@ -135,6 +149,7 @@ final class RuntimeArtworkPreparationStopped implements Exception {
 
 /// An owned preparation isolate whose result settles only after its exit.
 class RuntimeArtworkPreparation {
+  /// Starts the worker. A sendable [writeStageFile] may control writes in tests.
   RuntimeArtworkPreparation({
     required RuntimeArtworkMap map,
     required List<dynamic> metadata,
@@ -142,6 +157,7 @@ class RuntimeArtworkPreparation {
     required Directory stage,
     required int vectorFormat,
     void Function(Exception)? onFailure,
+    Future<void> Function(File, Uint8List)? writeStageFile,
   }) {
     result = _run(
       map,
@@ -150,18 +166,20 @@ class RuntimeArtworkPreparation {
       stage.path,
       vectorFormat,
       onFailure,
+      writeStageFile,
     );
   }
 
   /// The verified output or the failure observed before worker exit.
   late final Future<VerifiedRuntimeArtwork> result;
-  Isolate? _isolate;
+  SendPort? _control;
   bool _cancelled = false;
 
   /// Stops an unpublished candidate; await [result] before deleting its files.
   void cancel() {
+    if (_cancelled) return;
     _cancelled = true;
-    _isolate?.kill(priority: Isolate.immediate);
+    _control?.send(true);
   }
 
   Future<VerifiedRuntimeArtwork> _run(
@@ -171,21 +189,33 @@ class RuntimeArtworkPreparation {
     String stage,
     int vectorFormat,
     void Function(Exception)? onFailure,
+    Future<void> Function(File, Uint8List)? writeStageFile,
   ) async {
     final events = ReceivePort();
     try {
-      _isolate = await Isolate.spawn(
+      await Isolate.spawn(
         _prepareWorker,
-        (events.sendPort, map, metadata, cache, stage, vectorFormat),
+        (
+          events.sendPort,
+          map,
+          metadata,
+          cache,
+          stage,
+          vectorFormat,
+          writeStageFile,
+        ),
         onExit: events.sendPort,
         onError: events.sendPort,
         debugName: 'Prepare map ${map.id}',
       );
-      if (_cancelled) _isolate!.kill(priority: Isolate.immediate);
       VerifiedRuntimeArtwork? verified;
       (Exception, String)? failure;
       await for (final event in events) {
         if (event == null) break;
+        if (event is SendPort) {
+          _control = event;
+          event.send(_cancelled);
+        }
         if (event is VerifiedRuntimeArtwork) verified = event;
         if (event case (Exception error, String _)) {
           failure = event;
@@ -209,25 +239,63 @@ class RuntimeArtworkPreparation {
           ));
     } finally {
       events.close();
-      _isolate = null;
+      _control = null;
     }
   }
 }
 
 Future<void> _prepareWorker(
-  (SendPort, RuntimeArtworkMap, List<dynamic>, String, String, int) request,
+  (
+    SendPort,
+    RuntimeArtworkMap,
+    List<dynamic>,
+    String,
+    String,
+    int,
+    Future<void> Function(File, Uint8List)?,
+  )
+  request,
 ) async {
-  final (reply, map, metadata, cache, stage, vectorFormat) = request;
+  final (reply, map, metadata, cache, stage, vectorFormat, writeStageFile) =
+      request;
+  final control = ReceivePort();
+  final started = Completer<void>();
+  var stopped = false;
+  control.listen((message) {
+    stopped = message as bool;
+    if (!started.isCompleted) started.complete();
+  });
+  reply.send(control.sendPort);
+
+  void checkStopped() {
+    if (stopped) throw const RuntimeArtworkPreparationStopped();
+  }
+
+  Future<void> checkpoint() async {
+    // Let queued isolate messages run even between synchronous processing steps.
+    await Future<void>(() {});
+    checkStopped();
+  }
+
   try {
+    await started.future;
+    checkStopped();
     final verified = await prepareRuntimeArtwork(
       map: map,
       metadata: metadata,
       cache: Directory(cache),
       stage: Directory(stage),
       vectorFormat: vectorFormat,
+      checkpoint: checkpoint,
+      writeStageFile: writeStageFile,
     );
-    Isolate.exit(reply, verified);
+    await checkpoint();
+    reply.send(verified);
+  } on RuntimeArtworkPreparationStopped {
+    // Intentional stop; only the real exit settles the caller.
   } on Exception catch (error, stack) {
-    Isolate.exit(reply, (error, stack.toString()));
+    reply.send((error, stack.toString()));
+  } finally {
+    control.close();
   }
 }
