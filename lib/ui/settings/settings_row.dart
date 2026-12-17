@@ -8,9 +8,8 @@ import '../ember/theme_access.dart';
 /// One setting on the Settings page: its name, a one-line explanation and the
 /// control on the right.
 ///
-/// An optional [message] sits under the row, for a result such as
-/// "Not saved. Try again.". The row draws no colour or type of its own: the
-/// roles come from the Ember theme.
+/// Optional [below] content and a [message] sit below the main row, inside
+/// the same setting's separator. Colour and type come from the Ember theme.
 class SettingsRow extends StatelessWidget {
   /// Creates a row that shows [trailing] as its control.
   ///
@@ -22,6 +21,7 @@ class SettingsRow extends StatelessWidget {
     required this.explanation,
     required this.trailing,
     this.message,
+    this.below = const [],
   }) : _on = null,
        _onChanged = null,
        _enabled = true;
@@ -39,6 +39,7 @@ class SettingsRow extends StatelessWidget {
     required this._onChanged,
     this._enabled = true,
     this.message,
+    this.below = const [],
   }) : trailing = null,
        _on = value;
 
@@ -53,6 +54,9 @@ class SettingsRow extends StatelessWidget {
 
   /// A line under the row, such as a save result, or `null` for none.
   final String? message;
+
+  /// Extra controls or status lines in reading and focus order.
+  final List<Widget> below;
 
   final bool? _on;
   final ValueChanged<bool>? _onChanged;
@@ -101,15 +105,20 @@ class SettingsRow extends StatelessWidget {
               ],
             ),
     );
+    final note = message;
+    final hasBelow = below.isNotEmpty || note != null;
     final body = Padding(
-      padding: const EdgeInsets.symmetric(vertical: EmberSpace.md),
+      padding: EdgeInsets.only(
+        top: EmberSpace.md,
+        bottom: hasBelow ? 0 : EmberSpace.md,
+      ),
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: EmberSize.row * scale),
         child: Center(child: line),
       ),
     );
-    final note = message;
     final column = Column(
+      spacing: EmberSpace.sm,
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -128,21 +137,21 @@ class SettingsRow extends StatelessWidget {
           )
         else
           body,
+        ...below,
         if (note != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: EmberSpace.sm),
-            child: Text(
-              note,
-              style: BlackgridType.label.copyWith(color: ember.errInk),
-            ),
-          ),
+          Text(note, style: BlackgridType.label.copyWith(color: ember.errInk)),
       ],
     );
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: ember.hairline)),
       ),
-      child: column,
+      child: hasBelow
+          ? Padding(
+              padding: const EdgeInsets.only(bottom: EmberSpace.md),
+              child: column,
+            )
+          : column,
     );
   }
 }
