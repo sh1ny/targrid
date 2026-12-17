@@ -7,12 +7,14 @@ import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/inspection_context.dart';
 import 'package:targrid/domain/map_coordinates.dart' show ViewportPoint;
 import 'package:targrid/ui/map_inspector.dart';
+import 'package:targrid/ui/quests/quest_canvas.dart';
 import 'package:targrid/ui/quests/quest_inspector.dart';
 import 'package:targrid/ui/quests/quests_screen.dart';
 import 'package:targrid/ui/scanner_inspector.dart';
 import 'package:targrid/ui/settings/settings_page.dart';
 import 'package:targrid/ui/settings/settings_section.dart';
 import 'package:targrid_progress/targrid_progress.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/rendering.dart' show OffsetLayer;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -565,6 +567,34 @@ void main() {
     expect(h.services.history.rows, orderedEquals(oldHistory));
   });
 
+  testWidgets(
+    'Quest search jumps show an outline only for keyboard activation',
+    (tester) async {
+      await _mount(tester, size: _compact);
+      await _nav(tester, 'quests');
+      await _ctrlF(tester);
+      final result = find.descendant(
+        of: _key('quest-search-results'),
+        matching: find.text('Debut'),
+      );
+      await tester.enterText(_search, 'Debut');
+      await tester.pumpAndSettle();
+      await tester.tap(result, kind: PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      final graph = tester.widget<Focus>(_key('quest-graph-focus')).focusNode!;
+      expect(graph.hasPrimaryFocus, isTrue);
+      expect(tester.widget<QuestCanvasNode>(node('q')).focused, isFalse);
+
+      await _ctrlF(tester);
+      await tester.enterText(_search, 'Debut');
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(graph.hasPrimaryFocus, isTrue);
+      expect(tester.widget<QuestCanvasNode>(node('q')).focused, isTrue);
+    },
+  );
+
   testWidgets('Ctrl F belongs only to unobscured Quests', (tester) async {
     await _mount(tester, size: _compact);
     final hidden = find.byKey(
@@ -583,6 +613,21 @@ void main() {
       tester.widget<TextField>(_search).focusNode!.hasPrimaryFocus,
       isTrue,
     );
+    await tester.tap(_key('inspector-toggle'));
+    await tester.pumpAndSettle();
+    expect(_key('inspector-scrim'), findsOneWidget);
+    await _ctrlF(tester);
+    expect(tester.widget<TextField>(hidden).focusNode!.hasFocus, isFalse);
+    await tester.tap(_key('top-search-opener'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_key('palette-query'), 'Find in Quests');
+    await tester.pumpAndSettle();
+    expect(_key('palette-row-commands-questSearch'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(_key('inspector-scrim'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
     await tester.tap(_key('nav-settings'));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsPage), findsOneWidget);
@@ -627,7 +672,33 @@ void main() {
     );
     expect(h.services.questTree.focusedId, 'q');
     expect(h.services.questTree.selectedId, 'q');
+    expect(tester.widget<QuestCanvasNode>(node('q')).focused, isTrue);
   });
+
+  testWidgets(
+    'pointer-opened Inspector restores focus without a node outline',
+    (tester) async {
+      final h = await _mount(tester, size: _compact);
+      await _nav(tester, 'quests');
+      await _showTree(tester);
+      await rightClick(tester, node('q'));
+      await tester.tap(find.widgetWithText(MenuItemButton, 'Show details'));
+      await tester.pumpAndSettle();
+      expect(_key('inspector-scrim'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(_key('inspector-scrim'), findsNothing);
+      expect(h.services.questTree.focusedId, 'q');
+      expect(
+        tester
+            .widget<Focus>(_key('quest-graph-focus'))
+            .focusNode!
+            .hasPrimaryFocus,
+        isTrue,
+      );
+      expect(tester.widget<QuestCanvasNode>(node('q')).focused, isFalse);
+    },
+  );
 
   testWidgets(
     'closing quest details after switching to an empty trader focuses the toggle',

@@ -89,7 +89,7 @@ The Scanner answer and Map card SHALL reflect one current inspection. Manual sel
 - **THEN** no item is current, Map shows no item card, and Scanner offers Back to latest scan
 
 ### Requirement: Top bar keeps navigation and timers reachable
-The top bar SHALL span the frame and show the hex logo over the rail, the wordmark when it fits, the area's view tabs or name, Search, the enabled raid timers chip, mode chip and labelled Inspector toggle in that order. Search SHALL be a palette opener styled as the X11 field, at most 480 logical pixels, with its compact button at narrow widths. Game mode SHALL open the existing mode menu. Enabled timers SHALL retain their settings and calculations. The bar SHALL compact and wrap in the order specified by X11 and X16.
+The top bar SHALL span the frame and show the hex logo over the rail, the wordmark when it fits, the area's view tabs or name, Search, the enabled raid timers chip, mode chip and labelled Inspector toggle in that order, except the toggle is absent on Quests Progress. Search SHALL be a palette opener styled as the X11 field, at most 480 logical pixels, with its compact button at narrow widths. Game mode SHALL open the existing mode menu. Enabled timers SHALL retain their settings and calculations. The bar SHALL compact and wrap in the order specified by X11 and X16.
 
 #### Scenario: Wide navigation
 - **WHEN** the wide shell is shown with all timers enabled
@@ -506,3 +506,23 @@ The frame SHALL use X16 rail item padding and gap without additional vertical wr
 #### Scenario: Focused rail item remains outlined
 - **WHEN** keyboard focus moves through the rail items, including when the upper group scrolls
 - **THEN** all four sides of the focus outline stay visible and item gaps stay 2 px
+
+### Requirement: Quests Progress does not show an inspector
+The shell SHALL hide the inspector and its toggle on Quests Progress. Progress SHALL occupy the available work column without an inspector scrim. Returning to List or Tree SHALL restore the prior inspector open state and current-mode selection, subject to the existing selection eligibility rules.
+
+#### Scenario: An open docked inspector returns
+- **WHEN** a player with a selected quest and open docked inspector switches from List or Tree to Progress and back
+- **THEN** Progress uses the entire work column and the inspector returns with the same eligible quest
+
+#### Scenario: Progress does not activate a hidden overlay
+- **WHEN** a player switches from a narrow quest view to Progress and presses the inspector shortcut
+- **THEN** no overlay appears and focus remains in the accessible workspace
+- **AND** returning to List or Tree restores the inspector's previous open or closed state
+
+#### Scenario: Progress does not change hidden Inspector state
+- **WHEN** the player presses Escape or opens the command palette on Progress
+- **THEN** Escape does not close the hidden inspector, and the palette does not offer a command to toggle it
+
+#### Scenario: The restored overlay receives focus
+- **WHEN** a player returns from Progress to List or Tree with an open inspector at overlay width without a command that needs the covered area
+- **THEN** focus enters the restored overlay and the covered area stays out of the keyboard order

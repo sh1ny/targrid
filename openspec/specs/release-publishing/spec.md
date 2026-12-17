@@ -64,7 +64,7 @@ Before building, the run SHALL refuse the tag unless all of these hold: the tag 
 - **THEN** release admission fails before any tool from the tag's `mise.toml` is installed, naming the tag and saying it predates Targrid; no release or draft is created, and prior publications are unchanged
 
 ### Requirement: The published bundle passed every offline gate
-The run SHALL check out the tagged commit with full history and run, in order and stopping at the first failure, the same gates CI runs: static analysis, the fast tests, the map pack check, the Release build with its bundle check, qualification against that build, packaging of that build, and the packaged installer probe. Nothing SHALL be published unless every gate passed.
+The run SHALL check out the tagged commit with full history and run, in order and stopping at the first failure, the same gates CI runs: static analysis, the fast tests, the UI icon freshness check when the tagged tree supports it, the map pack check, the Release build with its bundle check, qualification against that build, packaging of that build, and the packaged installer probe. Nothing SHALL be published unless every gate passed.
 
 #### Scenario: All gates pass
 - **WHEN** every gate passes for a Targrid tag
@@ -81,6 +81,14 @@ The run SHALL check out the tagged commit with full history and run, in order an
 #### Scenario: Installer verification fails
 - **WHEN** the installer probe fails on a packaged Targrid build
 - **THEN** the run fails before upload and no release or draft is created
+
+#### Scenario: An otherwise eligible tag predates the UI icon check
+- **WHEN** a manually selected tag has neither the UI icon check task nor its source and tool directory
+- **THEN** the workflow reports that the tag predates the UI icon check and still requires the other existing release gates
+
+#### Scenario: Tag has partial UI icon tooling
+- **WHEN** a tag has the UI icon check task or its source and tool directory but lacks the other
+- **THEN** the UI icon gate fails rather than treating it as a historical tag
 
 ### Requirement: A release holds exactly the packaged assets
 The published release SHALL have exactly three assets: `Targrid-<version>-windows-x64.zip`, `Targrid-<version>-windows-x64-setup.exe` and `SHA256SUMS.txt`, the files packaging wrote for the tagged commit. Before the release is created, the publishing step SHALL verify `SHA256SUMS.txt` against the digest the build job reported and every file against `SHA256SUMS.txt`, and SHALL refuse a missing, extra or mismatching file.

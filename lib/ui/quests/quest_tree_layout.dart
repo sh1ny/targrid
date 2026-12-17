@@ -5,7 +5,7 @@ import 'dart:ui';
 import '../../application/quest_view_input.dart';
 
 const _pad = 16.0;
-const _gutter = 64.0;
+const _gutter = 26.0;
 const _sectionHeight = 28.0;
 const _chainGap = 28.0;
 const _rowGap = 12.0;

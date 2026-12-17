@@ -108,9 +108,10 @@ void main() {
           raw.lineTo(end.dx, end.dy);
       }
     }
-    // Only the middle slot changes width; gutter paths keep their shape.
+    // Leave only one spare dash: the first short link always needs at least
+    // two, even with the tighter gutter. Only the middle slot grows.
     final width =
-        baseWidth + (16380 * 9 - 2) - raw.computeMetrics().single.length;
+        baseWidth + (16383 * 9 - 2) - raw.computeMetrics().single.length;
     final chain = layoutTraderQuests(view, node: Size(width, 44));
     final ab = chain.edges.singleWhere((route) => route.edge.to == 'b');
     final ac = shortcut(chain);

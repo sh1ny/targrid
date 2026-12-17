@@ -7,6 +7,7 @@ import '../../application/quest_state_projection.dart';
 import '../../application/quest_tree_controller.dart';
 import '../../application/quest_view_input.dart';
 import '../ember/blackgrid_tokens.dart';
+import '../ember/ember_icon.dart';
 import '../ember/ember_tokens.dart';
 import '../ember/theme_access.dart';
 import '../trader_badge.dart';
@@ -67,6 +68,30 @@ class _PaintedEdge {
   final QuestRoutedEdge route;
   late final Path stroke;
   late final Path arrow;
+}
+
+/// Paints the dotted viewport background independently of graph size and zoom.
+class QuestGraphBackground extends CustomPainter {
+  /// Creates a background in the current Ember room.
+  const QuestGraphBackground(this.colors);
+
+  /// The current canvas and hairline roles.
+  final EmberColors colors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = colors.canvas);
+    final dot = Paint()..color = colors.hairlineStrong;
+    for (var y = 11.0; y < size.height; y += 22) {
+      for (var x = 11.0; x < size.width; x += 22) {
+        canvas.drawCircle(Offset(x, y), .65, dot);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(QuestGraphBackground oldDelegate) =>
+      oldDelegate.colors != colors;
 }
 
 /// Draws only dependency lines and arrowheads, behind the actual node widgets.
@@ -219,14 +244,14 @@ class _QuestCanvasNodeState extends State<QuestCanvasNode> {
     final finished = display == QuestDisplayState.done;
     final failed = display == QuestDisplayState.failed;
     final locked = display == QuestDisplayState.locked;
-    final color = failed
+    final border = failed
         ? colors.errInk
         : widget.onPath
         ? colors.accentLine
         : finished
         ? colors.hairline
         : colors.hairlineStrong;
-    final fill = widget.selected
+    final surface = widget.selected
         ? colors.accentSoft
         : _hover
         ? colors.hover
@@ -235,6 +260,13 @@ class _QuestCanvasNodeState extends State<QuestCanvasNode> {
         : finished
         ? colors.panel
         : colors.raised;
+    final dimmed = widget.dimmed;
+    final fill = dimmed
+        ? Color.alphaBlend(surface.withValues(alpha: .55), colors.canvas)
+        : surface;
+    final color = dimmed && !failed
+        ? border.withValues(alpha: border.a * .55)
+        : border;
     final feedback = widget.saving
         ? 'Saving…'
         : widget.notSaved
@@ -242,172 +274,166 @@ class _QuestCanvasNodeState extends State<QuestCanvasNode> {
         : null;
     final trader = widget.trader;
     final tag = widget.reward;
-    final meta = EmberType.label.copyWith(color: colors.inkSecondary);
+    final meta = EmberType.label.copyWith(
+      color: dimmed ? colors.inkTertiary : colors.inkSecondary,
+    );
     final trailing = [?trader, ?widget.detail].join(' · ');
     final label = [widget.name, ?trader, display.word, ?feedback].join(', ');
-    return Opacity(
-      opacity: widget.dimmed ? .32 : 1,
-      child: Semantics(
-        key: widget.key is ValueKey<String>
-            ? ValueKey('${(widget.key! as ValueKey<String>).value}-semantics')
-            : null,
-        container: true,
-        explicitChildNodes: true,
-        label: label,
-        hint: widget.fullLockReason ?? widget.detail,
-        selected: widget.selected,
-        button: true,
-        onTap: widget.onSelect,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => setState(() => _hover = true),
-          onExit: (_) => setState(() => _hover = false),
-          child: GestureDetector(
-            excludeFromSemantics: true,
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onSelect,
-            onDoubleTap: widget.onDetails,
-            onSecondaryTapDown: widget.onMenu,
-            child: CustomPaint(
-              foregroundPainter: widget.focused
-                  ? _FocusOutline(colors.focus)
-                  : null,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(EmberRadius.m),
-                child: ColoredBox(
-                  color: fill,
-                  child: CustomPaint(
-                    painter: QuestBorder(
-                      color: color,
-                      radius: EmberRadius.m,
-                      dashed: locked,
-                      dashedGeometry: widget.lockedBorder,
-                    ),
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (widget.selected)
-                          Positioned(
-                            top: 0,
-                            bottom: 0,
-                            left: 0,
-                            width: 3,
-                            child: ColoredBox(color: colors.accent),
-                          ),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          child: Row(
-                            children: [
-                              if (widget.owner case final owner?)
-                                ExcludeSemantics(
-                                  child: TraderBadge(
-                                    name: owner.name,
-                                    trader: owner,
-                                    cache: widget.pictures,
-                                    state: widget.state,
-                                  ),
-                                )
-                              else
-                                const SizedBox(
-                                  width: 28,
-                                  child: Icon(
-                                    Icons.assignment_outlined,
-                                    size: 16,
-                                  ),
+    return Semantics(
+      key: widget.key is ValueKey<String>
+          ? ValueKey('${(widget.key! as ValueKey<String>).value}-semantics')
+          : null,
+      container: true,
+      explicitChildNodes: true,
+      label: label,
+      hint: widget.fullLockReason ?? widget.detail,
+      selected: widget.selected,
+      button: true,
+      onTap: widget.onSelect,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          excludeFromSemantics: true,
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onSelect,
+          onDoubleTap: widget.onDetails,
+          onSecondaryTapDown: widget.onMenu,
+          child: CustomPaint(
+            foregroundPainter: widget.focused
+                ? _FocusOutline(colors.focus)
+                : null,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(EmberRadius.m),
+              child: ColoredBox(
+                color: fill,
+                child: CustomPaint(
+                  painter: QuestBorder(
+                    color: color,
+                    radius: EmberRadius.m,
+                    dashed: locked,
+                    dashedGeometry: widget.lockedBorder,
+                  ),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (widget.selected)
+                        Positioned(
+                          top: 0,
+                          bottom: 0,
+                          left: 0,
+                          width: 3,
+                          child: ColoredBox(color: colors.accent),
+                        ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Row(
+                          children: [
+                            if (widget.owner case final owner?)
+                              ExcludeSemantics(
+                                child: TraderBadge(
+                                  name: owner.name,
+                                  trader: owner,
+                                  cache: widget.pictures,
+                                  state: widget.state,
                                 ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Tooltip(
-                                  message: [
-                                    widget.name,
-                                    ?feedback,
-                                    display.word,
-                                    ?trader,
-                                    ?(widget.fullLockReason ?? widget.detail),
-                                  ].join(' · '),
-                                  excludeFromSemantics: true,
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
+                              )
+                            else
+                              const SizedBox(
+                                width: 28,
+                                child: EmberIcon(EmberGlyph.quests, size: 16),
+                              ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Tooltip(
+                                message: [
+                                  widget.name,
+                                  ?feedback,
+                                  display.word,
+                                  ?trader,
+                                  ?(widget.fullLockReason ?? widget.detail),
+                                ].join(' · '),
+                                excludeFromSemantics: true,
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: ExcludeSemantics(
+                                            child: Text(
+                                              widget.name,
+                                              key: const ValueKey(
+                                                'quest-node-label',
+                                              ),
+                                              style: questNodeLabelStyle
+                                                  .copyWith(
+                                                    color: finished || dimmed
+                                                        ? colors.inkTertiary
+                                                        : colors.ink,
+                                                  ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ),
+                                        if (failed)
+                                          ExcludeSemantics(
+                                            child: EmberIcon(
+                                              EmberGlyph.close,
+                                              size: 14,
+                                              color: colors.errInk,
+                                            ),
+                                          ),
+                                        if (tag != null)
+                                          ConstrainedBox(
+                                            constraints: const BoxConstraints(
+                                              maxWidth: 76,
+                                            ),
+                                            child: Semantics(
+                                              container: true,
+                                              excludeSemantics: true,
+                                              label: widget.rewardLabel,
+                                              child: _Badge(tag),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                    ExcludeSemantics(
+                                      child: Row(
                                         children: [
-                                          Expanded(
-                                            child: ExcludeSemantics(
+                                          if (feedback != null)
+                                            Text(
+                                              '$feedback · ',
+                                              style: meta.copyWith(
+                                                color: widget.notSaved
+                                                    ? colors.errInk
+                                                    : null,
+                                              ),
+                                            ),
+                                          Text(display.word, style: meta),
+                                          if (trailing.isNotEmpty)
+                                            Expanded(
                                               child: Text(
-                                                widget.name,
-                                                key: const ValueKey(
-                                                  'quest-node-label',
-                                                ),
-                                                style: questNodeLabelStyle
-                                                    .copyWith(
-                                                      color: finished
-                                                          ? colors.inkTertiary
-                                                          : colors.ink,
-                                                    ),
+                                                ' · $trailing',
+                                                style: meta,
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                               ),
                                             ),
-                                          ),
-                                          if (failed)
-                                            ExcludeSemantics(
-                                              child: Icon(
-                                                Icons.close,
-                                                size: 14,
-                                                color: colors.errInk,
-                                              ),
-                                            ),
-                                          if (tag != null)
-                                            ConstrainedBox(
-                                              constraints: const BoxConstraints(
-                                                maxWidth: 76,
-                                              ),
-                                              child: Semantics(
-                                                container: true,
-                                                excludeSemantics: true,
-                                                label: widget.rewardLabel,
-                                                child: _Badge(tag),
-                                              ),
-                                            ),
                                         ],
                                       ),
-                                      ExcludeSemantics(
-                                        child: Row(
-                                          children: [
-                                            if (feedback != null)
-                                              Text(
-                                                '$feedback · ',
-                                                style: meta.copyWith(
-                                                  color: widget.notSaved
-                                                      ? colors.errInk
-                                                      : null,
-                                                ),
-                                              ),
-                                            Text(display.word, style: meta),
-                                            if (trailing.isNotEmpty)
-                                              Expanded(
-                                                child: Text(
-                                                  ' · $trailing',
-                                                  style: meta,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -438,7 +464,7 @@ class _Badge extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(questRewardIcon, color: c.inkSecondary, size: 11),
+            EmberIcon(EmberGlyph.box, color: c.inkSecondary, size: 11),
             const SizedBox(width: 3),
             Flexible(
               child: Text(

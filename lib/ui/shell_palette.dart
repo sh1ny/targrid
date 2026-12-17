@@ -12,8 +12,7 @@ extension _PaletteFrame on _BlackgridShellState {
       _frameRouteCurrent &&
       !_frameMenuOpen;
 
-  bool get _uncoveredArea =>
-      _settings == null && !(_inspectorOpen && _isOverlay);
+  bool get _uncoveredArea => _settings == null && !_inspectorCoversWorkspace;
 
   List<PaletteCommand> _paletteCommands() {
     final map = _mapWorkspace.currentState;
@@ -28,11 +27,9 @@ extension _PaletteFrame on _BlackgridShellState {
             keycap: item.keycap,
             area: item.showUtility == null ? null : _currentRail.label,
           ),
-      if (_settings == null)
+      if (_canToggleInspector)
         (id: 'inspector', label: 'Inspector', keycap: 'I', area: null),
-      if (_uncoveredArea &&
-          _area == _Workspace.quests &&
-          widget.services.questTree.areaState is QuestReady)
+      if (_canFindQuest)
         (
           id: 'questSearch',
           label: 'Find in Quests',
@@ -195,7 +192,7 @@ extension _PaletteFrame on _BlackgridShellState {
       _toggleInspector();
       if (!_isOverlay) _restoreFocus(opener);
     } else if (id == 'questSearch') {
-      _questScreen.currentState?.focusSearch();
+      _findQuest();
     } else if (id.startsWith('map-')) {
       final command = MapCanvasCommand.values.byName(id.substring(4));
       _mapWorkspace.currentState?.runCommand(command);

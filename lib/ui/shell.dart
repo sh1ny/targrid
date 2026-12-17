@@ -91,7 +91,36 @@ class _BlackgridShellState extends State<BlackgridShell>
   void _selectQuestView(QuestView view) {
     if (_questView.value == view) return;
     ++_navigationRevision;
-    _questView.value = view;
+    if (_area != _Workspace.quests ||
+        (!_onQuestProgress && view != QuestView.progress)) {
+      _questView.value = view;
+      return;
+    }
+    final losingInspectorFocus =
+        view == QuestView.progress && _inspectorScope.hasFocus;
+    setState(() {
+      _questView.value = view;
+      _inspectorVisible = _inspectorOpen;
+    });
+    if (losingInspectorFocus) {
+      _restoreFocus(null);
+    } else if (_settings == null && _inspectorCoversWorkspace) {
+      _focusOverlay();
+    }
+  }
+
+  void _findQuest() {
+    final screen = _questScreen.currentState;
+    if (screen == null || !_canFindQuest) return;
+    if (_onQuestProgress && _isOverlay && _inspectorOpen) {
+      // The requested Tree search needs the area that the restored sheet
+      // would cover. Don't restore focus to the previous sheet opener.
+      _inspectorOpen = false;
+      _inspectorVisible = false;
+      _inspectorOpener = null;
+      _questInspectorOpener = null;
+    }
+    screen.focusSearch();
   }
 
   void _openQuestInList(String id, WriteScope scope, QuestView shownView) {
@@ -101,7 +130,7 @@ class _BlackgridShellState extends State<BlackgridShell>
         _questView.value != shownView ||
         shownView == QuestView.list ||
         quests.selectedId != id ||
-        !_inspectorOpen) {
+        !_inspectorShown) {
       return;
     }
     final revision = _navigationRevision + 1;
@@ -117,7 +146,7 @@ class _BlackgridShellState extends State<BlackgridShell>
           !_x22Open &&
           _windowFocused &&
           _frameRouteCurrent &&
-          !(_inspectorOpen && _isOverlay),
+          !_inspectorCoversWorkspace,
     )) {
       return;
     }
@@ -241,6 +270,17 @@ class _BlackgridShellState extends State<BlackgridShell>
   }
 
   bool get _isOverlay => MediaQuery.sizeOf(context).width <= 1080;
+  bool get _onQuestProgress =>
+      _area == _Workspace.quests && _questView.value == QuestView.progress;
+  bool get _inspectorSupported => !_onQuestProgress;
+  bool get _inspectorShown => _inspectorSupported && _inspectorOpen;
+  bool get _inspectorCoversWorkspace => _inspectorShown && _isOverlay;
+  bool get _canToggleInspector => _settings == null && _inspectorSupported;
+  bool get _canFindQuest =>
+      _area == _Workspace.quests &&
+      _settings == null &&
+      !_inspectorCoversWorkspace &&
+      widget.services.questTree.areaState is QuestReady;
 
   @override
   void didChangeViewFocus(ViewFocusEvent event) {
@@ -290,9 +330,8 @@ class _BlackgridShellState extends State<BlackgridShell>
   void _focusOverlay({bool keepInspectorFocus = false}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
-          _inspectorOpen &&
+          _inspectorCoversWorkspace &&
           !_x22Open &&
-          _isOverlay &&
           _settings == null &&
           (!keepInspectorFocus || !_inspectorScope.hasFocus)) {
         _focusInspectorDefault();
@@ -366,6 +405,7 @@ class _BlackgridShellState extends State<BlackgridShell>
   }
 
   void _toggleInspector() {
+    if (!_canToggleInspector) return;
     if (!_inspectorOpen) _inspectorOpener = _inspectorFocus;
     _setInspectorOpen(!_inspectorOpen);
   }
@@ -440,7 +480,7 @@ class _BlackgridShellState extends State<BlackgridShell>
           return;
         }
       }
-      final covered = _inspectorOpen && _isOverlay;
+      final covered = _inspectorCoversWorkspace;
       if (destination != null &&
           destination.context != null &&
           destination.canRequestFocus &&
@@ -487,7 +527,7 @@ class _BlackgridShellState extends State<BlackgridShell>
   }
 
   void _restoreAreaFocus(_Workspace area, {FocusNode? opener}) {
-    final covered = _inspectorOpen && _isOverlay;
+    final covered = _inspectorCoversWorkspace;
     final treeFocus =
         area == _Workspace.quests &&
             _questView.value == QuestView.tree &&
@@ -529,7 +569,7 @@ class _BlackgridShellState extends State<BlackgridShell>
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape &&
         (_settings != null ||
-            (_inspectorOpen && (_isOverlay || _inspectorScope.hasFocus)))) {
+            (_inspectorShown && (_isOverlay || _inspectorScope.hasFocus)))) {
       if (event is KeyDownEvent) {
         if (_settings != null) {
           _closeSettings();
@@ -558,11 +598,8 @@ class _BlackgridShellState extends State<BlackgridShell>
       if (key == LogicalKeyboardKey.keyK) {
         if (!_canOpenFloat) return KeyEventResult.ignored;
         unawaited(_openPalette());
-      } else if (key == LogicalKeyboardKey.keyF &&
-          _area == _Workspace.quests &&
-          _settings == null &&
-          (!_isOverlay || !_inspectorOpen)) {
-        _questScreen.currentState?.focusSearch();
+      } else if (key == LogicalKeyboardKey.keyF && _canFindQuest) {
+        _findQuest();
       } else {
         return KeyEventResult.ignored;
       }
@@ -573,7 +610,7 @@ class _BlackgridShellState extends State<BlackgridShell>
       _railAction(item);
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.keyI && _settings == null) {
+    if (key == LogicalKeyboardKey.keyI && _canToggleInspector) {
       _toggleInspector();
       return KeyEventResult.handled;
     }
@@ -648,8 +685,9 @@ class _BlackgridShellState extends State<BlackgridShell>
                 onOpenTimers: () =>
                     _openSettings(section: SettingsSection.raidTimers),
                 inspectorFocus: _inspectorFocus,
-                inspectorOpen: _inspectorOpen,
-                onInspector: _settings == null ? _toggleInspector : null,
+                showInspector: _settings != null || _inspectorSupported,
+                inspectorOpen: _inspectorShown,
+                onInspector: _canToggleInspector ? _toggleInspector : null,
               ),
             ),
             Expanded(
@@ -728,18 +766,19 @@ class _BlackgridShellState extends State<BlackgridShell>
           : TraversalEdgeBehavior.parentScope;
       if (overlay != _wasOverlay) {
         _wasOverlay = overlay;
-        if (overlay && _inspectorOpen) _focusOverlay(keepInspectorFocus: true);
+        if (_inspectorCoversWorkspace) _focusOverlay(keepInspectorFocus: true);
       }
       final panelWidth = overlay
           ? (constraints.maxWidth * .86).clamp(0.0, EmberSize.inspector)
           : EmberSize.inspector;
-      final covered = _inspectorOpen && overlay;
+      final shown = _inspectorShown;
+      final covered = shown && overlay;
       return Stack(
         children: [
           Positioned.fill(
             child: Padding(
               padding: EdgeInsets.only(
-                right: _inspectorOpen && !overlay ? panelWidth : 0,
+                right: shown && !overlay ? panelWidth : 0,
               ),
               child: IndexedStack(
                 index: _Workspace.values.indexOf(_area),
@@ -767,49 +806,50 @@ class _BlackgridShellState extends State<BlackgridShell>
                 child: ColoredBox(color: context.ember.scrim),
               ),
             ),
-          AnimatedPositioned(
-            top: 0,
-            bottom: 0,
-            right: _inspectorOpen ? 0 : -panelWidth,
-            width: panelWidth,
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : EmberMotion.panel,
-            curve: EmberMotion.panelEase,
-            onEnd: () {
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted && !_inspectorOpen && _inspectorVisible) {
-                  setState(() => _inspectorVisible = false);
-                }
-              });
-            },
-            child: Offstage(
-              offstage: !_inspectorVisible,
-              child: FocusScope(
-                node: _inspectorScope,
-                canRequestFocus: _inspectorOpen,
-                descendantsAreFocusable: _inspectorOpen,
-                descendantsAreTraversable: _inspectorOpen,
-                child: DecoratedBox(
-                  key: const Key('shell-inspector'),
-                  decoration: BoxDecoration(
-                    color: context.ember.panel,
-                    border: Border(
-                      left: BorderSide(color: context.ember.hairline),
+          if (_inspectorSupported)
+            AnimatedPositioned(
+              top: 0,
+              bottom: 0,
+              right: shown ? 0 : -panelWidth,
+              width: panelWidth,
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : EmberMotion.panel,
+              curve: EmberMotion.panelEase,
+              onEnd: () {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted && !_inspectorOpen && _inspectorVisible) {
+                    setState(() => _inspectorVisible = false);
+                  }
+                });
+              },
+              child: Offstage(
+                offstage: !_inspectorVisible,
+                child: FocusScope(
+                  node: _inspectorScope,
+                  canRequestFocus: shown,
+                  descendantsAreFocusable: shown,
+                  descendantsAreTraversable: shown,
+                  child: DecoratedBox(
+                    key: const Key('shell-inspector'),
+                    decoration: BoxDecoration(
+                      color: context.ember.panel,
+                      border: Border(
+                        left: BorderSide(color: context.ember.hairline),
+                      ),
+                      boxShadow: !overlay
+                          ? null
+                          : Theme.of(context).brightness == Brightness.dark
+                          ? EmberShadows.floatDark
+                          : EmberShadows.floatLight,
                     ),
-                    boxShadow: !overlay
-                        ? null
-                        : Theme.of(context).brightness == Brightness.dark
-                        ? EmberShadows.floatDark
-                        : EmberShadows.floatLight,
+                    child: _inspectorVisible
+                        ? _area.inspector(this, context, covered)
+                        : const SizedBox.shrink(),
                   ),
-                  child: _inspectorVisible
-                      ? _area.inspector(this, context, covered)
-                      : const SizedBox.shrink(),
                 ),
               ),
             ),
-          ),
         ],
       );
     },

@@ -33,6 +33,7 @@ Future<void> _open(
   double scale = 1,
   bool dockInspector = false,
   String traderName = _longName,
+  List<int> levels = const [1, 2, 3, 4],
   int? nextPlayerLevel = 15,
   double? nextStanding = 0.2,
   FakeItemIconCache? cache,
@@ -53,7 +54,7 @@ Future<void> _open(
         CatalogTraderLevels(
           id: 'long',
           name: traderName,
-          levels: [1, 2, 3, 4],
+          levels: levels,
           levelRequirements: {
             2: (
               playerLevel: nextPlayerLevel,
@@ -84,11 +85,10 @@ Future<void> _open(
       ? tab
       : find.byKey(const ValueKey('quest-view-menu'));
   expect(tester.getRect(control).right, lessThan(size.width));
+  if (dockInspector) expect(_inspector.hitTestable(), findsOneWidget);
   await chooseQuestView(tester, QuestView.progress);
-  if (dockInspector && _inspector.evaluate().isEmpty) {
-    await tester.tap(_toggle);
-    await tester.pumpAndSettle();
-  }
+  expect(_inspector, findsNothing);
+  expect(_toggle, findsNothing);
 }
 
 void main() {
@@ -111,6 +111,16 @@ void main() {
       if (wideCards) {
         expect(kappa.top, lightkeeper.top);
         expect(kappa.right, lessThan(lightkeeper.left));
+        expect(
+          tester
+              .getSize(find.byKey(const ValueKey('quest-progress-card-Kappa')))
+              .height,
+          tester
+              .getSize(
+                find.byKey(const ValueKey('quest-progress-card-Lightkeeper')),
+              )
+              .height,
+        );
       } else {
         expect(kappa.left, lightkeeper.left);
         expect(kappa.bottom, lessThan(lightkeeper.top));
@@ -129,24 +139,22 @@ void main() {
     });
   }
 
-  testWidgets('narrowest docked Progress pane keeps next level requirements', (
+  testWidgets('Progress uses the work column at the docking threshold', (
     tester,
   ) async {
     await _open(tester, const Size(1081, 720), dockInspector: true);
-    expect(
-      tester.getRect(_inspector).left,
-      greaterThan(tester.getRect(_scroll).right),
-    );
+    expect(tester.getRect(_scroll).right, greaterThan(1000));
     expect(
       find.descendant(of: _heading, matching: find.text('Standing')),
-      findsNothing,
+      findsOneWidget,
     );
     for (final label in [
       _longName,
       'LL1',
       'LL2',
       'Player level: 15',
-      'Standing: 0.20 · Unchecked',
+      'Standing: 0.20',
+      'Unchecked',
     ]) {
       expect(_inRow('long', label), findsOneWidget);
     }
@@ -187,6 +195,36 @@ void main() {
     }
   });
 
+  testWidgets('Loyalty keeps its LL label when there is no room for pips', (
+    tester,
+  ) async {
+    final levels = List.generate(10, (index) => index + 1);
+    await _open(tester, const Size(1081, 720), scale: 1.5, levels: levels);
+    final label = _inRow('long', 'LL1');
+    Finder pip(int level) => find.descendant(
+      of: _row('long'),
+      matching: find.byKey(ValueKey('quest-progress-pip-$level')),
+    );
+    await tester.scrollUntilVisible(_row('long'), 140, scrollable: _scrollable);
+    await tester.pumpAndSettle();
+    expect(label.hitTestable(), findsOneWidget);
+    for (final level in levels) {
+      expect(pip(level), findsNothing);
+    }
+
+    tester.view.physicalSize = const Size(1920, 1080);
+    await tester.pumpAndSettle();
+    // The goals become shorter side by side, so the pinned heading can
+    // cover the first row at the scroll offset saved from the stacked view.
+    tester.state<ScrollableState>(_scrollable).position.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(label.hitTestable(), findsOneWidget);
+    for (final level in levels) {
+      expect(pip(level).hitTestable(), findsOneWidget);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   for (final (scale, threshold, standing) in [
     (1.0, 15, 0.2),
     (1.5, 15, 0.2),
@@ -217,15 +255,6 @@ void main() {
         );
         expect(tester.takeException(), isNull);
         expect(_inRow('long', 'LL1').hitTestable(), findsOneWidget);
-        if (scale > 1) {
-          expect(
-            find.descendant(
-              of: _row('long'),
-              matching: find.byKey(const ValueKey('quest-progress-pip-1')),
-            ),
-            findsNothing,
-          );
-        }
       },
     );
   }

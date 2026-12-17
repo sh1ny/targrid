@@ -3,7 +3,8 @@ name: Gates
 # The one set of gates behind both the CI check and release publishing. ci.yml
 # calls it with no input. A release workflow calls it with `release_tag`, which
 # only checks out the tag, adds the release-mode steps and uploads the
-# package; every gate step is identical and unconditional in both modes.
+# package. Gate steps run in both modes; only historical tags without UI icon
+# tooling skip that check inside its step.
 on:
   workflow_call:
     inputs:
@@ -82,6 +83,23 @@ jobs:
 
       - name: Test
         run: mise run test
+
+      - name: UI icon freshness check
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          $hasTask = (Get-Content -Raw -LiteralPath mise.toml).Contains('[tasks."ui-icons:check"]')
+          $hasTool = Test-Path -LiteralPath tool/ui_icons
+          if (-not $hasTask -and -not $hasTool -and $env:RELEASE_TAG) {
+            Write-Output "$env:RELEASE_TAG predates the UI icon check"
+            exit 0
+          }
+          if (-not $hasTask -or -not $hasTool) {
+            Write-Error "Incomplete UI icon tooling: expected the ui-icons:check task and tool/ui_icons"
+            exit 1
+          }
+          mise run ui-icons:check
 
       - name: Restore pinned map sources
         id: map-sources

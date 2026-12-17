@@ -18,6 +18,9 @@ const QuestTraderFilter allQuestTraders = (id: null, all: true);
 /// The filter for quests without a known trader.
 const QuestTraderFilter otherQuestTraders = (id: null, all: false);
 
+/// A filter removal that restores rows in the selected status.
+enum QuestListRecovery { kappa, map, trader, all }
+
 /// An admitted List destination, valid only during the shell's handoff.
 final class QuestListReveal {
   QuestListReveal._(this.questId, this._scope, this._group, this._isCurrent);
@@ -229,6 +232,56 @@ final class QuestListSession extends ChangeNotifier {
 
   /// The visible rows of the selected status, in original catalog order.
   List<QuestReadState> get rows => _rowsFor(status);
+
+  /// Finds the first relaxation that restores rows without changing status.
+  QuestListRecovery? get emptyRecovery {
+    final current = plan;
+    if (current == null || rows.isNotEmpty) return null;
+    final selectedStatus = status;
+    final selectedTrader = trader;
+    final selectedMap = map;
+    final onlyKappa = kappaOnly;
+    var hasStatus = false;
+    var withoutMap = false;
+    var withoutTrader = false;
+    for (final row in current.projection.byId.values) {
+      if (row.group != selectedStatus) continue;
+      hasStatus = true;
+      final traderMatches = _matchesTrader(current, row, selectedTrader);
+      final kappaMatches = _matchesKappa(row, onlyKappa);
+      final mapMatches =
+          selectedMap == null || current.matchesMap(row.task.id, selectedMap);
+      if (onlyKappa && traderMatches && mapMatches) {
+        return QuestListRecovery.kappa;
+      }
+      withoutMap |= selectedMap != null && traderMatches && kappaMatches;
+      withoutTrader |= !selectedTrader.all && kappaMatches && mapMatches;
+    }
+    if (withoutMap) return QuestListRecovery.map;
+    if (withoutTrader) return QuestListRecovery.trader;
+    return hasStatus ? QuestListRecovery.all : null;
+  }
+
+  /// Applies the offered recovery if it is still current.
+  void recoverEmpty(QuestListRecovery recovery) {
+    if (emptyRecovery != recovery) return;
+    cancelReveal();
+    final controls = _controls;
+    switch (recovery) {
+      case QuestListRecovery.kappa:
+        controls.kappaOnly = false;
+      case QuestListRecovery.map:
+        controls.mapId = null;
+      case QuestListRecovery.trader:
+        controls.trader = allQuestTraders;
+      case QuestListRecovery.all:
+        controls
+          ..kappaOnly = false
+          ..mapId = null
+          ..trader = allQuestTraders;
+    }
+    _changed();
+  }
 
   /// Number of quests in [group] under the current filters.
   int count(QuestStatusGroup group) => _rowsFor(group).length;

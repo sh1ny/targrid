@@ -1,5 +1,6 @@
 import 'package:targrid/ui/ember/ember_compact_controls.dart';
 import 'package:targrid/ui/trader_badge.dart';
+import 'package:targrid/ui/quests/quests_screen.dart' show QuestsScreen;
 
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
@@ -64,6 +65,104 @@ void main() {
     );
   }
 
+  for (final (width, scale, showMapTag) in [
+    (1920.0, 1.0, true),
+    (1081.0, 1.5, false),
+  ]) {
+    testWidgets(
+      'List aligns columns and drops the map tag first ($width at $scale)',
+      (tester) async {
+        await tester.runAsync(loadRealFonts);
+        final h = await pumpM1(tester, size: Size(width, 720), scale: scale);
+        await installQuestCatalog(
+          tester,
+          h,
+          questSnapshot(
+            traders: traders,
+            tasks: [
+              listQuest(
+                'one',
+                mapId: 'woods',
+                objectives: [TaskObjective(id: 'first')],
+              ),
+              listQuest(
+                'two',
+                mapId: 'customs',
+                objectives: [
+                  TaskObjective(id: 'second'),
+                  TaskObjective(id: 'third'),
+                ],
+              ),
+              listQuest(
+                'ready',
+                kappa: true,
+                mapId: 'woods',
+                objectives: [TaskObjective(id: 'untouched')],
+              ),
+            ],
+          ),
+        );
+        await tester.runAsync(() async {
+          await h.services.questTree.progress.setObjectiveComplete(
+            'first',
+            true,
+          );
+          await h.services.questTree.progress.setObjectiveComplete(
+            'second',
+            true,
+          );
+          await tester.tap(_key('nav-quests'));
+        });
+        await pumpUntilComplete(tester, () => h.services.localProgress.settled);
+        await tester.pumpAndSettle();
+        final list = tester
+            .widget<QuestsScreen>(find.byType(QuestsScreen))
+            .list;
+        final maps = h.services.maps;
+        await pumpUntilComplete(
+          tester,
+          () => list.updateMapInventory(
+            maps.pack,
+            loading: maps.inventoryLoading,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        Finder within(String id, Finder matcher) =>
+            find.descendant(of: _key('quest-list-row-$id'), matching: matcher);
+        Finder label(String id, String text) => within(id, find.text(text));
+        expect(
+          label('one', 'Woods'),
+          showMapTag ? findsOneWidget : findsNothing,
+        );
+        expect(
+          label('two', 'Customs'),
+          showMapTag ? findsOneWidget : findsNothing,
+        );
+        double right(Finder finder) => tester.getTopRight(finder).dx;
+        if (showMapTag) {
+          expect(right(label('one', 'Woods')), right(label('two', 'Customs')));
+        }
+        expect(right(label('one', '1/1')), right(label('two', '1/2')));
+        for (final id in ['one', 'two', 'ready']) {
+          expect(label(id, 'Map').hitTestable(), findsOneWidget);
+        }
+        expect(label('ready', 'Ready to start'), findsOneWidget);
+        expect(label('ready', '0/1'), findsNothing);
+        final semantics = tester.ensureSemantics();
+        try {
+          await tester.pump();
+          expect(
+            tester.getSemantics(_key('quest-list-row-ready')).label,
+            contains('Needed for Kappa'),
+          );
+        } finally {
+          semantics.dispose();
+        }
+      },
+    );
+  }
+
   testWidgets('Docked List keeps trader and state words intact at 150%', (
     tester,
   ) async {
@@ -99,11 +198,16 @@ void main() {
     expect(_key('inspector-scrim'), findsNothing);
 
     final row = _key('quest-list-row-row');
+    expect(tester.getSize(row).height, 66);
     for (final word in ['Peacekeeper', 'Available', '1/2']) {
-      final label = find.descendant(of: row, matching: find.text(word));
+      final label = find.descendant(
+        of: row,
+        matching: find.textContaining(word),
+      );
       final paragraph = tester.renderObject<RenderParagraph>(label);
+      final start = paragraph.text.toPlainText().indexOf(word);
       final boxes = paragraph.getBoxesForSelection(
-        TextSelection(baseOffset: 0, extentOffset: word.length),
+        TextSelection(baseOffset: start, extentOffset: start + word.length),
       );
       expect(boxes.map((box) => box.top).toSet(), hasLength(1), reason: word);
       expect(tester.getRect(row).contains(tester.getCenter(label)), isTrue);

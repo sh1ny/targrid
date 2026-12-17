@@ -18,6 +18,7 @@ void main() {
   const gates = [
     'mise run analyze',
     'mise run test',
+    'mise run ui-icons:check',
     'mise run maps:check',
     'mise run build:release',
     'mise run ci:qualification',
@@ -173,7 +174,7 @@ void main() {
     expect(steps[install], isNot(contains('if')));
   });
 
-  test('gate steps run in order analyze, test, maps:check, build:release, '
+  test('gate steps run in order analyze, test, ui-icons:check, maps:check, build:release, '
       'ci:qualification, package:release and installer verification', () {
     final indexes = [for (final g in gates) gateIndex(g)];
     expect(indexes, everyElement(isNonNegative));

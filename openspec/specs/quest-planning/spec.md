@@ -210,7 +210,7 @@ The recommendation SHALL count each Active or confirmed Available quest once per
 
 #### Scenario: Missing evidence and empty suggestions
 - **WHEN** there is no eligible quest with an explicit, resolvable objective map and an objective not recorded complete
-- **THEN** the card says there is no suggestion and does not choose a fallback map
+- **THEN** the suggestion row is absent and no fallback map is chosen
 - **AND** quests with unchecked entry gates, objectives with no known map, any-map objectives, and completed objectives do not contribute to any map
 
 #### Scenario: Catalog lists a map without a pin
@@ -229,3 +229,18 @@ The recommendation SHALL count each Active or confirmed Available quest once per
 #### Scenario: Refresh keeps an eligible result
 - **WHEN** a refresh keeps usable map identities and current progress in the same scope
 - **THEN** the card keeps its current suggestion instead of showing a checking state
+
+### Requirement: Progress distinguishes met level from unchecked standing
+Progress SHALL show matched goal cards side by side when space allows and stack them otherwise, with trader loyalty in a separate panel. It SHALL show when the recorded player level meets the next loyalty threshold. Standing SHALL remain unchecked, with a dashed tag rather than a tick. A zero unchecked goal-flag count SHALL be omitted without changing the meaning of the finished count.
+
+#### Scenario: Recorded level meets next loyalty requirement
+- **WHEN** a trader's next loyalty requires a level the player has reached
+- **THEN** a green tick identifies the level requirement alone; the standing requirement remains unchecked
+
+#### Scenario: Level is below the requirement or unknown
+- **WHEN** the current player level is below the requirement or absent
+- **THEN** the level does not receive a met tick and absent values are not shown as zero
+
+#### Scenario: Lightkeeper requirements unavailable
+- **WHEN** the current catalog does not identify Lightkeeper's requirements
+- **THEN** the card explains that the requirements are unavailable and still offers the existing manual access control

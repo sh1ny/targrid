@@ -43,6 +43,7 @@ Tests tagged `qualification` need a built bundle and native DLLs and take much l
 - Anything that needs the game running is tested by the maintainer, by hand. In your PR, say what you couldn't test; that's expected, not a problem.
 - Price, quest and item data come from [tarkov.dev](https://tarkov.dev) and TarkovTracker. If that data is wrong at the source, it needs fixing there.
 - If `pubspec.lock` changes the resolved version of `vector_graphics`, `vector_graphics_compiler`, `vector_graphics_codec`, `image` or `xml`, run `mise run maps:check`. If it fails, run `mise run maps:rebuild` and commit the regenerated maps with the lockfile change.
+- Keep the UI line icon SVGs in `tool/ui_icons/svg/`. After editing them or upgrading the vector compiler, run `mise run ui-icons:check`. If the icons need recompiling, run `mise run ui-icons:rebuild`, review the result, and commit the changed vectors with the source or toolchain change. The app bundles the compiled vectors only.
 
 ## Pull requests
 
