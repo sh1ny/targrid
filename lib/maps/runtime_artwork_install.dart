@@ -117,10 +117,10 @@ class RuntimeArtworkInstaller {
     });
 
     void keep(RuntimeArtworkFailure evidence) {
-      final cleanup =
-          evidence.step == RuntimeArtworkStep.cleanup ||
-          evidence.step == RuntimeArtworkStep.lease;
-      failure ??= cleanup ? deadlineFailure ?? evidence : evidence;
+      // An in-flight move can report a refusal that preceded its retry stop.
+      failure ??= evidence.step == RuntimeArtworkStep.publishing
+          ? evidence
+          : deadlineFailure ?? evidence;
     }
 
     Exception cause(Exception error) =>

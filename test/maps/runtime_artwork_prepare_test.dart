@@ -99,6 +99,31 @@ void main() {
     verify(hashes, canonicalSources: canonicalSources);
   });
 
+  test('reports the worker failure before cancellation settles it', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'targrid-map-worker-error-',
+    );
+    addTearDown(() => root.delete(recursive: true));
+    final failures = <Exception>[];
+    late RuntimeArtworkPreparation job;
+    job = RuntimeArtworkPreparation(
+      map: map,
+      metadata: plan.metadata,
+      cache: Directory('${root.path}/missing-cache'),
+      stage: root,
+      vectorFormat: plan.vectorFormat,
+      onFailure: (failure) {
+        failures.add(failure);
+        job.cancel();
+      },
+    );
+    await expectLater(
+      job.result,
+      throwsA(isA<RuntimeArtworkPreparationStopped>()),
+    );
+    expect(failures, [isA<FileSystemException>()]);
+  });
+
   test('the disposable worker reproduces exact and canonical artwork from pinned sources', () async {
     final chosen = plan.maps['customs']!;
     final root = await Directory.systemTemp.createTemp('targrid-map-worker-');

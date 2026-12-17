@@ -103,7 +103,7 @@ class RuntimeArtworkDownloader {
           }
           final Uint8List bytes;
           try {
-            bytes = await _fetch(source);
+            bytes = await _fetch(source, onFailure);
           } on Exception catch (error) {
             if (_stopped == null) _failures[source.sha256] = error;
             rethrow;
@@ -130,13 +130,14 @@ class RuntimeArtworkDownloader {
     }
   }
 
-  void _charge(int length) {
+  void _charge(int length, void Function(Exception)? onFailure) {
     _checkStopped();
     if (length > _bytesRemaining) {
       const failure = RuntimeArtworkDownloadStopped(
         'Artwork installation limit reached.',
       );
       _stop(failure);
+      onFailure?.call(failure);
       throw failure;
     }
     _bytesRemaining -= length;
@@ -146,7 +147,10 @@ class RuntimeArtworkDownloader {
     if (_stopped case final reason?) throw reason;
   }
 
-  Future<Uint8List> _fetch(RuntimeArtworkSource source) async {
+  Future<Uint8List> _fetch(
+    RuntimeArtworkSource source,
+    void Function(Exception)? onFailure,
+  ) async {
     final png = source.png;
     final ConditionalDownloadResult result;
     try {
@@ -159,7 +163,7 @@ class RuntimeArtworkDownloader {
         acceptEncoding: 'identity',
         userAgent: 'Targrid/1',
         abortSignal: _abort.stream,
-        onChunk: _charge,
+        onChunk: (length) => _charge(length, onFailure),
       );
     } on DownloadTooLarge {
       throw RuntimeArtworkDownloadFailure(
