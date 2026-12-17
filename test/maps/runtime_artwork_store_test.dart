@@ -116,10 +116,13 @@ void main() {
           );
         },
       );
-      final run = await RuntimeArtworkInstaller(
-        locked,
-        _FixtureClient(b.originals),
-      ).install(b.plan);
+      final run = await withArtworkRenameTimers(
+        () => RuntimeArtworkInstaller(
+          locked,
+          _FixtureClient(b.originals),
+        ).install(b.plan),
+        [],
+      );
       expect(attempted, isTrue);
       expect(run.status, RuntimeArtworkRun.stopped, reason: '$run');
       expect(

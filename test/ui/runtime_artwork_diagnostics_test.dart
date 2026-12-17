@@ -130,7 +130,10 @@ Future<AppServices> _show(
 }
 
 Future<void> _install(WidgetTester tester, AppServices services) async {
-  await pumpUntilComplete(tester, services.artwork!.install);
+  await pumpUntilComplete(
+    tester,
+    () => withArtworkRenameTimers(services.artwork!.install, []),
+  );
   await tester.pumpAndSettle();
 }
 

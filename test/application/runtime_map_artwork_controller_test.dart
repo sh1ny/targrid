@@ -53,7 +53,7 @@ void main() {
       final logs = <String?>[];
       debugPrint = (message, {wrapWidth}) => logs.add(message);
       try {
-        await artwork.install();
+        await withArtworkRenameTimers(artwork.install, []);
         expect(logs, [
           'Map artwork install failure: map=factory step=publishing osCode=5',
         ]);
@@ -155,7 +155,7 @@ void main() {
     final logs = <String?>[];
     debugPrint = (message, {wrapWidth}) => logs.add(message);
     try {
-      await artwork.install();
+      await withArtworkRenameTimers(artwork.install, []);
       expect(logs, [
         'Map artwork install failure: map=customs step=publishing osCode=5',
         'Map artwork install failure: step=lease osCode=6',

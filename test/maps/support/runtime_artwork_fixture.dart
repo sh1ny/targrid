@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -274,6 +275,61 @@ Future<File> seedSyntheticFactory(
     }
   } finally {
     client.close();
+  }
+}
+
+/// Expected delays shared by one writer's publication retries.
+const artworkRenameWaits = [
+  Duration(milliseconds: 50),
+  Duration(milliseconds: 150),
+  Duration(milliseconds: 350),
+  Duration(milliseconds: 750),
+  Duration(milliseconds: 1200),
+];
+
+/// Drives retry timers without waiting on the production durations.
+Future<T> withArtworkRenameTimers<T>(
+  Future<T> Function() work,
+  List<Duration> waits, {
+  void Function(void Function())? onWait,
+}) => runZoned(
+  work,
+  zoneSpecification: ZoneSpecification(
+    createTimer: (self, parent, zone, delay, callback) {
+      if (!artworkRenameWaits.contains(delay)) {
+        return parent.createTimer(zone, delay, callback);
+      }
+      waits.add(delay);
+      final timer = _ManualRenameTimer(() => zone.run(callback));
+      if (onWait == null) {
+        zone.scheduleMicrotask(timer.fire);
+      } else {
+        onWait(timer.fire);
+      }
+      return timer;
+    },
+  ),
+);
+
+final class _ManualRenameTimer implements Timer {
+  _ManualRenameTimer(this._callback);
+
+  final void Function() _callback;
+
+  @override
+  bool isActive = true;
+
+  @override
+  int tick = 0;
+
+  @override
+  void cancel() => isActive = false;
+
+  void fire() {
+    if (!isActive) return;
+    isActive = false;
+    tick++;
+    _callback();
   }
 }
 

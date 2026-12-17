@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -15,6 +16,13 @@ import 'runtime_artwork_plan.dart';
 import 'runtime_artwork_prepare.dart';
 
 const _receiptName = 'receipt.json';
+const _renameWaits = [
+  Duration(milliseconds: 50),
+  Duration(milliseconds: 150),
+  Duration(milliseconds: 350),
+  Duration(milliseconds: 750),
+  Duration(milliseconds: 1200),
+];
 final _generationName = RegExp(r'^\d{12}-[a-f0-9]{16}$');
 final _digest = RegExp(r'^[a-f0-9]{64}$');
 final _processWriters = <String>{};
@@ -107,12 +115,15 @@ class RuntimeArtworkStore {
     this._rename = _renameGeneration,
     this._releaseWriter = _closeWriter,
     this._deleteGeneration = _removeGeneration,
-  }) : _root = Directory('${profile.absolute.path}/map-art');
+    bool? windowsRenameRetry,
+  }) : _windowsRenameRetry = windowsRenameRetry ?? Platform.isWindows,
+       _root = Directory('${profile.absolute.path}/map-art');
 
   final Directory _root;
   final Future<Directory> Function(Directory, String) _rename;
   final Future<void> Function(RandomAccessFile) _releaseWriter;
   final Future<void> Function(Directory) _deleteGeneration;
+  final bool _windowsRenameRetry;
   Directory get _maps => Directory('${_root.path}/maps');
   Directory get _staging => Directory('${_root.path}/staging');
   Directory get _leases => Directory('${_root.path}/leases');
@@ -288,6 +299,17 @@ class RuntimeArtworkWriter {
   final _blockedPrunes = <String>{};
   bool _closed = false;
   RuntimeArtworkOperationException? _pruneFailure;
+  int _nextRenameWait = 0;
+  bool _renameRetriesStopped = false;
+  Completer<bool>? _renameWait;
+
+  /// Stops pending and future rename retries without interrupting an active move.
+  void stopRenameRetries() {
+    _renameRetriesStopped = true;
+    if (_renameWait case final wait? when !wait.isCompleted) {
+      wait.complete(false);
+    }
+  }
 
   /// Releases the profile lock after all admitted work has settled.
   Future<void> close() async {
@@ -419,9 +441,11 @@ class RuntimeArtworkWriter {
         await newLease.close();
       });
       try {
-        await _store._rename(stage, destination.path);
+        await _publishByRename(stage, destination);
       } on FileSystemException {
-        if (!await destination.exists()) await _deleteLease(map.id, identity);
+        if (await _destinationVacant(destination)) {
+          await _deleteLease(map.id, identity);
+        }
         rethrow;
       }
       _usage[map.id] = [
@@ -444,6 +468,63 @@ class RuntimeArtworkWriter {
     }
     if (victim != null && _pruneFailure == null) {
       await _deleteLease(map.id, victim.$1);
+    }
+  }
+
+  Future<void> _publishByRename(Directory stage, Directory destination) async {
+    while (true) {
+      try {
+        await _store._rename(stage, destination.path);
+        return;
+      } on FileSystemException catch (error) {
+        final code = error.osError?.errorCode;
+        if (!_store._windowsRenameRetry ||
+            (code != 5 && code != 32) ||
+            _nextRenameWait == _renameWaits.length ||
+            _renameRetriesStopped ||
+            !await _canRetryRename(stage, destination) ||
+            _renameRetriesStopped ||
+            !await _waitToRename() ||
+            !await _canRetryRename(stage, destination) ||
+            _renameRetriesStopped) {
+          rethrow;
+        }
+      }
+    }
+  }
+
+  Future<bool> _waitToRename() async {
+    final wait = _renameWait = Completer<bool>();
+    final timer = Timer(_renameWaits[_nextRenameWait++], () {
+      if (!wait.isCompleted) wait.complete(true);
+    });
+    try {
+      return await wait.future;
+    } finally {
+      timer.cancel();
+      _renameWait = null;
+    }
+  }
+
+  Future<bool> _canRetryRename(Directory stage, Directory destination) async {
+    if (!await _destinationVacant(destination)) return false;
+    try {
+      return await FileSystemEntity.type(stage.path, followLinks: false) ==
+          FileSystemEntityType.directory;
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  Future<bool> _destinationVacant(Directory destination) async {
+    try {
+      return await FileSystemEntity.type(
+            destination.path,
+            followLinks: false,
+          ) ==
+          FileSystemEntityType.notFound;
+    } on FileSystemException {
+      return false;
     }
   }
 

@@ -283,10 +283,13 @@ void main() {
         );
       },
     );
-    final result = await RuntimeArtworkInstaller(
-      faulty,
-      _Http.originals(a.originals),
-    ).install(a.plan);
+    final result = await withArtworkRenameTimers(
+      () => RuntimeArtworkInstaller(
+        faulty,
+        _Http.originals(a.originals),
+      ).install(a.plan),
+      [],
+    );
     expect(result.status, RuntimeArtworkRun.stopped, reason: '$result');
     expect(result.failures.map((error) => error.toString()), [
       'map=factory step=publishing osCode=5',
@@ -361,6 +364,301 @@ void main() {
     expect(result.failures.single.toString(), 'map=factory step=downloading');
   });
 
+  for (final code in [5, 32]) {
+    test(
+      'retries each eligible Windows code and publishes once ($code)',
+      () async {
+        final waits = <Duration>[];
+        final stages = <RuntimeArtworkStage>[];
+        final calls = <Uri>[];
+        var moves = 0;
+        final faulty = RuntimeArtworkStore(
+          profile,
+          windowsRenameRetry: true,
+          rename: (stage, destination) async {
+            if (destination.replaceAll('\\', '/').contains('/factory/')) {
+              if (++moves == 1) throw _storageError(destination, code: code);
+            }
+            return stage.rename(destination);
+          },
+        );
+        final client = _Http((request) async {
+          calls.add(request.url);
+          return _response(a.originals[request.url]);
+        });
+        final result = await withArtworkRenameTimers(
+          () => installArtworkFixture(
+            RuntimeArtworkInstaller(faulty, client),
+            a.plan,
+            onProgress: (progress) {
+              if (progress.mapId == 'factory') stages.add(progress.stage);
+            },
+          ),
+          waits,
+        );
+        expect(result.failures, isEmpty);
+        expect(moves, 2);
+        expect(waits, [const Duration(milliseconds: 50)]);
+        expect(
+          stages.where((stage) => stage == RuntimeArtworkStage.preparing),
+          hasLength(1),
+        );
+        final factory = a.plan.maps['factory']!;
+        expect(
+          calls.where((uri) => uri == factory.sources.values.single.uri),
+          hasLength(1),
+        );
+        expect(
+          await _availability(faulty, factory),
+          RuntimeArtworkAvailability.current,
+        );
+      },
+    );
+  }
+
+  test(
+    'rename exhaustion keeps the final code and no visible generation',
+    () async {
+      final waits = <Duration>[];
+      var attempts = 0;
+      final faulty = RuntimeArtworkStore(
+        profile,
+        windowsRenameRetry: true,
+        rename: (stage, destination) async {
+          throw _storageError(destination, code: ++attempts == 1 ? 5 : 32);
+        },
+      );
+      final result = await withArtworkRenameTimers(
+        () => RuntimeArtworkInstaller(
+          faulty,
+          _Http.originals(a.originals),
+        ).install(a.plan),
+        waits,
+      );
+      expect(result.status, RuntimeArtworkRun.stopped);
+      expect(
+        result.failures.single.toString(),
+        'map=factory step=publishing osCode=32',
+      );
+      expect(waits, artworkRenameWaits);
+      expect(attempts, artworkRenameWaits.length + 1);
+      expect(
+        await _availability(faulty, a.plan.maps['factory']!),
+        RuntimeArtworkAvailability.unavailable,
+      );
+    },
+  );
+
+  test('maps in one run share the rename wait budget', () async {
+    final waits = <Duration>[];
+    var factory = 0;
+    var customs = 0;
+    final faulty = RuntimeArtworkStore(
+      profile,
+      windowsRenameRetry: true,
+      rename: (stage, destination) async {
+        if (destination.replaceAll('\\', '/').contains('/factory/')) {
+          if (++factory == 3) return stage.rename(destination);
+        } else {
+          customs++;
+        }
+        throw _storageError(destination);
+      },
+    );
+    final result = await withArtworkRenameTimers(
+      () => installArtworkFixture(
+        RuntimeArtworkInstaller(faulty, _Http.originals(a.originals)),
+        a.plan,
+        status: RuntimeArtworkRun.stopped,
+        ready: {'factory'},
+      ),
+      waits,
+    );
+    expect(
+      result.failures.single.toString(),
+      'map=customs step=publishing osCode=5',
+    );
+    expect(waits, artworkRenameWaits);
+    expect((factory, customs), (3, 4));
+  });
+
+  test(
+    'cancelling a move wait keeps the refusal but makes no new attempt',
+    () async {
+      final waits = <Duration>[];
+      final waiting = Completer<void>();
+      var attempts = 0;
+      final faulty = RuntimeArtworkStore(
+        profile,
+        windowsRenameRetry: true,
+        rename: (_, destination) async {
+          attempts++;
+          throw _storageError(destination);
+        },
+      );
+      final installer = RuntimeArtworkInstaller(
+        faulty,
+        _Http.originals(a.originals),
+      );
+      final work = withArtworkRenameTimers(
+        () => installer.install(a.plan),
+        waits,
+        onWait: (_) => waiting.complete(),
+      );
+      try {
+        await waiting.future;
+        final competing = RuntimeArtworkInstaller(
+          RuntimeArtworkStore(profile),
+          _Http((_) async => fail('A busy writer must not make requests')),
+        );
+        await installArtworkFixture(
+          competing,
+          a.plan,
+          status: RuntimeArtworkRun.busy,
+          ready: {},
+        );
+      } finally {
+        installer.cancel();
+      }
+      final result = await work;
+      expect(result.status, RuntimeArtworkRun.stopped);
+      expect(result.message, 'Artwork installation stopped.');
+      expect(
+        result.failures.single.toString(),
+        'map=factory step=publishing osCode=5',
+      );
+      expect(waits, [artworkRenameWaits.first]);
+      expect(attempts, 1);
+    },
+  );
+
+  for (final block in ['code', 'non-Windows', 'destination', 'stage']) {
+    test(
+      'noneligible code, non-Windows platform and changed stage or destination do not retry ($block)',
+      () async {
+        final waits = <Duration>[];
+        var attempts = 0;
+        final faulty = RuntimeArtworkStore(
+          profile,
+          windowsRenameRetry: block != 'non-Windows',
+          rename: (stage, destination) async {
+            attempts++;
+            if (block == 'stage') await stage.delete(recursive: true);
+            if (block == 'destination') await Directory(destination).create();
+            throw _storageError(destination, code: block == 'code' ? 123 : 5);
+          },
+        );
+        final result = await withArtworkRenameTimers(
+          () => RuntimeArtworkInstaller(
+            faulty,
+            _Http.originals(a.originals),
+          ).install(a.plan),
+          waits,
+        );
+        expect(result.status, RuntimeArtworkRun.stopped);
+        expect(
+          result.failures.single.toString(),
+          'map=factory step=publishing osCode=${block == 'code' ? 123 : 5}',
+        );
+        expect(waits, isEmpty);
+        expect(attempts, 1);
+      },
+    );
+  }
+
+  test('destination appearing during a wait prevents the next move', () async {
+    final waits = <Duration>[];
+    late Directory destination;
+    var attempts = 0;
+    final faulty = RuntimeArtworkStore(
+      profile,
+      windowsRenameRetry: true,
+      rename: (_, path) async {
+        attempts++;
+        destination = Directory(path);
+        throw _storageError(path);
+      },
+    );
+    final result = await withArtworkRenameTimers(
+      () => RuntimeArtworkInstaller(
+        faulty,
+        _Http.originals(a.originals),
+      ).install(a.plan),
+      waits,
+      onWait: (fire) => scheduleMicrotask(() {
+        destination.createSync();
+        fire();
+      }),
+    );
+    expect(result.status, RuntimeArtworkRun.stopped);
+    expect(
+      result.failures.single.toString(),
+      'map=factory step=publishing osCode=5',
+    );
+    expect(waits, [artworkRenameWaits.first]);
+    expect(attempts, 1);
+    expect(destination.listSync(), isEmpty);
+  });
+
+  for (final useDeadline in [false, true]) {
+    test(
+      'a stop during a move or retry check prevents another move (deadline: $useDeadline)',
+      () async {
+        const deadline = Duration(minutes: 13);
+        late void Function() expire;
+        late RuntimeArtworkInstaller installer;
+        final waits = <Duration>[];
+        var attempts = 0;
+        final faulty = RuntimeArtworkStore(
+          profile,
+          windowsRenameRetry: true,
+          rename: (_, destination) async {
+            attempts++;
+            if (useDeadline) expire();
+            throw _storageError(destination);
+          },
+        );
+        installer = RuntimeArtworkInstaller(
+          faulty,
+          _Http.originals(a.originals),
+          runDeadline: deadline,
+        );
+        final result = await runZoned(
+          () => withArtworkRenameTimers(
+            () => installer.install(a.plan),
+            waits,
+            onWait: (fire) => scheduleMicrotask(() {
+              fire();
+              scheduleMicrotask(installer.cancel);
+            }),
+          ),
+          zoneSpecification: ZoneSpecification(
+            createTimer: (_, parent, zone, delay, callback) {
+              if (delay != deadline) {
+                return parent.createTimer(zone, delay, callback);
+              }
+              expire = () => zone.run(callback);
+              return parent.createTimer(zone, delay, () {});
+            },
+          ),
+        );
+        expect(result.status, RuntimeArtworkRun.stopped);
+        expect(
+          result.message,
+          useDeadline
+              ? 'Artwork installation timed out.'
+              : 'Artwork installation stopped.',
+        );
+        expect(
+          result.failures.single.toString(),
+          'map=factory step=publishing osCode=5',
+        );
+        expect(waits, useDeadline ? isEmpty : [artworkRenameWaits.first]);
+        expect(attempts, 1);
+      },
+    );
+  }
+
   test(
     'a second writer does not request anything and later uses published maps',
     () async {
@@ -398,8 +696,8 @@ void main() {
   );
 }
 
-FileSystemException _storageError(String path) =>
-    FileSystemException('Refused', path, const OSError('denied', 5));
+FileSystemException _storageError(String path, {int code = 5}) =>
+    FileSystemException('Refused', path, OSError('denied', code));
 
 final class _RefusingCacheWrite extends IOOverrides {
   _RefusingCacheWrite(this.hash, this.cancel);

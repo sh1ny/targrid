@@ -64,6 +64,7 @@ class RuntimeArtworkInstaller {
   Future<RuntimeArtworkInstallResult>? _active;
   RuntimeArtworkDownloader? _download;
   RuntimeArtworkPreparation? _worker;
+  RuntimeArtworkWriter? _writer;
   String? _stopMessage;
   bool _deadlineExpired = false;
 
@@ -96,6 +97,7 @@ class RuntimeArtworkInstaller {
     }
     _download?.cancel();
     _worker?.cancel();
+    _writer?.stopRenameRetries();
   }
 
   void _checkActive() {
@@ -140,7 +142,7 @@ class RuntimeArtworkInstaller {
     ]) => progress?.call((mapId: map.id, stage: value, message: text));
 
     Future<void> run() async {
-      writer = await _store.tryLockWriter();
+      writer = _writer = await _store.tryLockWriter();
       final activeWriter = writer;
       if (activeWriter == null) {
         status = RuntimeArtworkRun.busy;
@@ -284,6 +286,7 @@ class RuntimeArtworkInstaller {
     } finally {
       deadline.cancel();
       _download = null;
+      _writer = null;
       try {
         await writer?.close();
       } on Exception catch (error) {
