@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:targrid/ui/ember/key_cap.dart';
+import 'package:targrid/ui/ember/theme_access.dart';
 import 'package:targrid/ui/verdict_plate.dart';
 
 import '../support/m1_widget_harness.dart';
@@ -48,6 +50,17 @@ void main() {
           expect(tester.getSize(surface).width, 640);
           expect(tester.getSize(_key('palette-input')).height, 48);
           expect(tester.widget<TextField>(field).style!.fontFamily, 'Geist');
+          final input = tester.widget<TextField>(field);
+          expect(input.cursorColor, tester.element(field).ember.focus);
+          expect(input.decoration!.focusedBorder, InputBorder.none);
+          expect(input.decoration!.filled, isFalse);
+          expect(
+            find.descendant(
+              of: _key('palette-footer'),
+              matching: find.byType(KeyCap),
+            ),
+            findsNWidgets(3),
+          );
           final query = h.services.catalog.snapshot!.items['item-a']!.name;
           expect(query, name);
           await tester.enterText(field, query);

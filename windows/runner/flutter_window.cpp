@@ -33,25 +33,33 @@ auto RegisterReleasePageChannel(flutter::BinaryMessenger* messenger,
       &flutter::StandardMethodCodec::GetInstance());
   channel->SetMethodCallHandler(
       [window](const auto& call, auto result) {
-        if (call.method_name() != "openReleasePage") {
-          result->NotImplemented();
-          return;
-        }
-        const auto* components =
-            std::get_if<flutter::EncodableList>(call.arguments());
-        if (!components || components->size() != 3) {
-          result->Error("invalid_version");
-          return;
-        }
-        std::wstring url = L"https://github.com/sh1ny/targrid/releases/tag/v";
-        for (size_t i = 0; i < components->size(); ++i) {
-          const auto component = VersionComponent((*components)[i]);
-          if (!component) {
+        std::wstring url = L"https://github.com/sh1ny/targrid/releases";
+        if (call.method_name() == "openReleasePage") {
+          const auto* components =
+              std::get_if<flutter::EncodableList>(call.arguments());
+          if (!components || components->size() != 3) {
             result->Error("invalid_version");
             return;
           }
-          if (i != 0) url += L'.';
-          url += std::to_wstring(*component);
+          url += L"/tag/v";
+          for (size_t i = 0; i < components->size(); ++i) {
+            const auto component = VersionComponent((*components)[i]);
+            if (!component) {
+              result->Error("invalid_version");
+              return;
+            }
+            if (i != 0) url += L'.';
+            url += std::to_wstring(*component);
+          }
+        } else if (call.method_name() == "openReleaseIndex") {
+          if (call.arguments() &&
+              !std::holds_alternative<std::monostate>(*call.arguments())) {
+            result->Error("invalid_arguments");
+            return;
+          }
+        } else {
+          result->NotImplemented();
+          return;
         }
         const auto handle = ShellExecuteW(window, L"open", url.c_str(),
                                           nullptr, nullptr, SW_SHOWNORMAL);

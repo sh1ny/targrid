@@ -90,6 +90,28 @@ List<MethodCall> _browser(WidgetTester tester, {bool fail = false}) {
 }
 
 void main() {
+  testWidgets(
+    'Installed notes render locally and the index opens only on click',
+    (tester) async {
+      final launches = _browser(tester);
+      await _pumpRelease(
+        tester,
+        notes: 'Added:\n- **Fast maps** with `offline` notes.\n- [A reference](https://example.invalid/a)',
+      );
+      await _open(tester);
+      expect(find.text("What's new in 0.12.0"), findsOneWidget);
+      expect(find.text('Added'), findsOneWidget);
+      expect(find.text('Fast maps with offline notes.'), findsOneWidget);
+      expect(find.text('A reference'), findsOneWidget);
+      expect(launches, isEmpty);
+      await tester.tap(find.text('All release notes'));
+      await tester.pumpAndSettle();
+      expect(launches.single.method, 'openReleaseIndex');
+      expect(launches.single.arguments, isNull);
+      expect(_close.hitTestable(), findsOneWidget);
+    },
+  );
+
   testWidgets('New shows installed notes while checks are off', (tester) async {
     var requests = 0;
     await _pumpRelease(
@@ -106,6 +128,21 @@ void main() {
     expect(find.textContaining('is available'), findsNothing);
     expect(requests, 0);
   });
+
+  testWidgets(
+    'A refused release index launch leaves the installed notes open',
+    (tester) async {
+      final launches = _browser(tester, fail: true);
+      await _pumpRelease(tester);
+      await _open(tester);
+      await tester.tap(find.text('All release notes'));
+      await tester.pumpAndSettle();
+      expect(launches.single.method, 'openReleaseIndex');
+      expect(find.text("Couldn't open all release notes."), findsOneWidget);
+      expect(find.text(_installedText), findsOneWidget);
+      expect(_close.hitTestable(), findsOneWidget);
+    },
+  );
 
   testWidgets('Only Open release page launches', (tester) async {
     final launches = _browser(tester);
@@ -337,7 +374,10 @@ void main() {
           expect(_close.hitTestable(), findsOneWidget);
           expect(find.text('Open release page').hitTestable(), findsOneWidget);
           expect(
-            renderedTextStyle(tester, find.text("What's New")).fontFamily,
+            renderedTextStyle(
+              tester,
+              find.text("What's new in 0.12.0"),
+            ).fontFamily,
             'Literata',
           );
           expect(

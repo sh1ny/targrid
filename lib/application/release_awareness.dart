@@ -100,6 +100,9 @@ final class ReleaseAwareness extends ChangeNotifier {
     unawaited(_openNotes(establishBaseline: readableProfile));
   }
 
+  /// The installed release version without its build number.
+  String? get installedVersion => _installed == null ? null : _installedRelease;
+
   String get _installedRelease => _installed.toString().split('+').first;
 
   Future<void> _openNotes({required bool establishBaseline}) async {

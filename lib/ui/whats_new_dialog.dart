@@ -28,18 +28,33 @@ class _WhatsNewDialogState extends State<_WhatsNewDialog> {
   bool _notedDisplay = false;
   bool _opening = false;
   String? _failedTag;
+  bool _indexFailed = false;
 
-  Future<void> _openPage(String tag) async {
-    if (_opening || widget.releases.availableTag != tag) return;
+  Future<void> _openPage([String? tag]) async {
+    if (_opening || (tag != null && widget.releases.availableTag != tag)) {
+      return;
+    }
     setState(() {
       _opening = true;
-      _failedTag = null;
+      if (tag == null) {
+        _indexFailed = false;
+      } else {
+        _failedTag = null;
+      }
     });
-    final opened = await openReleasePage(tag);
+    final opened = await (tag == null
+        ? openReleaseIndex()
+        : openReleasePage(tag));
     if (!mounted) return;
     setState(() {
       _opening = false;
-      if (!opened) _failedTag = tag;
+      if (!opened) {
+        if (tag == null) {
+          _indexFailed = true;
+        } else {
+          _failedTag = tag;
+        }
+      }
     });
   }
 
@@ -69,6 +84,7 @@ class _WhatsNewDialogState extends State<_WhatsNewDialog> {
         });
       }
       final tag = releases.availableTag;
+      final version = releases.installedVersion;
       final ink = context.ember;
       final body = EmberType.body.copyWith(color: ink.ink);
       return Focus(
@@ -76,7 +92,9 @@ class _WhatsNewDialogState extends State<_WhatsNewDialog> {
         onKeyEvent: _key,
         child: AlertDialog(
           key: const Key('whats-new-dialog'),
-          title: const Text("What's New"),
+          title: Text(
+            version == null ? "What's New" : "What's new in $version",
+          ),
           scrollable: true,
           content: SizedBox(
             width: 440,
@@ -107,7 +125,7 @@ class _WhatsNewDialogState extends State<_WhatsNewDialog> {
                   const SizedBox(height: EmberSpace.md),
                 ],
                 if (notes != null)
-                  Text(notes.trim(), style: body)
+                  _ReleaseNotesBody(notes: notes)
                 else if (releases.notesLoaded)
                   Text(
                     'Release notes are not available for this build.',
@@ -117,15 +135,110 @@ class _WhatsNewDialogState extends State<_WhatsNewDialog> {
             ),
           ),
           actions: [
-            TextButton(
-              key: const Key('whats-new-close'),
-              autofocus: true,
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Close'),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TextButton(
+                        onPressed: _opening ? null : _openPage,
+                        child: const Text('All release notes'),
+                      ),
+                      if (_indexFailed)
+                        Text(
+                          "Couldn't open all release notes.",
+                          style: body.copyWith(color: ink.errInk),
+                        ),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  key: const Key('whats-new-close'),
+                  autofocus: true,
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Close'),
+                ),
+              ],
             ),
           ],
         ),
       );
     },
   );
+}
+
+final _noteHeading = RegExp(r'^(?:#{1,3} )?(Added|Changed|Fixed|Removed):?$');
+final _noteInline = RegExp(
+  r'\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\([^\s)]+\)',
+);
+
+class _ReleaseNotesBody extends StatelessWidget {
+  const _ReleaseNotesBody({required this.notes});
+
+  final String notes;
+
+  @override
+  Widget build(BuildContext context) {
+    final ink = context.ember;
+    final body = EmberType.body.copyWith(color: ink.ink);
+    return Column(
+      spacing: EmberSpace.sm,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final raw in notes.trim().split('\n'))
+          if (raw.trim() case final line when line.isNotEmpty)
+            if (_noteHeading.firstMatch(line) case final heading?)
+              Semantics(
+                header: true,
+                child: Text(
+                  heading[1]!,
+                  style: EmberType.uiHeading.copyWith(color: ink.ink),
+                ),
+              )
+            else if (line.startsWith('- '))
+              Row(
+                spacing: EmberSpace.sm,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ExcludeSemantics(
+                    child: Text(
+                      '•',
+                      style: body.copyWith(color: ink.inkTertiary),
+                    ),
+                  ),
+                  Expanded(child: _inline(line.substring(2), body)),
+                ],
+              )
+            else
+              _inline(line, body),
+      ],
+    );
+  }
+
+  Widget _inline(String text, TextStyle body) {
+    final spans = <TextSpan>[];
+    var offset = 0;
+    for (final mark in _noteInline.allMatches(text)) {
+      if (mark.start > offset) {
+        spans.add(TextSpan(text: text.substring(offset, mark.start)));
+      }
+      spans.add(switch ((mark[1], mark[2], mark[3])) {
+        (final bold?, _, _) => TextSpan(
+          text: bold,
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        (_, final code?, _) => TextSpan(
+          text: code,
+          style: const TextStyle(fontFamily: 'monospace'),
+        ),
+        (_, _, final label) => TextSpan(text: label),
+      });
+      offset = mark.end;
+    }
+    if (spans.isEmpty) return Text(text, style: body);
+    if (offset < text.length) spans.add(TextSpan(text: text.substring(offset)));
+    return Text.rich(TextSpan(children: spans), style: body);
+  }
 }

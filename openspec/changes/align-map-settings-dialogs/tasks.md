@@ -60,13 +60,13 @@ The Test name column names scenario coverage; extend the existing assertion wher
 | settings-page → Item and map data section | Map data refresh fails | `test/ui/settings_page_test.dart` | Map data refresh fails | green |
 | settings-page → Settings navigation distinguishes problems from status | Missing folder and stale data | `test/ui/settings_page_test.dart` | Missing folder and stale data | green |
 | settings-page → Settings navigation distinguishes problems from status | Empty but readable folder | `test/ui/settings_page_test.dart` | Empty but readable folder | green |
-| release-awareness → What's New separates installed notes from an available release | Offline installed notes | `test/ui/whats_new_test.dart` | Offline installed notes | red |
-| release-awareness → What's New separates installed notes from an available release | Available release and explicit navigation | `test/ui/whats_new_test.dart` | Available release and explicit navigation | red |
+| release-awareness → What's New separates installed notes from an available release | Offline installed notes | `test/ui/whats_new_test.dart` | Offline installed notes | green |
+| release-awareness → What's New separates installed notes from an available release | Available release and explicit navigation | `test/ui/whats_new_test.dart` | Available release and explicit navigation | green |
 | release-awareness → What's New separates installed notes from an available release | The result cannot name a different browser target | `test/ui/whats_new_test.dart` | The result cannot name a different browser target | green |
-| release-awareness → What's New separates installed notes from an available release | Missing installed notes or browser launch failure | `test/ui/whats_new_test.dart` | Missing installed notes or browser launch failure | red |
-| release-awareness → What's New separates installed notes from an available release | Formatted notes and the release index | `test/ui/whats_new_test.dart` | Formatted notes and the release index | red |
-| workspace-shell → The palette keeps input and results visually distinct | Search for a quest | `test/ui/command_palette_alignment_test.dart` | Search for a quest | red |
-| workspace-shell → The palette keeps input and results visually distinct | Narrow row or missing map | `test/ui/command_palette_alignment_test.dart` | Narrow row or missing map | red |
+| release-awareness → What's New separates installed notes from an available release | Missing installed notes or browser launch failure | `test/ui/whats_new_test.dart` | Missing installed notes or browser launch failure | green |
+| release-awareness → What's New separates installed notes from an available release | Formatted notes and the release index | `test/ui/whats_new_test.dart` | Formatted notes and the release index | green |
+| workspace-shell → The palette keeps input and results visually distinct | Search for a quest | `test/ui/command_palette_layout_test.dart` | Search for a quest | green |
+| workspace-shell → The palette keeps input and results visually distinct | Narrow row or missing map | `test/ui/command_palette_layout_test.dart` | Narrow row or missing map | green |
 
 ## 1. Map controls and Raid
 
@@ -81,9 +81,9 @@ The Test name column names scenario coverage; extend the existing assertion wher
 
 ## 3. What's New and palette
 
-- [ ] 3.1 Add failing notes rendering, release-index activation and failure, and palette geometry and keyboard hint tests using shipped fonts where specified.
-- [ ] 3.2 Render installed notes locally with the version title, preserve Close and add the fixed runner launch action; carry C3 and C4 in release-awareness. Run release and frame tests with a recording channel fake; Windows CI compiles the runner.
-- [ ] 3.3 Align palette query, quest rows and footer, update X22 and the What's New text in X16, and run palette and caller tests.
+- [x] 3.1 Add failing notes rendering, release-index activation and failure, and palette geometry and keyboard hint tests using shipped fonts where specified.
+- [x] 3.2 Render installed notes locally with the version title, preserve Close and add the fixed runner launch action; carry C3 and C4 in release-awareness. Run release and frame tests with a recording channel fake; Windows CI compiles the runner.
+- [x] 3.3 Align palette query, quest rows and footer, update X22 and the What's New text in X16, and run palette and caller tests.
 
 ## 4. Fixture comparison and integration
 
