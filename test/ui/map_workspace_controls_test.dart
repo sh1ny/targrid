@@ -769,7 +769,33 @@ void main() {
   });
 
   testWidgets('map-controls: Add pin without drawable artwork', (tester) async {
-    await pumpMapFixture(tester, artwork: false);
+    final h = await pumpMapFixture(tester, packFails: true);
+    expect(h.services.maps.preparedMap, isNull);
+    final workspace = tester.widget<MapWorkspace>(find.byType(MapWorkspace));
+    workspace.canvasFocus!.requestFocus();
+    await tester.pump();
+    expect(workspace.canvasFocus!.hasFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
+    await tester.pumpAndSettle();
+    expect(find.byType(PinEditor), findsNothing);
+
+    await tester.tap(find.byKey(const Key('top-search-opener')));
+    await tester.pumpAndSettle();
+    final query = find.byKey(const Key('palette-query'));
+    expect(query, findsOneWidget);
+    await tester.enterText(query, 'Add a pin');
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('palette-scroll')),
+        matching: find.text('Add a pin'),
+      ),
+      findsNothing,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(query, findsNothing);
+
     await openMapInspectorTab(tester, MapInspectorTab.pins);
     await tester.tap(find.byKey(const Key('pins-add')));
     await tester.pumpAndSettle();
