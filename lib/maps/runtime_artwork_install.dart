@@ -134,10 +134,16 @@ class RuntimeArtworkInstaller {
     Exception cause(Exception error) =>
         error is RuntimeArtworkOperationException ? error.cause : error;
     void record(Exception error, {bool secondary = false}) {
-      final failure = error is RuntimeArtworkOperationException
-          ? error.failure
-          : RuntimeArtworkFailure.fromError(step, error, mapId: mapId);
-      addFailure(failure, secondary: secondary);
+      if (error is RuntimeArtworkOperationException) {
+        final earlier = error.earlierFailure;
+        if (earlier != null) addFailure(earlier, secondary: secondary);
+        addFailure(error.failure, secondary: secondary || earlier != null);
+      } else {
+        addFailure(
+          RuntimeArtworkFailure.fromError(step, error, mapId: mapId),
+          secondary: secondary,
+        );
+      }
     }
 
     void stage(

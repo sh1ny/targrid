@@ -54,6 +54,18 @@ void main() {
     },
   );
 
+  testWidgets('the lease failure line names the file lock', (tester) async {
+    final services = await _show(
+      tester,
+      () => null,
+      prepareProfile: (profile) async {
+        await Directory('${profile.path}/map-art/install.lock').create();
+      },
+    );
+    await _install(tester, services);
+    _expectLastLine(tester, '$_prefix using a map file lock');
+  });
+
   testWidgets('the next failure replaces the line and omits a missing code', (
     tester,
   ) async {
@@ -71,6 +83,7 @@ Future<AppServices> _show(
   WidgetTester tester,
   int? Function() errorCode, {
   Brightness brightness = Brightness.light,
+  Future<void> Function(Directory)? prepareProfile,
 }) async {
   tester.view.physicalSize = _size;
   tester.view.devicePixelRatio = 1;
@@ -99,6 +112,7 @@ Future<AppServices> _show(
       },
     );
     await store.rememberPrompt();
+    await prepareProfile?.call(profile);
     final services = AppServices(
       artworkStore: store,
       loadArtworkPlan: () async => fixture.plan,

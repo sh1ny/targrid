@@ -60,6 +60,7 @@ final class RuntimeArtworkOperationException implements Exception {
     RuntimeArtworkStep step,
     this.cause, {
     String? mapId,
+    this.earlierFailure,
   }) : failure = RuntimeArtworkFailure.fromError(step, cause, mapId: mapId);
 
   /// The original exception for stop/continue decisions and existing messages.
@@ -67,4 +68,7 @@ final class RuntimeArtworkOperationException implements Exception {
 
   /// The safe failure data.
   final RuntimeArtworkFailure failure;
+
+  /// An earlier refusal replaced by this exception during cleanup.
+  final RuntimeArtworkFailure? earlierFailure;
 }

@@ -115,6 +115,7 @@ class RuntimeArtworkStore {
     this._rename = _renameGeneration,
     this._releaseWriter = _closeWriter,
     this._deleteGeneration = _removeGeneration,
+    this._closePruneLease = _closeWriter,
     bool? windowsRenameRetry,
   }) : _windowsRenameRetry = windowsRenameRetry ?? Platform.isWindows,
        _root = Directory('${profile.absolute.path}/map-art');
@@ -123,6 +124,7 @@ class RuntimeArtworkStore {
   final Future<Directory> Function(Directory, String) _rename;
   final Future<void> Function(RandomAccessFile) _releaseWriter;
   final Future<void> Function(Directory) _deleteGeneration;
+  final Future<void> Function(RandomAccessFile) _closePruneLease;
   final bool _windowsRenameRetry;
   Directory get _maps => Directory('${_root.path}/maps');
   Directory get _staging => Directory('${_root.path}/staging');
@@ -149,7 +151,10 @@ class RuntimeArtworkStore {
     RuntimeArtworkGeneration? earlier;
     try {
       for (final (identity, directory) in await _published(plan.id)) {
-        final lease = await _openLease(plan.id, identity, FileLock.shared);
+        final lease = await _leaseOperation(
+          plan.id,
+          () => _openLease(plan.id, identity, FileLock.shared),
+        );
         if (lease == null) continue;
         RuntimeArtworkGeneration? opened;
         try {
@@ -414,8 +419,13 @@ class RuntimeArtworkWriter {
             () => _store._openLease(map.id, victim.$1, FileLock.exclusive),
           );
     if (victim != null && prune == null) {
-      throw RuntimeArtworkRetentionFailure(map.id);
+      throw RuntimeArtworkOperationException(
+        RuntimeArtworkStep.lease,
+        RuntimeArtworkRetentionFailure(map.id),
+        mapId: map.id,
+      );
     }
+    RuntimeArtworkFailure? earlierFailure;
     try {
       await _ensureDirectory(destination.parent);
       if (await FileSystemEntity.type(destination.path, followLinks: false) !=
@@ -463,8 +473,30 @@ class RuntimeArtworkWriter {
           );
         }
       }
+    } on Exception catch (error) {
+      if (prune != null) {
+        earlierFailure = error is RuntimeArtworkOperationException
+            ? error.failure
+            : RuntimeArtworkFailure.fromError(
+                RuntimeArtworkStep.publishing,
+                error,
+                mapId: map.id,
+              );
+      }
+      rethrow;
     } finally {
-      await prune?.close();
+      if (prune != null) {
+        try {
+          await _store._closePruneLease(prune);
+        } on FileSystemException catch (error) {
+          throw RuntimeArtworkOperationException(
+            RuntimeArtworkStep.lease,
+            error,
+            mapId: map.id,
+            earlierFailure: earlierFailure,
+          );
+        }
+      }
     }
     if (victim != null && _pruneFailure == null) {
       await _deleteLease(map.id, victim.$1);

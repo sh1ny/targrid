@@ -152,6 +152,70 @@ void main() {
     },
   );
 
+  test(
+    'opening a saved generation lease reports lease, not verification',
+    () async {
+      await _install(store, a);
+      final factory = (await store.resolve(a.plan.maps['factory']!))
+          .generation!;
+      final leasePath =
+          '${profile.path}/map-art/leases/factory/${factory.identity}.lock';
+      await factory.close();
+      await File(leasePath).delete();
+      await Directory(leasePath).create();
+      final refused = await installArtworkFixture(
+        RuntimeArtworkInstaller(store, _FixtureClient(a.originals)),
+        a.plan,
+        status: RuntimeArtworkRun.stopped,
+        ready: {},
+      );
+      expect(refused.failures.single.toString(), 'map=factory step=lease');
+    },
+  );
+
+  for (final failMove in [false, true]) {
+    test(
+      'closing the predecessor lease reports lease (move failed: $failMove)',
+      () async {
+        await _install(store, a);
+        await _install(store, b);
+        final c = await syntheticArtwork(revision: 3);
+        final faulty = RuntimeArtworkStore(
+          profile,
+          rename: (stage, path) async {
+            if (failMove) {
+              throw const FileSystemException(
+                'Move refused',
+                '',
+                OSError('denied', 6),
+              );
+            }
+            return stage.rename(path);
+          },
+          closePruneLease: (handle) async {
+            await handle.close();
+            throw const FileSystemException(
+              'Lease close refused',
+              '',
+              OSError('denied', 5),
+            );
+          },
+        );
+        final result = await installArtworkFixture(
+          RuntimeArtworkInstaller(faulty, _FixtureClient(c.originals)),
+          c.plan,
+          status: RuntimeArtworkRun.stopped,
+          ready: c.plan.maps.keys.toSet()..removeAll({'factory', 'customs'}),
+        );
+        expect(result.failures.map((failure) => failure.toString()), [
+          if (failMove) 'map=factory step=publishing osCode=6',
+          'map=factory step=lease osCode=5',
+        ]);
+        expect(result.primaryFailure, same(result.failures.first));
+      },
+    );
+  }
+
   test('leftover prune refusal names its map and cleanup step', () async {
     await _install(store, a);
     await _install(store, b);
@@ -345,7 +409,8 @@ void main() {
             .first;
         expect(signal, 'locked');
         await _install(store, b);
-        await _install(store, c, notReady: {'factory'});
+        final refused = await _install(store, c, notReady: {'factory'});
+        expect(refused.failures.single.toString(), 'map=factory step=lease');
         final chosen = await store.resolve(c.plan.maps['factory']!);
         expect(chosen.availability, RuntimeArtworkAvailability.earlier);
         await chosen.generation!.close();
@@ -422,13 +487,13 @@ void main() {
   );
 }
 
-Future<void> _install(
+Future<RuntimeArtworkInstallResult> _install(
   RuntimeArtworkStore store,
   Fixture fixture, {
   Map<Uri, Uint8List> overrides = const {},
   Set<String> notReady = const {},
 }) async {
-  await installArtworkFixture(
+  return installArtworkFixture(
     RuntimeArtworkInstaller(
       store,
       _FixtureClient({...fixture.originals, ...overrides}),

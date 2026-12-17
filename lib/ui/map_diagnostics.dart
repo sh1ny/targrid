@@ -193,7 +193,7 @@ class _MapDiagnosticsState extends State<MapDiagnostics> {
 String _artworkFailureLine(RuntimeArtworkFailure failure) {
   final step = switch (failure.step) {
     RuntimeArtworkStep.planLoading => 'reading the download list',
-    RuntimeArtworkStep.lease => 'opening or releasing a file lock',
+    RuntimeArtworkStep.lease => 'using a map file lock',
     RuntimeArtworkStep.verifying => 'checking the map picture',
     RuntimeArtworkStep.storagePreparation => 'getting map storage ready',
     RuntimeArtworkStep.downloading => 'downloading the map picture',
