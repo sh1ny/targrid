@@ -457,19 +457,31 @@ class _CommandPaletteState extends State<CommandPalette> {
                   ),
                 Expanded(
                   child: secondary != null
-                      ? Row(
-                          spacing: 8,
-                          children: [
-                            Flexible(child: _label(row)),
-                            Flexible(
-                              child: Text(
-                                secondary,
-                                style: kind,
-                                overflow: TextOverflow.ellipsis,
-                                maxLines: 1,
-                              ),
-                            ),
-                          ],
+                      ? LayoutBuilder(
+                          builder: (context, constraints) {
+                            const gap = 8.0;
+                            final labelWidth = math.min(
+                              112.0,
+                              math.max(0.0, constraints.maxWidth - gap) / 2,
+                            );
+                            return Row(
+                              spacing: gap,
+                              children: [
+                                Flexible(child: _label(row)),
+                                ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth: labelWidth,
+                                  ),
+                                  child: Text(
+                                    secondary,
+                                    style: kind,
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 1,
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
                         )
                       : _label(row),
                 ),

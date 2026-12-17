@@ -1,16 +1,82 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid/ui/ember/key_cap.dart';
 import 'package:targrid/ui/ember/theme_access.dart';
 import 'package:targrid/ui/verdict_plate.dart';
 
+import '../fixtures/m1/catalog/fixture.dart';
 import '../support/m1_widget_harness.dart';
+import '../support/map_widget_harness.dart';
 import '../support/real_fonts.dart';
 import '../support/rendered_text_style.dart';
 
 Finder _key(String label) => find.byKey(Key(label));
 
 void main() {
+  for (final width in [960.0, 520.0]) {
+    testWidgets(
+      'long palette names use all space beside short labels at $width px',
+      (tester) async {
+        await tester.runAsync(loadRealFonts);
+        final long = List.filled(8, 'Long fixture result').join(' ');
+        final item = '$long component';
+        final quest = '$long errand';
+        final map = '$long coast';
+        final wire = wireFixture();
+        wire['items_en']['data']['item-a Name'] = item;
+        wire['tasks_en']['data']['task-a name'] = quest;
+        wire['traders_en']['data']['trader-a Nickname'] = 'Prapor';
+        wire['tasks']['data']['tasks']['task-a']['map'] = 'shoreline';
+        await pumpMapFixture(
+          tester,
+          size: Size(width, 720),
+          artwork: false,
+          shorelineName: map,
+          client: MockClient((request) async {
+            final value = wire[request.url.pathSegments.last];
+            return http.Response(
+              jsonEncode(value ?? {}),
+              value == null ? 404 : 200,
+            );
+          }),
+        );
+        await tester.tap(_key('top-search-opener'));
+        await tester.pumpAndSettle();
+        await tester.enterText(_key('palette-query'), 'long fixture');
+        await tester.pumpAndSettle();
+
+        Finder inRow(Finder row, String text) =>
+            find.descendant(of: row, matching: find.text(text));
+        void expectFills(Finder row, String name, String kind, double end) {
+          final title = tester.getRect(inRow(row, name));
+          final label = tester.getRect(inRow(row, kind));
+          expect(label.left - title.right, closeTo(8, .01));
+          expect(label.right, closeTo(end, .01));
+        }
+
+        final itemRow = _key('palette-row-items-item-a');
+        final price = find
+            .descendant(of: itemRow, matching: find.textContaining('₽'))
+            .first;
+        expectFills(itemRow, item, 'Item', tester.getRect(price).left - 10);
+        final mapRow = _key('palette-row-maps-shoreline');
+        expectFills(mapRow, map, 'Map', tester.getRect(mapRow).right - 10);
+        final questRow = _key('palette-row-quests-task-a');
+        expectFills(
+          questRow,
+          quest,
+          'Prapor',
+          tester.getRect(inRow(questRow, map)).left - 10,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final width in [960.0, 520.0]) {
     testWidgets('item and map labels stay beside their names at $width px', (
       tester,
