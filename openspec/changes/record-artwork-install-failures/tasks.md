@@ -13,11 +13,11 @@
 | same | The player or app cancels installation | `test/maps/runtime_artwork_install_test.dart` | an interrupted map resumes from the verified source cache | green |
 | same | Cancellation follows a storage error | `test/maps/runtime_artwork_install_test.dart` | cancellation does not hide a prior cache write failure; cancellation does not hide a prior publication storage error | green |
 | same | The run deadline expires | `test/maps/runtime_artwork_install_test.dart` | deadline while downloading records the active map | green |
-| prepared-map-packs → Map inputs shows the last artwork installation failure | No failure has been recorded this session | `test/ui/runtime_artwork_diagnostics_test.dart` | Map inputs has no failure row in a fresh session | red |
-| same | An install fails while Diagnostics is open | `test/ui/runtime_artwork_diagnostics_test.dart` | open Map inputs shows the sanitized Windows failure as its last line | red |
-| same | A newer failure has no OS code | `test/ui/runtime_artwork_diagnostics_test.dart` | the next failure replaces the line and omits a missing code | red |
-| same | Success or requested cancellation follows a failure | `test/application/runtime_map_artwork_controller_test.dart` | success and requested cancellation keep the last failure | red |
-| same | One install records several failures | `test/application/runtime_map_artwork_controller_test.dart` | a lock release failure does not replace the failure that stopped the install | red |
+| prepared-map-packs → Map inputs shows the last artwork installation failure | No failure has been recorded this session | `test/ui/runtime_artwork_diagnostics_test.dart` | Map inputs has no failure row in a fresh session | green |
+| same | An install fails while Diagnostics is open | `test/ui/runtime_artwork_diagnostics_test.dart` | open Map inputs shows the sanitized Windows failure as its last line | green |
+| same | A newer failure has no OS code | `test/ui/runtime_artwork_diagnostics_test.dart` | the next failure replaces the line and omits a missing code | green |
+| same | Success or requested cancellation follows a failure | `test/application/runtime_map_artwork_controller_test.dart` | success and requested cancellation keep the last failure | green |
+| same | One install records several failures | `test/application/runtime_map_artwork_controller_test.dart` | a lock release failure does not replace the failure that stopped the install | green |
 | prepared-map-packs → Windows artwork publication tolerates a temporary move refusal | An eligible move refusal clears on retry | `test/maps/runtime_artwork_install_test.dart` | retries each eligible Windows code and publishes once | green |
 | same | The move remains refused through the wait budget | `test/maps/runtime_artwork_install_test.dart` | rename exhaustion keeps the final code and no visible generation | green |
 | same | The move cannot safely be retried | `test/maps/runtime_artwork_install_test.dart` | noneligible code, non-Windows platform and changed stage or destination do not retry | green |
@@ -35,9 +35,9 @@
 
 ## 2. Show the last failure in Map inputs
 
-- [ ] 2.1 Write failing widget assertions for absence without a gap, live update with an OS code, replacement without a code, and omission of paths and raw errors. Use the shipped fonts for text-style and layout assertions.
-- [ ] 2.2 Show the controller's latest safe failure as the last plain-text row in Map inputs. Verify widget and controller cases and turn the rows green.
-- [ ] 2.3 Capture light and dark screenshots of Diagnostics with the line in `F:/Temp/ormy-item501/` using an offline Flutter fixture, and report both filenames.
+- [x] 2.1 Write failing widget assertions for absence without a gap, live update with an OS code, replacement without a code, and omission of paths and raw errors. Use the shipped fonts for text-style and layout assertions.
+- [x] 2.2 Show the controller's latest safe failure as the last plain-text row in Map inputs. Verify widget and controller cases and turn the rows green.
+- [x] 2.3 Capture light and dark screenshots of Diagnostics with the line in `F:/Temp/ormy-item501/` using an offline Flutter fixture, and report both filenames.
 
 ## Workflow follow-up
 
