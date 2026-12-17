@@ -36,7 +36,16 @@ List<(double, double)> _textLines(WidgetTester tester, Finder entry) {
     final text = element.renderObject! as RenderParagraph;
     // A trader badge's initials sit beside the lines, not among them.
     if (element.findAncestorWidgetOfExactType<TraderBadge>() != null) continue;
-    final top = text.localToGlobal(Offset.zero).dy;
+    expect(text.didExceedMaxLines, isFalse, reason: 'a cut-off line');
+    final row = tester.getRect(entry).inflate(0.01);
+    final painted = text.localToGlobal(Offset.zero) & text.textSize;
+    expect(row.contains(painted.topLeft), isTrue, reason: 'text in its entry');
+    expect(
+      row.contains(painted.bottomRight),
+      isTrue,
+      reason: 'text in its entry',
+    );
+    final top = painted.top;
     for (final box in text.getBoxesForSelection(
       TextSelection(
         baseOffset: 0,
@@ -63,6 +72,22 @@ void _expectDistinct(WidgetTester tester, List<Finder> entries) {
     expect(between, greaterThan(2 * inside), reason: 'space above entry $i');
     expect(between, greaterThanOrEqualTo(16), reason: 'space above entry $i');
   }
+}
+
+/// Checks that [entry] is one tappable menu item, read as all of its [lines].
+void _expectOneMenuItem(WidgetTester tester, Finder entry, List<String> lines) {
+  expect(
+    tester.getSemantics(
+      find.descendant(of: entry, matching: find.byType(InkWell)),
+    ),
+    isSemantics(
+      label: lines.join('\n'),
+      isButton: true,
+      hasTapAction: true,
+      role: SemanticsRole.menuItem,
+      children: const <Matcher>[],
+    ),
+  );
 }
 
 void _expectDetailStyle(WidgetTester tester, Finder detail) {
@@ -161,17 +186,7 @@ void main() {
             findsOneWidget,
           );
           _expectDetailStyle(tester, detail);
-          expect(
-            tester.getSemantics(
-              find.descendant(of: entry, matching: find.byType(InkWell)),
-            ),
-            isSemantics(
-              label: '$name\n$details',
-              isButton: true,
-              hasTapAction: true,
-              role: SemanticsRole.menuItem,
-            ),
-          );
+          _expectOneMenuItem(tester, entry, [name, details]);
         }
         expect(tester.takeException(), isNull);
       });
@@ -202,6 +217,14 @@ void main() {
           // All traders, the two traders and Other.
           expect(entries, findsNWidgets(4));
           _expectDistinct(tester, [for (var i = 0; i < 4; i++) entries.at(i)]);
+          for (final (i, lines) in const [
+            ['All traders', '1 available'],
+            ['Therapist', 'Loyalty level unknown', '1 available'],
+            ['Mechanic', 'Loyalty level unknown', '0 available'],
+            ['Other', '0 available'],
+          ].indexed) {
+            _expectOneMenuItem(tester, entries.at(i), lines);
+          }
           final therapist = entries.at(1);
           for (final detail in ['Loyalty level unknown', '1 available']) {
             _expectDetailStyle(
