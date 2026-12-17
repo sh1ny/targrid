@@ -146,12 +146,10 @@ class SettingsRow extends StatelessWidget {
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: ember.hairline)),
       ),
-      child: hasBelow
-          ? Padding(
-              padding: const EdgeInsets.only(bottom: EmberSpace.md),
-              child: column,
-            )
-          : column,
+      child: Padding(
+        padding: EdgeInsets.only(bottom: hasBelow ? EmberSpace.md : 0),
+        child: column,
+      ),
     );
   }
 }
