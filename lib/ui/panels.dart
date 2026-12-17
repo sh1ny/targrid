@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/widget_previews.dart';
 
+import 'ember/ember_icon.dart';
 import 'ember/ember_theme.dart';
 import 'ember/ember_tokens.dart';
 import 'ember/theme_access.dart';
@@ -115,7 +116,7 @@ class CollapsibleGridPanel extends StatelessWidget {
   const CollapsibleGridPanel({
     super.key,
     required this.title,
-    required this.icon,
+    required this.glyph,
     required this.expanded,
     required this.onExpandedChanged,
     this.toggleKey,
@@ -125,8 +126,8 @@ class CollapsibleGridPanel extends StatelessWidget {
   /// The header title, also used as the semantic label of the header button.
   final String title;
 
-  /// The 16px icon shown at the start of the header.
-  final IconData icon;
+  /// The 16px Targrid glyph shown at the start of the header.
+  final EmberGlyph glyph;
 
   /// Whether the [child] is shown.
   final bool expanded;
@@ -159,7 +160,7 @@ class CollapsibleGridPanel extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _PanelIcon(icon),
+                EmberIcon(glyph, color: context.ember.inkSecondary),
                 const SizedBox(width: EmberSpace.sm),
                 Expanded(
                   child: Text(
@@ -167,10 +168,13 @@ class CollapsibleGridPanel extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                 ),
-                Icon(
-                  expanded ? Icons.expand_less : Icons.expand_more,
-                  color: context.ember.inkSecondary,
-                  size: EmberSize.icon,
+                RotatedBox(
+                  quarterTurns: expanded ? 2 : 0,
+                  child: EmberIcon(
+                    EmberGlyph.down,
+                    color: context.ember.inkSecondary,
+                    size: EmberSize.icon,
+                  ),
                 ),
               ],
             ),

@@ -1286,15 +1286,27 @@ class MapWorkspaceState extends State<MapWorkspace> {
                       _MapOverlay.credit,
                       child: _showFloat(
                         visible: !_floatsDisplaced,
-                        child: Text(
-                          _creditText(map),
-                          key: const Key('map-attribution'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: EmberType.label.copyWith(
-                            fontSize: 11,
-                            color: _overlayInk.inkTertiary,
-                            backgroundColor: _overlayInk.raised,
+                        child: DecoratedBox(
+                          key: const Key('map-credit-backdrop'),
+                          decoration: BoxDecoration(
+                            color: _overlayInk.raised,
+                            borderRadius: BorderRadius.circular(EmberRadius.s),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              _creditText(map),
+                              key: const Key('map-attribution'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: EmberType.label.copyWith(
+                                fontSize: 11,
+                                color: _overlayInk.inkTertiary,
+                              ),
+                            ),
                           ),
                         ),
                       ),

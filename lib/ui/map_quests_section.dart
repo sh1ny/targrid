@@ -306,6 +306,42 @@ class _ObjectiveRow extends StatelessWidget {
     final failure = target == null ? null : controller.failure(target);
     final shared = objective.sharedWith;
     final id = objective.id;
+    final description = Text(
+      objective.description,
+      style: EmberType.body.copyWith(
+        color: done ? ember.inkSecondary : ember.ink,
+      ),
+    );
+    final Widget? counter = goalText == null
+        ? null
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              EmberCompactIconButton(
+                key: ValueKey('quest-minus-$_suffix'),
+                glyph: EmberGlyph.minus,
+                label: 'One less',
+                onPressed: controller.canStepObjective(id, -1)
+                    ? () => unawaited(controller.stepObjectiveCount(id, -1))
+                    : null,
+              ),
+              Flexible(
+                child: Text(
+                  '${formatCount(objective.count)}/$goalText',
+                  textAlign: TextAlign.center,
+                  style: EmberType.body.copyWith(color: ember.ink),
+                ),
+              ),
+              EmberCompactIconButton(
+                key: ValueKey('quest-plus-$_suffix'),
+                glyph: EmberGlyph.plus,
+                label: 'One more',
+                onPressed: controller.canStepObjective(id, 1)
+                    ? () => unawaited(controller.stepObjectiveCount(id, 1))
+                    : null,
+              ),
+            ],
+          );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -346,42 +382,32 @@ class _ObjectiveRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  objective.description,
-                  style: EmberType.body.copyWith(
-                    color: done ? ember.inkSecondary : ember.ink,
+                if (counter == null)
+                  description
+                else
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final inlineWidth = MediaQuery.textScalerOf(context)
+                          .scale(156);
+                      if (constraints.maxWidth < inlineWidth) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [description, counter],
+                        );
+                      }
+                      return Row(
+                        spacing: EmberSpace.sm,
+                        children: [
+                          Expanded(child: description),
+                          Flexible(child: counter),
+                        ],
+                      );
+                    },
                   ),
-                ),
                 Wrap(
                   spacing: EmberSpace.sm,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    if (goalText != null) ...[
-                      EmberCompactIconButton(
-                        key: ValueKey('quest-minus-$_suffix'),
-                        glyph: EmberGlyph.minus,
-                        label: 'One less',
-                        onPressed: controller.canStepObjective(id, -1)
-                            ? () => unawaited(
-                                controller.stepObjectiveCount(id, -1),
-                              )
-                            : null,
-                      ),
-                      Text(
-                        '${formatCount(objective.count)}/$goalText',
-                        style: EmberType.body.copyWith(color: ember.ink),
-                      ),
-                      EmberCompactIconButton(
-                        key: ValueKey('quest-plus-$_suffix'),
-                        glyph: EmberGlyph.plus,
-                        label: 'One more',
-                        onPressed: controller.canStepObjective(id, 1)
-                            ? () => unawaited(
-                                controller.stepObjectiveCount(id, 1),
-                              )
-                            : null,
-                      ),
-                    ],
                     if (objective.optional) Text('Optional', style: label),
                     if (pending) Text('Saving…', style: label),
                     if (action != null && target != null)

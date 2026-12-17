@@ -34,8 +34,8 @@ The Test name column names scenario coverage; extend the existing assertion wher
 | map-controls → The map picker shows quests to work on | Known count | `test/ui/map_workspace_controls_test.dart` | Known count | green |
 | map-controls → The map picker shows quests to work on | Missing counts | `test/ui/map_workspace_controls_test.dart` | Missing counts | green |
 | map-controls → The map picker shows quests to work on | Known map with no eligible work | `test/ui/map_workspace_controls_test.dart` | Known map with no eligible work | green |
-| map-controls → Raid rows remain readable | A quest has objectives | `test/ui/map_workspace_controls_test.dart` | A quest has objectives | green |
-| map-controls → Raid rows remain readable | No matched extracts | `test/ui/map_workspace_controls_test.dart` | No matched extracts | green |
+| map-controls → Raid rows remain readable | A quest has objectives | `test/ui/map_inspector_test.dart` | Raid shows this map's objectives without an extract reading | green |
+| map-controls → Raid rows remain readable | No matched extracts | `test/ui/map_inspector_test.dart` | No reading | green |
 | map-help → The map toolbar has a help button | Open and close the help | `test/ui/map_help_test.dart` | Open and close the help | green |
 | map-help → The map toolbar has a help button | Help without artwork | `test/ui/map_help_test.dart` | Help without artwork | green |
 | map-help → The map toolbar has a help button | Escape closes only the dialog | `test/ui/map_help_test.dart` | Escape closes only the dialog | green |
@@ -87,8 +87,8 @@ The Test name column names scenario coverage; extend the existing assertion wher
 
 ## 4. Fixture comparison and integration
 
-- [ ] 4.1 Capture and compare Map, Settings, What's New and palette at 960 px dark and 1920 px light plus 1920 px dark for key states. Include bright and dark map ground. Keep pairs and comparison notes outside the worktree; classify every difference and recapture any changed surface.
-- [ ] 4.2 Run pinned analysis and the relevant offline tests. Validate the OpenSpec change and proposal release notes. Integrate the UI icon source workflow if it has landed, or report the new icons and keep their sources in this change.
+- [x] 4.1 Capture and compare Map, Settings, What's New and palette at 960 px dark and 1920 px light plus 1920 px dark for key states. Include bright and dark map ground. Keep pairs and comparison notes outside the worktree; classify every difference and recapture any changed surface.
+- [x] 4.2 Run pinned analysis and the relevant offline tests. Validate the OpenSpec change and proposal release notes. Integrate the UI icon source workflow if it has landed, or report the new icons and keep their sources in this change.
 
 ## Workflow follow-up
 

@@ -1,7 +1,9 @@
+import 'package:targrid/ui/ember/ember_icon.dart';
 import 'package:targrid/ui/panels.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
 import 'package:targrid/ui/ember/ember_tokens.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _toggleKey = Key('panel-toggle');
@@ -16,7 +18,7 @@ Widget _host({
   home: Scaffold(
     body: CollapsibleGridPanel(
       title: 'Inputs',
-      icon: Icons.tune,
+      glyph: EmberGlyph.folder,
       expanded: expanded,
       onExpandedChanged: onChanged,
       toggleKey: _toggleKey,
@@ -57,6 +59,15 @@ void main() {
     expect(calls, [true]);
   });
 
+  testWidgets('Tab and Enter toggle the focused disclosure', (tester) async {
+    final calls = <bool>[];
+    await tester.pumpWidget(_host(expanded: false, onChanged: calls.add));
+    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    expect(calls, [true]);
+  });
+
   testWidgets('toggleKey is carried by the header InkWell', (tester) async {
     await tester.pumpWidget(_host(expanded: true, onChanged: (_) {}));
     expect(
@@ -90,10 +101,16 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('title and icon render like GridPanel', (tester) async {
+  testWidgets('heading retains its type and uses the Targrid folder', (
+    tester,
+  ) async {
     await tester.pumpWidget(_host(expanded: true, onChanged: (_) {}));
     expect(find.text('Inputs'), findsOneWidget);
-    final icon = tester.widget<Icon>(find.byIcon(Icons.tune));
+    final icon = tester.widget<EmberIcon>(
+      find.byWidgetPredicate(
+        (widget) => widget is EmberIcon && widget.glyph == EmberGlyph.folder,
+      ),
+    );
     final ember = Theme.of(tester.element(find.text('Inputs')))
         .extension<EmberColors>()!;
     expect(icon.color, ember.inkSecondary);

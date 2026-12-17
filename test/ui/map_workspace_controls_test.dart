@@ -865,7 +865,13 @@ void main() {
     final credit = tester.widget<Text>(_attribution);
     expect(credit.data, 'Map creator: Shebuka');
     expect(credit.style?.color, EmberColors.dark.inkTertiary);
-    expect(credit.style?.backgroundColor, EmberColors.dark.raised);
+    final backdrop = tester.widget<DecoratedBox>(
+      find.byKey(const Key('map-credit-backdrop')),
+    );
+    expect(
+      (backdrop.decoration as BoxDecoration).color,
+      EmberColors.dark.raised,
+    );
   });
 
   testWidgets('map-controls: Map without an author', (tester) async {

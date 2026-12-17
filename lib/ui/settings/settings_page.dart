@@ -523,7 +523,7 @@ class _SettingsPageState extends State<SettingsPage> {
           SettingsSection.diagnostics,
           CollapsibleGridPanel(
             title: 'Technical detail',
-            icon: Icons.folder_open_outlined,
+            glyph: EmberGlyph.folder,
             expanded: _diagnosticsExpanded,
             onExpandedChanged: (value) =>
                 setState(() => _diagnosticsExpanded = value),
