@@ -2148,6 +2148,26 @@ void main() {
       lease.release();
     });
 
+    test(
+      'a damaged stored file is shown once the same bytes download again',
+      () async {
+        final good = webp(1);
+        final file = await seed('d', bytes: good);
+        file.writeAsBytesSync(good.sublist(0, 20));
+        final cache = await openCache();
+        final lease = cache.acquire('d', linkFor('d'));
+        expect(lease.value, const MissingPicture());
+        expect(client.calls, hasLength(1));
+        client.calls.single.complete(fetched(good));
+        await pictureCacheIdle(cache);
+        expect(lease.value, isA<ReadyPicture>());
+        cache.acquire('d', linkFor('d')).release();
+        await pictureCacheIdle(cache);
+        expect(client.calls, hasLength(1));
+        lease.release();
+      },
+    );
+
     test('peek refuses a stored file over budget or over 256 KiB and sends nothing', () async {
       await seed('claims', bytes: overBudgetWebp(1));
       await seed('large', bytes: webp(2, extra: itemIconMaxBytes));

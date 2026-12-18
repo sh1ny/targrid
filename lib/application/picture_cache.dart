@@ -836,6 +836,8 @@ class PictureCache {
         await handle.close();
       }
       await tmp.rename(target.path);
+      // The name may have held a damaged copy that admission refused.
+      _admitted.remove(name);
     } on Object {
       await _delete(tmp);
       rethrow;

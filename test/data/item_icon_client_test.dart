@@ -653,6 +653,14 @@ void main() {
             ..._vp8x(64, 64, animated: true),
             ..._anmf(2, 0, 64, 64, _vp8l(64, 64)),
           ]),
+          'ANMF frame without an image': _riff([
+            ..._vp8x(64, 64, animated: true),
+            ..._anmf(0, 0, 64, 64, []),
+          ]),
+          'ANMF frame with two images': _riff([
+            ..._vp8x(64, 64, animated: true),
+            ..._anmf(0, 0, 64, 64, [..._vp8l(64, 64), ..._vp8l(64, 64)]),
+          ]),
           'ANMF image size differs from its frame': _riff([
             ..._vp8x(64, 64, animated: true),
             ..._anmf(0, 0, 64, 64, _vp8l(32, 32)),
