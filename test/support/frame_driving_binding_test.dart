@@ -42,6 +42,19 @@ final class _Rig {
   }
 }
 
+/// Whether [call] completes within [turns] real event-loop turns.
+///
+/// A bound for a call that must never complete: everything the fakes do
+/// happens within a few turns.
+Future<bool> _completesWithin(Future<Object?> call, {int turns = 20}) async {
+  var completed = false;
+  unawaited(call.then((_) => completed = true, onError: (_) => true));
+  for (var turn = 0; turn < turns && !completed; turn++) {
+    await Future<void>(() {});
+  }
+  return completed;
+}
+
 void main() {
   test('a callback done within the first turn sees no frame', () async {
     final rig = _Rig();
@@ -96,19 +109,27 @@ void main() {
     ]);
   });
 
-  test('stops pumping and drops the result once its test has ended', () async {
+  test('stops pumping once its test has ended and never resumes its caller, '
+      'even when the callback completes later', () async {
     final rig = _Rig();
     final work = Completer<int>();
     rig.afterPump = (pumps) {
       if (pumps == 2) rig.testIsCurrent = false;
     };
+    var resumed = false;
+    final caller = () async {
+      await rig.drive(() => work.future);
+      // A timed-out test body would make its next call here.
+      resumed = true;
+    }();
 
-    expect(await rig.drive(() => work.future), isNull);
-    expect(rig.events, ['window', 'pump', 'window', 'pump', 'done']);
+    expect(await _completesWithin(caller), isFalse);
+    expect(rig.events, ['window', 'pump', 'window', 'pump']);
 
     work.complete(5);
-    await work.future;
-    expect(rig.events, ['window', 'pump', 'window', 'pump', 'done']);
+    expect(await _completesWithin(caller), isFalse);
+    expect(resumed, isFalse);
+    expect(rig.events, ['window', 'pump', 'window', 'pump']);
   });
 
   test('drops an error that arrives after its test has ended', () async {
@@ -116,23 +137,27 @@ void main() {
     final work = Completer<int>();
     rig.afterPump = (_) => rig.testIsCurrent = false;
 
-    expect(await rig.drive(() => work.future), isNull);
+    final call = rig.drive(() => work.future);
+    expect(await _completesWithin(call), isFalse);
     work.completeError(StateError('late'));
-    await work.future.then<void>((_) {}, onError: (Object _) {});
+    expect(await _completesWithin(call), isFalse);
     expect(rig.errors, isEmpty);
   });
 
-  test('drops a result that arrives as its test ends', () async {
-    final rig = _Rig();
-    final work = Completer<int>();
-    rig.afterTurn = (_) {
-      work.complete(6);
-      rig.testIsCurrent = false;
-    };
+  test(
+    'drops a result that arrives as its test ends and never completes',
+    () async {
+      final rig = _Rig();
+      final work = Completer<int>();
+      rig.afterTurn = (_) {
+        work.complete(6);
+        rig.testIsCurrent = false;
+      };
 
-    expect(await rig.drive(() => work.future), isNull);
-    expect(rig.events, ['window', 'pump', 'window', 'done']);
-  });
+      expect(await _completesWithin(rig.drive(() => work.future)), isFalse);
+      expect(rig.events, ['window', 'pump', 'window']);
+    },
+  );
 
   test(
     'reports an error like the stock call and completes with null',
@@ -167,7 +192,7 @@ void main() {
     var current = true;
     final stranded = Completer<int>();
 
-    final result = await driveWithFrames(
+    final call = driveWithFrames(
       () => stranded.future,
       inRealZone: (work) {
         // The test ends while its fourth window is open.
@@ -185,7 +210,7 @@ void main() {
       mayPump: () => true,
       testIsCurrent: () => current,
     );
-    expect(result, isNull);
+    expect(await _completesWithin(call), isFalse);
     expect(windows, 4);
     expect(closedInTime, [true, true, true, true]);
   });

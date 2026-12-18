@@ -17,9 +17,11 @@ import 'frame_bound_work.dart';
 /// `tester.runAsync` while the read is still pending: the order that left a
 /// `runAsync` callback waiting on the shared read forever in CI.
 ///
-/// Install it before the shell is pumped. Every other asset, and the held one
-/// after [release], goes on to the channel's handler, or to the messenger's
-/// delegate when the channel has none. The test's tear-down releases the hold
+/// Install it before the shell is pumped. Every other message on every
+/// channel, assets and non-asset channels alike, and the held read after
+/// [release], goes on to the previous `allMessagesHandler`, else to the
+/// channel's handler, or to the messenger's delegate when the channel has
+/// none. The test's tear-down releases the hold
 /// and puts the previous `allMessagesHandler` back.
 final class QuestMapReadHold {
   QuestMapReadHold._();

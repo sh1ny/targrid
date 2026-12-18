@@ -4,8 +4,9 @@ import '../support/frame_driving_binding.dart';
 
 /// Runs every test file under `test/ui` with [FrameDrivingTestBinding].
 ///
-/// Most files here are widget tests, and their `runAsync` callbacks can wait
-/// on work a mounted widget started. The plain `test` files here run with the
+/// Here `tester.runAsync` pumps frames while its callback waits, so a
+/// callback can wait on work a mounted widget started in the test zone. The
+/// plain `test` files here run with the
 /// binding too, and with its `dart:io` HTTP override and its handler for the
 /// `flutter/assets` channel. None of them opens a `dart:io` HTTP client or
 /// reads through `rootBundle`, an `AssetBundle` or the messenger; reading a

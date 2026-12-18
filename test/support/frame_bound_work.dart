@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart';
+
 /// Completes on the next real event-loop turn, from outside the test zone.
 ///
 /// Work in the fake-async test zone that awaits it can only go on after a
@@ -18,12 +20,22 @@ Future<void> nextRealTurn() {
 
 /// Work that only a frame can finish.
 ///
-/// Create it in the fake-async test zone. It waits for [nextRealTurn], so
-/// [done] continues in the test zone after a real event arrives, and only a
-/// frame then runs it: the shape of a read a mounted widget started.
+/// Create it in the fake-async test zone. It waits for [nextRealTurn], then
+/// schedules a frame and finishes in that frame's post-frame callback: the
+/// shape of a read a mounted widget started. A flush of the test zone's
+/// microtasks, which each stock `runAsync` call ends with, does not finish
+/// it; only a pumped frame does.
 final class FrameBoundWork {
   /// Starts the work in the current zone.
-  FrameBoundWork() : done = nextRealTurn().then((_) => 'done');
+  FrameBoundWork() : done = nextRealTurn().then((_) => _afterNextFrame());
+
+  static Future<String> _afterNextFrame() {
+    final frame = Completer<String>();
+    SchedulerBinding.instance
+      ..addPostFrameCallback((_) => frame.complete('done'))
+      ..scheduleFrame();
+    return frame.future;
+  }
 
   /// Completes with `'done'` once a frame has run after the real turn.
   final Future<String> done;

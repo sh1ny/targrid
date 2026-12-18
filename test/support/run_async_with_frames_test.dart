@@ -18,8 +18,7 @@ void main() {
       });
 
       expect(result, 'no frame');
-      await tester.pump();
-      expect(await work.done, 'done');
+      expect(await runAsyncWithFrames(tester, () => work.done), 'done');
     },
   );
 

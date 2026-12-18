@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -18,7 +20,9 @@ import 'package:flutter_test/flutter_test.dart';
 /// harness, not the app, drives frames for work started in the test zone.
 ///
 /// Every [runAsync] here goes through the same admission as
-/// [runAsyncWithFrames]: one call at a time per binding. A widget test that
+/// [runAsyncWithFrames]: one call at a time per binding, held by the
+/// [TestLifetime] of the test that made it, so an admission whose test has
+/// ended blocks nothing. A widget test that
 /// must not see a frame while its callback waits lives outside `test/ui`, calls
 /// the stock `tester.runAsync`, and is named with its reason in the allow list
 /// of `test/tool/run_async_guard_test.dart`. There is no separate no-frames
@@ -51,6 +55,8 @@ class FrameDrivingTestBinding extends AutomatedTestWidgetsFlutterBinding {
 ///
 /// Widget tests and shared widget helpers outside `test/ui` call this, never
 /// `tester.runAsync` directly; `test/tool/run_async_guard_test.dart` checks it.
+/// A test that needs the stock call is listed in that guard's allow list with
+/// the reason it needs it.
 /// It refuses a call made in the same test before the previous one completed.
 ///
 /// Under another binding its windows are stock `runAsync` calls. Between two
@@ -81,10 +87,10 @@ Future<T?> runAsyncWithFrames<T>(
 /// The span of one test, during which its frame-driving calls may pump.
 ///
 /// It ends in a tear-down that the test's first frame-driving call adds, on
-/// every binding. A call keeps the lifetime it started in. Once that lifetime has ended the
-/// call pumps no more frames, no longer blocks the next test's calls, never
-/// clears their admission when it completes, and drops its callback's late
-/// result or error.
+/// every binding. A call keeps the lifetime it started in. Once that
+/// lifetime has ended the call pumps no more frames, never completes, no
+/// longer blocks the next test's calls, and drops its callback's late result
+/// or error.
 final class TestLifetime {
   bool _ended = false;
 
@@ -118,8 +124,8 @@ TestLifetime currentTestLifetime(TestWidgetsFlutterBinding binding) {
   final current = _lifetimes[binding];
   if (current != null && !current.ended) return current;
   final lifetime = TestLifetime();
-  _lifetimes[binding] = lifetime;
   addTearDown(lifetime.end);
+  _lifetimes[binding] = lifetime;
   return lifetime;
 }
 
@@ -138,8 +144,10 @@ TestLifetime currentTestLifetime(TestWidgetsFlutterBinding binding) {
 ///
 /// [testIsCurrent] is checked before each pump and each window. Once the test
 /// that started the call has ended, for example after it timed out, the call
-/// stops and completes with `null`, and a later result of the callback is
-/// dropped.
+/// stops and never completes, and a later result of the callback is dropped.
+/// The body of a timed-out test that awaits the call therefore never resumes,
+/// so it cannot make another call that would start a lifetime the next test
+/// then inherits.
 ///
 /// Stopping the driver does not cancel [callback]. A callback that drives the
 /// tester itself, such as one that pumps after a real-zone `await`, can still
@@ -152,7 +160,7 @@ TestLifetime currentTestLifetime(TestWidgetsFlutterBinding binding) {
 /// [FlutterError.reportError] with the stock call's library and context, and
 /// the call then completes with `null`, as the stock call does. An error that
 /// arrives after the test ended is dropped, so it is never reported against
-/// the next test.
+/// the next test, and the call does not complete.
 @visibleForTesting
 Future<T?> driveWithFrames<T>(
   Future<T> Function() callback, {
@@ -184,12 +192,12 @@ Future<T?> driveWithFrames<T>(
     return Future.any([work, Future<void>(() {})]);
   });
   while (!done) {
-    if (!testIsCurrent()) return null;
+    if (!testIsCurrent()) return Completer<T?>().future;
     if (mayPump()) await pump();
-    if (!testIsCurrent()) return null;
+    if (!testIsCurrent()) return Completer<T?>().future;
     await inRealZone(() => Future<void>(() {}));
   }
-  return testIsCurrent() ? value : null;
+  return testIsCurrent() ? value : Completer<T?>().future;
 }
 
 /// The admission each binding's in-flight frame-driving call holds.
