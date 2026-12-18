@@ -128,6 +128,9 @@ class PictureCache {
   final bool _enabled;
 
   final Map<PictureKey, PictureRecord> _rows = {};
+
+  /// Admission results by stored file name; see [_viewFor].
+  final Map<String, bool> _admitted = {};
   final Map<PictureKey, _Item> _items = {};
   final Queue<_Op> _queue = Queue();
   final List<Completer<void>> _idleWaiters = [];
@@ -284,12 +287,53 @@ class PictureCache {
         _clock().difference(validated) >= _revalidateAfter;
   }
 
+  /// What a holder of [link] sees for [row].
+  ///
+  /// Every view of a stored file goes through here: lease publishing, [peek]
+  /// and the eviction rollback. A file is shown only once admitted: no
+  /// longer than its kind's body limit, and with a picture header inside the
+  /// decode budget (see [pictureProblem]). The result is kept per file name
+  /// and dropped when the cache deletes the file. It is trusted only while
+  /// the cache is the sole writer of its folder; a file replaced behind its
+  /// back keeps the earlier result until the next start-up.
   PictureView _viewFor(PictureRecord? row, String link) {
     final name = row?.fileName;
     if (row == null || name == null || row.link != link) {
       return const MissingPicture();
     }
+    if (!_admit(row.kind, name)) return const MissingPicture();
     return ReadyPicture(_fileFor(name));
+  }
+
+  /// Whether the stored file [name] of [kind] may be shown.
+  ///
+  /// A file that cannot be read now is refused without keeping the result,
+  /// so a later download under the same name is checked again.
+  bool _admit(PictureKind kind, String name) {
+    final known = _admitted[name];
+    if (known != null) return known;
+    final admitted = _checkStored(_fileFor(name), kind.maxBytes);
+    if (admitted != null) _admitted[name] = admitted;
+    return admitted ?? false;
+  }
+
+  /// Reads at most [maxBytes] of [file] and checks it as a picture, or
+  /// returns null when the file cannot be read.
+  static bool? _checkStored(File file, int maxBytes) {
+    try {
+      final handle = file.openSync();
+      try {
+        final length = handle.lengthSync();
+        if (length > maxBytes) return false;
+        final bytes = handle.readSync(length);
+        if (bytes.length != length) return null;
+        return pictureProblem(bytes) == null;
+      } finally {
+        handle.closeSync();
+      }
+    } on FileSystemException {
+      return null;
+    }
   }
 
   void _publish(_Item item) {
@@ -337,13 +381,13 @@ class PictureCache {
     }
   }
 
-  /// Resets a row whose file has vanished or cannot be read, so the item
-  /// downloads again.
+  /// Resets a row whose file has vanished, cannot be read or is refused by
+  /// [_admit], so the item downloads again under the normal rules.
   void _checkFile(PictureKey key, String link) {
     final row = _rows[key];
     final name = row?.fileName;
     if (row == null || name == null || row.link != link) return;
-    if (_readable(_fileFor(name))) return;
+    if (_readable(_fileFor(name)) && _admit(row.kind, name)) return;
     _rows[key] = _withoutFile(row);
     _enqueue(() => _persist(key));
   }
@@ -423,6 +467,12 @@ class PictureCache {
 
   /// Frees the op's slot and its item, which a cancelled op holds until its
   /// fetch returns.
+  ///
+  /// A 304 to an op whose etag is null is a failure. A null etag means the
+  /// request sent no validator, not that no file is recorded: a cached file
+  /// stored without an ETag stays shown and waits like any other failure.
+  /// The production client already turns such a 304 into [IconFailed]; this
+  /// guard stays so that no client can make the cache request again at once.
   void _onResult(_Op op, PictureFetchResult result) {
     op.running = false;
     final item = op.item;
@@ -445,7 +495,13 @@ class PictureCache {
       _notifyIdle();
       return;
     }
+    final unsolicited = result is IconNotModified && op.etag == null;
     switch (result) {
+      case _ when unsolicited:
+        item.op = null;
+        _recordFailure(item.key, op.link);
+        _enqueue(() => _persist(item.key));
+        _drive(item);
       case IconFailed(:final connectionFailure):
         if (connectionFailure) _pauseNewRequests();
         item.op = null;
@@ -567,10 +623,16 @@ class PictureCache {
     }
   }
 
-  /// A 304: refreshes the validation time without touching the file.
+  /// A 304 to a conditional request: refreshes the validation time without
+  /// touching the file.
   ///
-  /// A 304 is never a failure. When the file it confirms has gone meanwhile,
-  /// this resets the row, and the caller's drive sends a plain GET.
+  /// When the file it confirms has gone meanwhile, this resets the row, and
+  /// the caller's drive sends one plain GET if the item is still held, its
+  /// link unchanged, and neither a wait nor the shared pause blocks it. That
+  /// GET carries no validator, so a 304 to it is a failure (see [_onResult]):
+  /// at most two GETs follow one show. Treating the vanished file as a
+  /// failure instead would show initials for 24 hours after a local file
+  /// loss, for a picture the server just confirmed.
   /// A failed write keeps the new time in memory, so the item is not
   /// revalidated again until the next session.
   Future<void> _validated(PictureKey key, String link) async {
@@ -774,6 +836,8 @@ class PictureCache {
         await handle.close();
       }
       await tmp.rename(target.path);
+      // The name may have held a damaged copy that admission refused.
+      _admitted.remove(name);
     } on Object {
       await _delete(tmp);
       rethrow;
@@ -781,6 +845,7 @@ class PictureCache {
   }
 
   Future<void> _delete(FileSystemEntity entity) async {
+    _admitted.remove(entity.uri.pathSegments.last);
     try {
       await entity.delete();
     } on Object {
