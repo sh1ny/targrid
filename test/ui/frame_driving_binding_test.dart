@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -101,6 +102,32 @@ void main() {
     });
 
     expect(await tester.runAsync(() async => 1), 1);
+  });
+
+  testWidgets('a second call made between windows, during the frame the '
+      'driver pumps, is refused and never starts', (tester) async {
+    final first = Completer<void>();
+    var secondStarted = false;
+    Object? refusal;
+
+    final result = await tester.runAsync(() async {
+      SchedulerBinding.instance
+        ..addPostFrameCallback((_) {
+          try {
+            unawaited(tester.runAsync(() async => secondStarted = true));
+          } on TestFailure catch (failure) {
+            refusal = failure;
+          }
+          first.complete();
+        })
+        ..scheduleFrame();
+      await first.future;
+      return 1;
+    });
+
+    expect(result, 1);
+    expect(refusal, isA<TestFailure>());
+    expect(secondStarted, isFalse);
   });
 
   testWidgets('an error is reported and the call completes with null', (

@@ -21,8 +21,10 @@ import 'frame_bound_work.dart';
 /// channel, assets and non-asset channels alike, and the held read after
 /// [release], goes on to the previous `allMessagesHandler`, else to the
 /// channel's handler, or to the messenger's delegate when the channel has
-/// none. The test's tear-down releases the hold
-/// and puts the previous `allMessagesHandler` back.
+/// none. The test's tear-down puts the previous `allMessagesHandler` back.
+/// If the test ended before [release], for example because it failed first,
+/// the tear-down answers each held read with no data at once, so no message
+/// stays pending once the test zone is gone.
 final class QuestMapReadHold {
   QuestMapReadHold._();
 
@@ -43,26 +45,39 @@ final class QuestMapReadHold {
         return forward(channel, handler, message);
       }
       hold._entered++;
-      return hold._release.future.then(
-        (_) => forward(channel, handler, message),
-      );
+      if (hold._released) return forward(channel, handler, message);
+      final reply = Completer<ByteData?>.sync();
+      hold._held.add(() => reply.complete(forward(channel, handler, message)));
+      hold._dropped.add(() => reply.complete(null));
+      return reply.future;
     };
     addTearDown(() {
-      hold.release();
+      if (!hold._released) {
+        hold._released = true;
+        for (final drop in hold._dropped) {
+          drop();
+        }
+      }
       messenger.allMessagesHandler = previous;
     });
     return hold;
   }
 
-  final _release = Completer<void>();
+  final _held = <void Function()>[];
+  final _dropped = <void Function()>[];
+  var _released = false;
   int _entered = 0;
 
   /// How many marker source reads are waiting, or waited, at this hold.
   int get entered => _entered;
 
-  /// Lets every held read go on, in the zone that started it.
+  /// Lets every held read go on to its handler.
   void release() {
-    if (!_release.isCompleted) _release.complete();
+    if (_released) return;
+    _released = true;
+    for (final forward in _held) {
+      forward();
+    }
   }
 
   static bool _isMarkerSource(ByteData message) => utf8

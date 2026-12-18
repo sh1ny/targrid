@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'frame_bound_work.dart';
@@ -44,6 +47,34 @@ void main() {
     });
 
     expect(await runAsyncWithFrames(tester, () async => 2), 2);
+  });
+
+  testWidgets('runAsyncWithFrames refuses a second call made between '
+      'windows, during the frame it pumps', (tester) async {
+    final first = Completer<void>();
+    var secondStarted = false;
+    Object? refusal;
+
+    final result = await runAsyncWithFrames(tester, () async {
+      SchedulerBinding.instance
+        ..addPostFrameCallback((_) {
+          try {
+            unawaited(
+              runAsyncWithFrames(tester, () async => secondStarted = true),
+            );
+          } on TestFailure catch (failure) {
+            refusal = failure;
+          }
+          first.complete();
+        })
+        ..scheduleFrame();
+      await first.future;
+      return 1;
+    });
+
+    expect(result, 1);
+    expect(refusal, isA<TestFailure>());
+    expect(secondStarted, isFalse);
   });
 
   testWidgets('runAsyncWithFrames is refused while a stock call runs', (
