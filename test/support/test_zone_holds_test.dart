@@ -29,9 +29,10 @@ void main() {
     expect(await read, same(answer));
   });
 
-  testWidgets('every other message goes on to the previous handler at once, '
-      'the held read only after release, and the tear-down keeps the previous '
-      'handler', (tester) async {
+  testWidgets('other messages reach the previous handler at once and the held '
+      'read only after release; the tear-down keeps the previous handler', (
+    tester,
+  ) async {
     final messenger = tester.binding.defaultBinaryMessenger;
     final answer = ByteData(1);
     final seen = <String>[];
