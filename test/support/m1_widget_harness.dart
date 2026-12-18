@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import '../ui/support/scan_ui_support.dart';
 import 'm1_harness.dart';
 import 'pump_async.dart';
+import 'frame_driving_binding.dart';
 
 Future<M1Harness> pumpM1(
   WidgetTester tester, {
@@ -33,7 +34,7 @@ Future<M1Harness> pumpM1(
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   // Create native/external async resources in the real zone too; constructing
   // them under FakeAsync can strand initialization before runAsync returns.
-  final h = (await tester.runAsync(() async {
+  final h = (await runAsyncWithFrames(tester, () async {
     final result = M1Harness(
       scanPorts: scanPorts,
       scanFrameRecorder: scanFrameRecorder,
@@ -63,13 +64,14 @@ Future<void> tapM1Async(
   bool Function() completed,
 ) async {
   // Start external I/O in the real zone, but still drive the actual UI tap.
-  await tester.runAsync(() => tester.tap(target));
+  await runAsyncWithFrames(tester, () => tester.tap(target));
   final elapsed = Stopwatch()..start();
   while (!completed()) {
     if (elapsed.elapsed > const Duration(seconds: 10)) {
       throw StateError('M1 UI action did not complete within 10 seconds.');
     }
-    await tester.runAsync(
+    await runAsyncWithFrames(
+      tester,
       () => Future<void>.delayed(const Duration(milliseconds: 10)),
     );
     await tester.pump();

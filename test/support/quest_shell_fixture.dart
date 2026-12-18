@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'm1_harness.dart';
 import 'pump_async.dart';
+import 'frame_driving_binding.dart';
 
 /// Publishes a quest catalog through the real shell's cache and mode path.
 Future<void> installQuestCatalog(
@@ -10,7 +11,7 @@ Future<void> installQuestCatalog(
   M1Harness harness,
   CatalogSnapshot fixture,
 ) async {
-  await tester.runAsync(() async {
+  await runAsyncWithFrames(tester, () async {
     final services = harness.services;
     final existing = services.catalog.snapshot;
     harness.failNetwork = true;

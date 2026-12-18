@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/m1_widget_harness.dart';
 import '../support/map_widget_harness.dart';
+import '../support/frame_driving_binding.dart';
 
 final _upperFloor = find.byKey(const Key('map-floor-upper'));
 final _groundFloor = find.byKey(const Key('map-floor-ground'));
@@ -41,7 +42,7 @@ Future<(int, int, int)> _paintPixel(
       )
       .painter!;
   final size = tester.getSize(_viewport);
-  return (await tester.runAsync(() async {
+  return (await runAsyncWithFrames(tester, () async {
     final recorder = ui.PictureRecorder();
     painter.paint(Canvas(recorder), size);
     final picture = recorder.endRecording();
@@ -207,7 +208,8 @@ void main() {
         find.text('Save pin'),
         () => h.services.settings.pins.isNotEmpty,
       );
-      final persisted = (await tester.runAsync(
+      final persisted = (await runAsyncWithFrames(
+        tester,
         () => h.services.database.readPins(),
       ))!.pins.single;
       expect(persisted.mapId, 'shoreline');
@@ -224,7 +226,10 @@ void main() {
         () => h.services.settings.pins.isEmpty,
       );
       expect(
-        (await tester.runAsync(() => h.services.database.readPins()))!.pins,
+        (await runAsyncWithFrames(
+          tester,
+          () => h.services.database.readPins(),
+        ))!.pins,
         isEmpty,
       );
       expect(tester.takeException(), isNull);
@@ -238,7 +243,10 @@ void main() {
       _openMarkerBrowser(tester);
       await tester.pumpAndSettle();
       final generation = h.services.maps.contentGeneration;
-      await tester.runAsync(() => h.services.settings.setMap('thelab'));
+      await runAsyncWithFrames(
+        tester,
+        () => h.services.settings.setMap('thelab'),
+      );
       await settleMapFixture(tester, h);
       expect(h.services.maps.contentGeneration, generation + 1);
       await tester.tap(find.widgetWithText(MarkerBrowserRow, 'Ground exit'));
@@ -335,7 +343,10 @@ void main() {
         );
         for (final pin in [sourcePin, otherPin]) {
           expect(
-            await tester.runAsync(() => h.services.settings.savePin(pin)),
+            await runAsyncWithFrames(
+              tester,
+              () => h.services.settings.savePin(pin),
+            ),
             isTrue,
           );
         }
@@ -378,7 +389,10 @@ void main() {
         );
         expect(find.byKey(const Key('map-pin-edit')), findsOneWidget);
         expect(
-          await tester.runAsync(() => h.services.settings.setMap('thelab')),
+          await runAsyncWithFrames(
+            tester,
+            () => h.services.settings.setMap('thelab'),
+          ),
           isTrue,
         );
         await settleMapFixture(tester, h);
@@ -462,7 +476,8 @@ void main() {
           find.widgetWithText(FilledButton, 'Remove'),
           () => h.services.settings.pins.length == 1,
         );
-        final remaining = (await tester.runAsync(
+        final remaining = (await runAsyncWithFrames(
+          tester,
           () => h.services.database.readPins(),
         ))!.pins.single;
         expect(remaining.mapId, 'shoreline');
@@ -492,7 +507,10 @@ void main() {
         updatedAt: DateTime.utc(2026),
       );
       expect(
-        await tester.runAsync(() => h.services.settings.savePin(pin)),
+        await runAsyncWithFrames(
+          tester,
+          () => h.services.settings.savePin(pin),
+        ),
         isTrue,
       );
       if (markers == 'filtered') {
@@ -502,7 +520,8 @@ void main() {
             .toSet();
         for (final key in keys) {
           expect(
-            await tester.runAsync(
+            await runAsyncWithFrames(
+              tester,
               () => h.services.settings.setMarker(key, false),
             ),
             isTrue,
@@ -520,7 +539,8 @@ void main() {
         isTrue,
       );
       expect(
-        await tester.runAsync(
+        await runAsyncWithFrames(
+          tester,
           () => h.services.settings.setMarker('CustomPins', false),
         ),
         isTrue,
@@ -537,7 +557,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Visible map markers and pins'), findsNothing);
       expect(
-        await tester.runAsync(
+        await runAsyncWithFrames(
+          tester,
           () => h.services.settings.setMarker('CustomPins', true),
         ),
         isTrue,
@@ -717,7 +738,10 @@ void main() {
   ) async {
     final h = await pumpMapFixture(tester);
     final maps = h.services.maps;
-    await tester.runAsync(() => h.services.settings.setMap('thelab'));
+    await runAsyncWithFrames(
+      tester,
+      () => h.services.settings.setMap('thelab'),
+    );
     await settleMapFixture(tester, h);
     await _openLeftPopup(tester, h);
     final popup = tester.element(find.byKey(const Key('marker-popup')));
@@ -777,7 +801,10 @@ void main() {
         try {
           final h = await pumpMapFixture(tester);
           if (map != 'shoreline') {
-            await tester.runAsync(() => h.services.settings.setMap(map));
+            await runAsyncWithFrames(
+              tester,
+              () => h.services.settings.setMap(map),
+            );
             await settleMapFixture(tester, h);
           }
           final pin = CustomPin(
@@ -793,11 +820,15 @@ void main() {
             updatedAt: DateTime.utc(2026),
           );
           expect(
-            await tester.runAsync(() => h.services.settings.savePin(pin)),
+            await runAsyncWithFrames(
+              tester,
+              () => h.services.settings.savePin(pin),
+            ),
             isTrue,
           );
           await settleMapFixture(tester, h);
-          final stored = (await tester.runAsync(
+          final stored = (await runAsyncWithFrames(
+            tester,
             () => h.services.database.readPins(),
           ))!.pins.single;
           expect(stored.x, 1e308);
@@ -877,7 +908,7 @@ void main() {
                 .first,
           )
           .painter!;
-      final rgba = await tester.runAsync(() async {
+      final rgba = await runAsyncWithFrames(tester, () async {
         final recorder = ui.PictureRecorder();
         painter.paint(Canvas(recorder), size);
         final picture = recorder.endRecording();
@@ -1164,7 +1195,10 @@ void main() {
       (tester) async {
         final h = await pumpMapFixture(tester);
         if (map != 'shoreline') {
-          await tester.runAsync(() => h.services.settings.setMap(map));
+          await runAsyncWithFrames(
+            tester,
+            () => h.services.settings.setMap(map),
+          );
           await settleMapFixture(tester, h);
         }
         // Native artwork (64,64) corresponds to game (64,192). Shoreline's

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'frame_driving_binding.dart';
+
 /// Runs [work] in the test zone, pumping frames while real time passes, until
 /// it completes.
 ///
@@ -26,7 +28,7 @@ Future<void> pumpUntilComplete(
     ),
   );
   while (!done) {
-    await tester.runAsync(() => Future<void>(() {}));
+    await runAsyncWithFrames(tester, () => Future<void>(() {}));
     await tester.pump();
   }
   if (failure case final error?) {

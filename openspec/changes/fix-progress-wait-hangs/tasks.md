@@ -12,7 +12,7 @@ This change declares `skip_specs: true`, so it has no `#### Scenario:` to map. T
 | n/a (skip_specs) | Driver rules, lifetime and admission | test/support/frame_driving_binding_test.dart | all |green |
 | n/a (skip_specs) | Binding under test/ui: frame-bound work, ordering, reentrancy, errors, lifetime | test/ui/frame_driving_binding_test.dart | all |green |
 | n/a (skip_specs) | Stock binding: the stock call hangs, the helper finishes, admission, lifetime | test/support/run_async_with_frames_test.dart | all |green |
-| n/a (skip_specs) | No direct `tester.runAsync` in widget code outside test/ui | test/tool/run_async_guard_test.dart | all | red |
+| n/a (skip_specs) | No direct `tester.runAsync` in widget code outside test/ui | test/tool/run_async_guard_test.dart | all | green |
 
 ## 1. Forced orders that reproduce the CI hang
 
@@ -39,9 +39,9 @@ This change declares `skip_specs: true`, so it has no `#### Scenario:` to map. T
 
 ## 4. Widget code outside test/ui and the guard
 
-- [ ] 4.1 Write test/tool/run_async_guard_test.dart with synthetic cases (helper outside test/support, type arguments, wrapped call, other name) and the repository scan; verify the scan fails on the current direct calls (row 7 red)
-- [ ] 4.2 Convert every direct `tester.runAsync` in the shared helpers and the widget test files outside test/ui to `runAsyncWithFrames`, and allow-list test/support/run_async_with_frames_test.dart with its reason; verify row 7 green
-- [ ] 4.3 C7: guard doc states the matched forms and the alias gap; verify present
+- [x] 4.1 Write test/tool/run_async_guard_test.dart with synthetic cases (helper outside test/support, type arguments, wrapped call, other name) and the repository scan; verify the scan fails on the current direct calls (row 7 red)
+- [x] 4.2 Convert every direct `tester.runAsync` in the shared helpers and the widget test files outside test/ui to `runAsyncWithFrames`, and allow-list test/support/run_async_with_frames_test.dart with its reason; verify row 7 green
+- [x] 4.3 C7: guard doc states the matched forms and the alias gap; verify present
 
 ## 5. Integration
 

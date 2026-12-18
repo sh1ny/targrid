@@ -26,6 +26,7 @@ import '../fixtures/m1/catalog/fixture.dart';
 import '../ui/support/scan_ui_support.dart';
 import 'prepared_pack_manifest.dart';
 import 'pump_async.dart';
+import 'frame_driving_binding.dart';
 
 /// An in-memory database reporting the given saved pins at app startup.
 class FixturePinsDatabase extends BlackgridDatabase {
@@ -368,7 +369,8 @@ Future<MapWidgetHarness> pumpMapFixture(
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-  final harness = (await tester.runAsync(
+  final harness = (await runAsyncWithFrames(
+    tester,
     () => MapWidgetHarness.create(
       sourceCategory: sourceCategory,
       hazardOutline: hazardOutline,
@@ -418,7 +420,7 @@ Future<void> settleMapFixture(
 ) async {
   await tester.pump();
   while (harness.services.maps.loading) {
-    await tester.runAsync(() => Future<void>(() {}));
+    await runAsyncWithFrames(tester, () => Future<void>(() {}));
     await tester.pump();
   }
   await drainLocalProgress(tester, harness);

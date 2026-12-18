@@ -17,6 +17,7 @@ import 'package:http/testing.dart';
 
 import '../fixtures/m1/catalog/fixture.dart';
 import '../support/map_widget_harness.dart';
+import '../support/frame_driving_binding.dart';
 
 Map<String, Object?> _popupMarkerJson({
   required String id,
@@ -224,7 +225,10 @@ void main() {
     await _select(tester, h, ScenePoint(128, 128));
     await _openMarkerBrowser(tester);
     final generation = h.services.maps.contentGeneration;
-    await tester.runAsync(() => h.services.settings.setMap('thelab'));
+    await runAsyncWithFrames(
+      tester,
+      () => h.services.settings.setMap('thelab'),
+    );
     await settleMapFixture(tester, h);
     expect(h.services.maps.contentGeneration, generation + 1);
     final staleRow = await _ensureBrowserEntryVisible(tester, 'Ground exit');
@@ -236,7 +240,8 @@ void main() {
     await _openMarkerBrowser(tester);
     await _ensureBrowserEntryVisible(tester, 'Ground exit');
     expect(
-      await tester.runAsync(
+      await runAsyncWithFrames(
+        tester,
         () => h.services.settings.setMarker('PmcExtracts', false),
       ),
       isTrue,
@@ -255,7 +260,8 @@ void main() {
       final semantics = tester.ensureSemantics();
       try {
         final h = await pumpMapFixture(tester);
-        await tester.runAsync(
+        await runAsyncWithFrames(
+          tester,
           () => h.services.settings.savePin(
             CustomPin(
               id: 'publication-pin',
@@ -269,7 +275,8 @@ void main() {
             ),
           ),
         );
-        await tester.runAsync(
+        await runAsyncWithFrames(
+          tester,
           () => h.services.settings.setMarker('PmcExtracts', false),
         );
         await settleMapFixture(tester, h);
@@ -512,7 +519,7 @@ void main() {
       label: 'Popup pin',
       updatedAt: DateTime.utc(2026),
     );
-    await tester.runAsync(() => h.services.settings.savePin(pin));
+    await runAsyncWithFrames(tester, () => h.services.settings.savePin(pin));
     await settleMapFixture(tester, h);
     await _openMarkerBrowser(tester);
     await _chooseBrowserEntry(tester, 'Ground exit');
@@ -797,7 +804,8 @@ void main() {
       await _select(tester, h, ScenePoint(128, 128));
       expect(h.services.maps.selectedMarkerProjection, isNotNull);
       expect(
-        await tester.runAsync(
+        await runAsyncWithFrames(
+          tester,
           () => h.services.settings.setMarker('PmcExtracts', false),
         ),
         isTrue,
@@ -805,7 +813,8 @@ void main() {
       await settleMapFixture(tester, h);
       expect(h.services.maps.selectedMarkerProjection, isNull);
       expect(
-        await tester.runAsync(
+        await runAsyncWithFrames(
+          tester,
           () => h.services.settings.setMarker('PmcExtracts', true),
         ),
         isTrue,
@@ -825,14 +834,18 @@ void main() {
       expect(h.services.maps.selectedMarkerProjection, isNull);
       final generation = h.services.maps.contentGeneration;
       await _select(tester, h, ScenePoint(128, 128));
-      await tester.runAsync(
+      await runAsyncWithFrames(
+        tester,
         () => h.services.maps.initialize(selectedMapId: 'shoreline'),
       );
       await settleMapFixture(tester, h);
       expect(h.services.maps.contentGeneration, greaterThan(generation));
       expect(h.services.maps.selectedMarkerProjection, isNull);
       await _select(tester, h, ScenePoint(128, 128));
-      await tester.runAsync(() => h.services.settings.setMap('thelab'));
+      await runAsyncWithFrames(
+        tester,
+        () => h.services.settings.setMap('thelab'),
+      );
       await settleMapFixture(tester, h);
       expect(h.services.maps.selectedMarkerProjection, isNull);
       expect(find.byTooltip('Close marker details'), findsNothing);
@@ -1117,7 +1130,7 @@ void main() {
       expect(scrollState.position.pixels, retainedOffset);
 
       localizedKey = 'Popup key after publication';
-      await tester.runAsync(() => h.services.catalog.refresh());
+      await runAsyncWithFrames(tester, () => h.services.catalog.refresh());
       await tester.pumpAndSettle();
       expect(find.textContaining(localizedKey), findsOneWidget);
       scrollState = tester.state<ScrollableState>(scrollable);
@@ -1208,7 +1221,7 @@ void main() {
       expect(requests, startupRequests);
       expect(find.textContaining('Popup key before refresh'), findsOneWidget);
       localizedKey = 'Popup key after publication';
-      await tester.runAsync(() => h.services.catalog.refresh());
+      await runAsyncWithFrames(tester, () => h.services.catalog.refresh());
       await tester.pumpAndSettle();
       expect(requests, greaterThan(startupRequests));
       expect(
@@ -1258,7 +1271,7 @@ void main() {
       expect(requests, startupRequests);
       expect(find.textContaining('Synthetic component'), findsOneWidget);
       unavailable = true;
-      await tester.runAsync(() => h.services.catalog.refresh());
+      await runAsyncWithFrames(tester, () => h.services.catalog.refresh());
       await tester.pumpAndSettle();
       expect(requests, greaterThan(startupRequests));
       expect(find.textContaining('Synthetic component'), findsOneWidget);
@@ -1267,13 +1280,16 @@ void main() {
       expect(requests, failedRefreshRequests);
       expect(h.services.catalog.snapshot, isNotNull);
       expect(h.services.catalog.mode, h.services.catalog.snapshot!.mode);
-      await tester.runAsync(() => h.services.catalog.setMode(GameMode.pve));
+      await runAsyncWithFrames(
+        tester,
+        () => h.services.catalog.setMode(GameMode.pve),
+      );
       await tester.pumpAndSettle();
       expect(h.services.catalog.mode, GameMode.pve);
       expect(h.services.catalog.snapshot, isNull);
       expect(find.textContaining('Synthetic component'), findsNothing);
       final beforeColdFailure = requests;
-      await tester.runAsync(() => h.services.catalog.refresh());
+      await runAsyncWithFrames(tester, () => h.services.catalog.refresh());
       await tester.pumpAndSettle();
       expect(requests, greaterThan(beforeColdFailure));
       expect(h.services.catalog.snapshot, isNull);

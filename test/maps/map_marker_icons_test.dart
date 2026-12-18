@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tool/markers/icon_set.dart';
+import '../support/frame_driving_binding.dart';
 
 const _manifestPath = 'assets/map_markers/manifest.json';
 const _neutral = Color(0xFFC9CDBF);
@@ -300,7 +301,7 @@ void main() {
         'falls back to neutral grey', (tester) async {
       final icons = MapMarkerIcons(load: _fullSet().load);
       addTearDown(icons.dispose);
-      await tester.runAsync(icons.open);
+      await runAsyncWithFrames(tester, icons.open);
 
       expect(icons.icon('NotACategory'), isNull);
       expect(icons.icon('locks'), isNotNull);
@@ -324,7 +325,7 @@ void main() {
       var notifications = 0;
       icons.addListener(() => notifications++);
 
-      await tester.runAsync(() async {
+      await runAsyncWithFrames(tester, () async {
         assets.gates[lastPath] = Completer<void>();
         final opening = icons.open();
         await assets.waitReached(lastPath);
@@ -350,7 +351,7 @@ void main() {
       final assets = _fullSet();
       final icons = MapMarkerIcons(load: assets.load);
       addTearDown(icons.dispose);
-      await tester.runAsync(() async {
+      await runAsyncWithFrames(tester, () async {
         final first = icons.open();
         final second = icons.open();
         expect(identical(first, second), isTrue);
@@ -368,7 +369,7 @@ void main() {
       addTearDown(icons.dispose);
       var notifications = 0;
       icons.addListener(() => notifications++);
-      await tester.runAsync(icons.open);
+      await runAsyncWithFrames(tester, icons.open);
 
       final locks = icons.icon('locks');
       expect(locks, isNotNull);
@@ -397,7 +398,7 @@ void main() {
         addTearDown(icons.dispose);
         var notifications = 0;
         icons.addListener(() => notifications++);
-        await tester.runAsync(icons.open);
+        await runAsyncWithFrames(tester, icons.open);
 
         for (final (key, _) in _icons) {
           expect(icons.icon(key), isNull, reason: key);
@@ -416,7 +417,7 @@ void main() {
       Future<ByteData> thrower(String path) async => throw ArgumentError(path);
       final icons = MapMarkerIcons(load: thrower);
       addTearDown(icons.dispose);
-      await tester.runAsync(() async {
+      await runAsyncWithFrames(tester, () async {
         await expectLater(icons.open(), completes);
       });
       expect(icons.failures, hasLength(1));
@@ -430,7 +431,7 @@ void main() {
       assets.assets.remove(_vecPath('PmcExtracts'));
       final icons = MapMarkerIcons(load: assets.load);
       addTearDown(icons.dispose);
-      await tester.runAsync(icons.open);
+      await runAsyncWithFrames(tester, icons.open);
 
       expect(icons.icon('PmcExtracts')!.glyph, isNull);
       expect(icons.icon('PmcExtracts')!.colour, _green);
@@ -446,7 +447,7 @@ void main() {
       var notifications = 0;
       icons.addListener(() => notifications++);
 
-      await tester.runAsync(() async {
+      await runAsyncWithFrames(tester, () async {
         assets.gates[gatedPath] = Completer<void>();
         final opening = icons.open();
         await assets.waitReached(gatedPath);
@@ -464,7 +465,7 @@ void main() {
       tester,
     ) async {
       final icons = MapMarkerIcons(load: _fullSet().load);
-      await tester.runAsync(icons.open);
+      await runAsyncWithFrames(tester, icons.open);
       expect(icons.debugLiveImageCount, _icons.length);
       icons.dispose();
       expect(icons.debugLiveImageCount, 0);
@@ -473,7 +474,7 @@ void main() {
     testWidgets('a rasterized glyph is 64 by 64 px', (tester) async {
       final icons = MapMarkerIcons(load: _fullSet().load);
       addTearDown(icons.dispose);
-      await tester.runAsync(icons.open);
+      await runAsyncWithFrames(tester, icons.open);
       final ui.Image glyph = icons.icon('locks')!.glyph!;
       expect((glyph.width, glyph.height), (64, 64));
     });
@@ -487,7 +488,7 @@ void main() {
       addTearDown(icons.dispose);
       var notifications = 0;
       icons.addListener(() => notifications++);
-      await tester.runAsync(icons.open);
+      await runAsyncWithFrames(tester, icons.open);
 
       expect(icons.failures, isEmpty);
       expect(notifications, 0);

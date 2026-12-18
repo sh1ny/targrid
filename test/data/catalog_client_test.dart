@@ -8,6 +8,7 @@ import 'package:targrid/domain/catalog.dart';
 
 import '../fixtures/m1/catalog/fixture.dart';
 import '../support/stalling_http_client.dart';
+import '../support/frame_driving_binding.dart';
 
 void main() {
   for (final path in ['items', 'items_en']) {
@@ -42,7 +43,8 @@ void main() {
           await tester.pump(const Duration(seconds: 31));
           // Dictionary failure continues normalization outside FakeAsync.
           if (path.endsWith('_en')) {
-            await tester.runAsync(
+            await runAsyncWithFrames(
+              tester,
               () => Future<void>.delayed(const Duration(milliseconds: 200)),
             );
             await tester.pump();
@@ -52,7 +54,10 @@ void main() {
           if (path == 'items') expect(failure, isA<CatalogException>());
           await fetch;
           transport.stall = false;
-          final next = await tester.runAsync(() => client.fetch(GameMode.pvp));
+          final next = await runAsyncWithFrames(
+            tester,
+            () => client.fetch(GameMode.pvp),
+          );
           expect(next!.snapshot.items, isNotEmpty);
         },
       );
