@@ -16,11 +16,11 @@ This change declares `skip_specs: true`, so it has no `#### Scenario:` to map. T
 
 ## 1. Forced orders that reproduce the CI hang
 
-- [ ] 1.1 Verify A1 and A4: run the eight forced-order tests against the stock binding (test/ui config swapped for a stock one with a 60 s default limit) and confirm each fails with "Test timed out" and "Reentrant call to runAsync() denied"; the quest-map tests also assert the hold saw the read (`entered == 1`)
-- [ ] 1.2 Add `test/support/frame_bound_work.dart` (`nextRealTurn`, `FrameBoundWork`) and `test/support/test_zone_holds.dart` (`QuestMapReadHold`, `queueProgressInTestZone`, `holdSettingsWriterInTestZone`); verify with `dart analyze test/support`
-- [ ] 1.3 Use the holds in the 7 quest-map cases, the mode-switch test, the #251 test (replacing its completers) and the #255 test; verify the eight tests fail on the stock binding as in 1.1 (test map rows 1–3 red)
-- [ ] 1.4 [evidence] Record the red run for the eight tests → evidence/forced-order.md
-- [ ] 1.5 C6: QuestMapReadHold doc states forwarding and restore; C10: nextRealTurn doc states the real-turn requirement; verify the doc comments are present
+- [x] 1.1 Verify A1 and A4: run the eight forced-order tests against the stock binding (test/ui config swapped for a stock one with a 60 s default limit) and confirm each fails with "Test timed out" and "Reentrant call to runAsync() denied"; the quest-map tests also assert the hold saw the read (`entered == 1`)
+- [x] 1.2 Add `test/support/frame_bound_work.dart` (`nextRealTurn`, `FrameBoundWork`) and `test/support/test_zone_holds.dart` (`QuestMapReadHold`, `queueProgressInTestZone`, `holdSettingsWriterInTestZone`); verify with `dart analyze test/support`
+- [x] 1.3 Use the holds in the 7 quest-map cases, the mode-switch test, the #251 test (replacing its completers) and the #255 test; verify the eight tests fail on the stock binding as in 1.1 (test map rows 1–3 red)
+- [x] 1.4 [evidence] Record the red run for the eight tests → evidence/forced-order.md
+- [x] 1.5 C6: QuestMapReadHold doc states forwarding and restore; C10: nextRealTurn doc states the real-turn requirement; verify the doc comments are present
 
 ## 2. Frame driver, lifetime and admission
 

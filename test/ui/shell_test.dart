@@ -13,6 +13,7 @@ import '../support/m1_harness.dart';
 import '../fixtures/m1/catalog/fixture.dart' show fixtureNow;
 
 import '../support/real_fonts.dart';
+import '../support/test_zone_holds.dart';
 
 import 'package:targrid/data/vision/marker_template.dart';
 import 'package:targrid/data/vision/vision_failure.dart';
@@ -189,7 +190,11 @@ void main() {
         ],
       ),
     );
+    // A progress read queued in the test zone is still ahead of the level
+    // write when runAsync starts (#255).
+    final earlierRead = queueProgressInTestZone(h.services.localProgress);
     await tester.runAsync(() => h.recordPlayerLevel(1));
+    await earlierRead;
     h.services.selection.setFir(FirState.yes);
     await tester.pumpAndSettle();
 
