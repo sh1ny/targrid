@@ -43,8 +43,8 @@ Skills: dart-use-pattern-matching, dart-write-documentation, dart-add-unit-test,
 
 ## 4. Docs, carried constraints and full checks
 
-- [ ] 4.1 Carry C1 and C4: confirm both are in `specs/item-icons/spec.md` (Requirements "Pictures over the decode budget are failures" and "A 304 is accepted only for a conditional request"), and add the decode budget to the picture cache row of the resource bounds table in `openspec/architecture.md`. Verify by reading both files.
-- [ ] 4.2 Run `dart format` on the changed Dart files, then `mise run analyze` and `mise run test` after the gaming check; both pass.
+- [x] 4.1 Carry C1 and C4: confirm both are in `specs/item-icons/spec.md` (Requirements "Pictures over the decode budget are failures" and "A 304 is accepted only for a conditional request"), and add the decode budget to the picture cache row of the resource bounds table in `openspec/architecture.md`. Verify by reading both files.
+- [x] 4.2 Run `dart format` on the changed Dart files, then `mise run analyze` and `mise run test` after the gaming check; both pass.
 
 ## Workflow follow-up
 
