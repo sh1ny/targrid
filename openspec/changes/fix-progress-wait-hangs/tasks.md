@@ -9,9 +9,9 @@ This change declares `skip_specs: true`, so it has no `#### Scenario:` to map. T
 | n/a (skip_specs) | Forced order: the shell's quest map read is pending when the list joins it | test/ui/shell_quest_list_test.dart | Picking a raid alternate after the popup closes (stay, scanner, tree), with the keyboard; Map action with no marker on the destination (row, inspector, Next raid) | red |
 | n/a (skip_specs) | Forced order: the settings writer is held when the mode pick writes | test/ui/shell_quest_list_test.dart | Mode switches while catalog or progress reads are pending | red |
 | n/a (skip_specs) | Forced order: a progress operation is queued in the test zone | test/ui/shell_quest_list_test.dart; test/ui/shell_test.dart | Compact Inspector fits its Kappa label at 1.0; the answer, verdict and reason group the same prices | red |
-| n/a (skip_specs) | Driver rules, lifetime and admission | test/support/frame_driving_binding_test.dart | all | red |
+| n/a (skip_specs) | Driver rules, lifetime and admission | test/support/frame_driving_binding_test.dart | all |green |
 | n/a (skip_specs) | Binding under test/ui: frame-bound work, ordering, reentrancy, errors, lifetime | test/ui/frame_driving_binding_test.dart | all | red |
-| n/a (skip_specs) | Stock binding: the stock call hangs, the helper finishes, admission, lifetime | test/support/run_async_with_frames_test.dart | all | red |
+| n/a (skip_specs) | Stock binding: the stock call hangs, the helper finishes, admission, lifetime | test/support/run_async_with_frames_test.dart | all |green |
 | n/a (skip_specs) | No direct `tester.runAsync` in widget code outside test/ui | test/tool/run_async_guard_test.dart | all | red |
 
 ## 1. Forced orders that reproduce the CI hang
@@ -24,11 +24,11 @@ This change declares `skip_specs: true`, so it has no `#### Scenario:` to map. T
 
 ## 2. Frame driver, lifetime and admission
 
-- [ ] 2.1 Verify A2, A3 and A6 by reading the pinned SDK (`flutter_test` binding.dart `runAsync`, `runTest`, `postTest`, `defaultTestTimeout`; `_binding_io.dart`; test_api 0.7.14 `Invoker.addTearDown`, `runTearDowns`, `_onRun`), and record what holds in design.md Assumptions
-- [ ] 2.2 Write test/support/frame_driving_binding_test.dart (first turn, one frame per turn, no pump in a guarded call, stop at test end, late result and error dropped, window closing order, error reporting, admission handoff and reentrancy); verify it fails against a driver that breaks each rule (row 4 red)
-- [ ] 2.3 Implement `driveWithFrames`, `TestLifetime`, `currentTestLifetime`, `admitFrameDriving` and `runAsyncWithFrames` in test/support/frame_driving_binding.dart; verify row 4 green
-- [ ] 2.4 Write test/support/run_async_with_frames_test.dart (stock call red, helper green, admission, lifetime ends at tear-down); verify it passes on the stock binding (row 6 green)
-- [ ] 2.5 C2, C4, C9, C11, C12, C13: doc comments on `runAsyncWithFrames`, `driveWithFrames`, `TestLifetime` and `currentTestLifetime`; verify present
+- [x] 2.1 Verify A2, A3 and A6 by reading the pinned SDK (`flutter_test` binding.dart `runAsync`, `runTest`, `postTest`, `defaultTestTimeout`; `_binding_io.dart`; test_api 0.7.14 `Invoker.addTearDown`, `runTearDowns`, `_onRun`), and record what holds in design.md Assumptions
+- [x] 2.2 Write test/support/frame_driving_binding_test.dart (first turn, one frame per turn, no pump in a guarded call, stop at test end, late result and error dropped, window closing order, error reporting, admission handoff and reentrancy); verify it fails against a driver that breaks each rule (row 4 red)
+- [x] 2.3 Implement `driveWithFrames`, `TestLifetime`, `currentTestLifetime`, `admitFrameDriving` and `runAsyncWithFrames` in test/support/frame_driving_binding.dart; verify row 4 green
+- [x] 2.4 Write test/support/run_async_with_frames_test.dart (stock call red, helper green, admission, lifetime ends at tear-down); verify it passes on the stock binding (row 6 green)
+- [x] 2.5 C2, C4, C9, C11, C12, C13: doc comments on `runAsyncWithFrames`, `driveWithFrames`, `TestLifetime` and `currentTestLifetime`; verify present
 
 ## 3. The binding for test/ui
 
