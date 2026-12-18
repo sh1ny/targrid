@@ -29,6 +29,33 @@ void main() {
     expect(await read, same(answer));
   });
 
+  testWidgets('a handler that throws fails only its read', (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final answer = ByteData(1);
+    var calls = 0;
+    messenger.setMockMessageHandler('flutter/assets', (_) {
+      if (++calls == 1) throw StateError('unreadable');
+      return Future.value(answer);
+    });
+    addTearDown(() => messenger.setMockMessageHandler('flutter/assets', null));
+    final hold = QuestMapReadHold.install(tester);
+    final before = messenger.pendingMessageCount;
+
+    final failing = messenger.send(
+      'flutter/assets',
+      _assetKey(mapSourceEvidencePath),
+    )!;
+    final next = messenger.send(
+      'flutter/assets',
+      _assetKey(mapSourceEvidencePath),
+    )!;
+    hold.release();
+
+    await expectLater(failing, throwsStateError);
+    expect(await next, same(answer));
+    expect(messenger.pendingMessageCount, before);
+  });
+
   testWidgets('a read still held when the test ends leaves nothing pending', (
     tester,
   ) async {

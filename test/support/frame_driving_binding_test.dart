@@ -176,6 +176,10 @@ void main() {
         rig.errors.single.context.toString(),
         'while running async test code',
       );
+      expect(
+        rig.errors.single.informationCollector!().single.toString(),
+        'The exception was caught asynchronously.',
+      );
       expect(rig.events, ['window', 'done']);
     },
   );
@@ -186,6 +190,10 @@ void main() {
 
     expect(await rig.drive<int>(() => throw error), isNull);
     expect(rig.errors.single.exception, same(error));
+    expect(
+      rig.errors.single.informationCollector!().single.toString(),
+      'The exception was caught synchronously.',
+    );
   });
 
   test('each window closes before a zero-duration timer registered after it '

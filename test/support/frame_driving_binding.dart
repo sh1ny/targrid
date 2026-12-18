@@ -166,7 +166,8 @@ TestLifetime currentTestLifetime(TestWidgetsFlutterBinding binding) {
 /// nothing detects one left behind.
 ///
 /// An error from [callback] while its test runs goes to [onError], by default
-/// [FlutterError.reportError] with the stock call's library and context, and
+/// [FlutterError.reportError] with the stock call's library, context and
+/// hint on whether it was caught synchronously or asynchronously, and
 /// the call then completes with `null`, as the stock call does. An error that
 /// arrives after the test ended is dropped, so it is never reported against
 /// the next test, and the call does not complete.
@@ -182,7 +183,15 @@ Future<T?> driveWithFrames<T>(
   var done = false;
   T? value;
   await inRealZone(() {
-    final work = Future<T>.sync(callback)
+    var caughtSynchronously = false;
+    Future<T> started;
+    try {
+      started = callback();
+    } catch (error, stack) {
+      caughtSynchronously = true;
+      started = Future<T>.error(error, stack);
+    }
+    final work = started
         .then<void>(
           (result) => value = result,
           onError: (Object error, StackTrace stack) {
@@ -193,6 +202,13 @@ Future<T?> driveWithFrames<T>(
                 stack: stack,
                 library: 'Flutter test framework',
                 context: ErrorDescription('while running async test code'),
+                informationCollector: () => [
+                  ErrorHint(
+                    caughtSynchronously
+                        ? 'The exception was caught synchronously.'
+                        : 'The exception was caught asynchronously.',
+                  ),
+                ],
               ),
             );
           },

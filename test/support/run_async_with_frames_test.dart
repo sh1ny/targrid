@@ -99,4 +99,45 @@ void main() {
     expect(lifetime.ended, isFalse);
     expect(currentTestLifetime(tester.binding), same(lifetime));
   });
+
+  testWidgets('a call stops once the lifetime it registered has ended: it '
+      'pumps no frame, drops its late error and blocks no new call', (
+    tester,
+  ) async {
+    final binding = tester.binding;
+    var counting = true;
+    var frames = 0;
+    addTearDown(() => counting = false);
+    // Each counted frame schedules the next, so every pump draws one.
+    binding.addPersistentFrameCallback((_) {
+      if (!counting) return;
+      frames++;
+      binding.scheduleFrame();
+    });
+    binding.scheduleFrame();
+    final stranded = Completer<int>();
+    final ready = Completer<void>();
+
+    unawaited(
+      runAsyncWithFrames<int>(tester, () async {
+        // Its first window closes on the turn after this one, and the test
+        // body, queued here, resumes in that flush before the driver does.
+        await Future<void>(() {});
+        ready.complete();
+        return stranded.future;
+      }),
+    );
+    await ready.future;
+    currentTestLifetime(binding).end();
+
+    expect(await runAsyncWithFrames(tester, () async => 2), 2);
+    // A pump the stranded driver had already started when its test ended
+    // may still finish its frame; none starts after this point.
+    final framesAtEnd = frames;
+    stranded.completeError(StateError('late'));
+    expect(await runAsyncWithFrames(tester, () => Future(() => 3)), 3);
+
+    expect(frames, framesAtEnd);
+    expect(tester.takeException(), isNull);
+  });
 }

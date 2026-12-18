@@ -47,7 +47,13 @@ final class QuestMapReadHold {
       hold._entered++;
       if (hold._released) return forward(channel, handler, message);
       final reply = Completer<ByteData?>.sync();
-      hold._held.add(() => reply.complete(forward(channel, handler, message)));
+      hold._held.add(() {
+        try {
+          reply.complete(forward(channel, handler, message));
+        } catch (error, stack) {
+          reply.completeError(error, stack);
+        }
+      });
       hold._dropped.add(() => reply.complete(null));
       return reply.future;
     };
@@ -72,6 +78,9 @@ final class QuestMapReadHold {
   int get entered => _entered;
 
   /// Lets every held read go on to its handler.
+  ///
+  /// A handler that throws fails only the read it was given; the other held
+  /// reads still go on.
   void release() {
     if (_released) return;
     _released = true;
