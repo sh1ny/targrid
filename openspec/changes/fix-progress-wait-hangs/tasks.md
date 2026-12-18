@@ -6,11 +6,11 @@ This change declares `skip_specs: true`, so it has no `#### Scenario:` to map. T
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| n/a (skip_specs) | Forced order: the shell's quest map read is pending when the list joins it | test/ui/shell_quest_list_test.dart | Picking a raid alternate after the popup closes (stay, scanner, tree), with the keyboard; Map action with no marker on the destination (row, inspector, Next raid) | red |
-| n/a (skip_specs) | Forced order: the settings writer is held when the mode pick writes | test/ui/shell_quest_list_test.dart | Mode switches while catalog or progress reads are pending | red |
-| n/a (skip_specs) | Forced order: a progress operation is queued in the test zone | test/ui/shell_quest_list_test.dart; test/ui/shell_test.dart | Compact Inspector fits its Kappa label at 1.0; the answer, verdict and reason group the same prices | red |
+| n/a (skip_specs) | Forced order: the shell's quest map read is pending when the list joins it | test/ui/shell_quest_list_test.dart | Picking a raid alternate after the popup closes (stay, scanner, tree), with the keyboard; Map action with no marker on the destination (row, inspector, Next raid) |green |
+| n/a (skip_specs) | Forced order: the settings writer is held when the mode pick writes | test/ui/shell_quest_list_test.dart | Mode switches while catalog or progress reads are pending |green |
+| n/a (skip_specs) | Forced order: a progress operation is queued in the test zone | test/ui/shell_quest_list_test.dart; test/ui/shell_test.dart | Compact Inspector fits its Kappa label at 1.0; the answer, verdict and reason group the same prices |green |
 | n/a (skip_specs) | Driver rules, lifetime and admission | test/support/frame_driving_binding_test.dart | all |green |
-| n/a (skip_specs) | Binding under test/ui: frame-bound work, ordering, reentrancy, errors, lifetime | test/ui/frame_driving_binding_test.dart | all | red |
+| n/a (skip_specs) | Binding under test/ui: frame-bound work, ordering, reentrancy, errors, lifetime | test/ui/frame_driving_binding_test.dart | all |green |
 | n/a (skip_specs) | Stock binding: the stock call hangs, the helper finishes, admission, lifetime | test/support/run_async_with_frames_test.dart | all |green |
 | n/a (skip_specs) | No direct `tester.runAsync` in widget code outside test/ui | test/tool/run_async_guard_test.dart | all | red |
 
@@ -32,10 +32,10 @@ This change declares `skip_specs: true`, so it has no `#### Scenario:` to map. T
 
 ## 3. The binding for test/ui
 
-- [ ] 3.1 Write test/ui/frame_driving_binding_test.dart (binding installed, frame-bound work, first-real-turn and guarded-call orderings, reentrancy, errors, lifetime); verify the ordering tests fail against a driver that pumps during a guarded call or closes its first window after a microtask (row 5 red)
-- [ ] 3.2 Add `FrameDrivingTestBinding` and test/ui/flutter_test_config.dart; verify row 5 green and test map rows 1–3 green
-- [ ] 3.3 C1, C3, C5, C8: doc comments on `testExecutable` and `FrameDrivingTestBinding`; verify present
-- [ ] 3.4 Verify A5's outcome: the 11 plain files under test/ui pass with the binding (`flutter test` on them)
+- [x] 3.1 Write test/ui/frame_driving_binding_test.dart (binding installed, frame-bound work, first-real-turn and guarded-call orderings, reentrancy, errors, lifetime); verify the ordering tests fail against a driver that pumps during a guarded call or closes its first window after a microtask (row 5 red)
+- [x] 3.2 Add `FrameDrivingTestBinding` and test/ui/flutter_test_config.dart; verify row 5 green and test map rows 1–3 green
+- [x] 3.3 C1, C3, C5, C8: doc comments on `testExecutable` and `FrameDrivingTestBinding`; verify present
+- [x] 3.4 Verify A5's outcome: the 11 plain files under test/ui pass with the binding (`flutter test` on them)
 
 ## 4. Widget code outside test/ui and the guard
 
