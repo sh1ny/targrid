@@ -1,5 +1,69 @@
 # Targrid Changelog
 
+## v0.13.0 - 2026-12-18
+
+Targrid moves to a single app frame with a labelled left navigation rail, a shared top bar, and a bottom status bar. This release adds a command palette, configurable Map shortcuts, offline What's New notes with an optional daily update check, and a redesigned Quests area with List, Tree views, zoom, next-raid map suggestions, trader portraits, and a Collector checklist.
+
+**Before you upgrade.** Opening an existing profile with this version upgrades your local database (`%LOCALAPPDATA%\Targrid\targrid.sqlite`) from schema 12 to 14 without deleting saved settings, pins, item history, or quest progress (#230, #232). After that upgrade, v0.12.0 can no longer open the profile. Earlier versions also cannot read a wipe once you save a Collector found mark in it, even after you undo that mark (#243). If you want the option to go back to v0.12.0, copy `%LOCALAPPDATA%\Targrid\` before launching this version.
+
+**Known issues**
+
+- Pressing Enter on a map result in Search while a Settings save is still running keeps Search open without explaining why. Wait for the save to finish and try again (#225).
+- On a narrow window with the inspector docked at 200% Windows text size, trader requirement labels in Quests Progress may clip (#236).
+
+**Highlights**
+
+- **Single app frame.** A labelled left rail gives direct access to Map, Scanner, Quests, Stats, Import, New, and Settings, while the top bar holds area views, search, raid timers, game mode, and the Inspector button (#221, #248).
+- **Command palette and Map shortcuts.** Press `Ctrl K` to search items, quests, maps, and commands, press `?` for the shortcuts sheet, and rebind six Map keys in Shortcuts under Settings (#224).
+- **Offline What's New and optional update checks.** Open New in the rail to read release notes for your installed version offline. Turn on Check for updates in General under Settings (off by default) to check GitHub once a day without sending player data (#226).
+- **Quests List and next-raid suggestions.** Quests opens on List, which groups quests into Available now, Active, Locked, and Done, adds filters, and ranks maps by open quest work under Next raid (#238).
+- **Focused Tree views, zoom, and Collector tracking.** Tree adds Around selected and Kappa path views, zoom and fit controls, trader portraits, and a minimap on wide windows (#240, #245), while Progress adds a Kappa breakdown and a per-wipe Collector checklist (#243).
+
+### Added
+
+- **Command palette.** Press `Ctrl K` or click Search in the top bar to search items, quests, maps, and available commands in one place. Item results show price and verdict before you open them. Picking an item on Map keeps you on Map, and picking one elsewhere opens Scanner (#224).
+- **Shortcuts sheet and rebindable Map keys.** Press `?` to open the shortcuts sheet, and use Shortcuts in Settings to rebind six Map actions: Jump to player (`C`), Fit map (`Home`), Floor up (`Page Up`), Floor down (`Page Down`), Toggle Auto floor (`A`), and Focus floor rail (`F`). Single-key shortcuts work only while Targrid has focus and no text field is active (#224).
+- **Offline What's New.** Select New in the rail to read the installed version's release notes offline. Its unread dot clears after you open the notes (#226).
+- **Optional daily update check.** General in Settings shows the full installed version and adds a Check for updates switch (off by default). When turned on, Targrid checks GitHub once a day without sending player data and lets you open a newer stable release page in your browser from What's New. Targrid never downloads or installs updates (#226).
+- **Map empty-marker explanations.** When no markers appear on Map, Targrid states whether the floor has no markers, a category is turned off, or a search or quest filter hid them. Show filters opens the Markers tab without clearing your search (#222).
+- **Marker group chips.** Group chips in the Markers tab show or hide all categories in a group at once while keeping individual switches available (#223).
+- **Quest counts in the map picker.** The map picker shows how many quests have open work on each map before you switch maps (#250).
+- **Game folder checks in Settings.** Settings shows which game folders Targrid uses and how old their newest files are, lets you pick folders with a Windows folder picker alongside typing a path or returning to automatic detection, and flags current problems in the Settings sidebar (#250).
+- **Quests List and next-raid ranking.** Quests opens on a List view grouped into Available now, Active, Locked, and Done, with filters for trader, map, and Kappa, plus written lock reasons for locked quests. Next raid ranks maps by how many distinct quests have unfinished required objectives there and separates active quests from quests you need to pick up first (#238).
+- **Quest pictures and objective progress.** The quest inspector shows the selected quest's picture when available and any objective progress Targrid has on record (#238).
+- **Trader portraits and recorded quest states.** Trader badges in Quests and the Map quest checklist show trader initials until a portrait downloads from `assets.tarkov.dev`, and pair recorded quest states with a ring and written label. Quest search in the command palette keeps initials without downloading portraits (#234).
+- **Focused Tree views, zoom, and minimap.** Quest Tree adds Around selected and Kappa path views alongside Whole trader (the default), zoom and fit controls, and a minimap on wide windows that does not cover the graph (#240, #245). Open in List in the quest inspector jumps to the quest's row and focuses it in its status group while keeping compatible filters (#245).
+- **Kappa breakdown and Collector checklist.** Progress in Quests displays your player level recorded in Settings, breaks down open Kappa quests by status and first lock reason, and adds a Collector checklist for each game mode and wipe with Undo and Redo on the last changed item. Marking an item found does not record a hand-in and does not change Scanner item advice (#243).
+
+### Changed
+
+- **Single app frame and status bar.** Targrid uses a labelled left rail for Map (`1`), Scanner (`2`), Quests (`4`), Stats, Import, New, and Settings (`,`), with Market (`3`), Hideout (`5`), and Loadout (`6`) reserved for later. The top bar holds area views, search, raid timers, game mode, and Inspector (`I`), and the bottom status bar shows screenshot folder, game log, live scan, and item data status. Selecting a status item opens its matching Settings section, and selecting live scan turns it on or off (#221).
+- **Scanner and Map item answers.** Scanner shows the current item answer first. Map shows a dismissible item answer card only while an item is selected and shows a separate notice when a scan needs review. Open in Scanner keeps the current item and Found in raid setting (#221).
+- **Compact frame controls and line icons.** The frame, tabs, filter chips, pickers, banners, and Tree zoom buttons use Targrid's line icons and take less space, giving Map and Quests the full workspace width and adding picture placeholders while loading rows fetch images (#248).
+- **Number formatting and fonts.** Prices and counts use thousands separators and evenly spaced digits. The map picker, text fields, and list rows use Geist, while standalone titles keep Literata (#218).
+- **Empty, loading, and error states.** Empty views across Map, Scanner, Quests, Settings, Stats, and Import explain what they are waiting for and what to do next, and loading lists show still placeholders. Item data errors explain what failed, state whether Targrid kept using your last saved data for the current mode, and offer Refresh to try again (#222).
+- **Map inspector and compact map controls.** The Map inspector uses four tabs: Raid (matched extracts and started quest objectives for the selected map), Plan (empty until raid planning is added), Markers, and Pins (showing the saved-pin count for the map) (#223). Map puts four compact actions at the lower right, moves Browse markers into Markers, Add pin into Pins, and Map help into the map picker, and keeps map credits readable on bright and dark artwork (#250).
+- **Map artwork fallback notice.** If saved map artwork fails a verification check while a map is open, Targrid keeps the open map on screen and Maps in Settings notes that the previous map is still available (#216).
+- **Command palette result layout.** Palette rows place kind and trader labels next to the result name and align prices, verdicts, maps, and key hints on the right (#250).
+- **Picture download pause on connection failure.** After a connection failure, Targrid pauses new picture downloads for 60 seconds instead of retrying for every uncached item, while already-cached pictures stay usable (#232).
+- **Denser Quests views and clearer inspector.** Quest List rows and the trader list are more compact, and an empty filter lists what is active and lets you relax a choice when doing so restores rows. The quest inspector distinguishes recorded, incomplete, and unrecorded objectives instead of showing unrecorded objectives as zero, and groups quest navigation links below the objectives (#249).
+- **Redesigned quest Tree.** Quest Tree uses the same quest states and lock reasons as List, shows trader portraits and written states on quest nodes, and uses a single trader picker that keeps reward match counts per trader (#240). The selected prerequisite path stays highlighted while off-path quests remain readable (#240, #249).
+- **Restyled Quests Progress.** Progress places Kappa and Lightkeeper in separate cards, uses the full work area, and shows trader loyalty levels and next-level requirements in a read-only table that marks met player-level requirements while leaving trader standing unchecked. Manual Lightkeeper access controls work as before (#237, #249).
+
+### Fixed
+
+- **Overlapping Settings edits.** Editing a second setting while an earlier Settings save is still running keeps both changes in order, while the rest of Targrid keeps using the saved value until the write finishes (#213).
+- **Manual game mode override.** Choosing a game mode manually stays active until the game logs a newer mode report, even when an older log reported another mode. Use game log in the top bar or General in Settings clears a manual override, and the mode menu opens below the mode chip with the active mode marked (#247).
+- **Raid timer spacing and Settings sidebar highlight.** The raid timer chip has even spacing so the last value no longer crowds the edge, and Settings highlights the current section as you navigate or scroll (#247).
+- **Hidden pin selection and overlapping marker edits.** Leaving a map, deleting a selected pin, or turning off Saved pins clears the pin selection, so the first `Escape` press dismisses an open answer card instead of being blocked by the hidden pin. Changing marker switches or group chips during a save queues the edits in order and applies them to the map once each save finishes (#231).
+- **Empty rows in quest Tree.** Quest Tree no longer shows empty rows above some quest chains (#245).
+- **Crowded menus in Quests List.** Entries in the Other ideas menu and the narrow-window trader picker now put each name on its own line with its details below in a quieter color and extra spacing between entries so items no longer run together (#253).
+- **What's New formatting.** What's New displays the installed version, formats bundled release notes, and includes an All release notes link that opens the GitHub release index only when clicked (#250).
+- **Map artwork move retries and failure diagnostics.** When Windows temporarily refuses to move a verified map into place, Targrid retries the move briefly without downloading or verifying the map again. Cancelling a map install lets the active file operation finish before removing unfinished files, and Diagnostics in Settings records the last install failure under Map inputs with the map name and error code and no personal file paths (#251).
+- **Oversized catalog images and repeated download retries.** A trader portrait, quest picture, or item icon whose image claims oversized dimensions or too many frames falls back to initials or the generic icon instead of using large amounts of memory, including files cached by earlier versions. A server answering an uncached download with "not modified" no longer causes Targrid to retry without a pause (#277).
+
+**Full Changelog**: [v0.12.0...v0.13.0](https://github.com/sh1ny/targrid/compare/v0.12.0...v0.13.0)
+
 ## v0.12.0 - 2026-12-05
 
 Targrid no longer ships with map artwork. On first run, click Download maps to get it from tarkov.dev and GitHub, or do it later under Settings → Maps. Targrid checks every map against pinned hashes. Once a map is ready, it opens offline. Map markers load and refresh before you download the artwork. Targrid caps catalog downloads and checks with the server before downloading data again. No known issues block this release.
