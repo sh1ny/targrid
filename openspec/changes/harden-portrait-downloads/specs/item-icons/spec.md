@@ -4,7 +4,7 @@
 
 ### Requirement: Pictures over the decode budget are failures
 
-Before a downloaded item icon, trader portrait or quest picture is stored, Targrid SHALL read its source width, height and frame count from the image header. A picture SHALL be within budget only when each side is 1 to 2048 pixels, it has 1 to 64 frames, width × height × frames is at most 4,194,304, and its header records agree with each other. Any other picture, including one whose header cannot be read, SHALL be a failed request: nothing is stored and its 24-hour wait starts.
+Before a downloaded picture is stored, and before a stored file is first shown, Targrid SHALL read its width, height and frame count from the image header. It is within budget only when each side is 1 to 2048 pixels, it has 1 to 64 frames, width × height × frames is at most 4,194,304, and its header records agree. Any other picture SHALL be a failed request: nothing is stored and its 24-hour wait starts. This SHALL hold for every picture kind and surface, including ones added later.
 
 #### Scenario: A real-sized picture is stored
 
@@ -67,7 +67,7 @@ Before Targrid shows a stored picture file for the first time while the file is 
 
 ### Requirement: A 304 is accepted only for a conditional request
 
-Targrid SHALL accept a `304 Not Modified` only as the answer to a picture GET that sent `If-None-Match`. A `304` to a GET that sent no validator SHALL be a failed request: nothing is stored, a cached file stays shown, and the picture's 24-hour wait starts. When a conditional GET's `304` arrives after its cached file has gone, Targrid SHALL send at most one GET without a validator for it.
+Targrid SHALL accept a `304 Not Modified` only as the answer to a picture GET that sent `If-None-Match`; a `304` to any other GET SHALL be a failed request with the 24-hour wait. A failed request for a cached picture, over budget or an unsolicited `304`, SHALL keep the matching cached file shown and cached. After a conditional GET's `304` finds its file gone, Targrid SHALL send at most one GET without a validator.
 
 #### Scenario: A 304 to a revalidation keeps the file
 

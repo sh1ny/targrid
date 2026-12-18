@@ -463,9 +463,17 @@ void main() {
         Map<String, List<int>> bodies,
         Matcher matcher,
       ) async {
+        final wrong = <String>[];
         for (final MapEntry(key: name, value: body) in bodies.entries) {
-          expect(await fetchBody(body), matcher, reason: name);
+          final result = await fetchBody(body);
+          if (!matcher.matches(result, {})) {
+            wrong.add(switch (result) {
+              IconFailed(:final kind) => '$name: IconFailed($kind)',
+              _ => '$name: ${result.runtimeType}',
+            });
+          }
         }
+        expect(wrong, isEmpty);
       }
 
       Matcher failedAs(IconFailureKind kind) => isA<IconFailed>()
@@ -492,6 +500,9 @@ void main() {
           ]),
           'JPEG baseline 64x64': _jpegOf(64, 64),
           'JPEG progressive 64x64': _jpegOf(64, 64, sof: 0xC2),
+          'VP8 with an exact 10-byte payload': _riff(
+            _chunk('VP8 ', [0x10, 0, 0, 0x9D, 0x01, 0x2A, 64, 0, 64, 0]),
+          ),
         }, isA<IconFetched>());
       });
 
@@ -574,6 +585,32 @@ void main() {
             ..._le32(_vp8l64),
             0,
           ]),
+          'VP8L chunk header cut short': [
+            ...'RIFF'.codeUnits,
+            ..._le32(13),
+            ...'WEBPVP8L'.codeUnits,
+            ..._le32(5000),
+            0x2F,
+          ],
+          'VP8 chunk header cut short': [
+            ...'RIFF'.codeUnits,
+            ..._le32(16),
+            ...'WEBPVP8 '.codeUnits,
+            ..._le32(5000),
+            0x10,
+            0,
+            0,
+            0x9D,
+          ],
+          'VP8X second canvas': _riff([
+            ..._vp8x(64, 64),
+            ..._vp8x(30000, 30000),
+            ..._vp8l(64, 64),
+          ]),
+          'JPEG frame header without component records': [
+            0xFF, 0xD8, 0xFF, 0xC0, ..._be16(8), 8, ..._be16(64), //
+            ..._be16(64), 3, ...sos, 1, 0xFF, 0xD9,
+          ],
           'VP8 without its start code': _riff(
             _chunk('VP8 ', [0x10, 0, 0, 0, 0, 0, 64, 0, 64, 0]),
           ),

@@ -2133,6 +2133,21 @@ void main() {
       lease.release();
     });
 
+    test('a stored file with a cut-short header is not shown', () async {
+      final cut = Uint8List.fromList([
+        ...'RIFF'.codeUnits, 13, 0, 0, 0, ...'WEBPVP8L'.codeUnits, //
+        0x88, 0x13, 0, 0, 0x2F,
+      ]);
+      await seed('cut', bytes: cut);
+      final cache = await openCache();
+      expect(cache.peek('cut', linkFor('cut')), const MissingPicture());
+      final lease = cache.acquire('cut', linkFor('cut'));
+      expect(lease.value, const MissingPicture());
+      expect(client.calls, hasLength(1));
+      expect(client.calls.single.etag, isNull);
+      lease.release();
+    });
+
     test('peek refuses a stored file over budget or over 256 KiB and sends nothing', () async {
       await seed('claims', bytes: overBudgetWebp(1));
       await seed('large', bytes: webp(2, extra: itemIconMaxBytes));

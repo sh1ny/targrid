@@ -72,11 +72,15 @@ const pictureMaxPixels = 4194304;
 ///   `acTL` count, which must come before the first `IDAT`, be at least 1
 ///   and equal the number of `fcTL` records, each inside the canvas.
 /// * WebP: a simple file's size is its one `VP8 ` or `VP8L` image. An
-///   extended file's size is its `VP8X` canvas: a still one holds exactly
+///   extended file's size is its one `VP8X` canvas: a still one holds exactly
 ///   one image of the canvas size; an animated one holds `ANMF` frames,
 ///   each inside the canvas and holding one image of its own frame size.
-/// * JPEG: the size is the first `SOF0`, `SOF1` or `SOF2` before `SOS`; any
-///   other frame type or a second frame header is rejected.
+/// * JPEG: the size is the first `SOF0`, `SOF1` or `SOF2` before `SOS`,
+///   whose length must match its component count; any other frame type or
+///   a second frame header is rejected.
+///
+/// Every field is read only after its chunk or segment is known to lie
+/// inside the body, so a malformed file gives `null`, never an error.
 final class PictureHeader {
   const PictureHeader(this.width, this.height, this.frames);
 
@@ -120,6 +124,8 @@ final class PictureHeader {
 
   static int _be32(List<int> b, int at) =>
       b[at] << 24 | b[at + 1] << 16 | b[at + 2] << 8 | b[at + 3];
+
+  static int _le16(List<int> b, int at) => b[at] | b[at + 1] << 8;
 
   static int _le24(List<int> b, int at) =>
       b[at] | b[at + 1] << 8 | b[at + 2] << 16;
@@ -177,6 +183,8 @@ final class PictureHeader {
   }
 
   /// The size of a `VP8 ` or `VP8L` image chunk's payload, or null.
+  ///
+  /// The caller has checked that [length] bytes from [data] are in [b].
   static (int, int)? _image(List<int> b, int at, int data, int length) {
     if (_tag(b, at, 'VP8 ')) {
       if (length < 10 ||
@@ -186,7 +194,7 @@ final class PictureHeader {
           b[data + 5] != 0x2A) {
         return null;
       }
-      return (_le24(b, data + 6) & 0x3FFF, _le24(b, data + 8) & 0x3FFF);
+      return (_le16(b, data + 6) & 0x3FFF, _le16(b, data + 8) & 0x3FFF);
     }
     if (_tag(b, at, 'VP8L')) {
       if (length < 5 || b[data] != 0x2F) return null;
@@ -225,13 +233,14 @@ final class PictureHeader {
     final end = _le32(b, 4) + 8;
     if (end > b.length || end < 20) return null;
     final first = _le32(b, 16);
+    if (20 + first > end) return null;
     if (_isImage(b, 12)) {
       final size = _image(b, 12, 20, first);
       if (size == null) return null;
       if (!_chunks(b, 12, end, (at, _, _) => at == 12)) return null;
       return PictureHeader(size.$1, size.$2, 1);
     }
-    if (!_tag(b, 12, 'VP8X') || first < 10 || 20 + first > end) return null;
+    if (!_tag(b, 12, 'VP8X') || first < 10) return null;
     final animated = b[20] & 0x02 != 0;
     final canvasW = _le24(b, 24) + 1;
     final canvasH = _le24(b, 27) + 1;
@@ -239,6 +248,7 @@ final class PictureHeader {
     var frames = 0;
     final walked = _chunks(b, 12, end, (at, data, length) {
       if (at == 12) return true;
+      if (_tag(b, at, 'VP8X')) return false;
       if (_tag(b, at, 'ANMF')) {
         if (!animated || length < 16) return false;
         final x = _le24(b, data) * 2;
@@ -297,6 +307,8 @@ final class PictureHeader {
           marker != 0xCC;
       if (isFrame) {
         if (frame != null || marker > 0xC2 || length < 8) return null;
+        final components = b[at + 7];
+        if (components < 1 || length != 8 + 3 * components) return null;
         frame = PictureHeader(_be16(b, at + 5), _be16(b, at + 3), 1);
       } else if (marker == 0xDA) {
         return frame;
