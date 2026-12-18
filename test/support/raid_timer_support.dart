@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'm1_harness.dart';
 import 'pump_async.dart';
+import 'frame_driving_binding.dart';
 
 /// The clock the raid timer widget tests run on, in the log's local time.
 final timerNow = DateTime(2026, 10, 31, 22, 15, 34);
@@ -41,7 +42,7 @@ Future<M1Harness> pumpTimerApp(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  final h = (await tester.runAsync(() async {
+  final h = (await runAsyncWithFrames(tester, () async {
     final result = M1Harness(clock: () => timerNow, shapeWire: addScavCooldown);
     await result.initialize(mode: mode);
     return result;
@@ -68,7 +69,7 @@ Future<M1Harness> pumpTimerSettingsPage(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  final h = (await tester.runAsync(() async {
+  final h = (await runAsyncWithFrames(tester, () async {
     final result = M1Harness(
       clock: () => timerNow,
       shapeWire: addScavCooldown,
@@ -78,7 +79,7 @@ Future<M1Harness> pumpTimerSettingsPage(
     return result;
   }))!;
   addPumpedTearDown(tester, h.dispose);
-  await tester.runAsync(() async {
+  await runAsyncWithFrames(tester, () async {
     await tester.pumpWidget(
       MaterialApp(
         theme: blackgridTheme(Brightness.dark),
@@ -106,7 +107,7 @@ Future<void> useLogLines(
   List<(String, String)> lines,
 ) async {
   final root = h.createTempDirectory('blackgrid-timer-ui-');
-  await tester.runAsync(() async {
+  await runAsyncWithFrames(tester, () async {
     final folder = await Directory(
       '${root.path}${Platform.pathSeparator}log_2026.10.31_22-00-00_1.3.0.0.48484',
     ).create();
@@ -138,7 +139,8 @@ Future<void> pumpUntil(WidgetTester tester, bool Function() done) async {
     if (elapsed.elapsed > const Duration(seconds: 10)) {
       throw StateError('The app did not reach the expected state.');
     }
-    await tester.runAsync(
+    await runAsyncWithFrames(
+      tester,
       () => Future<void>.delayed(const Duration(milliseconds: 10)),
     );
     await tester.pump();

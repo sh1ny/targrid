@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_graphics/vector_graphics.dart' as vg;
 
 import '../../../tool/markers/icon_set.dart' show compileIconSvg;
+import '../../support/frame_driving_binding.dart';
 
 const _extent = 64;
 
@@ -13,7 +14,7 @@ void main() {
   testWidgets('app icon blur paints outside the unfiltered shape', (
     tester,
   ) async {
-    await tester.runAsync(() async {
+    await runAsyncWithFrames(tester, () async {
       final plain = await _rasterize(blurred: false);
       final blurred = await _rasterize(blurred: true);
 

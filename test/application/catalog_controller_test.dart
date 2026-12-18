@@ -12,6 +12,7 @@ import 'package:targrid/domain/catalog_store.dart';
 
 import '../fixtures/m1/catalog/fixture.dart';
 import '../support/stalling_http_client.dart';
+import '../support/frame_driving_binding.dart';
 
 class MemoryCatalogStore implements CatalogStore {
   final Map<GameMode, CatalogSnapshot> catalogs = {};
@@ -87,7 +88,7 @@ void main() {
       expect(c.status, CatalogStatus.stale);
       expect(store.commits, 0);
       transport.stall = false;
-      await tester.runAsync(c.refresh);
+      await runAsyncWithFrames(tester, c.refresh);
       expect(c.status, CatalogStatus.current);
       expect(store.commits, 1);
     },

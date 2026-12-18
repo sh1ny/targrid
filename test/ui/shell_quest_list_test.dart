@@ -26,6 +26,7 @@ import '../support/quest_list_fixtures.dart';
 import '../support/quest_shell_fixture.dart';
 import '../support/quest_test_rig.dart';
 import '../support/real_fonts.dart';
+import '../support/test_zone_holds.dart';
 import 'quests/quest_widget_harness.dart';
 
 Finder _key(String value) => find.byKey(ValueKey(value));
@@ -36,11 +37,23 @@ Future<void> _tap(WidgetTester tester, String key) async {
   await tester.pumpAndSettle();
 }
 
-Future<void> _openListWithMaps(WidgetTester tester, M1Harness h) async {
+/// Opens Quests and waits for the quest map inventory in `runAsync`.
+///
+/// With [held], the shell's own map read is still waiting at the hold when
+/// `runAsync` starts, so the callback joins a read started in the test zone.
+Future<void> _openListWithMaps(
+  WidgetTester tester,
+  M1Harness h, {
+  QuestMapReadHold? held,
+}) async {
   await tester.runAsync(() => tester.tap(_key('nav-quests')));
   await tester.pumpAndSettle();
   final list = tester.widget<QuestsScreen>(find.byType(QuestsScreen)).list;
   final maps = h.services.maps;
+  if (held != null) {
+    expect(held.entered, 1);
+    held.release();
+  }
   await tester.runAsync(
     () => list.updateMapInventory(maps.pack, loading: maps.inventoryLoading),
   );
@@ -260,20 +273,11 @@ void main() {
           ],
         ),
       );
-      // An earlier projection read can be queued in the test zone. Let a
-      // frame release it while the later write waits on that same queue.
-      final readEntered = Completer<void>();
-      final readCanContinue = Completer<void>();
-      unawaited(
-        h.services.localProgress.enqueueProgress(() async {
-          readEntered.complete();
-          await readCanContinue.future;
-        }),
-      );
-      unawaited(h.services.localProgress.readCurrent(GameMode.pvp));
-      await pumpUntilComplete(tester, () => readEntered.future);
-      tester.binding.addPostFrameCallback((_) => readCanContinue.complete());
-      await pumpUntilComplete(tester, () => h.recordPlayerLevel(16));
+      // An earlier progress read is queued in the test zone, so the level
+      // write in runAsync waits behind it on the same queue.
+      final earlierRead = queueProgressInTestZone(h.services.localProgress);
+      await tester.runAsync(() => h.recordPlayerLevel(16));
+      await earlierRead;
       await _openListWithMaps(tester, h);
       await _tap(tester, 'quest-list-row-label');
       final label = _panel(find.text('Kappa'));
@@ -564,6 +568,7 @@ void main() {
           : 'Picking a raid alternate after the popup closes ($destination)',
       (tester) async {
         final db = GatedDatabase(NativeDatabase.memory());
+        final held = QuestMapReadHold.install(tester);
         final h = await pumpM1(tester, database: db);
         await installQuestCatalog(
           tester,
@@ -589,7 +594,7 @@ void main() {
             ],
           ),
         );
-        await _openListWithMaps(tester, h);
+        await _openListWithMaps(tester, h, held: held);
         await tester.tap(find.byTooltip('Other ideas'));
         await tester.pumpAndSettle();
         final option = find
@@ -650,6 +655,7 @@ void main() {
     testWidgets('Map action with no marker on the destination ($entry)', (
       tester,
     ) async {
+      final held = QuestMapReadHold.install(tester);
       final h = await pumpM1(tester);
       await installQuestCatalog(
         tester,
@@ -667,7 +673,7 @@ void main() {
           ],
         ),
       );
-      await _openListWithMaps(tester, h);
+      await _openListWithMaps(tester, h, held: held);
       if (entry == 'inspector') await _tap(tester, 'quest-list-row-q');
       final button = entry == 'inspector'
           ? _panel(_key('quest-inspector-map'))
@@ -712,11 +718,15 @@ void main() {
     expect(_key('quest-list-row-old'), findsOneWidget);
     final gate = QuestIoGate();
     store.nextRead = gate;
+    // A settings write started in the test zone still holds the writer when
+    // the mode pick, which writes settings too, runs in runAsync.
+    final earlierWrite = holdSettingsWriterInTestZone(h.services.settings);
     try {
       expect(
         await tester.runAsync(() => h.services.setMode(GameMode.pve)),
         isTrue,
       );
+      expect(await earlierWrite, isTrue);
       await pumpUntilComplete(tester, () => gate.entered);
       await tester.pump();
       expect(_key('quest-list-row-old'), findsNothing);

@@ -8,6 +8,8 @@ import 'package:targrid/ui/marker_popup.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/frame_driving_binding.dart';
+
 MarkerPresentation _presentation(
   String title, {
   Iterable<String> facts = const ['A prepared marker fact.'],
@@ -23,7 +25,7 @@ Future<List<bool>> _paintsTetherEndpoints(
   final painter = tester.widget<CustomPaint>(tetherFinder).painter!;
   final size = tester.getSize(viewportFinder);
   const leader = mapPopupLeaderLine;
-  return (await tester.runAsync(() async {
+  return (await runAsyncWithFrames(tester, () async {
     final recorder = ui.PictureRecorder();
     painter.paint(Canvas(recorder), size);
     final picture = recorder.endRecording();
