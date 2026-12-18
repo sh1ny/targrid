@@ -1,6 +1,6 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:targrid/maps/map_source_identity.dart';
 
@@ -27,6 +27,47 @@ void main() {
 
     hold.release();
     expect(await read, same(answer));
+  });
+
+  testWidgets('every other message goes on to the previous handler at once, '
+      'the held read only after release, and the tear-down keeps the previous '
+      'handler', (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final answer = ByteData(1);
+    final seen = <String>[];
+    Future<ByteData?>? previous(
+      String channel,
+      MessageHandler? handler,
+      ByteData? message,
+    ) {
+      seen.add(
+        channel == 'flutter/assets'
+            ? utf8.decode(Uint8List.sublistView(message!))
+            : channel,
+      );
+      return Future.value(answer);
+    }
+
+    // Tear-downs run last-added first: these run after the hold's own.
+    addTearDown(() => messenger.allMessagesHandler = null);
+    addTearDown(() => expect(messenger.allMessagesHandler, same(previous)));
+    messenger.allMessagesHandler = previous;
+    final hold = QuestMapReadHold.install(tester);
+
+    final other = messenger.send('flutter/assets', _assetKey('other.json'))!;
+    final platform = messenger.send('test/other', ByteData(0))!;
+    final held = messenger.send(
+      'flutter/assets',
+      _assetKey(mapSourceEvidencePath),
+    )!;
+    expect(seen, ['other.json', 'test/other']);
+    expect(await other, same(answer));
+    expect(await platform, same(answer));
+
+    hold.release();
+    expect(await held, same(answer));
+    expect(seen, ['other.json', 'test/other', mapSourceEvidencePath]);
+    expect(hold.entered, 1);
   });
 
   testWidgets('a handler that throws fails only its read', (tester) async {

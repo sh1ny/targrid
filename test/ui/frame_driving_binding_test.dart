@@ -52,6 +52,21 @@ void main() {
     expect(frames, 0);
   });
 
+  testWidgets('the guard probe sees a guarded call only while it is open', (
+    tester,
+  ) async {
+    expect(guardedTesterCallOpen, isFalse);
+    final release = Completer<void>();
+
+    final scope = TestAsyncUtils.guard<void>(() => release.future);
+    // `expect` is guarded itself and would conflict with the open scope.
+    expectSync(guardedTesterCallOpen, isTrue);
+
+    release.complete();
+    await scope;
+    expect(guardedTesterCallOpen, isFalse);
+  });
+
   testWidgets('no frame is pumped while the callback holds a guarded call', (
     tester,
   ) async {

@@ -38,7 +38,7 @@ class FrameDrivingTestBinding extends AutomatedTestWidgetsFlutterBinding {
         callback,
         inRealZone: super.runAsync,
         pump: pump,
-        mayPump: () => !_guardedCallOpen,
+        mayPump: () => !guardedTesterCallOpen,
         testIsCurrent: () => !lifetime.ended,
       ),
     );
@@ -77,7 +77,7 @@ Future<T?> runAsyncWithFrames<T>(
         callback,
         inRealZone: binding.runAsync,
         pump: binding.pump,
-        mayPump: () => !_guardedCallOpen,
+        mayPump: () => !guardedTesterCallOpen,
         testIsCurrent: () => !lifetime.ended,
       ),
     );
@@ -265,8 +265,11 @@ Future<T?> admitFrameDriving<T>(
 /// Whether a guarded tester call has started and not yet finished.
 ///
 /// [TestAsyncUtils] has no query for its open scopes; its check that every
-/// scope is closed throws when one is open.
-bool get _guardedCallOpen {
+/// scope is closed throws when one is open. A test pins both answers, so a
+/// flutter_test change to that check fails it at once instead of leaving
+/// every driver unable to pump.
+@visibleForTesting
+bool get guardedTesterCallOpen {
   try {
     TestAsyncUtils.verifyAllScopesClosed();
     return false;
