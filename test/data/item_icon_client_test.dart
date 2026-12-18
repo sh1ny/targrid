@@ -500,6 +500,16 @@ void main() {
           ]),
           'JPEG baseline 64x64': _jpegOf(64, 64),
           'JPEG progressive 64x64': _jpegOf(64, 64, sof: 0xC2),
+          'APNG with a smaller frame after IDAT': [
+            ..._png.sublist(0, 8),
+            ..._ihdr(128, 128),
+            ..._pngChunk('acTL', [..._be32(2), ..._be32(0)]),
+            ..._fctl(128, 128),
+            ..._pngChunk('IDAT', [1, 2, 3]),
+            ..._fctl(64, 64, x: 8, y: 8),
+            ..._pngChunk('fdAT', [0, 0, 0, 1, 4, 5]),
+            ..._pngChunk('IEND', []),
+          ],
           'VP8 with an exact 10-byte payload': _riff(
             _chunk('VP8 ', [0x10, 0, 0, 0x9D, 0x01, 0x2A, 64, 0, 64, 0]),
           ),
@@ -568,6 +578,14 @@ void main() {
           'APNG more frames than declared': _apng(64, 64, 1, controls: 2),
           'APNG fewer frames than declared': _apng(64, 64, 3, controls: 2),
           'APNG zero frames': _apng(64, 64, 0, controls: 0),
+          'APNG default frame smaller than IHDR': _pngOf(
+            128,
+            128,
+            before: [
+              ..._pngChunk('acTL', [..._be32(1), ..._be32(0)]),
+              ..._fctl(64, 64),
+            ],
+          ),
           'APNG fcTL without acTL': _pngOf(64, 64, before: _fctl(64, 64)),
           'APNG acTL after IDAT': [
             ...pngSignature,
@@ -607,6 +625,9 @@ void main() {
             ..._vp8x(30000, 30000),
             ..._vp8l(64, 64),
           ]),
+          'JPEG scan header cut short': [
+            0xFF, 0xD8, ...sof, 0xFF, 0xDA, ..._be16(2), 0xFF, 0xD9, //
+          ],
           'JPEG frame header without component records': [
             0xFF, 0xD8, 0xFF, 0xC0, ..._be16(8), 8, ..._be16(64), //
             ..._be16(64), 3, ...sos, 1, 0xFF, 0xD9,

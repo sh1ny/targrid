@@ -70,14 +70,16 @@ const pictureMaxPixels = 4194304;
 ///
 /// * PNG: the size is `IHDR`, which must be the first chunk. Frames are the
 ///   `acTL` count, which must come before the first `IDAT`, be at least 1
-///   and equal the number of `fcTL` records, each inside the canvas.
+///   and equal the number of `fcTL` records, each inside the canvas. An
+///   `fcTL` before the first `IDAT` must cover the whole canvas.
 /// * WebP: a simple file's size is its one `VP8 ` or `VP8L` image. An
 ///   extended file's size is its one `VP8X` canvas: a still one holds exactly
 ///   one image of the canvas size; an animated one holds `ANMF` frames,
 ///   each inside the canvas and holding one image of its own frame size.
 /// * JPEG: the size is the first `SOF0`, `SOF1` or `SOF2` before `SOS`,
-///   whose length must match its component count; any other frame type or
-///   a second frame header is rejected.
+///   whose length must match its component count, followed by an `SOS`
+///   whose length matches its own; any other frame type or a second frame
+///   header is rejected.
 ///
 /// Every field is read only after its chunk or segment is known to lie
 /// inside the body, so a malformed file gives `null`, never an error.
@@ -170,6 +172,11 @@ final class PictureHeader {
         final x = _be32(b, data + 12);
         final y = _be32(b, data + 16);
         if (w < 1 || h < 1 || x + w > width || y + h > height) return null;
+        // A frame control before the first IDAT makes the default image the
+        // first frame, which must be the whole canvas.
+        if (!sawData && (w != width || h != height || x != 0 || y != 0)) {
+          return null;
+        }
       } else if (_tag(b, at + 4, 'IDAT')) {
         sawData = true;
       } else if (_tag(b, at + 4, 'IEND')) {
@@ -311,7 +318,10 @@ final class PictureHeader {
         if (components < 1 || length != 8 + 3 * components) return null;
         frame = PictureHeader(_be16(b, at + 5), _be16(b, at + 3), 1);
       } else if (marker == 0xDA) {
-        return frame;
+        if (length < 3) return null;
+        final components = b[at + 2];
+        if (components < 1 || components > 4) return null;
+        return length == 6 + 2 * components ? frame : null;
       }
       at += length;
     }
