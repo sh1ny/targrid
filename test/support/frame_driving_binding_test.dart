@@ -42,13 +42,16 @@ final class _Rig {
   }
 }
 
-/// Whether [call] completes within [turns] real event-loop turns.
+/// Whether [call] completes, with a value or an error, within [turns] real
+/// event-loop turns.
 ///
 /// A bound for a call that must never complete: everything the fakes do
 /// happens within a few turns.
 Future<bool> _completesWithin(Future<Object?> call, {int turns = 20}) async {
   var completed = false;
-  unawaited(call.then((_) => completed = true, onError: (_) => true));
+  unawaited(
+    call.then((_) => completed = true, onError: (_) => completed = true),
+  );
   for (var turn = 0; turn < turns && !completed; turn++) {
     await Future<void>(() {});
   }

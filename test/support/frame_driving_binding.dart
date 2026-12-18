@@ -89,8 +89,9 @@ Future<T?> runAsyncWithFrames<T>(
 /// It ends in a tear-down that the test's first frame-driving call adds, on
 /// every binding. A call keeps the lifetime it started in. Once that
 /// lifetime has ended the call pumps no more frames, never completes, no
-/// longer blocks the next test's calls, and drops its callback's late result
-/// or error.
+/// longer blocks the next test's calls, never clears the next test's
+/// admission when it completes, and drops its callback's late result or
+/// error.
 final class TestLifetime {
   bool _ended = false;
 
@@ -141,6 +142,14 @@ TestLifetime currentTestLifetime(TestWidgetsFlutterBinding binding) {
 /// event loop one turn, until the callback completes. A round pumps no frame
 /// while [mayPump] is false, which is while a guarded tester call the callback
 /// made, such as `tester.pump`, is still running.
+///
+/// The driver cannot tell when its own frame resumes the callback. A callback
+/// that awaits something the frame completes, such as work a mounted widget
+/// started or a post-frame callback, can resume while the driver's pump still
+/// holds its guard. A guarded tester call it makes in that step, such as
+/// `tester.pump`, then fails with a guarded function conflict: a reported
+/// error, not a hang. Pump after the call instead, or after a real-zone
+/// `await` such as `Future(() {})`, by which time that guard has closed.
 ///
 /// [testIsCurrent] is checked before each pump and each window. Once the test
 /// that started the call has ended, for example after it timed out, the call
