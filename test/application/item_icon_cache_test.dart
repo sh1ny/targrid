@@ -189,10 +189,28 @@ Uint8List _sizedWebp(int length) {
 const _base = 'https://assets.tarkov.dev';
 String linkFor(String id) => '$_base/$id-icon.webp';
 
-Uint8List webp(int seed, {int extra = 4}) => Uint8List.fromList([
-  0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, //
-  seed, ...List.filled(extra, seed),
-]);
+/// A 64 x 64 lossless WebP whose body after the header is [seed] and
+/// [extra] copies of it, so different seeds give different files. It is
+/// 30 bytes with the default [extra]; an odd chunk gets its pad byte.
+Uint8List webp(int seed, {int extra = 4, int side = 64}) {
+  final chunk = [
+    0x2F, 0, 0, 0, 0, // size field, set below
+    seed, ...List.filled(extra, seed),
+  ];
+  final padded = [...chunk, if (chunk.length.isOdd) 0];
+  final bytes = Uint8List.fromList([
+    ...'RIFF'.codeUnits, 0, 0, 0, 0, ...'WEBPVP8L'.codeUnits, 0, 0, 0, 0, //
+    ...padded,
+  ]);
+  ByteData.sublistView(bytes)
+    ..setUint32(4, bytes.length - 8, Endian.little)
+    ..setUint32(16, chunk.length, Endian.little)
+    ..setUint32(21, (side - 1) | (side - 1) << 14, Endian.little);
+  return bytes;
+}
+
+/// A 30-byte WebP whose header claims 16384 x 16384 pixels.
+Uint8List overBudgetWebp(int seed) => webp(seed, side: 16384);
 
 IconFetched fetched(Uint8List bytes, {String? etag}) =>
     IconFetched(bytes, IconFormat.webp, etag: etag);
@@ -277,6 +295,7 @@ void main() {
   /// Writes a row and its file as an earlier session would have.
   Future<File> seed(
     String id, {
+    PictureKind kind = PictureKind.itemIcon,
     String? link,
     Uint8List? bytes,
     DateTime? validatedAt,
@@ -287,12 +306,12 @@ void main() {
     bool writeFile = true,
   }) async {
     final body = bytes ?? webp(1);
-    final name = iconName(id, body);
+    final name = '${kind.filePrefix}${iconName(id, body)}';
     final file = File('${dir.path}${Platform.pathSeparator}$name');
     if (writeFile) file.writeAsBytesSync(body);
     await db.upsertPicture(
       PictureRecordsCompanion.insert(
-        kind: PictureKind.itemIcon,
+        kind: kind,
         pictureId: id,
         link: link ?? linkFor(id),
         fileName: Value(name),
@@ -307,8 +326,11 @@ void main() {
     return file;
   }
 
-  Future<PictureRecord?> rowFor(String id) async => (await db.readPictures())
-      .where((r) => r.kind == PictureKind.itemIcon && r.pictureId == id)
+  Future<PictureRecord?> rowFor(
+    String id, {
+    PictureKind kind = PictureKind.itemIcon,
+  }) async => (await db.readPictures())
+      .where((r) => r.kind == kind && r.pictureId == id)
       .firstOrNull;
 
   List<String> folderNames() =>
@@ -801,7 +823,7 @@ void main() {
     test(
       'storing mixed kinds under the injected budget evicts nothing',
       () async {
-        final cache = await openCache(budget: 54);
+        final cache = await openCache(budget: 92);
         for (final kind in _ShownKind.values) {
           await showAndStore(cache, kind, 'fits');
         }
@@ -812,7 +834,7 @@ void main() {
     test(
       'incoming icons reclaim held non-item space before item files',
       () async {
-        final cache = await openCache(budget: 34);
+        final cache = await openCache(budget: 60);
         final oldestIcon = await showAndStore(
           cache,
           _ShownKind.item,
@@ -834,7 +856,7 @@ void main() {
     test(
       'non-item writes replace only the oldest unheld non-item files',
       () async {
-        final cache = await openCache(budget: 68);
+        final cache = await openCache(budget: 120);
         final item = await showAndStore(cache, _ShownKind.item, 'item');
         final held = await showAndStore(
           cache,
@@ -859,7 +881,7 @@ void main() {
     test(
       'rejected new pictures do not redownload or delete good files',
       () async {
-        final cache = await openCache(budget: 34);
+        final cache = await openCache(budget: 60);
         final icon = await showAndStore(cache, _ShownKind.item, 'kept');
         final held = await showAndStore(
           cache,
@@ -886,7 +908,7 @@ void main() {
     );
 
     test('rejected replacements keep their old file and wait', () async {
-      final cache = await openCache(budget: 34);
+      final cache = await openCache(budget: 60);
       await showAndStore(cache, _ShownKind.item, 'kept');
       final portrait = await showAndStore(cache, _ShownKind.trader, 'small');
       now = now.add(const Duration(days: 30));
@@ -907,7 +929,7 @@ void main() {
       test(
         '${writingKind.name} storage uses its existing request-slot rule',
         () async {
-          final cache = await openCache(budget: 17, maxConcurrent: 1);
+          final cache = await openCache(budget: 30, maxConcurrent: 1);
           await showAndStore(cache, _ShownKind.quest, 'victim');
           final entering = Completer<void>();
           final unblock = Completer<void>();
@@ -942,7 +964,7 @@ void main() {
             ? 'acquisition during storage never shows an about-to-be-evicted file'
             : 'failed eviction restores the file and keeps a concurrent wait',
         () async {
-          final cache = await openCache(budget: 17);
+          final cache = await openCache(budget: 30);
           final victim = await showAndStore(cache, _ShownKind.quest, 'victim');
           now = now.add(const Duration(days: 30));
           final entering = Completer<void>();
@@ -989,7 +1011,7 @@ void main() {
           }
           await cache.dispose();
 
-          final reopened = await openCache(budget: 17);
+          final reopened = await openCache(budget: 30);
           expect(
             _show(reopened, _ShownKind.quest, 'victim').value,
             expectedVictim,
@@ -1004,7 +1026,7 @@ void main() {
     }
 
     test('a new hold during the file write prevents eviction', () async {
-      final cache = await openCache(budget: 17);
+      final cache = await openCache(budget: 30);
       final victim = await showAndStore(cache, _ShownKind.quest, 'victim');
       final hold = _HoldTemporaryWrite();
       await IOOverrides.runWithIOOverrides(() async {
@@ -1030,7 +1052,7 @@ void main() {
     });
 
     test('an evicted non-item failure survives eviction and reopen', () async {
-      final cache = await openCache(budget: 17);
+      final cache = await openCache(budget: 30);
       final previous = await showAndStore(cache, _ShownKind.quest, 'old');
       now = now.add(const Duration(days: 30));
       _show(cache, _ShownKind.quest, 'old');
@@ -1040,7 +1062,7 @@ void main() {
       expect(previous.existsSync(), isFalse);
       await cache.dispose();
 
-      final reopened = await openCache(budget: 17);
+      final reopened = await openCache(budget: 30);
       expect(
         _show(reopened, _ShownKind.quest, 'old').value,
         const MissingPicture(),
@@ -1875,7 +1897,7 @@ void main() {
     });
 
     test('storing under the injected budget evicts nothing', () async {
-      final cache = await openCache(budget: 60);
+      final cache = await openCache(budget: 102);
       for (final (i, id) in ['a', 'b', 'c'].indexed) {
         final lease = cache.acquire(id, linkFor(id));
         client.calls[i].complete(fetched(webp(i + 1, extra: 7)));
@@ -1891,7 +1913,7 @@ void main() {
     test(
       'over budget evicts least recently shown and keeps the new icon',
       () async {
-        final cache = await openCache(budget: 50);
+        final cache = await openCache(budget: 85);
 
         Future<PictureView> show(String id, int seed) async {
           final lease = cache.acquire(id, linkFor(id));
@@ -1977,6 +1999,190 @@ void main() {
           cache.acquire('kept', linkFor('kept')).value,
           isA<ReadyPicture>(),
         );
+      },
+    );
+  });
+
+  group('decode budget', () {
+    Future<PictureCache> openReal(_PictureHttp transport) async {
+      final cache = PictureCache(
+        database: db,
+        client: PictureClient(client: transport),
+        directory: dir,
+        clock: () => now,
+        elapsedClock: () => elapsed,
+      );
+      caches.add(cache);
+      await cache.open();
+      return cache;
+    }
+
+    _PictureHttp serving(Uint8List body) =>
+        _PictureHttp(() => http.StreamedResponse(Stream.value(body), 200));
+
+    test('an overBudget download keeps initials and waits 24 hours', () async {
+      final transport = serving(overBudgetWebp(1));
+      final cache = await openReal(transport);
+      final lease = _show(cache, _ShownKind.trader, 'p');
+      await pictureCacheIdle(cache);
+      expect(lease.value, const MissingPicture());
+      expect(transport.requests, hasLength(1));
+      final row = await rowFor('p', kind: PictureKind.traderPortrait);
+      expect(row!.fileName, isNull);
+      expect(row.failedUntil, atMoment(now.add(const Duration(hours: 24))));
+      expect(folderNames(), isEmpty);
+
+      _show(cache, _ShownKind.trader, 'p');
+      expect(transport.requests, hasLength(1));
+      lease.release();
+    });
+
+    test('an overBudget replacement keeps the cached file and waits across restart', () async {
+      final file = await seed(
+        'p',
+        kind: PictureKind.traderPortrait,
+        link: _shownLink(_ShownKind.trader, 'p'),
+        etag: '"e1"',
+        validatedAt: now.subtract(const Duration(days: 30)),
+      );
+      final transport = serving(overBudgetWebp(2));
+      final cache = await openReal(transport);
+      final lease = _show(cache, _ShownKind.trader, 'p');
+      await pictureCacheIdle(cache);
+      expect(lease.value, ReadyPicture(file));
+      expect(transport.requests.single.headers['If-None-Match'], '"e1"');
+      final row = await rowFor('p', kind: PictureKind.traderPortrait);
+      expect(row!.fileName, file.uri.pathSegments.last);
+      expect(row.failedUntil, atMoment(now.add(const Duration(hours: 24))));
+      lease.release();
+      await cache.dispose();
+
+      final reopened = await openReal(transport);
+      final again = _show(reopened, _ShownKind.trader, 'p');
+      expect(again.value, ReadyPicture(file));
+      await pictureCacheIdle(reopened);
+      expect(transport.requests, hasLength(1));
+      expect(file.readAsBytesSync(), webp(1));
+      again.release();
+    });
+
+    test('a stored file within budget is shown without a request', () async {
+      final file = await seed(
+        'p',
+        kind: PictureKind.traderPortrait,
+        link: _shownLink(_ShownKind.trader, 'p'),
+      );
+      final cache = await openCache();
+      final lease = _show(cache, _ShownKind.trader, 'p');
+      expect(lease.value, ReadyPicture(file));
+      await pictureCacheIdle(cache);
+      expect(client.calls, isEmpty);
+      lease.release();
+    });
+
+    test(
+      'a stored file over budget is not shown and downloads again',
+      () async {
+        final link = _shownLink(_ShownKind.trader, 'p');
+        await seed(
+          'p',
+          kind: PictureKind.traderPortrait,
+          link: link,
+          bytes: overBudgetWebp(1),
+          etag: '"e1"',
+        );
+        final cache = await openCache();
+        final lease = _show(cache, _ShownKind.trader, 'p');
+        expect(lease.value, const MissingPicture());
+        expect(client.calls, hasLength(1));
+        expect(client.calls.single.link.toString(), link);
+        expect(client.calls.single.etag, isNull);
+
+        client.calls.single.complete(
+          const IconFailed(IconFailureKind.overBudget),
+        );
+        await pictureCacheIdle(cache);
+        expect(lease.value, const MissingPicture());
+        final row = await rowFor('p', kind: PictureKind.traderPortrait);
+        expect(row!.failedUntil, atMoment(now.add(const Duration(hours: 24))));
+        _show(cache, _ShownKind.trader, 'p');
+        expect(client.calls, hasLength(1));
+        lease.release();
+      },
+    );
+
+    test('a stored file over budget during a wait sends nothing', () async {
+      final link = _shownLink(_ShownKind.trader, 'p');
+      final until = now.add(const Duration(hours: 12));
+      await seed(
+        'p',
+        kind: PictureKind.traderPortrait,
+        link: link,
+        bytes: overBudgetWebp(1),
+        failedUntil: until,
+        failedLink: link,
+      );
+      final cache = await openCache();
+      final lease = _show(cache, _ShownKind.trader, 'p');
+      await pictureCacheIdle(cache);
+      expect(lease.value, const MissingPicture());
+      expect(client.calls, isEmpty);
+      final row = await rowFor('p', kind: PictureKind.traderPortrait);
+      expect(row!.failedUntil, atMoment(until));
+      expect(row.failedLink, link);
+      lease.release();
+    });
+
+    test('peek refuses a stored file over budget or over 256 KiB and sends nothing', () async {
+      await seed('claims', bytes: overBudgetWebp(1));
+      await seed('large', bytes: webp(2, extra: itemIconMaxBytes));
+      await seed('fine');
+      final cache = await openCache();
+      expect(cache.peek('claims', linkFor('claims')), const MissingPicture());
+      expect(cache.peek('large', linkFor('large')), const MissingPicture());
+      expect(cache.peek('fine', linkFor('fine')), isA<ReadyPicture>());
+      await pictureCacheIdle(cache);
+      expect(client.calls, isEmpty);
+    });
+
+    test(
+      'a refused file restored by an eviction rollback is not shown',
+      () async {
+        final victim = await seed(
+          'victim',
+          kind: PictureKind.questPicture,
+          link: _shownLink(_ShownKind.quest, 'victim'),
+          bytes: overBudgetWebp(1),
+        );
+        final cache = await openCache(budget: 30);
+        final entering = Completer<void>();
+        final unblock = Completer<void>();
+        db.beforeEviction = (_) {
+          entering.complete();
+          return unblock.future;
+        };
+        final added = _show(cache, _ShownKind.trader, 'new');
+        client.calls.last.complete(fetched(webp(7)));
+        late PictureLease duringCommit;
+        try {
+          await entering.future;
+          // The row is hidden while the eviction commits, so this hold
+          // checks no file.
+          duringCommit = _show(cache, _ShownKind.quest, 'victim');
+          expect(duringCommit.value, const MissingPicture());
+          final refetch = client.calls.last;
+          refetch.complete(const IconFailed(IconFailureKind.status));
+          await refetch.result;
+        } finally {
+          unblock.completeError(StateError('fixture commit failed'));
+          db.beforeEviction = null;
+        }
+        await pictureCacheIdle(cache);
+        expect(victim.existsSync(), isTrue);
+        expect(added.value, const MissingPicture());
+        expect(duringCommit.value, const MissingPicture());
+        added.release();
+        duringCommit.release();
       },
     );
   });

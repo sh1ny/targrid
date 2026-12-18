@@ -307,6 +307,22 @@ final class PictureHeader {
   }
 }
 
+/// Why [bytes] cannot be stored or shown as a picture, or null when it can.
+///
+/// [IconFailureKind.notImage] covers an unknown signature, a truncated body
+/// and a header [PictureHeader.read] refuses; [IconFailureKind.overBudget]
+/// a readable header outside the decode budget. The picture cache applies
+/// the same check to stored files before it shows them.
+IconFailureKind? pictureProblem(List<int> bytes) {
+  final format = IconFormat.sniff(bytes);
+  if (format == null || !IconFormat.isComplete(format, bytes)) {
+    return IconFailureKind.notImage;
+  }
+  final header = PictureHeader.read(format, bytes);
+  if (header == null) return IconFailureKind.notImage;
+  return header.withinBudget ? null : IconFailureKind.overBudget;
+}
+
 /// Why an icon request failed.
 enum IconFailureKind {
   timeout,
@@ -474,15 +490,9 @@ class PictureClient {
       body.add(chunk);
     }
     final bytes = body.takeBytes();
-    final format = IconFormat.sniff(bytes);
-    if (format == null || !IconFormat.isComplete(format, bytes)) {
-      return const IconFailed(IconFailureKind.notImage);
-    }
-    final header = PictureHeader.read(format, bytes);
-    if (header == null) return const IconFailed(IconFailureKind.notImage);
-    if (!header.withinBudget) {
-      return const IconFailed(IconFailureKind.overBudget);
-    }
+    final problem = pictureProblem(bytes);
+    if (problem != null) return IconFailed(problem);
+    final format = IconFormat.sniff(bytes)!;
     return IconFetched(bytes, format, etag: response.headers['etag']);
   }
 }

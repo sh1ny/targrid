@@ -128,6 +128,9 @@ class PictureCache {
   final bool _enabled;
 
   final Map<PictureKey, PictureRecord> _rows = {};
+
+  /// Admission results by stored file name; see [_viewFor].
+  final Map<String, bool> _admitted = {};
   final Map<PictureKey, _Item> _items = {};
   final Queue<_Op> _queue = Queue();
   final List<Completer<void>> _idleWaiters = [];
@@ -284,12 +287,53 @@ class PictureCache {
         _clock().difference(validated) >= _revalidateAfter;
   }
 
+  /// What a holder of [link] sees for [row].
+  ///
+  /// Every view of a stored file goes through here: lease publishing, [peek]
+  /// and the eviction rollback. A file is shown only once admitted: no
+  /// longer than its kind's body limit, and with a picture header inside the
+  /// decode budget (see [pictureProblem]). The result is kept per file name
+  /// and dropped when the cache deletes the file. It is trusted only while
+  /// the cache is the sole writer of its folder; a file replaced behind its
+  /// back keeps the earlier result until the next start-up.
   PictureView _viewFor(PictureRecord? row, String link) {
     final name = row?.fileName;
     if (row == null || name == null || row.link != link) {
       return const MissingPicture();
     }
+    if (!_admit(row.kind, name)) return const MissingPicture();
     return ReadyPicture(_fileFor(name));
+  }
+
+  /// Whether the stored file [name] of [kind] may be shown.
+  ///
+  /// A file that cannot be read now is refused without keeping the result,
+  /// so a later download under the same name is checked again.
+  bool _admit(PictureKind kind, String name) {
+    final known = _admitted[name];
+    if (known != null) return known;
+    final admitted = _checkStored(_fileFor(name), kind.maxBytes);
+    if (admitted != null) _admitted[name] = admitted;
+    return admitted ?? false;
+  }
+
+  /// Reads at most [maxBytes] of [file] and checks it as a picture, or
+  /// returns null when the file cannot be read.
+  static bool? _checkStored(File file, int maxBytes) {
+    try {
+      final handle = file.openSync();
+      try {
+        final length = handle.lengthSync();
+        if (length > maxBytes) return false;
+        final bytes = handle.readSync(length);
+        if (bytes.length != length) return null;
+        return pictureProblem(bytes) == null;
+      } finally {
+        handle.closeSync();
+      }
+    } on FileSystemException {
+      return null;
+    }
   }
 
   void _publish(_Item item) {
@@ -337,13 +381,13 @@ class PictureCache {
     }
   }
 
-  /// Resets a row whose file has vanished or cannot be read, so the item
-  /// downloads again.
+  /// Resets a row whose file has vanished, cannot be read or is refused by
+  /// [_admit], so the item downloads again under the normal rules.
   void _checkFile(PictureKey key, String link) {
     final row = _rows[key];
     final name = row?.fileName;
     if (row == null || name == null || row.link != link) return;
-    if (_readable(_fileFor(name))) return;
+    if (_readable(_fileFor(name)) && _admit(row.kind, name)) return;
     _rows[key] = _withoutFile(row);
     _enqueue(() => _persist(key));
   }
@@ -799,6 +843,7 @@ class PictureCache {
   }
 
   Future<void> _delete(FileSystemEntity entity) async {
+    _admitted.remove(entity.uri.pathSegments.last);
     try {
       await entity.delete();
     } on Object {
