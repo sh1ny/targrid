@@ -4,12 +4,12 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| item-icons → Pictures over the decode budget are failures | A real-sized picture is stored | test/data/item_icon_client_test.dart | decode budget: real-sized PNG, WebP and JPEG bodies are fetched | red |
-| item-icons → Pictures over the decode budget are failures | A picture at the limit is stored | test/data/item_icon_client_test.dart | decode budget: a picture at each limit is fetched | red |
-| item-icons → Pictures over the decode budget are failures | A small file claiming huge dimensions is a failure | test/data/item_icon_client_test.dart | decode budget: a small body claiming 30000 x 30000 is overBudget in every format | red |
+| item-icons → Pictures over the decode budget are failures | A real-sized picture is stored | test/data/item_icon_client_test.dart | decode budget: real-sized PNG, WebP and JPEG bodies are fetched | green |
+| item-icons → Pictures over the decode budget are failures | A picture at the limit is stored | test/data/item_icon_client_test.dart | decode budget: a picture at each limit is fetched | green |
+| item-icons → Pictures over the decode budget are failures | A small file claiming huge dimensions is a failure | test/data/item_icon_client_test.dart | decode budget: a small body claiming 30000 x 30000 is overBudget in every format | green |
 | item-icons → Pictures over the decode budget are failures | A small file claiming huge dimensions is a failure | test/application/item_icon_cache_test.dart | an overBudget download keeps initials and waits 24 hours | red |
-| item-icons → Pictures over the decode budget are failures | An animation with too many frames is a failure | test/data/item_icon_client_test.dart | decode budget: too many frames or frame pixels is overBudget | red |
-| item-icons → Pictures over the decode budget are failures | Contradictory or unreadable headers are failures | test/data/item_icon_client_test.dart | decode budget: contradictory or unreadable headers are notImage | red |
+| item-icons → Pictures over the decode budget are failures | An animation with too many frames is a failure | test/data/item_icon_client_test.dart | decode budget: too many frames or frame pixels is overBudget | green |
+| item-icons → Pictures over the decode budget are failures | Contradictory or unreadable headers are failures | test/data/item_icon_client_test.dart | decode budget: contradictory or unreadable headers are notImage | green |
 | item-icons → Pictures over the decode budget are failures | A rejected replacement keeps the good file | test/application/item_icon_cache_test.dart | an overBudget replacement keeps the cached file and waits across restart | red |
 | item-icons → A stored picture over the decode budget is never shown | A stored file within budget is shown without a request | test/application/item_icon_cache_test.dart | a stored file within budget is shown without a request | red |
 | item-icons → A stored picture over the decode budget is never shown | A stored file over budget is replaced by a download | test/application/item_icon_cache_test.dart | a stored file over budget is not shown and downloads again | red |
@@ -27,9 +27,9 @@
 
 Skills: dart-use-pattern-matching, dart-write-documentation, dart-add-unit-test, dart-run-static-analysis (AGENTS.md "Dart and Flutter code").
 
-- [ ] 1.1 Verify A2: confirm the sizes recorded in design.md A2 (128 × 128, 314 × 177, 64 × 64, single frame) are inside every D2 limit; the client tests in 1.2 use those sizes as their real-sized fixtures.
-- [ ] 1.2 Write the failing client tests for the decode-budget rows of the test map, with small synthetic PNG, WebP (VP8, VP8L, VP8X still and animated) and JPEG bodies, and update the existing `_webp`, `_png` and `_jpeg` fixtures to carry real size headers. Run `flutter test test/data/item_icon_client_test.dart` through mise and record that the new over-budget and contradictory-header tests fail because the bodies are returned as `IconFetched`.
-- [ ] 1.3 Add the header reader, the D2 limits and `IconFailureKind.overBudget` to `lib/data/picture_client.dart`, and call it in `_read` after the completeness check. Write C2 as the reader's doc comment. Verify the 1.2 tests pass and flip their rows green.
+- [x] 1.1 Verify A2: confirm the sizes recorded in design.md A2 (128 × 128, 314 × 177, 64 × 64, single frame) are inside every D2 limit; the client tests in 1.2 use those sizes as their real-sized fixtures.
+- [x] 1.2 Write the failing client tests for the decode-budget rows of the test map, with small synthetic PNG, WebP (VP8, VP8L, VP8X still and animated) and JPEG bodies, and update the existing `_webp`, `_png` and `_jpeg` fixtures to carry real size headers. Run `flutter test test/data/item_icon_client_test.dart` through mise and record that the new over-budget and contradictory-header tests fail because the bodies are returned as `IconFetched`.
+- [x] 1.3 Add the header reader, the D2 limits and `IconFailureKind.overBudget` to `lib/data/picture_client.dart`, and call it in `_read` after the completeness check. Write C2 as the reader's doc comment. Verify the 1.2 tests pass and flip their rows green.
 
 ## 2. 304 only for a conditional request
 
