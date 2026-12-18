@@ -45,8 +45,8 @@ This change declares `skip_specs: true`, so it has no `#### Scenario:` to map. T
 
 ## 5. Integration
 
-- [ ] 5.1 Run the gaming check, then `mise run analyze` and `mise run test`; verify both pass
-- [ ] 5.2 [evidence] Record the green run of the eight forced-order tests and the full-suite totals → evidence/forced-order.md
+- [x] 5.1 Run the gaming check, then `mise run analyze` and `mise run test`; verify both pass
+- [x] 5.2 [evidence] Record the green run of the eight forced-order tests and the full-suite totals → evidence/forced-order.md
 
 ## Workflow follow-up
 

@@ -36,3 +36,10 @@ asserts that the shell's read reached it (`entered == 1`).
 `flutter test test/ui/shell_quest_list_test.dart test/ui/shell_test.dart`
 with the committed `test/ui/flutter_test_config.dart` gave exit 0 and
 `+118: All tests passed!`, all eight tests above included.
+
+## Full suite
+
+On commit `bc7ed35`, after the gaming check:
+
+- `mise run analyze`: No issues found.
+- `mise run test`: `+4685 ~2: All tests passed!`, and targrid_progress `+166: All tests passed!`.
