@@ -14,49 +14,19 @@ A change that names a GitHub issue resolves it through its PR: the PR descriptio
 - The desktop app needs no server and no account. Features use only the game's log files, the screenshot folder, the player's own input and public data from two hosts: tarkov.dev, and GitHub for the pinned map sources (M12) and the opt-in update check (M13).
 - No webview. Every screen is Flutter, and the Ember theme stays.
 
-## Now: M14 - quests in the new frame
-
-The Quests area answers "what can I do now, and where". List comes first, Tree is second and Progress is third. List rows show trader portraits. Quest pictures appear only in the inspector.
-
-Promoted to Now at the M13 close on 2026-12-11; the owner confirmed the exit criteria as written the same day.
-
-**Exit criteria**:
-- Picture cache tests prove the host check per picture kind, the size cap, the shared backoff after a connection failure, and the cache budget. (agent)
-- List fixtures prove every quest lands in exactly one of Available now, Active, Locked and Done, and every locked quest names its reason. (agent)
-- Layout tests with the real fonts cover the list, tree and progress views at 960 px and full width. (agent)
-- CI is green on main. (agent)
-- The owner checks the list against the in-game quest list for at least two traders, and the suggestions make sense in play (moved from M11). (user)
-
-**Changes** (in order):
-1. `refactor-progress-reader` (M) - one module owns the mode source (`catalog.mode`, keeping ADR-0046 D1), the read loop and its ordering. It publishes raw and joined winners, facts and a catalog bundle for the current mode. `ProgressAuthority` becomes a view over it; Manual keeps its write validation. A task group stores the source rank by name instead of by enum ordinal, with a migration (ADR-0041). Two small fixes go in the same change: `QuestViewInput` moves out of `ui/`, and quest graph errors become typed instead of being matched on their message prefix. From the weekly architecture review, chosen by the owner on 2026-12-05.
-2. `extend-picture-cache` (M) - trader portraits and quest pictures join the item icon cache under its rules: links only from the catalog, only from tarkov.dev's asset host, downloaded on first show. Adds one offline backoff shared by every picture download. Amends ADR-0022.
-3. `add-trader-portraits` (S) - trader badges in Quests and the Map inspector, with a ring and written state in the quest inspector, node menu and Map checklist. Cached portraits replace initials, except in the palette, which shows initials only. Tree nodes wait for change 7. Depends on 2.
-4. `refactor-area-descriptions` (S) - one module describes each area and each Quests view once: name, icon, key, whether it is still to come, views, content, inspector and first focus target. The rail, number keys, palette, top bar, shortcuts sheet and inspector read it. Replace the two-way Quests tab switch so a third tab can be added. If an area is not handled, compilation or a test fails instead of opening Map. Nothing changes for the player. From the weekly architecture review, chosen by the owner on 2026-12-12.
-5. `add-quest-list-view` (M) - the List tab, moved here from M11's `add-quest-suggestions`. Its first task group is a pure per-quest state projection that the list, the node menu and the inspector all render: the recorded state, its source, whether it can be edited, availability with the lock reason, and goal and loyalty summaries. The tab shows traders with their level and available count; Available now, Active, Locked and Done; grouping by map; the next-raid suggestion; lock reasons from M11's season 1 rules. Uses the Active and Done wording and Available and Locked rings from DESIGN.md X24. Depends on 1, 3, 4 and M11's `add-quest-suggestions` and `add-progress-goals`.
-6. `refactor-map-selection` (S) - one module decides which marker or pin can be selected and what clears it. A marker and a pin cannot both be selected. Leaving a map clears a selected pin, just as it clears a marker. Removing or filtering out a pin clears its selection too. Code reading suggests a stale pin selection can swallow the next Escape press. Reproduce it first. Let the Markers controls accept a second edit during a save, as Settings has since M13. This touches only map files and can run alongside the quest changes. No other M14 change depends on it. From the weekly architecture review, chosen by the owner on 2026-12-12.
-7. `redesign-quest-tree` (S) - clearer done, open and locked states, the selected path drawn stronger, a minimap, and the shared quest inspector. Adds the trader badge and state ring to tree nodes, deferred from change 3. Depends on 3 and 5.
-8. `restyle-quest-progress` (S) - M11's progress view in the new frame's data table and progress bars. The parts it leaves out are in change 9. Depends on M13.
-9. `add-quest-progress-details` (M) - Progress shows the player level already recorded in Settings and counts of open Kappa quests by status and lock reason. The Collector checklist lets the player mark items found in the current mode and wipe. A tick does not record a hand-in or change Scanner advice. Progress shows Unknown for unrecorded hand-ins. No catalog mode identifies the Lightkeeper requirements, so Progress keeps "Requirements unavailable for this mode" and the manual access checkbox. The owner moved the chain to Later on 2026-12-14. Standing waits for M15 change 3, and the season summary waits for M20. Depends on 5, 7 and 8.
-
-10. `add-quest-tree-views` (M) - zoom and fit buttons in Tree, Around selected for quests near the selection, and Kappa path for quests that lead to Kappa. Open in List in the quest inspector shows the quest in its real status group, clears only filters that hide it, and moves keyboard focus to its row. The plan first settles which relatives Around selected keeps, whether Kappa path includes prerequisites that Kappa does not require, and how it treats unknown Kappa flags. Depends on 5 and 7. Left out of change 7 and placed here by the owner on 2026-12-14.
-
-11. `fix-mode-choice-and-chrome` (S) - keep a manual mode choice until the game next reports its mode, style the popup menu, balance the raid timer chip, and highlight the current Settings section. Requested by the owner on 2026-12-16 after trying the app.
-12. `align-shared-controls` (M) - finish the rail and top bar, use Targrid's line icons, and run Quests and Map edge to edge. Share compact tabs, chips, pickers and zoom buttons across Quests, Map and Settings, and align the inline banners and loading rows. Depends on 11. Scanner's workspace follows in M15.
-13. `align-quest-views` (L) - compact the quest and trader rows, match the loading placeholders to the new row height, align progress and map columns, and make the next-raid suggestion and empty filters useful. Put the inspector's navigation below the objectives and show rewards as tags. An unrecorded objective has a dashed mark and one line reports how many have no record. Improve Tree spacing, background and path contrast; separate keyboard focus from selection. Align the Progress cards and loyalty table, and hide the inspector on Progress. Depends on 12.
-14. `align-map-settings-dialogs` (M) - keep only zoom, fit and center on the map, at bottom right. Put Browse markers in Markers and Map help last in the map picker. Show how many quests there are to work on for each map, compact Raid rows and mute the map credit. Align the Settings rows, folder checks, data table, sidebar and fields. Remove the focus ring box around the palette input and use key caps in its footer. Format What's New with a version title; keep Close and add a link to all release notes. Depends on 12.
-
-## Next: M15 - scanning from screenshots
+## Now: M15 - scanning from screenshots
 
 The Scanner reads only the screenshots the player takes in game. The mouse hook, the scan hotkey and Targrid's own window captures go away, and every other screen capture moves to the same model. Taking a screenshot to scan is a slower step; the owner accepts that to keep Targrid far from anything that could look like a cheat tool. The same milestone fixes the OCR misses since game patch 1.3.5. Placed after the quests view by the owner on 2026-12-01; it moves up if the example screenshots arrive early and the misses hurt play.
 
-Confirm M15's draft exit criteria with the owner at the M14 close.
+Promoted to Now at the M14 close on 2026-12-18; the owner confirmed the exit criteria on 2026-12-16, adding the trader standing criterion.
 
 **Prerequisite:** the owner's example screenshots of the 1.3.5 misses. They become the test cases for the OCR pass. Only change 3 needs them to start. Change 2 can start while they are awaited.
 
-**Exit criteria** (draft):
+**Exit criteria**:
 - The offline audit test proves no global input hook and no window capture remain. (agent)
 - Fixture tests on the owner's 1.3.5 examples and the existing corpus show the misses fixed and no new false positives. (agent)
 - Fixture tests find the inspect window anywhere on a full screenshot, handle two open windows and a partly covered one, and refuse a screenshot with none. (agent)
+- Fixture tests on saved trader screenshots read the right standing, and show Unknown when it can't be read. (agent)
 - Cleanup tests prove a screenshot being read is never deleted. (agent)
 - CI is green on main, including qualification. (agent)
 - The owner scans items in play from screenshots, the answers are right, and the time from screenshot to answer feels acceptable. (user)
@@ -69,15 +39,11 @@ Confirm M15's draft exit criteria with the owner at the M14 close.
 4. `redesign-scanner-workspace` (M) - a three-step strip (open the inspect window, take a screenshot, read the answer); verdict and reason first; four price cells; compact "Needed for" rows; the 7-day price line; a screenshot feed with reading, read, "Is it one of these?" and "No item in this screenshot" states. Depends on 1, 3 and M13.
 5. `add-first-run` (M) - first run checks the game folders live, runs M12's map download, tests the Scanner with one screenshot and reads progress from the logs. It carries old M13's setup and troubleshooting guide, in the app and the README: the screenshot key (Steam players should avoid F12), the logs folder, OneDrive moving screenshots, the launcher's "Clear Cache" deleting old logs, and the Windows "unknown publisher" warning. Depends on 3 and M12.
 
-## Later
-
-The milestones below follow M15. See [Renumbering](#renumbering-on-2026-12-01) for the order the owner approved.
-
-Confirm the draft exit criteria for M16 with the owner when it becomes Now. From M17 on, draft them when the milestone becomes Next.
-
-### M16 - in-raid guidance
+## Next: M16 - in-raid guidance
 
 The map guides the player in a raid: a raid clock, distance and direction to any target, a raid plan with its stops in order, and markers that say what they are before a click. Old M13's marker preferences and temporary markers land here.
+
+Confirm M16's draft exit criteria with the owner at the M15 close.
 
 **Exit criteria** (draft):
 - Fake-clock tests prove time left, end time and Tarkov time for both sides, and that the clock follows M7's rule for the same raid across reconnects. (agent)
@@ -95,6 +61,12 @@ The map guides the player in a raid: a raid clock, distance and direction to any
 5. `add-map-hover-hints` (S) - hovering a marker shows what it is, which quest, the distance and the floor before any click; one-of-several spots say "1 of 3". Depends on 2 and 3.
 6. `add-per-map-marker-preferences` (S) - from old M13: each map keeps its own marker filters and sizes, restored when it opens, with a reset; the player and quest markers get their own sizes. Lives in the inspector's Markers tab. Retiring a marker category in an update must not reset the player's settings. Today an unknown category key makes all settings fall back to defaults.
 7. `add-temporary-markers` (S) - from old M13: a few one-click markers that clear at raid end.
+
+## Later
+
+The milestones below follow M16. See [Renumbering](#renumbering-on-2026-12-01) for the order the owner approved.
+
+Draft the exit criteria for each milestone below when it becomes Next.
 
 ### M17 - hideout
 
@@ -272,3 +244,13 @@ M6 moved the builds to CI: a pushed `v` tag publishes a GitHub Release with a zi
   - [x] The update check makes no request when its switch is off, and never downloads or installs. (agent)
   - [x] [CI on `main` at `41f1b67f`](https://github.com/sh1ny/targrid/actions/runs/48866820179) passed analysis, the offline suite, the build and qualification. (agent)
   - [x] The owner used every area in the new frame between raids and in a raid, on a second monitor and alt-tabbed, and signed it off against the mockups. (user, 2026-12-11)
+- M14 - quests in the new frame - 2026-12-18. Advice, Manual and Quests read progress for the current mode through one shared reader ([#230](https://github.com/sh1ny/targrid/pull/230)). Trader portraits and quest pictures use the item icon cache and its rules, and every picture download shares one backoff ([#232](https://github.com/sh1ny/targrid/pull/232)). Trader badges show cached portraits, and the quest inspector, node menu and Map checklist show each recorded state as a ring and a word ([#234](https://github.com/sh1ny/targrid/pull/234)). The rail, keys, palette, top bar and inspector read one description of each area and Quests view ([#233](https://github.com/sh1ny/targrid/pull/233)). Quests opens on List: Available now, Active, Locked and Done, why a quest is locked, filters by trader, map and Kappa, and the maps with the most quests to work on next raid ([#238](https://github.com/sh1ny/targrid/pull/238)). Map keeps one selection, so a hidden or removed pin no longer swallows Escape, and the Markers controls accept an edit during a save ([#231](https://github.com/sh1ny/targrid/pull/231)). Tree shows the same states and lock reasons as List, draws the selected path in amber and adds a minimap on wide panes ([#240](https://github.com/sh1ny/targrid/pull/240)). It also has zoom and fit, Around selected and Kappa path views, and Open in List ([#245](https://github.com/sh1ny/targrid/pull/245)). Progress has Kappa and Lightkeeper cards and a trader table ([#237](https://github.com/sh1ny/targrid/pull/237)). It also shows the recorded level, open Kappa quests by status and lock reason, and a Collector checklist for the current mode and wipe ([#243](https://github.com/sh1ny/targrid/pull/243), planned in [#235](https://github.com/sh1ny/targrid/pull/235)). A manual mode choice now holds until the game next reports its mode ([#247](https://github.com/sh1ny/targrid/pull/247)). The frame and shared controls ([#248](https://github.com/sh1ny/targrid/pull/248)), the quest views ([#249](https://github.com/sh1ny/targrid/pull/249)), and Map, Settings, the palette and What's New ([#250](https://github.com/sh1ny/targrid/pull/250)) now use the same compact controls and spacing. Three fixes landed outside the change list. The Other ideas menu shows each entry separately ([#253](https://github.com/sh1ny/targrid/pull/253)). Targrid retries a map move that Windows refuses and shows the latest install failure in Settings > Diagnostics ([#251](https://github.com/sh1ny/targrid/pull/251)). Widget tests no longer hang while they wait on work a widget started, which had failed CI on `main` at `4985f64` ([#256](https://github.com/sh1ny/targrid/pull/256)).
+
+  The owner checked Quests > List against the in-game quest list for at least two traders on 2026-12-18, and the suggestions make sense in play. Six issues filed during M14 stay open for later: [#236](https://github.com/sh1ny/targrid/issues/236), [#246](https://github.com/sh1ny/targrid/issues/246), [#254](https://github.com/sh1ny/targrid/issues/254), [#257](https://github.com/sh1ny/targrid/issues/257), [#258](https://github.com/sh1ny/targrid/issues/258) and [#259](https://github.com/sh1ny/targrid/issues/259).
+
+  **Exit criteria**:
+  - [x] Picture cache tests prove the host check per picture kind, the size cap, the shared backoff after a connection failure, and the cache budget. (agent)
+  - [x] List fixtures prove every quest lands in exactly one of Available now, Active, Locked and Done, and every locked quest names its reason. (agent)
+  - [x] Layout tests with the real fonts cover the list, tree and progress views at 960 px and full width. (agent)
+  - [x] [CI on `main` at `e4c22edf`](https://github.com/sh1ny/targrid/actions/runs/50251813935) passed analysis, the offline suite, the build and qualification. (agent)
+  - [x] The owner checked the list against the in-game quest list for at least two traders, and the suggestions make sense in play (moved from M11). (user, 2026-12-18)
