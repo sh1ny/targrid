@@ -423,6 +423,12 @@ class PictureCache {
 
   /// Frees the op's slot and its item, which a cancelled op holds until its
   /// fetch returns.
+  ///
+  /// A 304 to an op whose etag is null is a failure. A null etag means the
+  /// request sent no validator, not that no file is recorded: a cached file
+  /// stored without an ETag stays shown and waits like any other failure.
+  /// The production client already turns such a 304 into [IconFailed]; this
+  /// guard stays so that no client can make the cache request again at once.
   void _onResult(_Op op, PictureFetchResult result) {
     op.running = false;
     final item = op.item;
@@ -445,7 +451,13 @@ class PictureCache {
       _notifyIdle();
       return;
     }
+    final unsolicited = result is IconNotModified && op.etag == null;
     switch (result) {
+      case _ when unsolicited:
+        item.op = null;
+        _recordFailure(item.key, op.link);
+        _enqueue(() => _persist(item.key));
+        _drive(item);
       case IconFailed(:final connectionFailure):
         if (connectionFailure) _pauseNewRequests();
         item.op = null;
@@ -567,10 +579,16 @@ class PictureCache {
     }
   }
 
-  /// A 304: refreshes the validation time without touching the file.
+  /// A 304 to a conditional request: refreshes the validation time without
+  /// touching the file.
   ///
-  /// A 304 is never a failure. When the file it confirms has gone meanwhile,
-  /// this resets the row, and the caller's drive sends a plain GET.
+  /// When the file it confirms has gone meanwhile, this resets the row, and
+  /// the caller's drive sends one plain GET if the item is still held, its
+  /// link unchanged, and neither a wait nor the shared pause blocks it. That
+  /// GET carries no validator, so a 304 to it is a failure (see [_onResult]):
+  /// at most two GETs follow one show. Treating the vanished file as a
+  /// failure instead would show initials for 24 hours after a local file
+  /// loss, for a picture the server just confirmed.
   /// A failed write keeps the new time in memory, so the item is not
   /// revalidated again until the next session.
   Future<void> _validated(PictureKey key, String link) async {

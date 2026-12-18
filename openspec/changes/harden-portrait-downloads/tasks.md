@@ -17,11 +17,11 @@
 | item-icons → A stored picture over the decode budget is never shown | The command palette never shows or downloads a refused file | test/application/item_icon_cache_test.dart | peek refuses a stored file over budget or over 256 KiB and sends nothing | red |
 | item-icons → A stored picture over the decode budget is never shown | A refused file restored after a failed eviction is not shown | test/application/item_icon_cache_test.dart | a refused file restored by an eviction rollback is not shown | red |
 | item-icons → A 304 is accepted only for a conditional request | A 304 to a revalidation keeps the file | test/application/item_icon_cache_test.dart | a 30-day-old icon revalidates with If-None-Match and a 304 keeps the file | green |
-| item-icons → A 304 is accepted only for a conditional request | A 304 to a first download is a failure | test/data/item_icon_client_test.dart | a 304 to a GET without If-None-Match is a status failure | red |
-| item-icons → A 304 is accepted only for a conditional request | A 304 to a first download is a failure | test/application/item_icon_cache_test.dart | a 304 to an unconditional first download is a failure with one GET | red |
-| item-icons → A 304 is accepted only for a conditional request | A 304 to a revalidation without an ETag keeps the file and waits | test/application/item_icon_cache_test.dart | a 304 to an ETag-less revalidation keeps the file and waits | red |
-| item-icons → A 304 is accepted only for a conditional request | A 304 after the file vanished is followed by one plain GET | test/application/item_icon_cache_test.dart | a 304 after the file vanished allows one plain GET, then waits | red |
-| item-icons → A 304 is accepted only for a conditional request | A shared pause holds the plain GET after a vanished file | test/application/item_icon_cache_test.dart | a shared pause holds the plain GET after a vanished-file 304 | red |
+| item-icons → A 304 is accepted only for a conditional request | A 304 to a first download is a failure | test/data/item_icon_client_test.dart | a 304 to a GET without If-None-Match is a status failure | green |
+| item-icons → A 304 is accepted only for a conditional request | A 304 to a first download is a failure | test/application/item_icon_cache_test.dart | a 304 to an unconditional first download is a failure with one GET | green |
+| item-icons → A 304 is accepted only for a conditional request | A 304 to a revalidation without an ETag keeps the file and waits | test/application/item_icon_cache_test.dart | a 304 to an ETag-less revalidation keeps the file and waits | green |
+| item-icons → A 304 is accepted only for a conditional request | A 304 after the file vanished is followed by one plain GET | test/application/item_icon_cache_test.dart | a 304 after the file vanished allows one plain GET, then waits | green |
+| item-icons → A 304 is accepted only for a conditional request | A shared pause holds the plain GET after a vanished file | test/application/item_icon_cache_test.dart | a shared pause holds the plain GET after a vanished-file 304 | green (guard: passed before the fix) |
 
 ## 1. Header reader and decode budget in the client
 
@@ -33,8 +33,8 @@ Skills: dart-use-pattern-matching, dart-write-documentation, dart-add-unit-test,
 
 ## 2. 304 only for a conditional request
 
-- [ ] 2.1 Write the failing client test "a 304 to a GET without If-None-Match is a status failure" and the failing cache tests for the 304 rows of the test map (first download, ETag-less revalidation, vanished file, shared pause). Record that the client test gets `IconNotModified` and the first-download cache test sees a second GET.
-- [ ] 2.2 Make the client return `IconFailed(IconFailureKind.status)` for a 304 when no etag was sent, and make `PictureCache._onResult` treat `IconNotModified` for an op with a null etag as a failure. Write C3 at `PictureCache._onResult` and C5 at `PictureCache._validated` as doc comments. Verify the 2.1 tests pass, re-run "a 30-day-old icon revalidates with If-None-Match and a 304 keeps the file", and flip the rows green.
+- [x] 2.1 Write the failing client test "a 304 to a GET without If-None-Match is a status failure" and the failing cache tests for the 304 rows of the test map (first download, ETag-less revalidation, vanished file, shared pause). Record that the client test gets `IconNotModified` and the first-download cache test sees a second GET.
+- [x] 2.2 Make the client return `IconFailed(IconFailureKind.status)` for a 304 when no etag was sent, and make `PictureCache._onResult` treat `IconNotModified` for an op with a null etag as a failure. Write C3 at `PictureCache._onResult` and C5 at `PictureCache._validated` as doc comments. Verify the 2.1 tests pass, re-run "a 30-day-old icon revalidates with If-None-Match and a 304 keeps the file", and flip the rows green.
 
 ## 3. Admission of stored files
 

@@ -335,7 +335,10 @@ final class IconFetched extends PictureFetchResult {
   final String? etag;
 }
 
-/// The server answered 304 to a conditional request.
+/// The server answered 304 to a request that sent `If-None-Match`.
+///
+/// A 304 to a request without it is [IconFailed] with
+/// [IconFailureKind.status].
 final class IconNotModified extends PictureFetchResult {
   const IconNotModified();
 }
@@ -414,7 +417,12 @@ class PictureClient {
         );
       }
       receivedHeaders = true;
-      final result = await _read(response, maxBytes, abortNow);
+      final result = await _read(
+        response,
+        maxBytes,
+        abortNow,
+        conditional: etag != null,
+      );
       if (cancelled) return const IconCancelled();
       if (timedOut) return const IconFailed(IconFailureKind.timeout);
       return result;
@@ -434,10 +442,17 @@ class PictureClient {
   Future<PictureFetchResult> _read(
     http.StreamedResponse response,
     int maxBytes,
-    void Function() abortNow,
-  ) async {
+    void Function() abortNow, {
+    required bool conditional,
+  }) async {
     final status = response.statusCode;
-    if (status == 304) return const IconNotModified();
+    // A 304 answers only a request that sent If-None-Match. Without one
+    // there is no cached file it could confirm, so it is a failed request.
+    if (status == 304) {
+      return conditional
+          ? const IconNotModified()
+          : const IconFailed(IconFailureKind.status);
+    }
     if (status >= 300 && status < 400) {
       abortNow();
       return const IconFailed(IconFailureKind.redirect);

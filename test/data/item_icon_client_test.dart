@@ -241,6 +241,20 @@ void main() {
       expect(seen.requests.single.headers['User-Agent'], 'fixture/9.9.9');
     });
 
+    test('a 304 to a GET without If-None-Match is a status failure', () async {
+      final seen = _RecordingClient(
+        (_) => _streamed(const Stream.empty(), 304),
+      );
+      final result = await PictureClient(client: seen).fetch(_link);
+      expect(
+        result,
+        isA<IconFailed>()
+            .having((f) => f.kind, 'kind', IconFailureKind.status)
+            .having((f) => f.connectionFailure, 'connectionFailure', isFalse),
+      );
+      expect(seen.requests.single.headers, isNot(contains('If-None-Match')));
+    });
+
     test('a 302 is IconFailed and not followed', () async {
       final seen = _RecordingClient(
         (_) => _streamed(

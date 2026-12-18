@@ -172,9 +172,17 @@ PictureLease _show(
   };
 }
 
+/// A 64 x 64 lossless WebP of exactly [length] bytes, which is even and at
+/// least 26, for tests that send bodies through the real client.
 Uint8List _sizedWebp(int length) {
-  final bytes = Uint8List(length)..setAll(0, webp(1));
-  ByteData.sublistView(bytes).setUint32(4, length - 8, Endian.little);
+  final bytes = Uint8List(length)
+    ..setAll(0, 'RIFF'.codeUnits)
+    ..setAll(8, 'WEBPVP8L'.codeUnits)
+    ..[20] = 0x2F;
+  ByteData.sublistView(bytes)
+    ..setUint32(4, length - 8, Endian.little)
+    ..setUint32(16, length - 20, Endian.little)
+    ..setUint32(21, 63 | 63 << 14, Endian.little);
   return bytes;
 }
 
@@ -337,7 +345,7 @@ void main() {
   group('catalog pictures', () {
     test('each picture kind sends only its catalog asset request', () async {
       final httpClient = _PictureHttp(
-        () => http.StreamedResponse(Stream.value(_sizedWebp(20)), 200),
+        () => http.StreamedResponse(Stream.value(_sizedWebp(26)), 200),
       );
       final cache = await openCache(
         transport: PictureClient(client: httpClient),
@@ -494,7 +502,7 @@ void main() {
       'each kind rejects oversized, incomplete and stalled bodies',
       () async {
         final atLimit = _sizedWebp(itemIconMaxBytes);
-        final incomplete = _sizedWebp(20)..[4] = 100;
+        final incomplete = _sizedWebp(26)..[4] = 100;
         for (final (label, response)
             in <(String, http.StreamedResponse Function())>[
               (
@@ -1375,6 +1383,125 @@ void main() {
       card.release();
       row.release();
     });
+
+    test(
+      'a 304 to an unconditional first download is a failure with one GET',
+      () async {
+        final cache = await openCache();
+        final lease = cache.acquire('a', linkFor('a'));
+        expect(client.calls.single.etag, isNull);
+
+        client.calls.single.complete(const IconNotModified());
+        // Idle with no second call means the 304 ended the work.
+        await Future.any([client.waitForCalls(2), pictureCacheIdle(cache)]);
+        expect(client.calls, hasLength(1));
+        expect(lease.value, isA<MissingPicture>());
+        final row = await rowFor('a');
+        expect(row!.fileName, isNull);
+        expect(row.failedUntil, atMoment(now.add(const Duration(hours: 24))));
+        expect(row.failedLink, linkFor('a'));
+
+        cache.acquire('a', linkFor('a'));
+        expect(client.calls, hasLength(1));
+        lease.release();
+      },
+    );
+
+    test(
+      'a 304 to an ETag-less revalidation keeps the file and waits',
+      () async {
+        final validated = now.subtract(const Duration(days: 30));
+        final file = await seed('a', validatedAt: validated);
+        final cache = await openCache();
+        final lease = cache.acquire('a', linkFor('a'));
+        expect((lease.value as ReadyPicture).file.path, file.path);
+        expect(client.calls.single.etag, isNull);
+
+        client.calls.single.complete(const IconNotModified());
+        await Future.any([client.waitForCalls(2), pictureCacheIdle(cache)]);
+        expect(client.calls, hasLength(1));
+        expect((lease.value as ReadyPicture).file.path, file.path);
+        final row = await rowFor('a');
+        expect(row!.fileName, iconName('a', webp(1)));
+        expect(row.validatedAt, atMoment(validated));
+        expect(row.failedUntil, atMoment(now.add(const Duration(hours: 24))));
+        expect(row.failedLink, linkFor('a'));
+
+        cache.acquire('a', linkFor('a'));
+        expect(client.calls, hasLength(1));
+        lease.release();
+      },
+    );
+
+    test(
+      'a 304 after the file vanished allows one plain GET, then waits',
+      () async {
+        final file = await seed(
+          'a',
+          etag: '"e1"',
+          validatedAt: now.subtract(const Duration(days: 30)),
+        );
+        final cache = await openCache();
+        final lease = cache.acquire('a', linkFor('a'));
+        expect(client.calls.single.etag, '"e1"');
+
+        file.deleteSync();
+        client.calls.single.complete(const IconNotModified());
+        await Future.any([client.waitForCalls(2), pictureCacheIdle(cache)]);
+        expect(client.calls, hasLength(2));
+        expect(client.calls[1].etag, isNull);
+
+        client.calls[1].complete(const IconNotModified());
+        await Future.any([client.waitForCalls(3), pictureCacheIdle(cache)]);
+        expect(client.calls, hasLength(2));
+        expect(lease.value, isA<MissingPicture>());
+        final row = await rowFor('a');
+        expect(row!.failedUntil, atMoment(now.add(const Duration(hours: 24))));
+        expect(row.failedLink, linkFor('a'));
+
+        cache.acquire('a', linkFor('a'));
+        expect(client.calls, hasLength(2));
+        lease.release();
+      },
+    );
+
+    test(
+      'a shared pause holds the plain GET after a vanished-file 304',
+      () async {
+        final file = await seed(
+          'a',
+          etag: '"e1"',
+          validatedAt: now.subtract(const Duration(days: 30)),
+        );
+        final cache = await openCache();
+        final lease = cache.acquire('a', linkFor('a'));
+        final revalidation = client.calls.single;
+        expect(revalidation.etag, '"e1"');
+        final offline = cache.acquire('offline', linkFor('offline'));
+
+        // The connection failure lands first and starts the shared pause;
+        // then the 304 finds the file gone.
+        file.deleteSync();
+        client.calls[1].complete(
+          const IconFailed(IconFailureKind.transport, connectionFailure: true),
+        );
+        revalidation.complete(const IconNotModified());
+        await Future.any([client.waitForCalls(3), pictureCacheIdle(cache)]);
+        expect(client.calls, hasLength(2));
+        expect(lease.value, isA<MissingPicture>());
+
+        elapsed = const Duration(seconds: 60);
+        await Future.any([client.waitForCalls(3), pictureCacheIdle(cache)]);
+        expect(client.calls, hasLength(2));
+
+        cache.acquire('a', linkFor('a'));
+        expect(client.calls, hasLength(3));
+        expect(client.calls[2].link.toString(), linkFor('a'));
+        expect(client.calls[2].etag, isNull);
+        lease.release();
+        offline.release();
+      },
+    );
 
     test('a cached file that cannot be read downloads again', () async {
       final file = await seed('a');
