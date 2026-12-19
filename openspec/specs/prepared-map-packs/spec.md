@@ -434,7 +434,7 @@ Pack validation SHALL extract and assign each map's labels again from the candid
 
 #### Scenario: Credit present
 - **WHEN** the fast test suite runs
-- **THEN** it finds the place label entry in `THIRD_PARTY_NOTICES.md` with the repository, file, licence and licence path
+- **THEN** the `THIRD_PARTY_NOTICES.md` entry that names the licence path also names the repository, the file, the MIT licence, the copyright line of the pack's licence text and `evidence/sources.json`, whatever its wording or line breaks
 
 #### Scenario: Licence text missing from the pack
 - **WHEN** the active pack lacks `evidence/terms/tarkov-dev-software-LICENSE.txt`
