@@ -25,12 +25,19 @@ void _expectLicence(Directory generation) {
 /// Returns the entries of [notices] that name [_licencePath].
 ///
 /// An entry is a paragraph, a list item (`-`, `*`, `+` or `1.`/`1)`, then a
-/// space or tab) or a heading line, with its whitespace squashed, so facts
-/// can only count for the entry they sit in, whatever its wording or line
-/// breaks.
+/// space or tab), a heading line, a quote or a table row, with its
+/// whitespace squashed, so facts can only count for the entry they sit in,
+/// whatever its wording or line breaks.
 List<String> placeLabelEntries(String notices) => notices
     .replaceAll('\r\n', '\n')
-    .split(RegExp(r'\n\s*\n|\n(?=\s*(?:[-*+][ \t]|\d+[.)][ \t]|#))'))
+    .split(
+      RegExp(
+        // A blank line; a line that starts a list item, heading, quote or
+        // table row; or the end of a heading line.
+        r'\n\s*\n|\n(?=[ \t]*(?:[-*+][ \t]|\d+[.)][ \t]|#|>|\|))'
+        r'|(?<=(?:^|\n)[ \t]*#[^\n]*)\n',
+      ),
+    )
     .where((entry) => entry.contains(_licencePath))
     .map((entry) => entry.replaceAll(RegExp(r'\s+'), ' '))
     .toList();
@@ -67,18 +74,25 @@ void main() {
     }
   });
 
-  test('a fact in a neighbouring list item does not count', () {
+  test('a fact in a neighbouring entry does not count', () {
     const copyright = 'Copyright (c) 2000 Fixture Holder';
-    for (final marker in ['- ', '* ', '1. ', '2) ', '-\t', '3.\t']) {
-      final notices =
-          '${marker}Labels from the-hideout/tarkov-dev src/data/maps.json,\n'
-          '  $copyright, licence at $_licencePath and\n'
-          '  evidence/sources.json.\n'
-          '${marker}Other data, MIT licence.\n';
+    const credit =
+        'Labels from the-hideout/tarkov-dev src/data/maps.json,\n'
+        '  $copyright, licence at $_licencePath and\n'
+        '  evidence/sources.json.\n';
+    final cases = {
+      for (final marker in ['- ', '* ', '1. ', '2) ', '-\t', '3.\t'])
+        'list $marker': '$marker$credit${marker}Other data, MIT licence.\n',
+      'heading before': '## Other MIT data\n$credit',
+      'heading after': '$credit## Other MIT data\n',
+      'quote after': '$credit> Other data, MIT licence.\n',
+      'table after': '$credit| Other | MIT |\n',
+    };
+    for (final MapEntry(key: name, value: notices) in cases.entries) {
       final entries = placeLabelEntries(notices);
-      expect(entries, hasLength(1), reason: marker);
-      expect(entries.single, isNot(contains('MIT')), reason: marker);
-      expect(entries.single, contains(copyright), reason: marker);
+      expect(entries, hasLength(1), reason: name);
+      expect(entries.single, isNot(contains('MIT')), reason: name);
+      expect(entries.single, contains(copyright), reason: name);
     }
   });
 
