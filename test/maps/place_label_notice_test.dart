@@ -38,26 +38,30 @@ List<String> placeLabelEntries(String notices) => notices
         r'|(?<=(?:^|\n)[ \t]*#[^\n]*)\n',
       ),
     )
-    .where((entry) => _token(_licencePath).hasMatch(entry))
+    .where((entry) => _token(_licencePath, path: true).hasMatch(entry))
     .map((entry) => entry.replaceAll(RegExp(r'\s+'), ' '))
     .toList();
 
 /// Matches [name] as a whole token: not inside a longer name such as
-/// `the-hideout/tarkov-dev-svg-maps` or `maps.json.bak`, while a sentence's
-/// closing period or other punctuation may follow it.
-RegExp _token(String name) =>
-    RegExp('(?<![\\w.-])${RegExp.escape(name)}(?![\\w-]|\\.\\w)');
+/// `the-hideout/tarkov-dev-svg-maps`, `maps.json.bak` or `Risbergson`, and
+/// not followed by a further path segment, while a sentence's closing
+/// period or other punctuation may follow it. A [path] also takes no
+/// directory before it; a repository name may end a URL.
+RegExp _token(String name, {bool path = false}) => RegExp(
+  '(?<![\\w.${path ? '/' : ''}-])${RegExp.escape(name)}'
+  '(?![\\w/-]|\\.\\w)',
+);
 
 /// The facts the place-label [entry] lacks, given the pack's [copyright].
 List<String> missingFacts(String entry, String copyright) => [
-  for (final name in [
-    'the-hideout/tarkov-dev',
-    'src/data/maps.json',
-    'MIT',
-    'evidence/sources.json',
+  for (final (name, path) in [
+    ('the-hideout/tarkov-dev', false),
+    ('src/data/maps.json', true),
+    ('MIT', false),
+    (copyright, false),
+    ('evidence/sources.json', true),
   ])
-    if (!_token(name).hasMatch(entry)) name,
-  if (!entry.contains(copyright)) copyright,
+    if (!_token(name, path: path).hasMatch(entry)) name,
 ];
 
 void main() {
@@ -110,6 +114,27 @@ void main() {
       isEmpty,
     );
     expect(placeLabelEntries('Licence at $_licencePath.\n'), hasLength(1));
+  });
+
+  test('extra path segments or a longer holder name do not count', () {
+    const copyright = 'Copyright (c) 2000 Fixture Holder';
+    expect(placeLabelEntries('Licence at old/$_licencePath, MIT.\n'), isEmpty);
+    expect(
+      missingFacts(
+        'From the-hideout/tarkov-dev other/src/data/maps.json, MIT, '
+        '${copyright}son, evidence/sources.json/backup',
+        copyright,
+      ),
+      ['src/data/maps.json', copyright, 'evidence/sources.json'],
+    );
+    expect(
+      missingFacts(
+        'From https://github.com/the-hideout/tarkov-dev, `src/data/maps.json`, '
+        'MIT licence, $copyright. Hashes in `evidence/sources.json`.',
+        copyright,
+      ),
+      isEmpty,
+    );
   });
 
   test('a fact in a neighbouring entry does not count', () {
