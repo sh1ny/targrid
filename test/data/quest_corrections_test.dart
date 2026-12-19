@@ -140,30 +140,19 @@ void main() {
     );
   });
 
-  test('production asset validates without bundling the synthetic example', () {
+  test('production asset validates and holds no fixture rows', () {
     final asset = File('assets/quests/corrections.json');
-    final example = File('docs/examples/quest-corrections.example.json');
     final production = QuestCorrectionFile.decode(asset.readAsBytesSync());
     final warning = production.capacityWarning;
     if (warning != null) stderr.writeln(warning);
-    QuestCorrectionFile.decode(example.readAsBytesSync());
-    final exampleKeys = RegExp(r'local-quest:fixture-[a-z0-9-]+')
-        .allMatches(example.readAsStringSync())
-        .map((match) => match[0]!);
-    expect(exampleKeys, isNotEmpty);
-    for (final key in exampleKeys) {
-      expect(asset.readAsStringSync(), isNot(contains(key)));
-    }
+    // Synthetic rows, in tests and in examples, use this key prefix.
+    expect(asset.readAsStringSync(), isNot(contains('local-quest:fixture-')));
     final pubspec =
         loadYaml(File('pubspec.yaml').readAsStringSync()) as YamlMap;
     final assets = (pubspec['flutter'] as YamlMap)['assets'] as YamlList;
     expect(assets, contains(asset.path));
     expect(
-      assets.whereType<String>().where(
-        (entry) =>
-            entry == example.path ||
-            (entry.endsWith('/') && example.path.startsWith(entry)),
-      ),
+      assets.whereType<String>().where((entry) => entry.startsWith('docs/')),
       isEmpty,
     );
   });

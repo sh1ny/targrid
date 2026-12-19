@@ -6,10 +6,11 @@ description = "Run Flutter static analysis"
 run = "flutter analyze"
 
 [tasks.test]
-description = "Run fast development tests"
+description = "Run fast development tests, then check the release notes of in-flight proposals"
 run = [
   "flutter test --exclude-tags qualification",
   "cd packages/targrid_progress && dart test",
+  "dart run tool/changelog.dart --check-in-flight",
 ]
 
 [tasks."test:qualification"]
@@ -25,6 +26,7 @@ description = "Run the complete test suite"
 run = [
   "flutter test",
   "cd packages/targrid_progress && dart test",
+  "dart run tool/changelog.dart --check-in-flight",
 ]
 
 [tasks.format]

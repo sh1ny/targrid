@@ -28,7 +28,7 @@ rules:
   proposal:
     - Keep the `## Release Notes` section in every proposal (summary of at most 600 characters, then `### Added`, `### Changed`, `### Fixed` and/or `### Removed` list items of at most 500 characters), although `release.enabled` is false in openspec/specwright.yaml; this overrides the schema's instruction to delete the section when releases are off (ADR-0029).
     - Keep the `## Release Notes` section current during apply whenever a task changes what the change ships.
-    - Check the section with `mise run release-notes -- --check <proposal.md>`; it must exit 0. The fast test suite fails on an in-flight proposal with a missing or invalid section.
+    - Check the section with `mise run release-notes -- --check <proposal.md>`; it must exit 0. `mise run test` ends with `mise run release-notes -- --check-in-flight`, which fails on an in-flight proposal with a missing or invalid section; tests never read proposals.
 
 # Per-artifact rules (optional)
 # Add custom rules for specific artifacts.

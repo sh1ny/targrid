@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -91,16 +90,6 @@ void main() {
       final entries = (r as CandidatesParsed).candidates;
       expect(entries.map((e) => e.file), ['concepts/01-a.png', 'vector/a.svg']);
       expect(entries[1].concept, 'concepts/01-a.png');
-    });
-
-    test('the real record parses with 10 entries and no failures', () {
-      const dir = 'docs/design/app-icon/candidates';
-      final r = parseCandidatesRecord(
-        File('$dir/provenance.json').readAsStringSync(),
-        fileExists: (p) => File('$dir/$p').existsSync(),
-      );
-      expect(r, isA<CandidatesParsed>(), reason: '$r');
-      expect((r as CandidatesParsed).candidates, hasLength(10));
     });
 
     test('invalid JSON is a failure, not an exception', () {

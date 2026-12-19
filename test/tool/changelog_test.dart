@@ -149,6 +149,56 @@ void main() {
     expect(err.toString(), contains('no release notes'));
   });
 
+  test(
+    '--check-in-flight names each invalid in-flight proposal and exits 1',
+    () async {
+      void write(String path, String text) => File('${repo.path}/$path')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(text);
+      write('openspec/changes/good/proposal.md', proposal('Adds a thing.'));
+      write(
+        'openspec/changes/bad/proposal.md',
+        '# Bad\n\n## Release Notes\n\nSummary.\n',
+      );
+      write('openspec/changes/missing/proposal.md', '# Missing\n');
+      write('openspec/changes/archive/2026-01-01-old/proposal.md', '# Old\n');
+
+      final code = await cli(['--check-in-flight']);
+
+      expect(code, 1);
+      final lines = err.toString().trim().split('\n');
+      expect(lines, hasLength(2));
+      expect(lines[0], contains('bad${Platform.pathSeparator}proposal.md: '));
+      expect(lines[0], contains('no list item'));
+      expect(
+        lines[1],
+        contains('missing${Platform.pathSeparator}proposal.md: '),
+      );
+      expect(lines[1], contains('no release notes'));
+    },
+  );
+
+  test(
+    '--check-in-flight exits 0 when every in-flight section is valid',
+    () async {
+      File('${repo.path}/openspec/changes/good/proposal.md')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(proposal('Adds a thing.'));
+
+      final code = await cli(['--check-in-flight']);
+
+      expect(code, 0, reason: '$err');
+      expect(err.toString(), isEmpty);
+    },
+  );
+
+  test('--check-in-flight without openspec/changes exits 2', () async {
+    final code = await cli(['--check-in-flight']);
+
+    expect(code, 2);
+    expect(err.toString(), contains('openspec/changes'));
+  });
+
   test('check of a missing file exits 2', () async {
     final code = await cli(['--check', '${repo.path}/missing.md']);
 

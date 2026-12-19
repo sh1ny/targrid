@@ -24,18 +24,27 @@ void _expectLicence(Directory generation) {
 
 void main() {
   test('third-party notices credit the place labels', () {
-    final notices = File('THIRD_PARTY_NOTICES.md').readAsLinesSync();
-    final entry = notices.where((line) => line.contains('Place labels'));
+    // The shipped notices are checked for facts, wherever they appear, never
+    // for their wording. The copyright line comes from the pack's own copy of
+    // the licence, so the holder is not hard-coded here.
+    final generation = _activeGeneration();
+    _expectLicence(generation);
+    final copyright = File('${generation.path}/$_licencePath')
+        .readAsLinesSync()
+        .map((line) => line.trim())
+        .firstWhere((line) => line.startsWith('Copyright'));
+    final notices = File('THIRD_PARTY_NOTICES.md').readAsStringSync();
 
-    expect(entry, hasLength(1), reason: 'one place labels entry');
-    final text = entry.single;
-    expect(text, contains('the-hideout/tarkov-dev'));
-    expect(text, contains('src/data/maps.json'));
-    expect(text, contains('MIT'));
-    expect(text, contains('Copyright (c) 2019 Oskar Risberg'));
-    expect(text, contains(_licencePath));
-    expect(text, contains('evidence/sources.json'));
-    expect(text, contains('no ownership'));
+    for (final fact in [
+      'the-hideout/tarkov-dev',
+      'src/data/maps.json',
+      'MIT',
+      copyright,
+      _licencePath,
+      'evidence/sources.json',
+    ]) {
+      expect(notices, contains(fact), reason: 'THIRD_PARTY_NOTICES.md');
+    }
   });
 
   test('missing tarkov-dev licence in the pack fails naming the path', () {

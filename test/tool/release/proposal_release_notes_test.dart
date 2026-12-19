@@ -8,14 +8,6 @@ const _valid =
     '# Change\n\n## Release Notes\n\nSummary.\n\n### Added\n\n- A thing.\n';
 
 void main() {
-  test('in-flight proposals of this repository have valid release notes', () {
-    // flutter test runs from the package root.
-    final changes = Directory('openspec/changes');
-    expect(changes.existsSync(), isTrue, reason: changes.absolute.path);
-
-    expect(checkInFlightProposals(changes), isEmpty);
-  });
-
   test('a fixture tree with an invalid in-flight proposal fails naming it', () {
     final root = Directory.systemTemp.createTempSync('in_flight_');
     addTearDown(() => root.deleteSync(recursive: true));

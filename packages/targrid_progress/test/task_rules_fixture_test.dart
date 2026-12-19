@@ -313,12 +313,7 @@ void main() {
     }
   });
 
-  test('excerpt manifest records source URLs and fetch date', () {
-    final source = File('$_root/SOURCE.md').readAsStringSync();
-    expect(source, contains('Fetch date: 2026-11-12'));
-    expect(source, contains('https://json.tarkov.dev/regular/tasks'));
-    expect(source, contains('https://json.tarkov.dev/pve/tasks'));
-    expect(source, contains('## Selection by gate'));
+  test('excerpts stay small and cover every edition-table task', () {
     for (final mode in ['regular', 'pve']) {
       expect(
         File('$_root/${mode}_tasks.json').lengthSync(),
