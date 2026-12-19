@@ -38,23 +38,26 @@ List<String> placeLabelEntries(String notices) => notices
         r'|(?<=(?:^|\n)[ \t]*#[^\n]*)\n',
       ),
     )
-    .where((entry) => entry.contains(_licencePath))
+    .where((entry) => _token(_licencePath).hasMatch(entry))
     .map((entry) => entry.replaceAll(RegExp(r'\s+'), ' '))
     .toList();
 
+/// Matches [name] as a whole token: not inside a longer name such as
+/// `the-hideout/tarkov-dev-svg-maps` or `maps.json.bak`, while a sentence's
+/// closing period or other punctuation may follow it.
+RegExp _token(String name) =>
+    RegExp('(?<![\\w.-])${RegExp.escape(name)}(?![\\w-]|\\.\\w)');
+
 /// The facts the place-label [entry] lacks, given the pack's [copyright].
-///
-/// Names match whole: `the-hideout/tarkov-dev-svg-maps` does not count as
-/// `the-hideout/tarkov-dev`, nor `MITRE` as `MIT`.
 List<String> missingFacts(String entry, String copyright) => [
-  for (final (name, pattern) in [
-    ('the-hideout/tarkov-dev', RegExp(r'the-hideout/tarkov-dev(?![\w.-])')),
-    ('src/data/maps.json', RegExp(r'src/data/maps\.json(?![\w-])')),
-    ('MIT', RegExp(r'\bMIT\b')),
-    (copyright, RegExp(RegExp.escape(copyright))),
-    ('evidence/sources.json', RegExp(r'evidence/sources\.json(?![\w-])')),
+  for (final name in [
+    'the-hideout/tarkov-dev',
+    'src/data/maps.json',
+    'MIT',
+    'evidence/sources.json',
   ])
-    if (!pattern.hasMatch(entry)) name,
+    if (!_token(name).hasMatch(entry)) name,
+  if (!entry.contains(copyright)) copyright,
 ];
 
 void main() {
@@ -85,6 +88,28 @@ void main() {
         'MITRE terms, $copyright, licence at $_licencePath and '
         'evidence/sources.json.';
     expect(missingFacts(entry, copyright), ['the-hideout/tarkov-dev', 'MIT']);
+  });
+
+  test('look-alike paths do not count, sentence punctuation does not hurt', () {
+    const copyright = 'Copyright (c) 2000 Fixture Holder';
+    expect(placeLabelEntries('Licence at $_licencePath.bak, MIT.\n'), isEmpty);
+    expect(
+      missingFacts(
+        'From the-hideout/tarkov-dev src/data/maps.json.bak, MIT, '
+        '$copyright, evidence/sources.json.old',
+        copyright,
+      ),
+      ['src/data/maps.json', 'evidence/sources.json'],
+    );
+    expect(
+      missingFacts(
+        'The file is src/data/maps.json; MIT; $copyright. Hashes are in '
+        'evidence/sources.json. The repository is the-hideout/tarkov-dev.',
+        copyright,
+      ),
+      isEmpty,
+    );
+    expect(placeLabelEntries('Licence at $_licencePath.\n'), hasLength(1));
   });
 
   test('a fact in a neighbouring entry does not count', () {
