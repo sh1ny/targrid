@@ -1,12 +1,8 @@
 # Targrid
 
-[![version](https://img.shields.io/github/v/release/sh1ny/blackgrid?label=version&color=blue)](https://github.com/sh1ny/blackgrid/releases/latest) ![Flutter](https://img.shields.io/badge/Flutter-3.50.3-02569B) ![platform](https://img.shields.io/badge/platform-Windows%20x64-555)
+[![version](https://img.shields.io/github/v/release/sh1ny/targrid?label=version&color=blue)](https://github.com/sh1ny/targrid/releases/latest) ![Flutter](https://img.shields.io/badge/Flutter-3.50.3-02569B) ![platform](https://img.shields.io/badge/platform-Windows%20x64-555)
 
 Targrid is a helper app for Escape from Tarkov that runs next to the game on Windows. It shows where you are on the map, which extracts you have this raid, and whether the item you are looking at is worth keeping or selling.
-
-![Scanner: item advice with prices, quest requirements and recent items](docs/screenshots/scanner.png)
-
-*The screenshot shows the previous Blackgrid name.*
 
 ## What Targrid does
 
@@ -14,14 +10,24 @@ Targrid has three areas: Map, Scanner and Quests. It opens on Map. To switch are
 
 **Map.** Targrid supports all 13 locations: Factory, Customs, Woods, Shoreline, Interchange, The Lab, Reserve, Lighthouse, Streets, Ground Zero, Terminal, Icebreaker and Labyrinth. Releases don't include the map artwork. On first run, Targrid offers to download it from tarkov.dev and GitHub. You can also use **Settings → Maps → Download maps**. Once downloaded, a map can open offline. Choose which markers to show, and right-click to add a pin. Targrid saves pins per map.
 
-**Scanner.** Press Ctrl K to search for an item. Targrid gives one of four answers, with the price:
+Press **I** to show or hide the inspector on the right. On Map, **Raid** lists matched extracts and objectives for quests you've started. **Markers** lets you search and filter markers. **Pins** lists your saved pins for this map. The **Plan** tab is empty.
+
+In **Markers**, click a group chip to switch a whole group on or off. Depending on the map, you'll see **Extracts**, **Quests**, **Danger**, **Bosses**, **Spawns**, **Loot**, **Utility** and **Yours**. Extracts includes transits. Yours controls your pins. Use the switches below the chips to change individual categories.
+
+**Search.** Press **Ctrl K** to open the command palette for items, quests, maps and commands. Choose an item while on Map to see its verdict and price in a floating card without leaving the map. Choose **Open in Scanner** for details. Dismissing the card hides it for that inspection only. A new inspection of the same item can bring it back.
+
+**Scanner.** The answer appears above **Why**, **Prices** and **Scan evidence**. Open the inspector for **Recent items** and the **Live scan** status. When Targrid can recommend what to do, it gives one of four answers:
 
 - **Keep**: a quest or hideout upgrade needs the item now.
 - **Keep for later**: you will need it further down the line.
 - **Flea**: sell it on the Flea Market.
 - **Trader**: sell it to the trader who pays the most.
 
-Sometimes Targrid lacks what it needs to decide. The prices may be old, you may not have said whether the item is found in raid, or it may not know your quest progress. In those cases it answers **Check / May Need** instead of guessing. A wrong "sell" costs you an item, and a "check" costs you a second look.
+**Check / May Need** means Targrid needs more information before recommending a sale. For example, the Flea price may be old or your quest progress may be unknown. **Price unavailable** means there's no sale price to recommend.
+
+**Quests.** Choose **List** to browse quests, **Tree** to see how they depend on one another, or **Progress** to review your progress. Progress uses the full width and has no inspector. Once quests load, press **Ctrl F** to find a quest. If the inspector covers the workspace, close it first.
+
+Press **?** outside a text field to see the keyboard shortcuts.
 
 ### How it knows where you are
 
@@ -56,7 +62,7 @@ The map and the scanner work independently. Searching for an item by name needs 
 
 Live scan stays off until you turn it on in Settings or the status bar. While it is on, inspecting an item in game makes Targrid capture a centred band of the client, read the item's name and show the advice. A scan starts when you release the mouse button over the game window or press the scan key. The scan key is F9 by default; Settings lets you pick F1 to F24, or none. Turning live scan off stops watching mouse clicks and releases the scan key.
 
-Accepted scans also read **Found in raid** from that inspection's picture: Yes for a recognised check, No for a complete readable corner without one, and Unknown for a cut-off or unreadable corner. The shared control on Map and Scanner shows the source. Choosing Unknown, Yes or No—even the selected value—sets a manual override for this selection. A new scan clears it. **Back to latest scan** restores the original detection, not the old override. Manual, history and correction selections start Unknown; none of these FIR choices is saved.
+Accepted scans also read **Found in raid** from that inspection's picture: Yes for a recognised check, No for a complete readable corner without one, and Unknown for a cut-off or unreadable corner. In Scanner, choosing Unknown, Yes or No sets a manual override for this selection, even if you choose the selected value. A new scan clears it. **Back to latest scan** restores the original detection, not the old override. Manual, history and correction selections start Unknown. Targrid does not save these choices.
 
 ### Targrid does not touch the game
 
@@ -75,13 +81,14 @@ Game logs remain read-only. The opt-in [screenshot cleanup](#screenshot-cleanup-
 | Service | What Targrid gets from it | Needed? |
 |---|---|---|
 | [tarkov.dev](https://tarkov.dev) | Items, prices, traders, quests, hideout, crafts and barters. Targrid downloads them at start and when you change game mode | Yes, for item advice |
+| GitHub | Map artwork and a daily release check when **Settings → General → Check for updates** is on | The update check does not download or install updates |
 | Windows text recognition | Reads extract names from your O screenshots, on your PC | Built into Windows |
 
 Targrid downloads data and never uploads yours. There is no Targrid account, server or telemetry. Your settings, pins and history stay on your PC in `%LOCALAPPDATA%\Targrid\`. Your quest and hideout progress comes from your own game logs and what you enter in Settings, never from another service. To see a map on a new profile, choose **Download maps** on first run or use **Settings → Maps → Download maps** later. Targrid downloads map artwork from tarkov.dev and GitHub. A map opens offline if its installed artwork passes verification and is compatible with your version of Targrid. [Data sources and credits](#data-sources-and-credits) lists the artwork sources.
 
 ### Coming from Blackgrid
 
-Targrid installs separately. Download the `Targrid-…-windows-x64-setup.exe` installer or the `Targrid-…-windows-x64.zip` from [Releases](https://github.com/sh1ny/blackgrid/releases). Setup defaults to `%LOCALAPPDATA%\Programs\Targrid`. If you use the ZIP, extract it into a new folder; do not overwrite the Blackgrid folder.
+Targrid installs separately. Download the `Targrid-…-windows-x64-setup.exe` installer or the `Targrid-…-windows-x64.zip` from [Releases](https://github.com/sh1ny/targrid/releases). Setup defaults to `%LOCALAPPDATA%\Programs\Targrid`. If you use the ZIP, extract it into a new folder; do not overwrite the Blackgrid folder.
 
 Close Blackgrid before starting Targrid. Your settings, pins, item history and progress are not copied. Targrid uses `%LOCALAPPDATA%\Targrid\targrid.sqlite` and leaves `%LOCALAPPDATA%\Blackgrid` untouched, including any old credentials. You can remove Blackgrid through Windows **Settings → Apps → Installed apps**, or delete only its extracted program folder if you used the ZIP. Neither removes the old profile.
 
@@ -111,7 +118,7 @@ flowchart LR
     Logs2[/"game logs + Settings entries"/] --> P[ProgressAuthority]
     C --> S[SelectionController]
     P --> S
-    S --> E[DecisionEngine] --> UI["Shell<br/>Map | Scanner"]
+    S --> E[DecisionEngine] --> UI["Shell<br/>Map | Scanner | Quests"]
     Logs[/"game logs + saved screenshots"/] --> MS[MapSessionController]
     MS --> OCR["panel OCR worker<br/>Windows.Media.Ocr"]
     Pack[["prepared map pack"]] --> M[MapController]
@@ -155,10 +162,10 @@ To check the toolchain, run `mise exec -- flutter doctor -v`. Warnings about And
 ## First steps
 
 1. Close Escape from Tarkov, then run `mise exec -- flutter run -d windows`.
-2. Open **Settings** and choose the **Live game mode**: PvP, PvE or Seasonal. It starts as Unknown. Choosing a mode refreshes the catalog. If the refresh fails, use **Refresh complete catalog** to try again.
-3. Press Ctrl K to search for an item. The Scanner area shows the decision, the requirements, the data sources and your history.
-4. Optional: in **Settings**, set the game log and screenshot folders, and review **Local progress**. Leave a folder empty to detect it automatically.
-5. On **Map**, choose **Read latest screenshot** in the map picker after you save a screenshot in game, or turn on **Follow logs** in **Settings** to switch maps automatically. A mode you pick stays active until the game reports its mode again. Choose **Use game log** to clear your choice.
+2. Under **Settings → General → Game mode**, choose PvP, PvE or Seasonal. Your choice lasts until the game reports its mode again. Choose **Use game log** to clear it. If the catalog refresh fails, try **Settings → Item and map data → Refresh item data**.
+3. Press **2** for Scanner, then **Ctrl K**. Type an item name and select a result. Read **Why** for requirements and **Prices** for offers. Press **I** if the inspector is closed to see **Recent items**.
+4. In **Settings → Game files**, set the game log and screenshot folders or leave them empty for automatic detection. Turn on **Follow logs** to switch maps automatically. Review **Settings → Local progress**.
+5. Press **1** for Map. To use a screenshot you already saved, choose **Read latest screenshot** in the map picker.
 
 To build a Release bundle, run `mise exec -- flutter build windows`. Ship the whole `build/windows/x64/runner/Release/` folder, not only `targrid.exe`.
 
@@ -173,11 +180,11 @@ To build a Release bundle, run `mise exec -- flutter build windows`. Ship the wh
 | Domain | [`decision_engine.dart`](lib/domain/decision_engine.dart), [`catalog.dart`](lib/domain/catalog.dart), [`progress_facts.dart`](lib/domain/progress_facts.dart), [`settings.dart`](lib/domain/settings.dart), [`map_geometry.dart`](lib/domain/map_geometry.dart), [`map_floors.dart`](lib/domain/map_floors.dart), [`raid_panel_text_parser.dart`](lib/domain/raid_panel_text_parser.dart), [`raid_exfil_matcher.dart`](lib/domain/raid_exfil_matcher.dart) | Pure Dart rules for decisions, data age, settings, map math and extract-panel text matching |
 | Application | [`app_services.dart`](lib/application/app_services.dart), [`catalog_controller.dart`](lib/application/catalog_controller.dart), [`progress_authority.dart`](lib/application/progress_authority.dart), [`selection_controller.dart`](lib/application/selection_controller.dart), [`settings_controller.dart`](lib/application/settings_controller.dart), [`history_controller.dart`](lib/application/history_controller.dart), [`map_controller.dart`](lib/application/map_controller.dart), [`map_session_controller.dart`](lib/application/map_session_controller.dart) | `ChangeNotifier` controllers, all built in `AppServices` |
 | Data | [`database.dart`](lib/data/database.dart), [`catalog_client.dart`](lib/data/catalog_client.dart), [`retired_tokens.dart`](lib/data/retired_tokens.dart), [`session_log_reader.dart`](lib/data/session_log_reader.dart), [`screenshot_directory_watcher.dart`](lib/data/screenshot_directory_watcher.dart), [`game_paths.dart`](lib/data/game_paths.dart), [`raid_panel_ocr.dart`](lib/data/raid_panel_ocr.dart), [`legacy_import.dart`](lib/data/legacy_import.dart) | Adapters for HTTP, SQLite, game files and OCR |
-| Vision | [`vision_runtime.dart`](lib/data/vision/vision_runtime.dart), [`vision_primitives.dart`](lib/data/vision/vision_primitives.dart), [`tesseract_binding.dart`](lib/data/vision/tesseract_binding.dart), [`vision_self_check.dart`](lib/application/vision_self_check.dart) | Item vision runtime. So far only `--vision-self-check` and the tests use it |
+| Vision | [`vision_runtime.dart`](lib/data/vision/vision_runtime.dart), [`vision_primitives.dart`](lib/data/vision/vision_primitives.dart), [`tesseract_binding.dart`](lib/data/vision/tesseract_binding.dart), [`vision_self_check.dart`](lib/application/vision_self_check.dart) | Item recognition for live scans and `--vision-self-check` |
 | Maps | [`prepared_map_loader.dart`](lib/maps/prepared_map_loader.dart), [`prepared_map.dart`](lib/maps/prepared_map.dart), [`native_map_scene.dart`](lib/maps/native_map_scene.dart) | Loads the pack and renders it natively |
-| UI | [`shell.dart`](lib/ui/shell.dart), [`map_screen.dart`](lib/ui/map_screen.dart), [`map_workspace.dart`](lib/ui/map_workspace.dart), [`scanner_screen.dart`](lib/ui/scanner_screen.dart), [`item_decision_card.dart`](lib/ui/item_decision_card.dart), [`settings_page.dart`](lib/ui/settings/settings_page.dart), [`import_dialog.dart`](lib/ui/import_dialog.dart), [`theme.dart`](lib/ui/theme.dart) | The window with three areas and the rail that switches them. All three stay mounted when you switch |
+| UI | [`shell.dart`](lib/ui/shell.dart), [`map_screen.dart`](lib/ui/map_screen.dart), [`map_workspace.dart`](lib/ui/map_workspace.dart), [`scanner_screen.dart`](lib/ui/scanner_screen.dart), [`quests_screen.dart`](lib/ui/quests/quests_screen.dart), [`settings_page.dart`](lib/ui/settings/settings_page.dart), [`import_dialog.dart`](lib/ui/import_dialog.dart), [`labels.dart`](lib/ui/labels.dart) | The window with three areas and the rail that switches them. All three stay mounted when you switch |
 
-In Scanner you can look up items in the catalog by hand, or turn on **live scan**. With live scan on, releasing the mouse over the game window or pressing the scan key scans the open inspect window at the cursor, and Scanner shows what the scan found. The scan key is F9 by default. You can choose any key from F1 to F24, or Off, next to the switch. Targrid registers the key only while live scan is on. If another application already holds the key, mouse scans still work. A successful scan selects its item and adds it to history. The [roadmap](openspec/roadmap.md) lists what comes next.
+Choose **Settings → Live scan → Scan key** to change the default F9 key. Targrid registers the key only while live scan is on. If another application already holds the key, mouse scans still work. A successful scan selects its item and adds it to history. The [roadmap](openspec/roadmap.md) lists what comes next.
 
 ### Native Windows code (`windows/`)
 
@@ -233,7 +240,7 @@ Specwright uses the `sw` binary pinned in [`openspec/.specwright/VERSION`](opens
 
 ## Settings
 
-Targrid has no config file. The **Settings** dialog and the Map area save one JSON row (`Preferences`, id 1) in `%LOCALAPPDATA%\Targrid\targrid.sqlite`. [`AppSettings`](lib/domain/settings.dart) defines the fields, including:
+Targrid has no config file. **Settings** and Map save one JSON row (`Preferences`, id 1) in `%LOCALAPPDATA%\Targrid\targrid.sqlite`. [`AppSettings`](lib/domain/settings.dart) defines the fields, including:
 
 ```jsonc
 {
@@ -245,7 +252,7 @@ Targrid has no config file. The **Settings** dialog and the Map area save one JS
   "screenshotDirectory": "",    // empty = Documents\Escape from Tarkov\Screenshots
   "cleanUpRaidScreenshots": false, // opt-in post-raid moves to the Recycle Bin; requires a live-observed raid start
   "liveScan": false,            // true = live scan is on at start
-  "scanHotkey": "F9",           // off | F1 .. F24. Set in Scanner; registered only while live scan is on
+  "scanHotkey": "F9",           // off | F1 .. F24. Set in Settings → Live scan; registered only while live scan is on
   "followGameLogs": true        // switch the map from the logs; selectedMap is the fallback
 }
 ```
@@ -300,6 +307,8 @@ History stores only the item ID, mode, source, UTC time and revision. Targrid ha
 <details>
 <summary><b>Map controls</b></summary>
 
+These are the default keys. In **Settings → Shortcuts**, you can change **Jump to player**, **Fit map**, **Floor up**, **Floor down**, **Toggle Auto floor** and **Focus floor rail**.
+
 | Input | Action |
 |---|---|
 | Select a marker badge, or a marker in the accessible list | Shows a summary in a bubble attached to the badge |
@@ -318,7 +327,7 @@ History stores only the item ID, mode, source, UTC time and revision. Targrid ha
 | Delete | Removes the selected pin |
 | Escape | Clears the selection on the focused map |
 
-The supported maps, as the app labels them, are Factory, Customs, Woods, Shoreline, Interchange, The Lab, Reserve, Lighthouse, Streets, Ground Zero, Terminal, Icebreaker and Labyrinth. The IDs are in [`settings.dart`](lib/domain/settings.dart) and the labels in [`theme.dart`](lib/ui/theme.dart).
+The supported maps, as the app labels them, are Factory, Customs, Woods, Shoreline, Interchange, The Lab, Reserve, Lighthouse, Streets, Ground Zero, Terminal, Icebreaker and Labyrinth. The IDs are in [`settings.dart`](lib/domain/settings.dart) and the labels in [`labels.dart`](lib/ui/labels.dart).
 </details>
 
 <details>
@@ -513,7 +522,7 @@ A failed publish can leave a draft release. Both the preflight and the publish j
 
 #### Where the version shows
 
-The **Settings** dialog shows the version, and so does the `appVersion` field of the vision self-check report. A build without the version define, such as `flutter run`, shows `dev`. The executable's file version is `<major>.<minor>.<patch>.<count>`.
+**Settings → General → Version** shows the version, and so does the `appVersion` field of the vision self-check report. A build without the version define, such as `flutter run`, shows `dev`. The executable's file version is `<major>.<minor>.<patch>.<count>`.
 
 #### Where release notes come from
 
@@ -554,11 +563,12 @@ The gates run on a GitHub-hosted `windows-2025` runner ([installed software](htt
 
 1. `mise run analyze`
 2. `mise run test`
-3. `mise run maps:check`, which verifies the active map pack against a rebuild from its pinned sources
-4. `mise run build:release`, from a checkout with full history, including the offline bundle check
-5. `mise run ci:qualification`, the qualification tests against that bundle
-6. `mise run package:release`, which packages the ZIP and installer
-7. The hosted Windows installer probe, which checks refused destinations, reinstall and uninstall against synthetic profiles
+3. `mise run ui-icons:check`, which checks that the UI icons are up to date
+4. `mise run maps:check`, which verifies the active map pack against a rebuild from its pinned sources
+5. `mise run build:release`, from a checkout with full history, including the offline bundle check
+6. `mise run ci:qualification`, the qualification tests against that bundle
+7. `mise run package:release`, which packages the ZIP and installer
+8. The hosted Windows installer probe, which checks refused destinations, reinstall and uninstall against synthetic profiles
 
 A hosted runner cannot run every qualification test. The committed list [`tool/ci/qualification_skips.yaml`](tool/ci/qualification_skips.yaml) allows two kinds of skip, and any other skip fails the run.
 
