@@ -27,7 +27,8 @@ void _expectLicence(Directory generation) {
 /// An entry is a paragraph, a list item (`-`, `*`, `+` or `1.`/`1)`, then a
 /// space or tab) or a heading line, with its whitespace squashed, so facts
 /// can only count for the entry they sit in, whatever its wording or line
-/// breaks.
+/// breaks. Markdown emphasis (`*`, `**`, `_`, `__` at a word's edge) is
+/// dropped, so `_MIT_` reads as MIT while `MIT_X` stays one longer name.
 List<String> placeLabelEntries(String notices) => notices
     .replaceAll('\r\n', '\n')
     .split(
@@ -38,9 +39,16 @@ List<String> placeLabelEntries(String notices) => notices
         r'|(?<=(?:^|\n)[ \t]*#[^\n]*)\n',
       ),
     )
+    .map((entry) => entry.replaceAll(_emphasis, ''))
     .where((entry) => _token(_licencePath, path: true).hasMatch(entry))
     .map((entry) => entry.replaceAll(RegExp(r'\s+'), ' '))
     .toList();
+
+/// An emphasis delimiter: one or two `*` or `_` opening before a word or
+/// closing after one, never between two word characters.
+final _emphasis = RegExp(
+  r'(?<!\w)(?:\*{1,2}|_{1,2})(?=\S)|(?<=\S)(?:\*{1,2}|_{1,2})(?!\w)',
+);
 
 /// Matches [name] as a whole token: not inside a longer name such as
 /// `the-hideout/tarkov-dev-svg-maps`, `maps.json.bak` or `Risbergson`, and
@@ -138,6 +146,23 @@ void main() {
       ),
       isEmpty,
     );
+  });
+
+  test('Markdown emphasis does not hide a fact or join a longer name', () {
+    const copyright = 'Copyright (c) 2000 Fixture Holder';
+    final emphasised = placeLabelEntries(
+      'From __the-hideout/tarkov-dev__ *src/data/maps.json*, _MIT_, '
+      '**$copyright**, licence at _${_licencePath}_ and '
+      '**evidence/sources.json**.\n',
+    );
+    expect(emphasised, hasLength(1));
+    expect(missingFacts(emphasised.single, copyright), isEmpty);
+
+    final joined = placeLabelEntries(
+      'From the-hideout/tarkov-dev src/data/maps.json, MIT_X, $copyright, '
+      'licence at $_licencePath and evidence/sources.json.\n',
+    );
+    expect(missingFacts(joined.single, copyright), ['MIT']);
   });
 
   test('a fact in a neighbouring entry does not count', () {
