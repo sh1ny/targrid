@@ -50,10 +50,11 @@ Map<String, Object?> _retired({String key = _key, String id = _official}) => {
   'catalogId': id,
 };
 
-/// [path] relative to the project root, with `/` separators and its `.` and
-/// `..` segments resolved.
+/// [path] relative to the project root, lower-cased (Windows paths ignore
+/// case), with `/` separators and its `.` and `..` segments resolved.
 String _normalAsset(String path) =>
-    Uri.decodeFull(Uri(path: path.replaceAll(r'\', '/')).normalizePath().path);
+    Uri.decodeFull(Uri(path: path.replaceAll(r'\', '/')).normalizePath().path)
+        .toLowerCase();
 
 List<int> _bundle({
   int version = 1,
@@ -181,6 +182,7 @@ void main() {
   test('asset paths are compared after resolving dot segments', () {
     expect(_normalAsset('docs/a.json'), 'docs/a.json');
     expect(_normalAsset('./docs/a.json'), 'docs/a.json');
+    expect(_normalAsset('Docs/A.json'), 'docs/a.json');
     expect(_normalAsset('assets/../docs/a.json'), 'docs/a.json');
     expect(_normalAsset(r'assets\..\docs\a.json'), 'docs/a.json');
     expect(
