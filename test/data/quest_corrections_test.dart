@@ -50,6 +50,10 @@ Map<String, Object?> _retired({String key = _key, String id = _official}) => {
   'catalogId': id,
 };
 
+/// [path] relative to the project root, with `/` separators and no `./`.
+String _normalAsset(String path) =>
+    path.replaceAll(r'\', '/').replaceFirst(RegExp(r'^(\./)+'), '');
+
 List<int> _bundle({
   int version = 1,
   List<Object?> active = const [],
@@ -164,8 +168,8 @@ void main() {
     final assets = [
       for (final entry in (pubspec['flutter'] as YamlMap)['assets'] as YamlList)
         switch (entry) {
-          final String path => path,
-          final YamlMap map => map['path'] as String,
+          final String path => _normalAsset(path),
+          final YamlMap map => _normalAsset(map['path'] as String),
           _ => fail('unexpected asset entry: $entry'),
         },
     ];

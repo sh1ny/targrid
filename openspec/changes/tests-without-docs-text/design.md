@@ -28,7 +28,7 @@ Other `.md` names in the test tree are fixtures the tests write themselves (CHAN
 
 ### D1: Place label notice checks facts, one copyright line read from the pack
 
-- **Choice:** Split the notices into entries at blank lines, list items and headings; the entry that names the pack licence path `evidence/terms/tarkov-dev-software-LICENSE.txt` must also hold `the-hideout/tarkov-dev`, `src/data/maps.json`, `MIT`, the pack licence's `Copyright` line (read from the active pack's licence file, so the test hard-codes no holder) and `evidence/sources.json`. Line wrapping and wording inside the entry are free; an `MIT` elsewhere in the file cannot satisfy the check.
+- **Choice:** Split the notices into entries at blank lines, list items (bulleted or numbered) and headings, a split covered by a synthetic fixture test; the entry that names the pack licence path `evidence/terms/tarkov-dev-software-LICENSE.txt` must also hold `the-hideout/tarkov-dev`, `src/data/maps.json`, `MIT`, the pack licence's `Copyright` line (read from the active pack's licence file, so the test hard-codes no holder) and `evidence/sources.json`. Line wrapping and wording inside the entry are free; an `MIT` elsewhere in the file cannot satisfy the check.
 - **Rejected:** Keeping the single `Place labels` line match; it fails on any rewording or line wrap of that entry. Dropping the check; the credit is a licence obligation for shipped data.
 - **Reversal cost:** low
 - **Important:** no; test-only.
@@ -44,7 +44,7 @@ Other `.md` names in the test tree are fixtures the tests write themselves (CHAN
 
 ### D3: Quest corrections check the shipped asset by the fixture-key prefix
 
-- **Choice:** Decode `assets/quests/corrections.json`; assert no decoded `key` in `corrections` or `retired` starts `local-quest:fixture-`; assert `pubspec.yaml` bundles the asset and no entry under `docs/`, reading both plain and `path:` mapping asset entries.
+- **Choice:** Decode `assets/quests/corrections.json`; assert no decoded `key` in `corrections` or `retired` starts `local-quest:fixture-`; assert `pubspec.yaml` bundles the asset and no entry under `docs/`, reading both plain and `path:` mapping asset entries, with a leading `./` removed.
 - **Rejected:** Moving the example into `test/fixtures/` and linking it from the docs; the docs would point into the test tree, and the decoder already has synthetic fixtures. The documentation example is no longer validated by the gate (recorded decision).
 - **Reversal cost:** low
 - **Important:** no

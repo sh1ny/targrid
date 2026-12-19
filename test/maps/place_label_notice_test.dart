@@ -22,6 +22,27 @@ void _expectLicence(Directory generation) {
   }
 }
 
+/// Returns the entries of [notices] that name [_licencePath].
+///
+/// An entry is a paragraph, a list item (`-`, `*`, `+` or `1.`/`1)`) or a
+/// heading line, with its whitespace squashed, so facts can only count for
+/// the entry they sit in, whatever its wording or line breaks.
+List<String> placeLabelEntries(String notices) => notices
+    .replaceAll('\r\n', '\n')
+    .split(RegExp(r'\n\s*\n|\n(?=\s*(?:[-*+] |\d+[.)] |#))'))
+    .where((entry) => entry.contains(_licencePath))
+    .map((entry) => entry.replaceAll(RegExp(r'\s+'), ' '))
+    .toList();
+
+/// The facts the place-label entry must hold, given the pack's [copyright].
+List<String> _facts(String copyright) => [
+  'the-hideout/tarkov-dev',
+  'src/data/maps.json',
+  'MIT',
+  copyright,
+  'evidence/sources.json',
+];
+
 void main() {
   test('third-party notices credit the place labels', () {
     // The shipped notices are checked for facts, never for their wording.
@@ -35,23 +56,28 @@ void main() {
         .readAsLinesSync()
         .map((line) => line.trim())
         .firstWhere((line) => line.startsWith('Copyright'));
-    final entries = File('THIRD_PARTY_NOTICES.md')
-        .readAsStringSync()
-        .replaceAll('\r\n', '\n')
-        .split(RegExp(r'\n\s*\n|\n(?=\s*(?:[-*+] |#))'))
-        .where((entry) => entry.contains(_licencePath))
-        .toList();
+    final entries = placeLabelEntries(
+      File('THIRD_PARTY_NOTICES.md').readAsStringSync(),
+    );
 
     expect(entries, hasLength(1), reason: 'one entry names $_licencePath');
-    final entry = entries.single.replaceAll(RegExp(r'\s+'), ' ');
-    for (final fact in [
-      'the-hideout/tarkov-dev',
-      'src/data/maps.json',
-      'MIT',
-      copyright,
-      'evidence/sources.json',
-    ]) {
-      expect(entry, contains(fact), reason: 'place label notice entry');
+    for (final fact in _facts(copyright)) {
+      expect(entries.single, contains(fact), reason: 'place label entry');
+    }
+  });
+
+  test('a fact in a neighbouring list item does not count', () {
+    const copyright = 'Copyright (c) 2000 Fixture Holder';
+    for (final marker in ['-', '*', '1.', '2)']) {
+      final notices =
+          '$marker Labels from the-hideout/tarkov-dev src/data/maps.json,\n'
+          '  $copyright, licence at $_licencePath and\n'
+          '  evidence/sources.json.\n'
+          '$marker Other data, MIT licence.\n';
+      final entries = placeLabelEntries(notices);
+      expect(entries, hasLength(1), reason: marker);
+      expect(entries.single, isNot(contains('MIT')), reason: marker);
+      expect(entries.single, contains(copyright), reason: marker);
     }
   });
 
