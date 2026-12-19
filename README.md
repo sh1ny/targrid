@@ -16,7 +16,7 @@ In **Markers**, click a group chip to switch a whole group on or off. Depending 
 
 ![Shoreline with the map picker open on the left and marker groups and extract filters on the right](docs/screenshots/map.png)
 
-Shoreline artwork by [Shebuka and contributors](https://github.com/the-hideout/tarkov-dev-svg-maps), [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). Targrid draws the markers over the map.
+Targrid draws markers over the Shoreline artwork by [Shebuka and contributors](https://github.com/the-hideout/tarkov-dev-svg-maps). The artwork and this Map screenshot are shared under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
 
 **Search.** Press **Ctrl K** to open the command palette for items, quests, maps and commands. Choose an item while on Map to see its verdict and price in a floating card without leaving the map. Choose **Open in Scanner** for details. Dismissing the card hides it for that inspection only. A new inspection of the same item can bring it back.
 
