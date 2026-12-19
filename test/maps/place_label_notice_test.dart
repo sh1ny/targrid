@@ -42,13 +42,19 @@ List<String> placeLabelEntries(String notices) => notices
     .map((entry) => entry.replaceAll(RegExp(r'\s+'), ' '))
     .toList();
 
-/// The facts the place-label entry must hold, given the pack's [copyright].
-List<String> _facts(String copyright) => [
-  'the-hideout/tarkov-dev',
-  'src/data/maps.json',
-  'MIT',
-  copyright,
-  'evidence/sources.json',
+/// The facts the place-label [entry] lacks, given the pack's [copyright].
+///
+/// Names match whole: `the-hideout/tarkov-dev-svg-maps` does not count as
+/// `the-hideout/tarkov-dev`, nor `MITRE` as `MIT`.
+List<String> missingFacts(String entry, String copyright) => [
+  for (final (name, pattern) in [
+    ('the-hideout/tarkov-dev', RegExp(r'the-hideout/tarkov-dev(?![\w.-])')),
+    ('src/data/maps.json', RegExp(r'src/data/maps\.json(?![\w-])')),
+    ('MIT', RegExp(r'\bMIT\b')),
+    (copyright, RegExp(RegExp.escape(copyright))),
+    ('evidence/sources.json', RegExp(r'evidence/sources\.json(?![\w-])')),
+  ])
+    if (!pattern.hasMatch(entry)) name,
 ];
 
 void main() {
@@ -69,9 +75,16 @@ void main() {
     );
 
     expect(entries, hasLength(1), reason: 'one entry names $_licencePath');
-    for (final fact in _facts(copyright)) {
-      expect(entries.single, contains(fact), reason: 'place label entry');
-    }
+    expect(missingFacts(entries.single, copyright), isEmpty);
+  });
+
+  test('a look-alike repository or licence name is not the credit', () {
+    const copyright = 'Copyright (c) 2000 Fixture Holder';
+    const entry =
+        'Labels from the-hideout/tarkov-dev-svg-maps src/data/maps.json, '
+        'MITRE terms, $copyright, licence at $_licencePath and '
+        'evidence/sources.json.';
+    expect(missingFacts(entry, copyright), ['the-hideout/tarkov-dev', 'MIT']);
   });
 
   test('a fact in a neighbouring entry does not count', () {
