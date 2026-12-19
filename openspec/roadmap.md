@@ -33,7 +33,7 @@ Promoted to Now at the M14 close on 2026-12-18; the owner confirmed the exit cri
 - The owner runs first run on a clean profile with the game closed. (user)
 
 **Changes** (in order):
-1. `add-market-price-history` (S) - the catalog keeps the 24 h average, the lowest current offer and the 48 h change for each item, with a guard against outlier offers, and stores one daily point per item for a 7-day line (it can start empty).
+1. `add-market-price-history` (S) - the catalog keeps the 24 h average, the lowest current offer and the 48 h change for each item, with a guard against outlier offers, and stores one daily point per item for a 7-day line (it can start empty). The verdict reads the same average.
 
    The first task group builds one market quote from the catalog item and carries it on the item decision. The decision engine and the widgets read the same quote: the price used, its time, its freshness, the lowest offer, the 48 h change and the guard result. A guarded 24 h average uses the catalog's fetch time. One tested function applies the existing one-hour freshness rule. From the weekly architecture review, chosen by the owner on 2026-12-19.
 
