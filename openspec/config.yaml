@@ -14,6 +14,7 @@ context: |
   MANDATORY: Invoke the 'specwright-finish' skill immediately after the OpenSpec archive workflow completes (/opsx:archive, openspec-archive-change, 'openspec archive').
   Project-level planning (strategy, architecture baseline, milestone roadmap) is handled by the 'specwright-roadmap' skill; paths are under project: in openspec/specwright.yaml.
   Specwright settings (finish mode, GitHub identity, review requests, cross-model design review, pre-push validation) live in openspec/specwright.yaml.
+  Tests and specs read only self-contained fixtures and files the project ships or executes (assets, packs, notices checked by their facts, tool records, configs). A test never reads README, docs/, ADRs, proposals, the roadmap or any other .md written for people; checks on proposal release notes run through `mise run release-notes -- --check-in-flight`, never a test.
 
 # Project context (optional)
 # Add only constraints that should guide OpenSpec artifacts and workflows.

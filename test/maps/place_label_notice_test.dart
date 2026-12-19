@@ -24,26 +24,34 @@ void _expectLicence(Directory generation) {
 
 void main() {
   test('third-party notices credit the place labels', () {
-    // The shipped notices are checked for facts, wherever they appear, never
-    // for their wording. The copyright line comes from the pack's own copy of
-    // the licence, so the holder is not hard-coded here.
+    // The shipped notices are checked for facts, never for their wording.
+    // The facts must sit in the one entry (paragraph, list item or section
+    // start) that names the pack licence path, so an MIT elsewhere in the
+    // file cannot stand in for this one. The copyright line comes from the
+    // pack's own copy of the licence, so the holder is not hard-coded here.
     final generation = _activeGeneration();
     _expectLicence(generation);
     final copyright = File('${generation.path}/$_licencePath')
         .readAsLinesSync()
         .map((line) => line.trim())
         .firstWhere((line) => line.startsWith('Copyright'));
-    final notices = File('THIRD_PARTY_NOTICES.md').readAsStringSync();
+    final entries = File('THIRD_PARTY_NOTICES.md')
+        .readAsStringSync()
+        .replaceAll('\r\n', '\n')
+        .split(RegExp(r'\n\s*\n|\n(?=\s*(?:[-*+] |#))'))
+        .where((entry) => entry.contains(_licencePath))
+        .toList();
 
+    expect(entries, hasLength(1), reason: 'one entry names $_licencePath');
+    final entry = entries.single.replaceAll(RegExp(r'\s+'), ' ');
     for (final fact in [
       'the-hideout/tarkov-dev',
       'src/data/maps.json',
       'MIT',
       copyright,
-      _licencePath,
       'evidence/sources.json',
     ]) {
-      expect(notices, contains(fact), reason: 'THIRD_PARTY_NOTICES.md');
+      expect(entry, contains(fact), reason: 'place label notice entry');
     }
   });
 

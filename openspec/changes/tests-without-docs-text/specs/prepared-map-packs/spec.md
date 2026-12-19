@@ -5,7 +5,7 @@
 
 #### Scenario: Credit present
 - **WHEN** the fast test suite runs
-- **THEN** `THIRD_PARTY_NOTICES.md` names the repository, the file, the MIT licence, the copyright line of the pack's licence text, the licence path and `evidence/sources.json`, wherever they appear in the file
+- **THEN** the `THIRD_PARTY_NOTICES.md` entry that names the licence path also names the repository, the file, the MIT licence, the copyright line of the pack's licence text and `evidence/sources.json`, whatever its wording or line breaks
 
 #### Scenario: Licence text missing from the pack
 - **WHEN** the active pack lacks `evidence/terms/tarkov-dev-software-LICENSE.txt`

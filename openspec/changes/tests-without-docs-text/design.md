@@ -28,7 +28,7 @@ Other `.md` names in the test tree are fixtures the tests write themselves (CHAN
 
 ### D1: Place label notice checks facts, one copyright line read from the pack
 
-- **Choice:** Assert the whole notices file contains `the-hideout/tarkov-dev`, `src/data/maps.json`, `MIT`, the pack licence's `Copyright` line (read from the active pack's licence file, so the test hard-codes no holder), `evidence/terms/tarkov-dev-software-LICENSE.txt` and `evidence/sources.json`.
+- **Choice:** Split the notices into entries at blank lines, list items and headings; the entry that names the pack licence path `evidence/terms/tarkov-dev-software-LICENSE.txt` must also hold `the-hideout/tarkov-dev`, `src/data/maps.json`, `MIT`, the pack licence's `Copyright` line (read from the active pack's licence file, so the test hard-codes no holder) and `evidence/sources.json`. Line wrapping and wording inside the entry are free; an `MIT` elsewhere in the file cannot satisfy the check.
 - **Rejected:** Keeping the single `Place labels` line match; it fails on any rewording or line wrap of that entry. Dropping the check; the credit is a licence obligation for shipped data.
 - **Reversal cost:** low
 - **Important:** no; test-only.
@@ -60,7 +60,7 @@ Other `.md` names in the test tree are fixtures the tests write themselves (CHAN
 
 ### D5: In-flight release notes run as a tool step of `mise run test`
 
-- **Choice:** `dart run tool/changelog.dart --check-in-flight` prints each problem as `<path>: <problem>` and exits 1, or prints a count and exits 0. `mise run test` runs it after both test suites, so `pr.validate` and the CI `Test` step keep failing on a bad section, and no test reads a proposal.
+- **Choice:** `dart run tool/changelog.dart --check-in-flight` prints each problem as `<path>: <problem>` and exits 1, or prints `In-flight proposals: release notes valid.` and exits 0; without `openspec/changes` it exits 2. `mise run test` runs it after both test suites, so `pr.validate` and the CI `Test` step keep failing on a bad section, and no test reads a proposal.
 - **Rejected:** A separate CI step; it changes the CI step order, its spec and `pr.validate` for the same effect. Dropping the gate; a bad section would only surface at `release:prepare`.
 - **Reversal cost:** low
 - **Important:** no; same gate, same place.
@@ -79,7 +79,7 @@ Other `.md` names in the test tree are fixtures the tests write themselves (CHAN
 | # | Decision | Choice | Rejected | Reversal cost | Important | Chosen by |
 |---|---|---|---|---|---|---|
 | S1 | Scope | All prose and `docs/` readers, including `SOURCE.md` | Only the six named tests | low | no | agent |
-| D1 | Place label notice | Facts in the whole file, copyright from the pack | Entry-line match; no check | low | no | agent |
+| D1 | Place label notice | Facts in the entry naming the licence path, copyright from the pack | Entry-line match; no check | low | no | agent |
 | D2 | Font notice | Unchanged | Unbound name/hash match | low | no | agent |
 | D3 | Quest corrections | Shipped asset, fixture-key prefix, bundling | Example as test fixture | low | no | agent |
 | D4 | App icon | Source record and hashes only | Move candidates; byte check in build | low | no | agent |
@@ -92,4 +92,4 @@ None
 
 ## Carried constraints
 
-- Tests read only fixtures and shipped or executed files; the in-flight proposal gate lives in `tool/changelog.dart --check-in-flight`, run by `mise run test`.
+- Tests read only fixtures and shipped or executed files (now a rule in `openspec/config.yaml`); the in-flight proposal gate lives in `tool/changelog.dart --check-in-flight`, run by `mise run test`.

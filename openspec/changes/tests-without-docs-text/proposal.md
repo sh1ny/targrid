@@ -15,13 +15,13 @@ This is a CI fix, not a roadmap item: it advances no exit criterion of M15 (scan
 
 ## What Changes
 
-- **Place label notice:** check `THIRD_PARTY_NOTICES.md`, which the release ships, for facts only: the repository `the-hideout/tarkov-dev`, the file `src/data/maps.json`, `MIT`, the copyright line read from the pack's own licence text, and the pack paths of that text and of `evidence/sources.json`. Drop the one-line entry match and the `no ownership` phrase.
+- **Place label notice:** check `THIRD_PARTY_NOTICES.md`, which the release ships, for facts only, inside the entry that names the pack licence path: the repository `the-hideout/tarkov-dev`, the file `src/data/maps.json`, `MIT`, the copyright line read from the pack's own licence text, and `evidence/sources.json`. Drop the one-line `Place labels` match and the `no ownership` phrase.
 - **Font notice:** unchanged. It already checks facts only: each font file's name with its SHA-256 on one line, and the full OFL text.
 - **Quest corrections:** the production asset decodes, holds no `local-quest:fixture-` key, and is the bundled asset; nothing under `docs/` is bundled. Stop decoding the documentation example.
 - **App icon:** the committed-icon checks read only the source record, the sources, the `.ico` and the `.vec` (none under `docs/`). Drop the cross-check against the candidates record, the source-equals-candidate byte check, the concept-entry attribution check and the "real record has 10 entries" test. `icon:build` and `icon:sheet` keep validating the candidates record whenever they run.
 - **In-flight release notes:** add `--check-in-flight` to `tool/changelog.dart` (`mise run release-notes -- --check-in-flight`), which runs the existing `checkInFlightProposals` over `openspec/changes`. `mise run test` runs it after the test suites, so the offline gate still fails on a bad in-flight section. The repository-reading test goes; the fixture test of the checker stays, and a fixture test covers the new option.
 - **Task-rules excerpt:** keep the size and edition-coverage checks; drop the `SOURCE.md` assertions.
-- Update `openspec/config.yaml`'s Release Notes rule to name the new check.
+- `openspec/config.yaml`: the Release Notes rule names the new check, and the context states the test-input rule.
 
 ## Capabilities
 
