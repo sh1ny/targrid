@@ -24,7 +24,8 @@ Uint8List? _bytesIfPresent(String path) {
 
 void main() {
   // The candidates record is a design record under docs/, which tests do not
-  // read; icon:build checks the picked candidate against it on every rebuild.
+  // read; tool/app_icon/check_pick.dart, run by mise run test, checks that
+  // app_icon.svg is the picked candidate.
   test('the committed source record names a picked candidate, the pick date, author and tools', () {
     final record = _source();
 

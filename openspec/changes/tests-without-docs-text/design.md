@@ -52,10 +52,10 @@ Other `.md` names in the test tree are fixtures the tests write themselves (CHAN
 
 ### D4: App icon tests stop reading the design record
 
-- **Choice:** The committed-icon test checks the source record's author, tools, picked candidate and pick date, and the hash bindings. Remove the cross-check against the candidates record, the `app_icon.svg`-equals-candidate byte check, the concept-entry attribution test and the "real record has 10 entries" test; the tooling's validation of the record stays covered by fixture tests.
-- **Rejected:** Moving the candidates folder out of `docs/`; ADR-0027 fixes its location and a move would need a superseding ADR for a test-input concern. Adding the byte check to `icon:build`; its fixtures use sources that differ from the picked candidate, so it would rework the build tests for a guarantee the hash binding already approximates.
+- **Choice:** The committed-icon test checks the source record's author, tools, picked candidate and pick date, and the hash bindings. Move the cross-check against the candidates record, the matching `concept` and the `app_icon.svg`-equals-candidate byte check to `tool/app_icon/check_pick.dart`, which `mise run test` and `test:all` run after the suites, like `--check-in-flight`: they check data, not wording, and CI keeps running them. Remove the concept-entry attribution test and the "real record has 10 entries" test, which pin the design record's text; the tooling's validation of the record stays covered by fixture tests.
+- **Rejected:** Moving the candidates folder out of `docs/`; ADR-0027 fixes its location and a move would need a superseding ADR for a test-input concern. Dropping the pick check with the prose checks; `icon:build` is manual and not in CI, so a hand-edited `app_icon.svg` would pass. Adding the byte check to `icon:build`; its fixtures use sources that differ from the picked candidate, so it would rework the build tests for a guarantee the hash binding already approximates.
 - **Reversal cost:** low
-- **Important:** no; the protections dropped pin a design record, and `icon:build` re-checks the pick on every rebuild.
+- **Important:** no; the protections dropped pin a design record's text, and the pick check still runs in `mise run test`.
 - **Chosen by:** agent
 
 ### D5: In-flight release notes run as a tool step of `mise run test`
@@ -82,7 +82,7 @@ Other `.md` names in the test tree are fixtures the tests write themselves (CHAN
 | D1 | Place label notice | Facts in the entry naming the licence path, copyright from the pack | Entry-line match; no check | low | no | agent |
 | D2 | Font notice | Unchanged | Unbound name/hash match | low | no | agent |
 | D3 | Quest corrections | Shipped asset, fixture-key prefix, bundling | Example as test fixture | low | no | agent |
-| D4 | App icon | Source record and hashes only | Move candidates; byte check in build | low | no | agent |
+| D4 | App icon | Source record and hashes in tests; pick check as a tool step | Move candidates; byte check in build; drop the pick check | low | no | agent |
 | D5 | In-flight notes | Tool option run by `mise run test` | Separate CI step; no gate | low | no | agent |
 | D6 | Task-rules excerpt | Drop `SOURCE.md` asserts | JSON manifest | low | no | agent |
 

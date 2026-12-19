@@ -76,7 +76,10 @@ void main() {
     final copyright = File('${generation.path}/$_licencePath')
         .readAsLinesSync()
         .map((line) => line.trim())
-        .firstWhere((line) => line.startsWith('Copyright'));
+        .firstWhere(
+          (line) => line.startsWith('Copyright'),
+          orElse: () => fail('no Copyright line in $_licencePath'),
+        );
     final entries = placeLabelEntries(
       File('THIRD_PARTY_NOTICES.md').readAsStringSync(),
     );
