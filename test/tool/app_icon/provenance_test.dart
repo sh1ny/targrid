@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
@@ -93,16 +92,6 @@ void main() {
       expect(entries[1].concept, 'concepts/01-a.png');
     });
 
-    test('the real record parses with 10 entries and no failures', () {
-      const dir = 'docs/design/app-icon/candidates';
-      final r = parseCandidatesRecord(
-        File('$dir/provenance.json').readAsStringSync(),
-        fileExists: (p) => File('$dir/$p').existsSync(),
-      );
-      expect(r, isA<CandidatesParsed>(), reason: '$r');
-      expect((r as CandidatesParsed).candidates, hasLength(10));
-    });
-
     test('invalid JSON is a failure, not an exception', () {
       final r = parseCandidatesRecord('{nope', fileExists: (_) => true);
       expect(r, isA<CandidatesInvalid>());
@@ -128,11 +117,14 @@ void main() {
     });
 
     test('a missing key names the field', () {
-      final entry = candidate()..remove('author');
-      expect(
-        candidateFailures(candidatesJson([entry])).join('\n'),
-        contains('author'),
-      );
+      for (final field in ['author', 'method', 'date', 'tools']) {
+        final entry = candidate()..remove(field);
+        expect(
+          candidateFailures(candidatesJson([entry])).join('\n'),
+          contains(field),
+          reason: field,
+        );
+      }
     });
 
     test('bad method, date, schemaVersion and tools name the field', () {

@@ -103,7 +103,7 @@ A change's `## Release Notes` section SHALL run to the next `## ` heading or the
 
 #### Scenario: In-flight proposal checked offline
 - **WHEN** a change under `openspec/changes/` that is not archived has a proposal with an invalid or missing section
-- **THEN** the fast offline test suite fails, naming the proposal and its first error
+- **THEN** `mise run release-notes -- --check-in-flight`, which `mise run test` runs after the test suites, exits non-zero, naming the proposal and its first error
 
 ### Requirement: Release notes are built from the changes archived since the last final release
 The release notes SHALL list the changes whose archived `proposal.md` was added on main's first-parent line after the latest final release tag reachable from `HEAD` (all of history when there is none), in that order. Each valid section's items SHALL be grouped under `Added:`, `Changed:`, `Fixed:` and `Removed:` across changes, and an item naming no `#<n>` SHALL get ` (#<PR>)` from the commit that added the proposal.

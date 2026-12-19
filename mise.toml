@@ -6,10 +6,12 @@ description = "Run Flutter static analysis"
 run = "flutter analyze"
 
 [tasks.test]
-description = "Run fast development tests"
+description = "Run fast development tests, then check the release notes of in-flight proposals and the app icon pick"
 run = [
   "flutter test --exclude-tags qualification",
   "cd packages/targrid_progress && dart test",
+  "dart run tool/changelog.dart --check-in-flight",
+  "dart run tool/app_icon/check_pick.dart",
 ]
 
 [tasks."test:qualification"]
@@ -25,6 +27,8 @@ description = "Run the complete test suite"
 run = [
   "flutter test",
   "cd packages/targrid_progress && dart test",
+  "dart run tool/changelog.dart --check-in-flight",
+  "dart run tool/app_icon/check_pick.dart",
 ]
 
 [tasks.format]
@@ -36,7 +40,7 @@ description = "Check Dart formatting without changing files"
 run = "dart format --output=none --set-exit-if-changed ."
 
 [tasks.release-notes]
-description = "Preview the next release's notes from archived proposals; pass --check <proposal.md> after -- to validate one proposal"
+description = "Preview the next release's notes from archived proposals; pass --check <proposal.md> after -- to validate one proposal, or --check-in-flight for every unarchived one"
 run = "dart run tool/changelog.dart"
 
 [tasks."qualification:freeze"]

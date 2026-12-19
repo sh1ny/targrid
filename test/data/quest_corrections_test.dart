@@ -50,6 +50,12 @@ Map<String, Object?> _retired({String key = _key, String id = _official}) => {
   'catalogId': id,
 };
 
+/// [path] relative to the project root, lower-cased (Windows paths ignore
+/// case), with `/` separators and its `.` and `..` segments resolved.
+String _normalAsset(String path) =>
+    Uri.decodeFull(Uri(path: path.replaceAll(r'\', '/')).normalizePath().path)
+        .toLowerCase();
+
 List<int> _bundle({
   int version = 1,
   List<Object?> active = const [],
@@ -140,31 +146,48 @@ void main() {
     );
   });
 
-  test('production asset validates without bundling the synthetic example', () {
+  test('production asset validates and holds no fixture rows', () {
     final asset = File('assets/quests/corrections.json');
-    final example = File('docs/examples/quest-corrections.example.json');
     final production = QuestCorrectionFile.decode(asset.readAsBytesSync());
     final warning = production.capacityWarning;
     if (warning != null) stderr.writeln(warning);
-    QuestCorrectionFile.decode(example.readAsBytesSync());
-    final exampleKeys = RegExp(r'local-quest:fixture-[a-z0-9-]+')
-        .allMatches(example.readAsStringSync())
-        .map((match) => match[0]!);
-    expect(exampleKeys, isNotEmpty);
-    for (final key in exampleKeys) {
-      expect(asset.readAsStringSync(), isNot(contains(key)));
-    }
-    final pubspec =
-        loadYaml(File('pubspec.yaml').readAsStringSync()) as YamlMap;
-    final assets = (pubspec['flutter'] as YamlMap)['assets'] as YamlList;
-    expect(assets, contains(asset.path));
+    // Synthetic rows, in tests and in examples, use this key prefix. The
+    // decoded keys are checked, so a JSON escape cannot hide the prefix.
+    final json = jsonDecode(asset.readAsStringSync()) as Map<String, Object?>;
+    final keys = [
+      for (final list in ['corrections', 'retired'])
+        for (final row in (json[list] as List<Object?>? ?? const []))
+          (row as Map<String, Object?>)['key'],
+    ];
     expect(
-      assets.whereType<String>().where(
-        (entry) =>
-            entry == example.path ||
-            (entry.endsWith('/') && example.path.startsWith(entry)),
+      keys.whereType<String>().where(
+        (key) => key.startsWith('local-quest:fixture-'),
       ),
       isEmpty,
+    );
+    final pubspec =
+        loadYaml(File('pubspec.yaml').readAsStringSync()) as YamlMap;
+    final assets = [
+      for (final entry in (pubspec['flutter'] as YamlMap)['assets'] as YamlList)
+        switch (entry) {
+          final String path => _normalAsset(path),
+          final YamlMap map => _normalAsset(map['path'] as String),
+          _ => fail('unexpected asset entry: $entry'),
+        },
+    ];
+    expect(assets, contains(asset.path));
+    expect(assets.where((path) => path.startsWith('docs/')), isEmpty);
+  });
+
+  test('asset paths are compared after resolving dot segments', () {
+    expect(_normalAsset('docs/a.json'), 'docs/a.json');
+    expect(_normalAsset('./docs/a.json'), 'docs/a.json');
+    expect(_normalAsset('Docs/A.json'), 'docs/a.json');
+    expect(_normalAsset('assets/../docs/a.json'), 'docs/a.json');
+    expect(_normalAsset(r'assets\..\docs\a.json'), 'docs/a.json');
+    expect(
+      _normalAsset('assets/quests/./corrections.json'),
+      'assets/quests/corrections.json',
     );
   });
 

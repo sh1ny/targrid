@@ -4,13 +4,16 @@ import 'dart:io';
 import 'release/src/git.dart';
 import 'release/src/release_notes.dart';
 
-/// Previews the next release's notes, or checks one proposal's section.
+/// Previews the next release's notes, or checks proposals' sections.
 ///
-/// Usage: dart run tool/changelog.dart [--check <proposal.md>]
+/// Usage:
+/// `dart run tool/changelog.dart [--check <proposal.md> | --check-in-flight]`
 ///
 /// Without options it prints, changing no file, the notes the next release
 /// would hold from the proposals archived since the last final tag, the
 /// warnings, and the direct commits that no archived proposal covers.
+/// `--check-in-flight` checks the proposal of every change under
+/// `openspec/changes/` that is not archived; `mise run test` runs it.
 Future<void> main(List<String> arguments) async {
   exitCode = await runChangelog(
     arguments,
@@ -21,9 +24,12 @@ Future<void> main(List<String> arguments) async {
 }
 
 const String _usage =
-    'Usage: dart run tool/changelog.dart [--check <proposal.md>]\n'
+    'Usage: dart run tool/changelog.dart '
+    '[--check <proposal.md> | --check-in-flight]\n'
     '  (no option)         preview the next release notes\n'
-    '  --check <file>      validate the release notes of one proposal';
+    '  --check <file>      validate the release notes of one proposal\n'
+    '  --check-in-flight   validate every in-flight proposal under '
+    'openspec/changes';
 
 const String _placeholderSummary =
     '<release summary: pass --summary or --summary-file to release:prepare>';
@@ -49,6 +55,8 @@ Future<int> runChangelog(
       }
     case ['--check', final path]:
       return _check(git.directory, path, out, err);
+    case ['--check-in-flight']:
+      return _checkInFlight(git.directory, out, err);
     default:
       err.writeln(
         'changelog: unsupported arguments: ${arguments.join(' ')}\n$_usage',
@@ -89,6 +97,21 @@ int _check(Directory base, String path, StringSink out, StringSink err) {
       err.writeln('$path: ${none.message}');
       return 1;
   }
+}
+
+int _checkInFlight(Directory base, StringSink out, StringSink err) {
+  final changes = Directory('${base.path}/openspec/changes');
+  if (!changes.existsSync()) {
+    err.writeln('changelog: cannot read openspec/changes: no such directory');
+    return 2;
+  }
+  final problems = checkInFlightProposals(changes);
+  for (final (path, problem) in problems) {
+    err.writeln('$path: $problem');
+  }
+  if (problems.isNotEmpty) return 1;
+  out.writeln('In-flight proposals: release notes valid.');
+  return 0;
 }
 
 Future<int> _preview(Git git, StringSink out) async {
