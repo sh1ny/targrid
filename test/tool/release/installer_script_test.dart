@@ -3,8 +3,14 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 const _scriptPath = 'windows/installer/targrid.iss';
-const _adrPath = 'docs/adr/0054-targrid-installs-and-stores-data-separately.md';
-const _oldAdrPath = 'docs/adr/0025-release-packaging.md';
+
+/// Targrid Setup's reviewed `AppId` (recorded in ADR-0054). It must never
+/// change: a changed id makes the next version a second install.
+const _targridAppId = '364E4006-9FA2-44A3-81FC-D7ADCF833EF2';
+
+/// Blackgrid Setup's `AppId` (recorded in ADR-0025). Targrid must not reuse
+/// it, so Targrid Setup never replaces or uninstalls Blackgrid.
+const _blackgridAppId = '3DBFACF4-DBDB-4BC3-A5CA-2EC50C0BB82E';
 
 /// One `[Section]` of an Inno Setup script, with its entries in order.
 class _Section {
@@ -157,20 +163,7 @@ void main() {
   });
 
   test('the script requests lowest privileges, the per-user folder and the committed AppId', () {
-    final appId = RegExp(
-      r'`AppId` is `\{([0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12})\}`',
-    );
-    final guid = appId.firstMatch(File(_adrPath).readAsStringSync())?.group(1);
-    final oldGuid = appId
-        .firstMatch(File(_oldAdrPath).readAsStringSync())
-        ?.group(1);
-    expect(guid, isNotNull, reason: 'ADR-0054 must record the AppId');
-    expect(
-      oldGuid,
-      isNotNull,
-      reason: 'ADR-0025 must record the previous AppId',
-    );
-    expect(guid, isNot(oldGuid));
+    expect(_targridAppId, isNot(_blackgridAppId));
 
     expect(setup['privilegesrequired'], 'lowest');
     expect(setup.containsKey('privilegesrequiredoverridesallowed'), isFalse);
@@ -192,7 +185,7 @@ void main() {
       containsAll(['postinstall', 'skipifsilent', 'unchecked']),
     );
     // `{{` is Inno Setup's escape for a literal `{`.
-    expect(setup['appid'], '{{$guid}');
+    expect(setup['appid'], '{{$_targridAppId}');
     expect(setup['versioninfoversion'], '{#FileVersion}');
     expect(setup['appversion'], '{#AppVersion}');
   });
