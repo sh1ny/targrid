@@ -14,6 +14,10 @@ Press **I** to show or hide the inspector on the right. On Map, **Raid** lists m
 
 In **Markers**, click a group chip to switch a whole group on or off. Depending on the map, you'll see **Extracts**, **Quests**, **Danger**, **Bosses**, **Spawns**, **Loot**, **Utility** and **Yours**. Extracts includes transits. Yours controls your pins. Use the switches below the chips to change individual categories.
 
+![Shoreline with the map picker open on the left and marker groups and extract filters on the right](docs/screenshots/map.png)
+
+Targrid draws markers over the Shoreline artwork by [Shebuka and contributors](https://github.com/the-hideout/tarkov-dev-svg-maps). The artwork and this Map screenshot are shared under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+
 **Search.** Press **Ctrl K** to open the command palette for items, quests, maps and commands. Choose an item while on Map to see its verdict and price in a floating card without leaving the map. Choose **Open in Scanner** for details. Dismissing the card hides it for that inspection only. A new inspection of the same item can bring it back.
 
 **Scanner.** The answer appears above **Why**, **Prices** and **Scan evidence**. Open the inspector for **Recent items** and the **Live scan** status. When Targrid can recommend what to do, it gives one of four answers:
@@ -25,7 +29,11 @@ In **Markers**, click a group chip to switch a whole group on or off. Depending 
 
 **Check / May Need** means Targrid needs more information before recommending a sale. For example, the Flea price may be old or your quest progress may be unknown. **Price unavailable** means there's no sale price to recommend.
 
+![Scanner recommends Keep for a demo item and lists the hideout and quest requirements beside Flea and trader prices](docs/screenshots/scanner.png)
+
 **Quests.** Choose **List** to browse quests, **Tree** to see how they depend on one another, or **Progress** to review your progress. Progress uses the full width and has no inspector. Once quests load, press **Ctrl F** to find a quest. If the inspector covers the workspace, close it first.
+
+![Prapor's quest tree shows how The Punisher and other quest chains progress from left to right](docs/screenshots/quests.png)
 
 Press **?** outside a text field to see the keyboard shortcuts.
 
@@ -234,7 +242,7 @@ Choose **Settings → Live scan → Scan key** to change the default F9 key. Tar
 | [`.claude/agents/`](.claude/agents/specwright-implementer.md), [`.omp/agents/`](.omp/agents/specwright-implementer.md) | The Specwright implementer and reviewer agents |
 | [`openspec/`](openspec/config.yaml) | The Specwright change workflow, [architecture](openspec/architecture.md), [roadmap](openspec/roadmap.md) and [ADRs](docs/adr/README.md) |
 
-Specwright uses the `sw` binary pinned in [`openspec/.specwright/VERSION`](openspec/.specwright/VERSION), not the former per-skill scripts. Use the [upstream install prompt](https://github.com/sh1ny/specwright#-install--update) with that version, then start a fresh agent session.
+Specwright uses the `sw` binary pinned in [`openspec/.specwright/VERSION`](openspec/.specwright/VERSION), not the former per-skill scripts. Use the [upstream install prompt](https://github.com/sh1ny/specwright#install) with that version, then start a fresh agent session.
 
 ---
 
@@ -594,8 +602,8 @@ Targrid depends on the [tarkov.dev](https://tarkov.dev) project and its communit
 | SVG map graphics ([tarkov-dev-svg-maps](https://github.com/the-hideout/tarkov-dev-svg-maps), by Shebuka and contributors) | Map backgrounds for most locations |
 | Interactive map tiles | Map backgrounds for The Lab and Labyrinth. The Icebreaker tiles are by [TarkovBOT.eu](https://tarkovbot.eu/), hosted by tarkov.dev |
 | Map metadata and coordinates | Bounds, transforms and floor definitions |
-| Game data ([json.tarkov.dev](https://json.tarkov.dev)) | Items, prices, traders, quests, hideout, crafts and barters. Also extracts, transits, spawns, bosses, hazards, switches, locks and loot positions |
-| Item icons, trader portraits and quest pictures ([assets.tarkov.dev](https://assets.tarkov.dev)) | Targrid downloads item icons when an item is shown, trader portraits when a trader is shown in Quests or the Map inspector, and quest pictures only when shown in the Quests inspector. The command palette never requests pictures. |
+| Game data (`json.tarkov.dev`) | Items, prices, traders, quests, hideout, crafts and barters. Also extracts, transits, spawns, bosses, hazards, switches, locks and loot positions |
+| Item icons, trader portraits and quest pictures (`assets.tarkov.dev`) | Targrid downloads item icons when an item is shown, trader portraits when a trader is shown in Quests or the Map inspector, and quest pictures only when shown in the Quests inspector. The command palette never requests pictures. |
 
 Thank you to the tarkov.dev team and contributors for maintaining the maps and the open game data.
 
