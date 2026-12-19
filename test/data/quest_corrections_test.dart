@@ -145,16 +145,32 @@ void main() {
     final production = QuestCorrectionFile.decode(asset.readAsBytesSync());
     final warning = production.capacityWarning;
     if (warning != null) stderr.writeln(warning);
-    // Synthetic rows, in tests and in examples, use this key prefix.
-    expect(asset.readAsStringSync(), isNot(contains('local-quest:fixture-')));
-    final pubspec =
-        loadYaml(File('pubspec.yaml').readAsStringSync()) as YamlMap;
-    final assets = (pubspec['flutter'] as YamlMap)['assets'] as YamlList;
-    expect(assets, contains(asset.path));
+    // Synthetic rows, in tests and in examples, use this key prefix. The
+    // decoded keys are checked, so a JSON escape cannot hide the prefix.
+    final json = jsonDecode(asset.readAsStringSync()) as Map<String, Object?>;
+    final keys = [
+      for (final list in ['corrections', 'retired'])
+        for (final row in (json[list] as List<Object?>? ?? const []))
+          (row as Map<String, Object?>)['key'],
+    ];
     expect(
-      assets.whereType<String>().where((entry) => entry.startsWith('docs/')),
+      keys.whereType<String>().where(
+        (key) => key.startsWith('local-quest:fixture-'),
+      ),
       isEmpty,
     );
+    final pubspec =
+        loadYaml(File('pubspec.yaml').readAsStringSync()) as YamlMap;
+    final assets = [
+      for (final entry in (pubspec['flutter'] as YamlMap)['assets'] as YamlList)
+        switch (entry) {
+          final String path => path,
+          final YamlMap map => map['path'] as String,
+          _ => fail('unexpected asset entry: $entry'),
+        },
+    ];
+    expect(assets, contains(asset.path));
+    expect(assets.where((path) => path.startsWith('docs/')), isEmpty);
   });
 
   test('maximum authored identity lengths fit the ledger', () {

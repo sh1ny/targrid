@@ -44,7 +44,7 @@ Other `.md` names in the test tree are fixtures the tests write themselves (CHAN
 
 ### D3: Quest corrections check the shipped asset by the fixture-key prefix
 
-- **Choice:** Decode `assets/quests/corrections.json`; assert no key starts `local-quest:fixture-`; assert `pubspec.yaml` bundles the asset and no entry under `docs/`.
+- **Choice:** Decode `assets/quests/corrections.json`; assert no decoded `key` in `corrections` or `retired` starts `local-quest:fixture-`; assert `pubspec.yaml` bundles the asset and no entry under `docs/`, reading both plain and `path:` mapping asset entries.
 - **Rejected:** Moving the example into `test/fixtures/` and linking it from the docs; the docs would point into the test tree, and the decoder already has synthetic fixtures. The documentation example is no longer validated by the gate (recorded decision).
 - **Reversal cost:** low
 - **Important:** no
