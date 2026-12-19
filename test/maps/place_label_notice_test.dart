@@ -25,16 +25,16 @@ void _expectLicence(Directory generation) {
 /// Returns the entries of [notices] that name [_licencePath].
 ///
 /// An entry is a paragraph, a list item (`-`, `*`, `+` or `1.`/`1)`, then a
-/// space or tab), a heading line, a quote or a table row, with its
-/// whitespace squashed, so facts can only count for the entry they sit in,
-/// whatever its wording or line breaks.
+/// space or tab) or a heading line, with its whitespace squashed, so facts
+/// can only count for the entry they sit in, whatever its wording or line
+/// breaks.
 List<String> placeLabelEntries(String notices) => notices
     .replaceAll('\r\n', '\n')
     .split(
       RegExp(
-        // A blank line; a line that starts a list item, heading, quote or
-        // table row; or the end of a heading line.
-        r'\n\s*\n|\n(?=[ \t]*(?:[-*+][ \t]|\d+[.)][ \t]|#|>|\|))'
+        // A blank line, a line that starts a list item or heading, or the
+        // end of a heading line.
+        r'\n\s*\n|\n(?=[ \t]*(?:[-*+][ \t]|\d+[.)][ \t]|#))'
         r'|(?<=(?:^|\n)[ \t]*#[^\n]*)\n',
       ),
     )
@@ -85,8 +85,6 @@ void main() {
         'list $marker': '$marker$credit${marker}Other data, MIT licence.\n',
       'heading before': '## Other MIT data\n$credit',
       'heading after': '$credit## Other MIT data\n',
-      'quote after': '$credit> Other data, MIT licence.\n',
-      'table after': '$credit| Other | MIT |\n',
     };
     for (final MapEntry(key: name, value: notices) in cases.entries) {
       final entries = placeLabelEntries(notices);

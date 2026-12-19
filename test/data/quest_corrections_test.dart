@@ -50,9 +50,10 @@ Map<String, Object?> _retired({String key = _key, String id = _official}) => {
   'catalogId': id,
 };
 
-/// [path] relative to the project root, with `/` separators and no `./`.
+/// [path] relative to the project root, with `/` separators and its `.` and
+/// `..` segments resolved.
 String _normalAsset(String path) =>
-    path.replaceAll(r'\', '/').replaceFirst(RegExp(r'^(\./)+'), '');
+    Uri.decodeFull(Uri(path: path.replaceAll(r'\', '/')).normalizePath().path);
 
 List<int> _bundle({
   int version = 1,
@@ -175,6 +176,17 @@ void main() {
     ];
     expect(assets, contains(asset.path));
     expect(assets.where((path) => path.startsWith('docs/')), isEmpty);
+  });
+
+  test('asset paths are compared after resolving dot segments', () {
+    expect(_normalAsset('docs/a.json'), 'docs/a.json');
+    expect(_normalAsset('./docs/a.json'), 'docs/a.json');
+    expect(_normalAsset('assets/../docs/a.json'), 'docs/a.json');
+    expect(_normalAsset(r'assets\..\docs\a.json'), 'docs/a.json');
+    expect(
+      _normalAsset('assets/quests/./corrections.json'),
+      'assets/quests/corrections.json',
+    );
   });
 
   test('maximum authored identity lengths fit the ledger', () {
