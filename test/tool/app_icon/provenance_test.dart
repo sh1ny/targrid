@@ -117,11 +117,14 @@ void main() {
     });
 
     test('a missing key names the field', () {
-      final entry = candidate()..remove('author');
-      expect(
-        candidateFailures(candidatesJson([entry])).join('\n'),
-        contains('author'),
-      );
+      for (final field in ['author', 'method', 'date', 'tools']) {
+        final entry = candidate()..remove(field);
+        expect(
+          candidateFailures(candidatesJson([entry])).join('\n'),
+          contains(field),
+          reason: field,
+        );
+      }
     });
 
     test('bad method, date, schemaVersion and tools name the field', () {
