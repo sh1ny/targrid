@@ -24,12 +24,13 @@ void _expectLicence(Directory generation) {
 
 /// Returns the entries of [notices] that name [_licencePath].
 ///
-/// An entry is a paragraph, a list item (`-`, `*`, `+` or `1.`/`1)`) or a
-/// heading line, with its whitespace squashed, so facts can only count for
-/// the entry they sit in, whatever its wording or line breaks.
+/// An entry is a paragraph, a list item (`-`, `*`, `+` or `1.`/`1)`, then a
+/// space or tab) or a heading line, with its whitespace squashed, so facts
+/// can only count for the entry they sit in, whatever its wording or line
+/// breaks.
 List<String> placeLabelEntries(String notices) => notices
     .replaceAll('\r\n', '\n')
-    .split(RegExp(r'\n\s*\n|\n(?=\s*(?:[-*+] |\d+[.)] |#))'))
+    .split(RegExp(r'\n\s*\n|\n(?=\s*(?:[-*+][ \t]|\d+[.)][ \t]|#))'))
     .where((entry) => entry.contains(_licencePath))
     .map((entry) => entry.replaceAll(RegExp(r'\s+'), ' '))
     .toList();
@@ -68,12 +69,12 @@ void main() {
 
   test('a fact in a neighbouring list item does not count', () {
     const copyright = 'Copyright (c) 2000 Fixture Holder';
-    for (final marker in ['-', '*', '1.', '2)']) {
+    for (final marker in ['- ', '* ', '1. ', '2) ', '-\t', '3.\t']) {
       final notices =
-          '$marker Labels from the-hideout/tarkov-dev src/data/maps.json,\n'
+          '${marker}Labels from the-hideout/tarkov-dev src/data/maps.json,\n'
           '  $copyright, licence at $_licencePath and\n'
           '  evidence/sources.json.\n'
-          '$marker Other data, MIT licence.\n';
+          '${marker}Other data, MIT licence.\n';
       final entries = placeLabelEntries(notices);
       expect(entries, hasLength(1), reason: marker);
       expect(entries.single, isNot(contains('MIT')), reason: marker);
