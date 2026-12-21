@@ -1069,7 +1069,7 @@ Versions come from the committed `pubspec.lock` and the pinned Flutter 3.50.3 / 
 | listen | 1.0.1 | Flutter framework dependency | [pub.dev](https://pub.dev/packages/listen/versions/1.0.1) |
 | logging | 1.3.0 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/logging/versions/1.3.0) |
 | material_color_utilities | 0.13.0 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/material_color_utilities/versions/0.13.0) |
-| material_ui | 1.13.0 | Material widgets and theme | [pub.dev](https://pub.dev/packages/material_ui/versions/1.13.0) |
+| material_ui | 1.14.0 | Material widgets and theme | [pub.dev](https://pub.dev/packages/material_ui/versions/1.14.0) |
 | meta | 1.19.0 | Application dependency or native build hook| [pub.dev](https://pub.dev/packages/meta/versions/1.19.0) |
 | native_toolchain_c | 0.19.2 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/native_toolchain_c/versions/0.19.2) |
 | path | 1.9.1 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/path/versions/1.9.1) |
@@ -1086,7 +1086,7 @@ Versions come from the committed `pubspec.lock` and the pinned Flutter 3.50.3 / 
 | unorm_dart | 0.3.4 | Item-title NFKC normalisation | [pub.dev](https://pub.dev/packages/unorm_dart/versions/0.3.4) |
 | vector_graphics | 1.3.2 | Native compiled-vector rendering| [pub.dev](https://pub.dev/packages/vector_graphics/versions/1.3.2) |
 | vector_graphics_codec | 1.2.0 | Compiled-vector decoding | [pub.dev](https://pub.dev/packages/vector_graphics_codec/versions/1.2.0) |
-| vector_graphics_compiler | 1.3.8 | Offline map preparation| [pub.dev](https://pub.dev/packages/vector_graphics_compiler/versions/1.3.8) |
+| vector_graphics_compiler | 1.3.9 | Offline map preparation| [pub.dev](https://pub.dev/packages/vector_graphics_compiler/versions/1.3.9) |
 | xml | 7.0.1 | Offline SVG dependency/style preparation | [pub.dev](https://pub.dev/packages/xml/versions/7.0.1) |
 | image | 4.13.1 | Offline PNG validation| [pub.dev](https://pub.dev/packages/image/versions/4.13.1) |
 | petitparser | 7.0.2 | Preparation parser dependency | [pub.dev](https://pub.dev/packages/petitparser/versions/7.0.2) |
@@ -1096,7 +1096,7 @@ Versions come from the committed `pubspec.lock` and the pinned Flutter 3.50.3 / 
 | web | 1.1.1 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/web/versions/1.1.1) |
 | yaml | 3.1.4 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/yaml/versions/3.1.4) |
 | drift_dev | 2.36.0 | Development / generation / tests| [pub.dev](https://pub.dev/packages/drift_dev/versions/2.36.0) |
-| build_runner | 2.17.1 | Development / generation / tests | [pub.dev](https://pub.dev/packages/build_runner/versions/2.17.1) |
+| build_runner | 2.17.2 | Development / generation / tests | [pub.dev](https://pub.dev/packages/build_runner/versions/2.17.2) |
 | test | 1.32.0 | Development / generation / tests | [pub.dev](https://pub.dev/packages/test/versions/1.32.0) |
 | flutter_lints | 6.0.0 | Development / generation / tests | [pub.dev](https://pub.dev/packages/flutter_lints/versions/6.0.0) |
 
