@@ -269,13 +269,16 @@ class ScreenshotIntake extends ChangeNotifier {
         _baselineMaxKey = maxKey;
         _events.add(ScreenshotIntakeBaseline(maxKey));
       case ScreenshotWatchArrival(:final screenshot):
+        final revision = _folder.revision;
         final arrival = ScreenshotArrival(
           screenshot,
           onRetain: () => _retainRead(screenshot.path),
         );
         try {
           _arrivals.add(arrival);
-          if (!_closed) _events.add(ScreenshotIntakeArrival(arrival));
+          if (!_closed && _folder.revision == revision) {
+            _events.add(ScreenshotIntakeArrival(arrival));
+          }
         } finally {
           arrival.endDelivery();
         }

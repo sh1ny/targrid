@@ -480,7 +480,7 @@ class ScreenshotDirectoryWatcher {
           SavedScreenshot(
             path: file.path,
             modifiedAt: after.modified,
-            bytes: Uint8List.fromList(bytes).asUnmodifiableView(),
+            bytes: bytes.asUnmodifiableView(),
             contentId: sha256.convert(bytes).toString(),
           ),
         ),

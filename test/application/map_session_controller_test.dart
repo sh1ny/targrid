@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:targrid/application/map_session_controller.dart';
 import 'package:targrid/application/screenshot_intake.dart';
@@ -16,6 +15,7 @@ import 'package:targrid/domain/raid_panel_text_parser.dart';
 import 'package:targrid/domain/settings.dart';
 import 'package:targrid/maps/prepared_map.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _GatedDatabase extends BlackgridDatabase {
@@ -1360,6 +1360,83 @@ void main() {
       expect(recorded, [z.path]);
     }, createDirectory: (path) => _SilentWatchDirectory(path));
   });
+
+  test('rebind during arrivals delivery does not pass old digest to Map', () async {
+    await session.close();
+    await intake.close();
+    final secondDir = await Directory(
+      '${root.path}${Platform.pathSeparator}second-shots',
+    ).create();
+    final syncSettings = _SyncSettings(screenshots.path);
+    addTearDown(syncSettings.dispose);
+    final recognized = <int>[];
+    watcher = ScreenshotDirectoryWatcher(
+      stabilityDelay: Duration.zero,
+      pollInterval: const Duration(days: 1),
+    );
+    intake = ScreenshotIntake(settings: syncSettings, watcher: watcher);
+    intake.arrivals.listen((arrival) {
+      if (arrival.path.startsWith(screenshots.path)) {
+        // Trigger a synchronous settings change to the second folder during
+        // delivery; the old arrival must not pollute Map's new binding digests.
+        syncSettings.setScreenshotDirectory(secondDir.path);
+      }
+    });
+    session = MapSessionController(
+      settings: syncSettings,
+      logReader: SessionLogReader(pollInterval: const Duration(days: 1)),
+      screenshotIntake: intake,
+      clock: () => now,
+      recognize: (bytes) async {
+        recognized.add(bytes.single);
+        return RaidPanelEvidence(
+          state: RaidPanelState.recognized,
+          extractNames: ['Fixture exit'],
+        );
+      },
+    );
+    await IOOverrides.runZoned(() async {
+      await session.initialize();
+      session.updateMapContext(_map('shoreline'), 1);
+
+      await screenshot(42, name: 'old.png');
+      await intake.rescan();
+      await intake.ready;
+      expect(recognized, isEmpty);
+
+      final sameInNew = await File(
+        '${secondDir.path}${Platform.pathSeparator}fresh.png',
+      ).writeAsBytes([42]);
+      await sameInNew.setLastModified(now.add(const Duration(minutes: 5)));
+      await intake.rescan();
+      await _until(
+        session,
+        () => session.state.savedScreenshotPath == sameInNew.path,
+      );
+      expect(recognized, [42]);
+    }, createDirectory: (path) => _SilentWatchDirectory(path));
+  });
+}
+
+class _SyncSettings extends ChangeNotifier implements SettingsController {
+  _SyncSettings(String screenshotDirectory)
+    : _settings = AppSettings(
+        mode: GameMode.pvp,
+        screenshotDirectory: screenshotDirectory,
+      );
+
+  AppSettings _settings;
+
+  @override
+  AppSettings get settings => _settings;
+
+  void setScreenshotDirectory(String path) {
+    _settings = _settings.copyWith(screenshotDirectory: path);
+    notifyListeners();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// Real directory wrapper whose [watch] emits nothing so scans run only on
