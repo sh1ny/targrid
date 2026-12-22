@@ -34,7 +34,7 @@ W rows are data adapter tests. Control listings, stat, bytes and event delivery 
 
 ## 1. Record the coordination boundary
 
-- [ ] 1.1 Write MADR-short ADR 0072 per D4 carrying C1 from design, index it and check that only ADR-0049's coordination clause is superseded. Leave accepted ADRs unchanged.
+- [x] 1.1 Write MADR-short ADR 0072 per D4 carrying C1 from design, index it and check that only ADR-0049's coordination clause is superseded. Leave accepted ADRs unchanged.
 
 ## 2. Share intake and keep Map newest-only
 
