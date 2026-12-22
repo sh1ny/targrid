@@ -1439,12 +1439,13 @@ class _SyncSettings extends ChangeNotifier implements SettingsController {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-/// Real directory wrapper whose [watch] emits nothing so scans run only on
-/// explicit [rescan] calls.
+/// Real directory wrapper whose [watch] stays open without emitting events so
+/// scans run only on explicit [rescan] calls.
 class _SilentWatchDirectory implements Directory {
   _SilentWatchDirectory(String path)
     : _real = Zone.root.run(() => Directory(path));
   final Directory _real;
+  final _watch = StreamController<FileSystemEvent>.broadcast();
 
   @override
   String get path => _real.path;
@@ -1468,7 +1469,7 @@ class _SilentWatchDirectory implements Directory {
   Stream<FileSystemEvent> watch({
     int events = FileSystemEvent.all,
     bool recursive = false,
-  }) => const Stream.empty();
+  }) => _watch.stream;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

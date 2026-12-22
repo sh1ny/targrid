@@ -756,9 +756,6 @@ void main() {
             ),
           );
           final secondBatchName = '${_base}_164.png';
-          final heldVariantPath = Platform.isWindows
-              ? '$dirA$sep${secondBatchName.toUpperCase()}'
-              : '$dirA$sep$secondBatchName';
           files[dirA] = batchFiles;
           c.lifecycle.end(_raid(3));
           async.flushMicrotasks();
@@ -767,24 +764,7 @@ void main() {
 
           // Hold the 65th file (in the second slice) while batch 1 is pending.
           ScreenshotReadHold? lateHold;
-          final sub = c.intake.arrivals.listen((arrival) {
-            if (arrival.path == heldVariantPath) {
-              lateHold = arrival.retain();
-            }
-          });
-          files[dirB] = [
-            _MemFile(
-              '$dirB$sep${Platform.isWindows ? secondBatchName.toUpperCase() : secondBatchName}',
-              Uint8List.fromList([99]),
-              _now.subtract(const Duration(seconds: 30)),
-            ),
-          ];
-          c.settings.setScreenshotDirectory(dirB);
-          async.flushMicrotasks();
-          // Rebind to empty dirB baseline, then add the file to trigger arrival.
           files[dirB] = [];
-          c.settings.setScreenshotDirectory(dirA);
-          async.flushMicrotasks();
           c.settings.setScreenshotDirectory(dirB);
           async.flushMicrotasks();
           final variantFile = _MemFile(
@@ -793,7 +773,6 @@ void main() {
             _now.subtract(const Duration(seconds: 10)),
           );
           files[dirB] = [variantFile];
-          unawaited(sub.cancel());
           final sub2 = c.intake.arrivals.listen((arrival) {
             if (arrival.path == variantFile.path) {
               lateHold = arrival.retain();
