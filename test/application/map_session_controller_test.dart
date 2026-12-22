@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:targrid/application/map_session_controller.dart';
+import 'package:targrid/application/screenshot_intake.dart';
 import 'package:targrid/application/settings_controller.dart';
 import 'package:targrid/data/database.dart';
 import 'package:targrid/data/game_paths.dart';
@@ -46,6 +47,7 @@ void main() {
   late SettingsController settings;
   late SessionLogReader logs;
   late ScreenshotDirectoryWatcher watcher;
+  late ScreenshotIntake intake;
   late MapSessionController session;
   ({Completer<void> entered, Completer<void> release})? applicationSnapshot;
   final now = DateTime(2026, 10, 7);
@@ -81,10 +83,11 @@ void main() {
       stabilityDelay: Duration.zero,
       pollInterval: const Duration(days: 1),
     );
+    intake = ScreenshotIntake(settings: settings, watcher: watcher);
     session = MapSessionController(
       settings: settings,
       logReader: logs,
-      screenshotWatcher: watcher,
+      screenshotIntake: intake,
       clock: () => now,
       recognize: (_) async => RaidPanelEvidence(
         state: RaidPanelState.recognized,
@@ -94,6 +97,7 @@ void main() {
   });
   tearDown(() async {
     await session.close();
+    await intake.close();
     settings.dispose();
     await database.close();
     await root.delete(recursive: true);
@@ -330,6 +334,7 @@ void main() {
 
   test('empty input settings bind auto-detected game folders', () async {
     await session.close();
+    await intake.close();
     final install = await Directory('${root.path}${Platform.pathSeparator}EFT')
         .create();
     await Directory('${install.path}${Platform.pathSeparator}Logs').create();
@@ -345,16 +350,22 @@ void main() {
     await settings.setMapInputs(gameLogDirectory: '', screenshotDirectory: '');
     logs = SessionLogReader(pollInterval: const Duration(days: 1));
     watcher = ScreenshotDirectoryWatcher(pollInterval: const Duration(days: 1));
+    final discovery = GamePathDiscovery(
+      readRegistry: (key, value) async =>
+          value == 'InstallLocation' ? install.path : null,
+      environment: {'USERPROFILE': root.path},
+    );
+    intake = ScreenshotIntake(
+      settings: settings,
+      watcher: watcher,
+      discovery: discovery,
+    );
     session = MapSessionController(
       settings: settings,
       logReader: logs,
-      screenshotWatcher: watcher,
+      screenshotIntake: intake,
       clock: () => now,
-      discovery: GamePathDiscovery(
-        readRegistry: (key, value) async =>
-            value == 'InstallLocation' ? install.path : null,
-        environment: {'USERPROFILE': root.path},
-      ),
+      discovery: discovery,
     );
     await session.initialize();
     expect(
@@ -375,22 +386,29 @@ void main() {
     'failed folder resolution ends the previous binding and its report',
     () async {
       await session.close();
+      await intake.close();
       final file = File(
         '${screenshots.path}${Platform.pathSeparator}before.png',
       );
       await file.writeAsBytes([1]);
-      session = MapSessionController(
+      final discovery = GamePathDiscovery(
+        readRegistry: (_, _) =>
+            throw const FileSystemException('synthetic discovery failure'),
+        environment: const {},
+      );
+      intake = ScreenshotIntake(
         settings: settings,
-        logReader: SessionLogReader(pollInterval: const Duration(days: 1)),
-        screenshotWatcher: ScreenshotDirectoryWatcher(
+        watcher: ScreenshotDirectoryWatcher(
           stabilityDelay: Duration.zero,
           pollInterval: const Duration(days: 1),
         ),
-        discovery: GamePathDiscovery(
-          readRegistry: (_, _) =>
-              throw const FileSystemException('synthetic discovery failure'),
-          environment: const {},
-        ),
+        discovery: discovery,
+      );
+      session = MapSessionController(
+        settings: settings,
+        logReader: SessionLogReader(pollInterval: const Duration(days: 1)),
+        screenshotIntake: intake,
+        discovery: discovery,
       );
       await session.initialize();
       expect(await session.readLatest(), isA<ReadLatestApplied>());
@@ -421,7 +439,7 @@ void main() {
     final relative = 'test${Platform.pathSeparator}fixtures';
     expect(await settings.setMapInputs(screenshotDirectory: relative), isTrue);
 
-    final folder = await session.resolveScreenshotCleanupFolder();
+    final folder = await intake.resolveCleanupFolder();
 
     expect(
       folder,
@@ -432,17 +450,21 @@ void main() {
 
   test('cleanup resolves the saved default before watcher rebind', () async {
     await session.close();
+    await intake.close();
     final discoveryStarted = Completer<void>();
     final documents = Completer<String?>();
+    final discovery = GamePathDiscovery(
+      readRegistry: (_, _) {
+        if (!discoveryStarted.isCompleted) discoveryStarted.complete();
+        return documents.future;
+      },
+      environment: const {},
+    );
+    intake = ScreenshotIntake(settings: settings, discovery: discovery);
     session = MapSessionController(
       settings: settings,
-      discovery: GamePathDiscovery(
-        readRegistry: (_, _) {
-          if (!discoveryStarted.isCompleted) discoveryStarted.complete();
-          return documents.future;
-        },
-        environment: const {},
-      ),
+      screenshotIntake: intake,
+      discovery: discovery,
     );
     await session.initialize();
     expect(await settings.setMapInputs(screenshotDirectory: ''), isTrue);
@@ -450,7 +472,7 @@ void main() {
       await discoveryStarted.future.timeout(const Duration(seconds: 5));
       expect(session.state.screenshot.directory, isEmpty);
 
-      final resolution = session.resolveScreenshotCleanupFolder();
+      final resolution = intake.resolveCleanupFolder();
       documents.complete(root.path);
 
       expect(
@@ -466,27 +488,31 @@ void main() {
 
   test('cleanup discards discovery after a saved folder change', () async {
     await session.close();
+    await intake.close();
     final discoveryStarted = Completer<void>();
     final documents = Completer<String?>();
+    final discovery = GamePathDiscovery(
+      readRegistry: (_, _) {
+        discoveryStarted.complete();
+        return documents.future;
+      },
+      environment: const {},
+    );
+    intake = ScreenshotIntake(settings: settings, discovery: discovery);
     session = MapSessionController(
       settings: settings,
-      discovery: GamePathDiscovery(
-        readRegistry: (_, _) {
-          discoveryStarted.complete();
-          return documents.future;
-        },
-        environment: const {},
-      ),
+      screenshotIntake: intake,
+      discovery: discovery,
     );
     expect(await settings.setMapInputs(screenshotDirectory: ''), isTrue);
-    final resolution = session.resolveScreenshotCleanupFolder();
+    final resolution = intake.resolveCleanupFolder();
     try {
       await discoveryStarted.future.timeout(const Duration(seconds: 5));
       expect(
         await settings.setMapInputs(screenshotDirectory: screenshots.path),
         isTrue,
       );
-      expect(await session.resolveScreenshotCleanupFolder(), screenshots.path);
+      expect(await intake.resolveCleanupFolder(), screenshots.path);
       // Returning to the original setting does not revive this lookup.
       expect(await settings.setMapInputs(screenshotDirectory: ''), isTrue);
     } finally {
@@ -498,16 +524,20 @@ void main() {
 
   test('cleanup returns no folder when default discovery fails', () async {
     await session.close();
+    await intake.close();
+    final discovery = GamePathDiscovery(
+      readRegistry: (_, _) async => throw StateError('Registry unavailable'),
+      environment: const {},
+    );
+    intake = ScreenshotIntake(settings: settings, discovery: discovery);
     session = MapSessionController(
       settings: settings,
-      discovery: GamePathDiscovery(
-        readRegistry: (_, _) async => throw StateError('Registry unavailable'),
-        environment: const {},
-      ),
+      screenshotIntake: intake,
+      discovery: discovery,
     );
     expect(await settings.setMapInputs(screenshotDirectory: ''), isTrue);
 
-    expect(await session.resolveScreenshotCleanupFolder(), isEmpty);
+    expect(await intake.resolveCleanupFolder(), isEmpty);
   });
 
   test('watched screenshots apply to the selected map without an agreeing log session', () async {
@@ -746,18 +776,20 @@ void main() {
 
   test('one active plus replaceable pending jobs fence older OCR and await shutdown drain', () async {
     await session.close();
+    await intake.close();
     logs = SessionLogReader(pollInterval: const Duration(days: 1));
     watcher = ScreenshotDirectoryWatcher(
       stabilityDelay: Duration.zero,
       pollInterval: const Duration(days: 1),
     );
+    intake = ScreenshotIntake(settings: settings, watcher: watcher);
     final active = Completer<RaidPanelEvidence>();
     final started = Completer<void>();
     final processed = <int>[];
     session = MapSessionController(
       settings: settings,
       logReader: logs,
-      screenshotWatcher: watcher,
+      screenshotIntake: intake,
       clock: () => now,
       recognize: (bytes) {
         processed.add(bytes.single);
@@ -802,14 +834,17 @@ void main() {
 
     // A second owner proves close waits for in-flight recognition before disposal.
     await session.close();
+    await intake.close();
     final drain = Completer<RaidPanelEvidence>();
     final drainingStarted = Completer<void>();
+    intake = ScreenshotIntake(
+      settings: settings,
+      watcher: ScreenshotDirectoryWatcher(stabilityDelay: Duration.zero),
+    );
     session = MapSessionController(
       settings: settings,
       clock: () => now,
-      screenshotWatcher: ScreenshotDirectoryWatcher(
-        stabilityDelay: Duration.zero,
-      ),
+      screenshotIntake: intake,
       recognize: (_) {
         drainingStarted.complete();
         return drain.future;
@@ -838,17 +873,20 @@ void main() {
   for (final change in ['map', 'content', 'session', 'directory']) {
     test('late recognition after $change changes cannot publish', () async {
       await session.close();
+      await intake.close();
       final result = Completer<RaidPanelEvidence>();
       final started = Completer<void>();
       logs = SessionLogReader(pollInterval: const Duration(days: 1));
       await log('shoreline');
+      intake = ScreenshotIntake(
+        settings: settings,
+        watcher: ScreenshotDirectoryWatcher(stabilityDelay: Duration.zero),
+      );
       session = MapSessionController(
         settings: settings,
         clock: () => now,
         logReader: logs,
-        screenshotWatcher: ScreenshotDirectoryWatcher(
-          stabilityDelay: Duration.zero,
-        ),
+        screenshotIntake: intake,
         recognize: (_) {
           started.complete();
           return result.future;
@@ -894,17 +932,20 @@ void main() {
     'transient log errors stay visible without clearing same-context evidence',
     () async {
       await session.close();
+      await intake.close();
       final result = Completer<RaidPanelEvidence>();
       final started = Completer<void>();
       logs = SessionLogReader(pollInterval: const Duration(days: 1));
       final file = await log('shoreline');
+      intake = ScreenshotIntake(
+        settings: settings,
+        watcher: ScreenshotDirectoryWatcher(stabilityDelay: Duration.zero),
+      );
       session = MapSessionController(
         settings: settings,
         clock: () => now,
         logReader: logs,
-        screenshotWatcher: ScreenshotDirectoryWatcher(
-          stabilityDelay: Duration.zero,
-        ),
+        screenshotIntake: intake,
         recognize: (_) {
           started.complete();
           return result.future;
@@ -953,6 +994,7 @@ void main() {
     'partial, missing and unmatched evidence retain IDs; only empty clears',
     () async {
       await session.close();
+      await intake.close();
       final outcomes = [
         RaidPanelEvidence(
           state: RaidPanelState.recognized,
@@ -966,12 +1008,14 @@ void main() {
         ),
         RaidPanelEvidence(state: RaidPanelState.empty),
       ];
+      intake = ScreenshotIntake(
+        settings: settings,
+        watcher: ScreenshotDirectoryWatcher(stabilityDelay: Duration.zero),
+      );
       session = MapSessionController(
         settings: settings,
         clock: () => now,
-        screenshotWatcher: ScreenshotDirectoryWatcher(
-          stabilityDelay: Duration.zero,
-        ),
+        screenshotIntake: intake,
         recognize: (_) async => outcomes.removeAt(0),
       );
       await session.initialize();
@@ -995,12 +1039,14 @@ void main() {
 
   Future<_ScriptedWatcher> scripted() async {
     await session.close();
+    await intake.close();
     final scripted = _ScriptedWatcher();
     watcher = scripted;
+    intake = ScreenshotIntake(settings: settings, watcher: scripted);
     session = MapSessionController(
       settings: settings,
       logReader: SessionLogReader(pollInterval: const Duration(days: 1)),
-      screenshotWatcher: scripted,
+      screenshotIntake: intake,
       clock: () => now,
       recognize: (_) async => RaidPanelEvidence(
         state: RaidPanelState.recognized,
@@ -1110,6 +1156,7 @@ void main() {
 
   test('map-controls: Raid match time follows the panel highlights', () async {
     await session.close();
+    await intake.close();
     final panels = [
       RaidPanelEvidence(
         state: RaidPanelState.recognized,
@@ -1118,12 +1165,14 @@ void main() {
       RaidPanelEvidence(state: RaidPanelState.partial),
       RaidPanelEvidence(state: RaidPanelState.empty),
     ];
+    intake = ScreenshotIntake(
+      settings: settings,
+      watcher: ScreenshotDirectoryWatcher(stabilityDelay: Duration.zero),
+    );
     session = MapSessionController(
       settings: settings,
       clock: () => now,
-      screenshotWatcher: ScreenshotDirectoryWatcher(
-        stabilityDelay: Duration.zero,
-      ),
+      screenshotIntake: intake,
       recognize: (_) async => panels.removeAt(0),
     );
     await session.initialize();
@@ -1163,6 +1212,189 @@ void main() {
     await settings.setMap('woods');
     expect(session.raidMatchedAt, isNull);
   });
+
+  test('M1 Map alone reduces a scan', () async {
+    await session.close();
+    await intake.close();
+    final recognized = <int>[];
+    final recorded = <String>[];
+    watcher = ScreenshotDirectoryWatcher(
+      stabilityDelay: Duration.zero,
+      pollInterval: const Duration(days: 1),
+    );
+    intake = ScreenshotIntake(settings: settings, watcher: watcher);
+    intake.arrivals.listen((arrival) => recorded.add(arrival.path));
+    session = MapSessionController(
+      settings: settings,
+      logReader: SessionLogReader(pollInterval: const Duration(days: 1)),
+      screenshotIntake: intake,
+      clock: () => now,
+      recognize: (bytes) async {
+        recognized.add(bytes.single);
+        return RaidPanelEvidence(
+          state: RaidPanelState.recognized,
+          extractNames: ['Fixture exit'],
+        );
+      },
+    );
+    await IOOverrides.runZoned(() async {
+      await session.initialize();
+      session.updateMapContext(_map('shoreline'), 1);
+
+      final a = await screenshot(1, name: 'a.png');
+      final b = await screenshot(2, name: 'b.png');
+      await intake.rescan();
+      await _until(session, () => session.state.savedScreenshotPath == b.path);
+      expect(recognized, [2]);
+
+      // Rename B to C and add older D on separate passes.
+      final c = await b.rename(
+        '${screenshots.path}${Platform.pathSeparator}c.png',
+      );
+      await c.setLastModified(now.add(const Duration(minutes: 3)));
+      await intake.rescan();
+      final d = await screenshot(4, name: 'd.png');
+      await d.setLastModified(now.add(const Duration(seconds: 30)));
+      await intake.rescan();
+
+      expect(recognized, [2]);
+      expect(recorded, [a.path, b.path, c.path, d.path]);
+
+      // Rewriting the renamed copy with new bytes applies in Map.
+      await c.writeAsBytes([5], flush: true);
+      await c.setLastModified(now.add(const Duration(minutes: 4)));
+      await intake.rescan();
+      await _until(session, () => session.state.savedScreenshotPath == c.path);
+      expect(recognized, [2, 5]);
+    }, createDirectory: (path) => _SilentWatchDirectory(path));
+
+    // Repeat with a baseline maximum and equal-time lower path to check floor.
+    await session.close();
+    await intake.close();
+    final baselineDir = await Directory(
+      '${root.path}${Platform.pathSeparator}baseline-floor',
+    ).create();
+    final floorTime = now.add(const Duration(minutes: 10));
+    final baselineZ = await File(
+      '${baselineDir.path}${Platform.pathSeparator}z.png',
+    ).writeAsBytes([10]);
+    await baselineZ.setLastModified(floorTime);
+    await settings.setMapInputs(screenshotDirectory: baselineDir.path);
+    recognized.clear();
+    recorded.clear();
+    watcher = ScreenshotDirectoryWatcher(
+      stabilityDelay: Duration.zero,
+      pollInterval: const Duration(days: 1),
+    );
+    intake = ScreenshotIntake(settings: settings, watcher: watcher);
+    intake.arrivals.listen((arrival) => recorded.add(arrival.path));
+    session = MapSessionController(
+      settings: settings,
+      logReader: SessionLogReader(pollInterval: const Duration(days: 1)),
+      screenshotIntake: intake,
+      clock: () => now,
+      recognize: (bytes) async {
+        recognized.add(bytes.single);
+        return RaidPanelEvidence(
+          state: RaidPanelState.recognized,
+          extractNames: ['Fixture exit'],
+        );
+      },
+    );
+    await IOOverrides.runZoned(() async {
+      await session.initialize();
+      session.updateMapContext(_map('shoreline'), 1);
+
+      final lowerTied = await File(
+        '${baselineDir.path}${Platform.pathSeparator}a.png',
+      ).writeAsBytes([11]);
+      await lowerTied.setLastModified(floorTime);
+      final older = await File(
+        '${baselineDir.path}${Platform.pathSeparator}old.png',
+      ).writeAsBytes([12]);
+      await older.setLastModified(
+        floorTime.subtract(const Duration(minutes: 1)),
+      );
+      await intake.rescan();
+
+      expect(recorded, [older.path, lowerTied.path]);
+      expect(recognized, isEmpty);
+      expect(await session.readLatest(), isA<ReadLatestApplied>());
+      expect(session.state.savedScreenshotPath, baselineZ.path);
+    }, createDirectory: (path) => _SilentWatchDirectory(path));
+  });
+
+  test('M2 manual evidence does not consume an arrival', () async {
+    await session.close();
+    await intake.close();
+    final recognized = <int>[];
+    final recorded = <String>[];
+    watcher = ScreenshotDirectoryWatcher(
+      stabilityDelay: Duration.zero,
+      pollInterval: const Duration(days: 1),
+    );
+    intake = ScreenshotIntake(settings: settings, watcher: watcher);
+    intake.arrivals.listen((arrival) => recorded.add(arrival.path));
+    session = MapSessionController(
+      settings: settings,
+      logReader: SessionLogReader(pollInterval: const Duration(days: 1)),
+      screenshotIntake: intake,
+      clock: () => now,
+      recognize: (bytes) async {
+        recognized.add(bytes.single);
+        return RaidPanelEvidence(
+          state: RaidPanelState.recognized,
+          extractNames: ['Fixture exit'],
+        );
+      },
+    );
+    await IOOverrides.runZoned(() async {
+      await session.initialize();
+      session.updateMapContext(_map('shoreline'), 1);
+
+      final z = await screenshot(9, name: 'z.png');
+      expect(await session.readLatest(), isA<ReadLatestApplied>());
+      await intake.rescan();
+
+      expect(recognized, [9]);
+      expect(recorded, [z.path]);
+    }, createDirectory: (path) => _SilentWatchDirectory(path));
+  });
+}
+
+/// Real directory wrapper whose [watch] emits nothing so scans run only on
+/// explicit [rescan] calls.
+class _SilentWatchDirectory implements Directory {
+  _SilentWatchDirectory(String path)
+    : _real = Zone.root.run(() => Directory(path));
+  final Directory _real;
+
+  @override
+  String get path => _real.path;
+
+  @override
+  Directory get absolute => _real.absolute;
+
+  @override
+  bool get isAbsolute => _real.isAbsolute;
+
+  @override
+  Future<bool> exists() => _real.exists();
+
+  @override
+  Stream<FileSystemEntity> list({
+    bool recursive = false,
+    bool followLinks = true,
+  }) => _real.list(recursive: recursive, followLinks: followLinks);
+
+  @override
+  Stream<FileSystemEvent> watch({
+    int events = FileSystemEvent.all,
+    bool recursive = false,
+  }) => const Stream.empty();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _ScriptedWatcher extends ScreenshotDirectoryWatcher {
@@ -1170,12 +1402,17 @@ class _ScriptedWatcher extends ScreenshotDirectoryWatcher {
   Completer<void> _called = Completer<void>();
   final StreamController<SavedScreenshot> _emitted =
       StreamController<SavedScreenshot>.broadcast(sync: true);
+  final StreamController<ScreenshotWatchEvent> _watchEvents =
+      StreamController<ScreenshotWatchEvent>.broadcast(sync: true);
 
   /// Completes when the next read starts.
   Future<void> get called => _called.future;
 
   @override
   Stream<SavedScreenshot> get screenshots => _emitted.stream;
+
+  @override
+  Stream<ScreenshotWatchEvent> get events => _watchEvents.stream;
 
   @override
   Future<ScreenshotRead> readLatest() {
@@ -1195,7 +1432,11 @@ class _ScriptedWatcher extends ScreenshotDirectoryWatcher {
     if (_reads.every((read) => read.isCompleted)) _reads.clear();
   }
 
-  void emit(SavedScreenshot saved) => _emitted.add(saved);
+  void emit(SavedScreenshot saved) {
+    _emitted.add(saved);
+    _watchEvents.add(ScreenshotWatchArrival(saved));
+    _watchEvents.add(const ScreenshotWatchScanEnded());
+  }
 }
 
 Future<void> _until(

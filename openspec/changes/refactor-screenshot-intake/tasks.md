@@ -4,13 +4,13 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| screenshot-intake → Ordered stable arrivals | Folder cannot be listed at bind | test/data/screenshot_directory_watcher_test.dart | W1 recovery establishes a silent baseline | red |
-| screenshot-intake → Ordered stable arrivals | Burst with repeated and missing events | test/data/screenshot_directory_watcher_test.dart | W2 poll reconciles every path after Read Latest | red |
-| screenshot-intake → Ordered stable arrivals | Replacement and return | test/data/screenshot_directory_watcher_test.dart | W3 identity lasts one observed presence | red |
-| screenshot-intake → Ordered stable arrivals | Unfinished or lost file | test/data/screenshot_directory_watcher_test.dart | W4 late stable file follows successful neighbors | red |
-| screenshot-intake → Ordered stable arrivals | Old binding finishes late | test/data/screenshot_directory_watcher_test.dart | W5 invalidation stops a pass between arrivals | red |
-| screenshot-intake → Map selects newest evidence | Two readers see different selections | test/application/map_session_controller_test.dart | M1 Map alone reduces a scan | red |
-| screenshot-intake → Map selects newest evidence | Manual selection wins | test/application/map_session_controller_test.dart | M2 manual evidence does not consume an arrival | red |
+| screenshot-intake → Ordered stable arrivals | Folder cannot be listed at bind | test/data/screenshot_directory_watcher_test.dart | W1 recovery establishes a silent baseline | green |
+| screenshot-intake → Ordered stable arrivals | Burst with repeated and missing events | test/data/screenshot_directory_watcher_test.dart | W2 poll reconciles every path after Read Latest | green |
+| screenshot-intake → Ordered stable arrivals | Replacement and return | test/data/screenshot_directory_watcher_test.dart | W3 identity lasts one observed presence | green |
+| screenshot-intake → Ordered stable arrivals | Unfinished or lost file | test/data/screenshot_directory_watcher_test.dart | W4 late stable file follows successful neighbors | green |
+| screenshot-intake → Ordered stable arrivals | Old binding finishes late | test/data/screenshot_directory_watcher_test.dart | W5 invalidation stops a pass between arrivals | green |
+| screenshot-intake → Map selects newest evidence | Two readers see different selections | test/application/map_session_controller_test.dart | M1 Map alone reduces a scan | green |
+| screenshot-intake → Map selects newest evidence | Manual selection wins | test/application/map_session_controller_test.dart | M2 manual evidence does not consume an arrival | green |
 | screenshot-cleanup → Active reads exclude recycling | Readers outlast selection | test/application/screenshot_cleanup_controller_test.dart | C1 last reader protects the claimed batch | red |
 | screenshot-cleanup → Active reads exclude recycling | No movable files | test/application/screenshot_cleanup_controller_test.dart | C2 skip all held names without retry | red |
 | screenshot-cleanup → Active reads exclude recycling | Move already pending | test/application/screenshot_cleanup_controller_test.dart | C3 cancellation does not release moving names | red |
@@ -38,10 +38,10 @@ W rows are data adapter tests. Control listings, stat, bytes and event delivery 
 
 ## 2. Share intake and keep Map newest-only
 
-- [ ] 2.1 Write W1–W5 and M1–M2 first and verify the failures above. Move existing newest-only watcher assertions to Map tests without losing the rename, older-path or manual cases.
-- [ ] 2.2 Implement D2 stable reconciliation and synchronous arrival and scan boundaries. Verify W1–W5 and existing watcher status cases, mark W rows green and confirm design C2 at Ordered stable arrivals in the delta.
-- [ ] 2.3 Implement D1 and D3 together: wire a single intake, migrate resolution, listing, lifecycle and Map reduction, update all constructors and fakes, remove obsolete paths. Verify M1–M2, Map, lister, cleanup and settings tests. Mark M rows green and confirm design C4 at Map selects newest evidence.
-- [ ] 2.4 Update architecture ownership and resource bounds and migrate the screenshot write audit to cover all intake sources. Run the audit and verify every new folder adapter is in scope.
+- [x] 2.1 Write W1–W5 and M1–M2 first and verify the failures above. Move existing newest-only watcher assertions to Map tests without losing the rename, older-path or manual cases.
+- [x] 2.2 Implement D2 stable reconciliation and synchronous arrival and scan boundaries. Verify W1–W5 and existing watcher status cases, mark W rows green and confirm design C2 at Ordered stable arrivals in the delta.
+- [x] 2.3 Implement D1 and D3 together: wire a single intake, migrate resolution, listing, lifecycle and Map reduction, update all constructors and fakes, remove obsolete paths. Verify M1–M2, Map, lister, cleanup and settings tests. Mark M rows green and confirm design C4 at Map selects newest evidence.
+- [x] 2.4 Update architecture ownership and resource bounds and migrate the screenshot write audit to cover all intake sources. Run the audit and verify every new folder adapter is in scope.
 
 ## 3. Coordinate reads with each cleanup dispatch
 

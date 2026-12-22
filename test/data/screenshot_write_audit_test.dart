@@ -6,6 +6,7 @@ const _paths = [
   'lib/data/screenshot_directory_watcher.dart',
   'lib/data/screenshot_folder_lister.dart',
   'lib/domain/screenshot_cleanup.dart',
+  'lib/application/screenshot_intake.dart',
   'lib/application/screenshot_cleanup_controller.dart',
 ];
 
