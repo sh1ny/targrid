@@ -1,0 +1,275 @@
+/// Ordered, held full-frame screenshot input for offline and future scanner
+/// consumers.
+library;
+
+import 'dart:async';
+import 'dart:collection';
+import 'dart:typed_data';
+
+import '../data/vision/scan_image.dart';
+import '../data/vision/vision_image.dart';
+import 'screenshot_intake.dart';
+
+/// Failure code carried by [ScanDecodeFailedFrame].
+///
+/// Kept separate from `ScanFailureCode` so live scanner failure labels remain
+/// unchanged.
+enum ScanInputFailureCode {
+  /// The encoded screenshot could not be decoded into a valid [VisionImage].
+  imageDecodeFailed,
+}
+
+/// One ordered screenshot delivery scoped to a single asynchronous consumer.
+///
+/// The producing [ScanInput] owns the underlying read hold and releases it
+/// once in `finally` after the consumer finishes or is abandoned.
+sealed class ScanFrame {
+  const ScanFrame({required this.arrivalId, required this.modifiedAtUtc});
+
+  /// Monotonically assigned delivery identifier within this input.
+  final int arrivalId;
+
+  /// Original file modification time normalized to UTC.
+  final DateTime modifiedAtUtc;
+}
+
+/// A decoded full-resolution screenshot ready for recognition.
+final class ScanImageFrame extends ScanFrame {
+  /// Creates a decoded frame carrying an owned [image].
+  const ScanImageFrame({
+    required super.arrivalId,
+    required super.modifiedAtUtc,
+    required this.image,
+  });
+
+  /// The decoded, caller-owned BGRX image at native resolution.
+  final VisionImage image;
+}
+
+/// A delivery whose encoded bytes could not be decoded into a valid image.
+final class ScanDecodeFailedFrame extends ScanFrame {
+  /// Creates a decode-failure frame.
+  const ScanDecodeFailedFrame({
+    required super.arrivalId,
+    required super.modifiedAtUtc,
+    required this.reason,
+    this.code = ScanInputFailureCode.imageDecodeFailed,
+  });
+
+  /// The failure classification for this frame.
+  final ScanInputFailureCode code;
+
+  /// Diagnostic reason why decoding failed.
+  final String reason;
+}
+
+/// Ordered source of owned full-resolution [ScanFrame] deliveries.
+abstract interface class ScanInput {
+  /// Starts delivering frames serially to [consume].
+  ///
+  /// For live intake adapters, subscription occurs synchronously before
+  /// returning so callers can subscribe before binding the folder. When
+  /// [consume] completes while the delivery's binding is still current,
+  /// [onResult] is called with the returned value. Errors from [consume] are
+  /// routed to [onError] (when current) and never stall later deliveries.
+  Future<void> start<R>({
+    required Future<R> Function(ScanFrame frame) consume,
+    void Function(ScanFrame frame, R result)? onResult,
+    void Function(ScanFrame frame, Object error, StackTrace stackTrace)?
+    onError,
+  });
+
+  /// Stops delivering new frames, abandons queued work (releasing each hold
+  /// without decoding), and drains any active consumer before completing.
+  Future<void> close();
+}
+
+final class _QueuedArrival {
+  _QueuedArrival({
+    required this.id,
+    required this.modifiedAtUtc,
+    required this.bytes,
+    required this.hold,
+    required this.epoch,
+  });
+
+  final int id;
+  final DateTime modifiedAtUtc;
+  final Uint8List bytes;
+  final ScreenshotReadHold hold;
+  final int epoch;
+  bool _released = false;
+
+  void releaseOnce() {
+    if (_released) return;
+    _released = true;
+    hold.release();
+  }
+}
+
+/// Adapts [ScreenshotIntake] arrivals into serial, held [ScanFrame] deliveries.
+///
+/// Subscribes synchronously in [start] before the folder binds, retains each
+/// arrival's read hold during the synchronous arrival callback, decodes only
+/// the queued head, and releases every hold once in `finally` on completion,
+/// failure, rebind abandonment, or close.
+final class IntakeScanInput implements ScanInput {
+  /// Creates an adapter over [intake] using [decode] for off-isolate decoding.
+  IntakeScanInput({required this._intake, this._decode = decodeScanImageOffUi});
+
+  final ScreenshotIntake _intake;
+  final ScanImageDecoder _decode;
+  final Queue<_QueuedArrival> _queue = Queue<_QueuedArrival>();
+
+  StreamSubscription<ScreenshotArrival>? _arrivalsSub;
+  StreamSubscription<ScreenshotIntakeEvent>? _eventsSub;
+
+  Future<void> Function(ScanFrame frame, int epoch)? _dispatchFrame;
+  Future<void>? _drainFuture;
+  Future<void>? _closing;
+
+  int _nextArrivalId = 0;
+  int _epoch = 0;
+  bool _started = false;
+  bool _closed = false;
+
+  @override
+  Future<void> start<R>({
+    required Future<R> Function(ScanFrame frame) consume,
+    void Function(ScanFrame frame, R result)? onResult,
+    void Function(ScanFrame frame, Object error, StackTrace stackTrace)?
+    onError,
+  }) {
+    if (_closed) {
+      throw StateError('Cannot start a closed IntakeScanInput.');
+    }
+    if (_started) {
+      throw StateError('IntakeScanInput has already started.');
+    }
+    _started = true;
+    _dispatchFrame = (frame, epoch) async {
+      try {
+        final result = await consume(frame);
+        if (epoch == _epoch && !_closed) {
+          onResult?.call(frame, result);
+        }
+      } on Object catch (error, stackTrace) {
+        if (epoch == _epoch && !_closed) {
+          onError?.call(frame, error, stackTrace);
+        }
+      }
+    };
+
+    // Subscribe synchronously before returning so callers can bind afterwards.
+    _eventsSub = _intake.events.listen(_onEvent);
+    _arrivalsSub = _intake.arrivals.listen(_onArrival);
+    return Future<void>.value();
+  }
+
+  void _onEvent(ScreenshotIntakeEvent event) {
+    if (_closed) return;
+    if (event is ScreenshotIntakeBindingChanged) {
+      _invalidateBinding();
+    }
+  }
+
+  void _onArrival(ScreenshotArrival arrival) {
+    if (_closed) return;
+    final hold = arrival.retain();
+    try {
+      _queue.addLast(
+        _QueuedArrival(
+          id: ++_nextArrivalId,
+          modifiedAtUtc: arrival.modifiedAt.toUtc(),
+          bytes: arrival.bytes,
+          hold: hold,
+          epoch: _epoch,
+        ),
+      );
+    } on Object {
+      hold.release();
+      rethrow;
+    }
+    _ensureDraining();
+  }
+
+  void _invalidateBinding() {
+    _epoch++;
+    _discardQueued();
+  }
+
+  void _discardQueued() {
+    while (_queue.isNotEmpty) {
+      _queue.removeFirst().releaseOnce();
+    }
+  }
+
+  void _ensureDraining() {
+    if (_drainFuture != null || _closed || _queue.isEmpty) return;
+    _drainFuture = _runDrain();
+  }
+
+  Future<void> _runDrain() async {
+    try {
+      while (_queue.isNotEmpty && !_closed) {
+        final entry = _queue.removeFirst();
+        if (entry.epoch != _epoch || _closed) {
+          entry.releaseOnce();
+          continue;
+        }
+        try {
+          ScanImageDecodeResult decoded;
+          try {
+            decoded = await _decode(entry.bytes);
+          } on Object catch (error) {
+            decoded = ScanImageDecodeFailed(error.toString());
+          }
+          if (entry.epoch != _epoch || _closed) {
+            continue;
+          }
+          final frame = switch (decoded) {
+            ScanImageDecoded(:final image) => ScanImageFrame(
+              arrivalId: entry.id,
+              modifiedAtUtc: entry.modifiedAtUtc,
+              image: image,
+            ),
+            ScanImageDecodeFailed(:final reason) => ScanDecodeFailedFrame(
+              arrivalId: entry.id,
+              modifiedAtUtc: entry.modifiedAtUtc,
+              reason: reason,
+            ),
+          };
+          final dispatch = _dispatchFrame;
+          if (dispatch != null) {
+            await dispatch(frame, entry.epoch);
+          }
+        } finally {
+          entry.releaseOnce();
+        }
+      }
+    } finally {
+      _drainFuture = null;
+      if (!_closed && _queue.isNotEmpty) {
+        _ensureDraining();
+      }
+    }
+  }
+
+  @override
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
+    _closed = true;
+    _epoch++;
+    await _arrivalsSub?.cancel();
+    await _eventsSub?.cancel();
+    _arrivalsSub = null;
+    _eventsSub = null;
+    _discardQueued();
+    final active = _drainFuture;
+    if (active != null) {
+      await active;
+    }
+    _discardQueued();
+  }
+}

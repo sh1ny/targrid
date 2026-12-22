@@ -23,6 +23,7 @@ import '../data/capture/input_trigger_source.dart';
 import '../data/scan_frame_recorder.dart';
 import '../data/vision/inspection_recognition.dart';
 import '../data/vision/marker_template.dart';
+import '../data/vision/vision_image.dart';
 import '../data/vision/vision_job.dart';
 import '../data/vision/vision_service.dart';
 import '../domain/catalog.dart';
@@ -1139,6 +1140,13 @@ abstract interface class ScanVisionPort {
     InspectionRequest request,
   );
 
+  /// Submits an owned [image] for recognition without using native capture
+  /// frames.
+  Future<VisionAnswer<InspectionRecognition>> submitImage(
+    VisionImage image,
+    InspectionRequest request,
+  );
+
   /// Answers every waiting request invalidated at once.
   void invalidate();
 
@@ -1313,6 +1321,12 @@ final class _VisionServicePort implements ScanVisionPort {
     CaptureFrame frame,
     InspectionRequest request,
   ) => _service.submitFrame(frame, request);
+
+  @override
+  Future<VisionAnswer<InspectionRecognition>> submitImage(
+    VisionImage image,
+    InspectionRequest request,
+  ) => _service.submit(image, request);
 
   @override
   void invalidate() => _service.invalidate();

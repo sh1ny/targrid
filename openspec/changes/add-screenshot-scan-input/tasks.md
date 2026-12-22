@@ -4,11 +4,11 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| screenshot-scan-input → Ordered held input | Equal saves and late completion | test/application/scan_input_test.dart | keeps equal bytes and late arrivals distinct | red |
-| screenshot-scan-input → Ordered held input | Failure and rebind | test/application/scan_input_test.dart | drains active and abandons queued on rebind | red |
+| screenshot-scan-input → Ordered held input | Equal saves and late completion | test/application/scan_input_test.dart | keeps equal bytes and late arrivals distinct | green |
+| screenshot-scan-input → Ordered held input | Failure and rebind | test/application/scan_input_test.dart | drains active and abandons queued on rebind | green |
 | screenshot-scan-input → Shared owned image path | Matching sources | test/application/scan_input_test.dart | folder and intake produce the same request | red |
-| screenshot-scan-input → Shared owned image path | Matching sources | test/application/scan_coordinator_hotkey_test.dart | hotkey survives image submission | red |
-| screenshot-scan-input → Shared owned image path | Invalid image | test/data/vision/scan_image_test.dart | preserves corners and refuses bad frames | red |
+| screenshot-scan-input → Shared owned image path | Matching sources | test/application/scan_coordinator_hotkey_test.dart | hotkey survives image submission | green |
+| screenshot-scan-input → Shared owned image path | Invalid image | test/data/vision/scan_image_test.dart | preserves corners and refuses bad frames | green |
 | screenshot-scan-input → Single inspect window | Intact header away from center | test/data/vision/inspection_job_test.dart | searches beyond the center band | red |
 | screenshot-scan-input → Single inspect window | Inspection among containers | test/data/vision/inspection_job_test.dart | searches beyond the center band | red |
 | screenshot-scan-input → Single inspect window | Competing headers | test/data/vision/inspection_job_test.dart | refuses competing or incomplete headers | red |
@@ -26,10 +26,10 @@ Use `test-map.md` for the layer, inputs, extra cases and expected initial failur
 
 ## 1. Deliver owned full frames without switching inputs
 
-- [ ] 1.1 Verify A1: wait for `refactor-screenshot-intake` to merge. Read its implementation and tests for the synchronous retain window, arrival order, scan end, no replay and rebind behavior against D1. Stop on drift.
-- [ ] 1.2 Cover batches A1 and A2. Implement `ScanInput`, `ScanFrame`, the intake adapter and scoped release in `lib/application/scan_input.dart`. Check early cleanup, independent readers and abandoned work. Carry C1 into Ordered held input and C5 into the M15 change 5 roadmap entry. Do not bind a live Scanner.
-- [ ] 1.3 Cover A3 and the fixture part of A4. Implement one off-isolate decoder and `FixtureScanInput` with the same delivery contract. Write C4 on the fixture adapter. Use generated PNG and JPEG pictures only in the repository.
-- [ ] 1.4 Cover A5. Add owned submission to `ScanVisionPort`, its service implementation and fake ports. Preserve the native path. Test fake hotkey fallback and recording and verify live requests never set screenshot policy. Carry C2 into Shared owned image path.
+- [x] 1.1 Verify A1: wait for `refactor-screenshot-intake` to merge. Read its implementation and tests for the synchronous retain window, arrival order, scan end, no replay and rebind behavior against D1. Stop on drift.
+- [x] 1.2 Cover batches A1 and A2. Implement `ScanInput`, `ScanFrame`, the intake adapter and scoped release in `lib/application/scan_input.dart`. Check early cleanup, independent readers and abandoned work. Carry C1 into Ordered held input and C5 into the M15 change 5 roadmap entry. Do not bind a live Scanner.
+- [x] 1.3 Cover A3 and the fixture part of A4. Implement one off-isolate decoder and `FixtureScanInput` with the same delivery contract. Write C4 on the fixture adapter. Use generated PNG and JPEG pictures only in the repository.
+- [x] 1.4 Cover A5. Add owned submission to `ScanVisionPort`, its service implementation and fake ports. Preserve the native path. Test fake hotkey fallback and recording and verify live requests never set screenshot policy. Carry C2 into Shared owned image path.
 
 ## 2. Distinguish inspect headers before matching
 

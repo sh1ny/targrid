@@ -45,14 +45,20 @@ enum InspectionTitleStatus {
   emptyTitleRegion,
 }
 
-/// The parameters of one recognition: the frame kind and the game client size
-/// the frame was captured from, which fixes the processing scale.
+/// The parameters of one recognition: the frame kind, the game client size
+/// the frame was captured from (which fixes the processing scale), and
+/// whether the full-screenshot header policy applies.
+///
+/// When [screenshotPolicy] is `true`, recognition checks every distinct peak
+/// until ambiguity is established rather than truncating to the first eight
+/// peaks before structural checks.
 final class InspectionRequest {
   /// Creates a request.
   const InspectionRequest({
     required this.kind,
     required this.clientWidth,
     required this.clientHeight,
+    this.screenshotPolicy = false,
   });
 
   /// The kind of frame submitted.
@@ -63,6 +69,10 @@ final class InspectionRequest {
 
   /// Client height in physical pixels.
   final int clientHeight;
+
+  /// Whether screenshot-mode structural header checks apply instead of the
+  /// live per-peak rule.
+  final bool screenshotPolicy;
 }
 
 /// One inspection found in a frame.

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:targrid/application/catalog_controller.dart';
@@ -7,6 +8,9 @@ import 'package:targrid/application/settings_controller.dart';
 import 'package:targrid/data/capture/capture_snapshot.dart';
 import 'package:targrid/data/capture/input_trigger_source.dart';
 import 'package:targrid/data/catalog_client.dart';
+import 'package:targrid/data/scan_frame_recorder.dart';
+import 'package:targrid/data/vision/inspection_evidence.dart';
+import 'package:targrid/data/vision/inspection_geometry.dart';
 import 'package:targrid/data/vision/marker_template.dart';
 import 'package:targrid/data/vision/vision_image.dart';
 import 'package:targrid/data/vision/vision_job.dart';
@@ -14,6 +18,7 @@ import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/catalog_store.dart';
 import 'package:targrid/domain/map_shortcuts.dart';
 import 'package:targrid/domain/settings.dart';
+import 'package:targrid/domain/title_matching.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -164,15 +169,20 @@ class _Rig {
 }
 
 void main() {
+  _Rig? activeRig;
   late _Rig rig;
 
   Future<void> ready({ScanHotkey? saved}) async {
-    rig = await _Rig.create(saved: saved);
+    rig = activeRig = await _Rig.create(saved: saved);
     await rig.switchOn();
     expect(rig.coordinator.status.state, LiveScanState.ready);
   }
 
-  tearDown(() => rig.dispose());
+  tearDown(() async {
+    final current = activeRig;
+    activeRig = null;
+    await current?.dispose();
+  });
 
   group('hotkey state', () {
     test('state: ready with a free key', () async {
@@ -598,4 +608,283 @@ void main() {
       expect(rig.coordinator.hotkeyRebinding, isFalse);
     });
   });
+
+  group('owned image isolation', () {
+    test('hotkey survives image submission', () async {
+      final db = GatedDatabase(NativeDatabase.memory());
+      await db.saveSettings(AppSettings(scanHotkey: ScanHotkey.f9));
+      final settings = SettingsController(db);
+      await settings.load();
+      final catalog = CatalogController(
+        store: _SingleItemCatalogStore(),
+        client: CatalogClient(
+          client: MockClient((_) async => http.Response('', 500)),
+        ),
+      );
+      await catalog.setMode(GameMode.pvp);
+
+      final events = <String>[];
+      final frames = FakeScanFrames(events);
+      final matcher = FakeScanMatcher();
+      final builder = FakeIndexBuilder();
+      final recorded = <RecordedScan>[];
+      final tempDir = await Directory.systemTemp.createTemp(
+        'targrid_hotkey_isolation_',
+      );
+      final recorder = ScanFrameRecorder(
+        root: '${tempDir.path}/scan-frames',
+        clock: () => DateTime.utc(2026, 12, 22, 10, 0, 0),
+        writerFactory: ({
+          required folder,
+          required token,
+          required onAnswer,
+        }) async => _InMemoryScanWriter(folder, token, onAnswer, recorded),
+      );
+      late FakeScanVision liveVision;
+      late FakeScanCapture liveCapture;
+      late FakeScanPlatform livePlatform;
+
+      final coordinator = ScanCoordinator(
+        settings: settings,
+        catalog: catalog,
+        appendLogLine: (_) {},
+        runtimeDirectory: r'C:\fake\bundle',
+        closeTimeout: const Duration(seconds: 5),
+        waiter: immediateScanWaiter,
+        indexBuilder: builder.call,
+        matcher: matcher.call,
+        recorder: recorder,
+        templatesLoader: (_) async => InspectionTemplatesLoaded([
+          _marker,
+          VisionTemplate(firTemplateName, _marker.image),
+        ]),
+        captureFactory: () => liveCapture = FakeScanCapture(events),
+        visionFactory: (_, _) => liveVision = FakeScanVision(events),
+        platformFactory: () => livePlatform = FakeScanPlatform(events),
+      );
+
+      final published = CallLog<ScanReport>();
+      ScanReport? lastSeen;
+      coordinator.addListener(() {
+        final latest = coordinator.latest;
+        if (latest != null && !identical(latest, lastSeen)) {
+          lastSeen = latest;
+          published.add(latest);
+        }
+      });
+
+      try {
+        await coordinator.setLiveScan(true);
+        await coordinator.settled;
+        await coordinator.setRecording(true);
+        expect(recorder.status.value.state, ScanRecordingState.on);
+
+        // Run an independent owned-image submission on a separate vision port
+        // to verify no offline outcome escapes into the live coordinator.
+        final offlineVision = FakeScanVision(events, name: 'offline');
+        await offlineVision.start();
+        final offlinePending = offlineVision.submitImage(
+          VisionImage(
+            Uint8List.fromList([1, 2, 3, 255]),
+            width: 1,
+            height: 1,
+            stride: 4,
+            channels: 4,
+          ),
+          const InspectionRequest(
+            kind: InspectionFrameKind.fullClient,
+            clientWidth: 1,
+            clientHeight: 1,
+            screenshotPolicy: true,
+          ),
+        );
+        final offlineCall = await offlineVision.imageCalls.at(0);
+        offlineCall.deliver(
+          const InspectionRecognised(
+            kind: InspectionFrameKind.fullClient,
+            scale: 1,
+            bestMarkerScore: 0.9,
+            evidence: [],
+          ),
+        );
+        await offlinePending;
+        expect(coordinator.latest, isNull);
+        expect(recorded, isEmpty);
+
+        // Fire fake hotkey: targeted miss, then full-client hit, with recording.
+        livePlatform.trigger.emit(
+          const ScanTrigger(
+            TriggerEvent(
+              x: 960,
+              y: 540,
+              qpc: 1000,
+              hwnd: 1,
+              pid: 2,
+              tid: 3,
+              source: TriggerSource.hotkey,
+            ),
+            0,
+          ),
+        );
+
+        final targetedCapture = await liveCapture.calls.at(0);
+        expect(targetedCapture.mode, CaptureMode.targeted);
+        targetedCapture.succeed(
+          frames.frame(
+            pixels: true,
+            seed: 1,
+            width: 8,
+            height: 4,
+            stride: 32,
+            clientWidth: 1920,
+            clientHeight: 1080,
+          ),
+        );
+        final targetedVision = await liveVision.calls.at(0);
+        expect(targetedVision.request.kind, InspectionFrameKind.targeted);
+        expect(targetedVision.request.screenshotPolicy, isFalse);
+        expect(targetedVision.request.clientWidth, 1920);
+        expect(targetedVision.request.clientHeight, 1080);
+        targetedVision.deliver(
+          const InspectionRecognised(
+            kind: InspectionFrameKind.targeted,
+            scale: 1,
+            bestMarkerScore: 0.3,
+            evidence: [],
+          ),
+        );
+        (await matcher.calls.at(0)).complete(
+          const OutcomeRejected<InspectionEvidence>(
+            OutcomeRejectReason.noMarker,
+            targetedBestMarkerScore: 0.3,
+          ),
+        );
+
+        final fullCapture = await liveCapture.calls.at(1);
+        expect(fullCapture.mode, CaptureMode.fallback);
+        fullCapture.succeed(
+          frames.frame(
+            pixels: true,
+            seed: 2,
+            width: 8,
+            height: 4,
+            stride: 32,
+            clientWidth: 1920,
+            clientHeight: 1080,
+          ),
+        );
+        final fullVision = await liveVision.calls.at(1);
+        expect(fullVision.request.kind, InspectionFrameKind.fullClient);
+        expect(fullVision.request.screenshotPolicy, isFalse);
+        expect(fullVision.request.clientWidth, 1920);
+        expect(fullVision.request.clientHeight, 1080);
+        final ev = InspectionEvidence(
+          markerScore: 0.94,
+          markerX: 20,
+          markerY: 30,
+          titleRect: const TitleRegion(x: 40, y: 30, width: 120, height: 24),
+          titleStatus: InspectionTitleStatus.read,
+          fir: const InspectionFirReading(
+            reason: InspectionFirReason.cornerUnreadable,
+          ),
+          text: 'Salewa First Aid Kit',
+          crop: Uint8List(0),
+          cropWidth: 0,
+          cropHeight: 0,
+          cropDownscaled: false,
+          qpcMarker: 1,
+          qpcTitle: 2,
+          qpcPreprocess: 3,
+          qpcOcr: 4,
+        );
+        fullVision.deliver(
+          InspectionRecognised(
+            kind: InspectionFrameKind.fullClient,
+            scale: 1,
+            bestMarkerScore: 0.94,
+            evidence: [ev],
+          ),
+        );
+
+        final matchCall = await matcher.calls.at(1);
+        matchCall.complete(
+          OutcomeAccepted<InspectionEvidence>(
+            TitleAccepted(
+              bestId: 'kit',
+              normalisedTitle: 'salewa first aid kit',
+              bestScore: 0.98,
+              runnerUpId: null,
+              runnerUpScore: 0,
+              margin: 0.98,
+              confirmedBy: null,
+              mode: GameMode.pvp,
+              revision: 'r1',
+            ),
+            ev,
+          ),
+        );
+
+        final report = await published.at(0);
+        expect(report.end, isA<ScanAccepted>());
+        expect((report.end as ScanAccepted).itemId, 'kit');
+        expect(recorded, hasLength(1));
+        expect(recorded.single.acceptedId, 'kit');
+        expect(recorded.single.clientWidth, 1920);
+        expect(recorded.single.clientHeight, 1080);
+        await offlineVision.close();
+      } finally {
+        await coordinator.dispose();
+        recorder.stop();
+        await db.close();
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      }
+    });
+  });
+}
+
+class _SingleItemCatalogStore implements CatalogStore {
+  @override
+  Future<CatalogSnapshot?> loadCatalog(GameMode mode) async => CatalogSnapshot(
+    mode: mode,
+    revision: 'r1',
+    observedAt: DateTime.utc(2026, 12, 22),
+    items: {
+      'kit': CatalogItem(
+        id: 'kit',
+        name: 'Salewa First Aid Kit',
+        normalizedName: 'salewa-first-aid-kit',
+      ),
+    },
+    traders: const {},
+    requirements: const [],
+  );
+
+  @override
+  Future<CatalogSources> loadCatalogSources(GameMode mode) async => const {};
+
+  @override
+  Future<void> commitCatalog(
+    CatalogSnapshot snapshot, {
+    CatalogSources sources = const {},
+  }) async {}
+}
+
+final class _InMemoryScanWriter implements ScanFrameWriter {
+  _InMemoryScanWriter(this.folder, this.token, this._onAnswer, this._recorded);
+
+  final String folder;
+  final int token;
+  final void Function(ScanFrameWriterAnswer answer) _onAnswer;
+  final List<RecordedScan> _recorded;
+
+  @override
+  void write(RecordedScan scan) {
+    _recorded.add(scan);
+    _onAnswer(ScanFrameAck(token, scan.id));
+  }
+
+  @override
+  void kill() {}
 }
