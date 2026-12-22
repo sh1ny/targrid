@@ -32,7 +32,7 @@ Fixture and intake adapters SHALL supply identical owned full-resolution images 
 
 ### Requirement: Single inspect window
 
-Screenshot recognition SHALL consider the whole frame and return an item only for one intact inspect header whose title passes existing catalog gates. It SHALL distinguish multiple windows, an incomplete name and a catalog tie. Refusals and failures SHALL carry no accepted ID.
+Screenshot recognition SHALL consider the whole frame and return an item only for one intact inspect header whose title passes existing catalog gates. It SHALL distinguish multiple windows, an incomplete name and a catalog tie. Refusals and failures SHALL carry no accepted ID. A scan needs an unobstructed item window; a partly covered title that leaves the checked header edges intact may be misread.
 
 #### Scenario: Intact header away from center
 - **WHEN** one complete inspect window with an unambiguous title appears near any corner at either supported sample resolution
@@ -47,7 +47,7 @@ Screenshot recognition SHALL consider the whole frame and return an item only fo
 - **THEN** the result refuses multiple windows regardless of peak order or relative scores
 
 #### Scenario: Incomplete title or match tie
-- **WHEN** one inspect header has a visibly covered or cut-off title, or an intact title ties between catalog items
+- **WHEN** one inspect header has a cut-off title or a title whose header border or strip is visibly broken, or an intact title ties between catalog items
 - **THEN** the first case returns incomplete name and the second returns ambiguous, without selecting a previous item
 
 #### Scenario: No inspection

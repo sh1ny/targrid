@@ -165,7 +165,7 @@ No recovery across restart or protection from external writers. Late stability d
 
 ## Risks / Trade-offs
 
-A damaged header may lose a valid result. Prefer refusal and report the case. No new timing thresholds in tests. Use generated fixtures, injected clocks, explicit acknowledgements and one generous outer hang guard. No test reads prose.
+A scan needs an unobstructed item window. A partly covered title may be misread. A damaged header may lose a valid result. Prefer refusal and report the case. No new timing thresholds in tests. Use generated fixtures, injected clocks, explicit acknowledgements and one generous outer hang guard. No test reads prose.
 
 ## ADRs
 
