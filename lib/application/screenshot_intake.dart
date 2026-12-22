@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
@@ -35,8 +34,7 @@ final class ScreenshotReadHold {
 final class ScreenshotArrival {
   /// Creates an arrival for [screenshot] with [onRetain] active only during
   /// synchronous delivery.
-  ScreenshotArrival(this.screenshot, {ScreenshotReadHold Function()? onRetain})
-    : _onRetain = onRetain;
+  ScreenshotArrival(this.screenshot, {this._onRetain});
 
   /// The stably read screenshot bytes and metadata.
   final SavedScreenshot screenshot;
@@ -120,17 +118,24 @@ class ScreenshotIntake extends ChangeNotifier {
     required this.settings,
     ScreenshotDirectoryWatcher? watcher,
     ScreenshotFolderLister? lister,
-    GamePathDiscovery? discovery,
+    this._discovery,
     DateTime Function()? clock,
   }) : _watcher = watcher ?? ScreenshotDirectoryWatcher(clock: clock),
-       _lister = lister ?? ScreenshotFolderLister(),
-       _discovery = discovery;
+       _lister = lister ?? ScreenshotFolderLister() {
+    _watcher.attachReadGate(tryEnter: _tryEnterRead, exit: _exitRead);
+  }
+
+  static const _moving = -1;
 
   /// Application settings providing the configured screenshot directory.
   final SettingsController settings;
   final ScreenshotDirectoryWatcher _watcher;
   final ScreenshotFolderLister _lister;
   final GamePathDiscovery? _discovery;
+
+  /// Positive reader counts or [_moving] keyed by case-folded basename on
+  /// Windows (exact elsewhere). Never cleared on rebind.
+  final Map<String, int> _activeNames = {};
 
   final _events = StreamController<ScreenshotIntakeEvent>.broadcast(sync: true);
   final _arrivals = StreamController<ScreenshotArrival>.broadcast(sync: true);
@@ -188,6 +193,74 @@ class ScreenshotIntake extends ChangeNotifier {
     await _binding;
   }
 
+  static String _holdKey(String pathOrName) {
+    final slash = pathOrName.lastIndexOf('/');
+    final backslash = pathOrName.lastIndexOf('\\');
+    final separator = slash > backslash ? slash : backslash;
+    final base = separator < 0
+        ? pathOrName
+        : pathOrName.substring(separator + 1);
+    return Platform.isWindows ? base.toLowerCase() : base;
+  }
+
+  bool _tryEnterRead(String path) {
+    final key = _holdKey(path);
+    final current = _activeNames[key];
+    if (current == _moving) return false;
+    _activeNames[key] = (current ?? 0) + 1;
+    return true;
+  }
+
+  void _exitRead(String path) {
+    final key = _holdKey(path);
+    final current = _activeNames[key];
+    if (current == null || current <= 0) return;
+    if (current == 1) {
+      _activeNames.remove(key);
+    } else {
+      _activeNames[key] = current - 1;
+    }
+  }
+
+  ScreenshotReadHold _retainRead(String path) {
+    final key = _holdKey(path);
+    final current = _activeNames[key];
+    if (current == null || current <= 0) {
+      throw StateError(
+        'Cannot retain a screenshot without an active read hold.',
+      );
+    }
+    _activeNames[key] = current + 1;
+    return ScreenshotReadHold(() => _exitRead(path));
+  }
+
+  /// Synchronously excludes held names from [names], marks the remaining names
+  /// as moving, and returns the submittable list with a one-shot release
+  /// callback bound to settlement of the recycle call.
+  ({List<String> submit, void Function() release}) beginCleanupBatch(
+    List<String> names,
+  ) {
+    final submit = <String>[];
+    final markedKeys = <String>[];
+    for (final name in names) {
+      final key = _holdKey(name);
+      if (_activeNames.containsKey(key)) continue;
+      _activeNames[key] = _moving;
+      markedKeys.add(key);
+      submit.add(name);
+    }
+    var released = false;
+    void release() {
+      if (released) return;
+      released = true;
+      for (final key in markedKeys) {
+        if (_activeNames[key] == _moving) _activeNames.remove(key);
+      }
+    }
+
+    return (submit: submit, release: release);
+  }
+
   void _onWatchEvent(ScreenshotWatchEvent event) {
     if (_closed) return;
     switch (event) {
@@ -196,7 +269,10 @@ class ScreenshotIntake extends ChangeNotifier {
         _baselineMaxKey = maxKey;
         _events.add(ScreenshotIntakeBaseline(maxKey));
       case ScreenshotWatchArrival(:final screenshot):
-        final arrival = ScreenshotArrival(screenshot);
+        final arrival = ScreenshotArrival(
+          screenshot,
+          onRetain: () => _retainRead(screenshot.path),
+        );
         try {
           _arrivals.add(arrival);
           if (!_closed) _events.add(ScreenshotIntakeArrival(arrival));

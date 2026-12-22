@@ -11,10 +11,10 @@
 | screenshot-intake → Ordered stable arrivals | Old binding finishes late | test/data/screenshot_directory_watcher_test.dart | W5 invalidation stops a pass between arrivals | green |
 | screenshot-intake → Map selects newest evidence | Two readers see different selections | test/application/map_session_controller_test.dart | M1 Map alone reduces a scan | green |
 | screenshot-intake → Map selects newest evidence | Manual selection wins | test/application/map_session_controller_test.dart | M2 manual evidence does not consume an arrival | green |
-| screenshot-cleanup → Active reads exclude recycling | Readers outlast selection | test/application/screenshot_cleanup_controller_test.dart | C1 last reader protects the claimed batch | red |
-| screenshot-cleanup → Active reads exclude recycling | No movable files | test/application/screenshot_cleanup_controller_test.dart | C2 skip all held names without retry | red |
-| screenshot-cleanup → Active reads exclude recycling | Move already pending | test/application/screenshot_cleanup_controller_test.dart | C3 cancellation does not release moving names | red |
-| screenshot-cleanup → Active reads exclude recycling | Read ends in failure | test/application/screenshot_cleanup_controller_test.dart | C4 failed and stale reads release the name | red |
+| screenshot-cleanup → Active reads exclude recycling | Readers outlast selection | test/application/screenshot_cleanup_controller_test.dart | C1 last reader protects the claimed batch | green |
+| screenshot-cleanup → Active reads exclude recycling | No movable files | test/application/screenshot_cleanup_controller_test.dart | C2 skip all held names without retry | green |
+| screenshot-cleanup → Active reads exclude recycling | Move already pending | test/application/screenshot_cleanup_controller_test.dart | C3 cancellation does not release moving names | green |
+| screenshot-cleanup → Active reads exclude recycling | Read ends in failure | test/application/screenshot_cleanup_controller_test.dart | C4 failed and stale reads release the name | green |
 
 ### Fixtures and expected failures before implementation
 
@@ -45,7 +45,7 @@ W rows are data adapter tests. Control listings, stat, bytes and event delivery 
 
 ## 3. Coordinate reads with each cleanup dispatch
 
-- [ ] 3.1 Write C1–C4 first and verify the unsafe overlap failures with controlled claim, read and port completions.
-- [ ] 3.2 Implement D4 counted holds for both read paths and delivery. Document design C3 on ScreenshotArrival.retain in lib/application/screenshot_intake.dart. Verify last-release, failure and rebind behavior through the intake in C1 and C4.
-- [ ] 3.3 Integrate D4 exclusion at each dispatch, including original-future settlement, accounting and empty slices. Verify C1–C4 and existing cleanup tests, mark C rows green and confirm design C5 at Active reads exclude recycling.
-- [ ] 3.4 Format changed Dart files. Verify integration with `mise run analyze`, `mise run test`, `mise run release-notes -- --check openspec/changes/refactor-screenshot-intake/proposal.md` and `openspec validate refactor-screenshot-intake --strict`. Check all mapped rows are green. Offline only.
+- [x] 3.1 Write C1–C4 first and verify the unsafe overlap failures with controlled claim, read and port completions.
+- [x] 3.2 Implement D4 counted holds for both read paths and delivery. Document design C3 on ScreenshotArrival.retain in lib/application/screenshot_intake.dart. Verify last-release, failure and rebind behavior through the intake in C1 and C4.
+- [x] 3.3 Integrate D4 exclusion at each dispatch, including original-future settlement, accounting and empty slices. Verify C1–C4 and existing cleanup tests, mark C rows green and confirm design C5 at Active reads exclude recycling.
+- [x] 3.4 Format changed Dart files. Verify integration with `mise run analyze`, `mise run test`, `mise run release-notes -- --check openspec/changes/refactor-screenshot-intake/proposal.md` and `openspec validate refactor-screenshot-intake --strict`. Check all mapped rows are green. Offline only.

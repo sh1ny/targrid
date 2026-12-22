@@ -153,6 +153,18 @@ class ScreenshotDirectoryWatcher {
   final Set<Future<void>> _scans = {};
   final Set<Future<ScreenshotRead>> _reads = {};
   final Set<Future<void>> _bindings = {};
+  bool Function(String path)? _tryEnterRead;
+  void Function(String path)? _exitRead;
+
+  /// Attaches an in-process read coordination gate used before stability waits
+  /// and released after synchronous delivery or read exit.
+  void attachReadGate({
+    required bool Function(String path) tryEnter,
+    required void Function(String path) exit,
+  }) {
+    _tryEnterRead = tryEnter;
+    _exitRead = exit;
+  }
 
   /// Binds an already resolved folder.
   Future<void> bind(String directory) => bindResolved(() => directory);
@@ -590,21 +602,26 @@ class ScreenshotDirectoryWatcher {
           continue;
         }
       }
-      final (read, failure) = await _stableRead(entry, generation);
-      if (!_current(generation)) return;
-      if (read case ScreenshotFound(:final screenshot)) {
-        _succeeded(entry);
-        _fileStamps[path] = entry.stamp;
-        _dirty.remove(path);
-        if (_seen[path] != screenshot.contentId) {
-          _seen[path] = screenshot.contentId;
-          _screenshots.add(screenshot);
-          if (!_current(generation)) return;
-          _events.add(ScreenshotWatchArrival(screenshot));
-          if (!_current(generation)) return;
+      if (_tryEnterRead != null && !_tryEnterRead!(path)) continue;
+      try {
+        final (read, failure) = await _stableRead(entry, generation);
+        if (!_current(generation)) return;
+        if (read case ScreenshotFound(:final screenshot)) {
+          _succeeded(entry);
+          _fileStamps[path] = entry.stamp;
+          _dirty.remove(path);
+          if (_seen[path] != screenshot.contentId) {
+            _seen[path] = screenshot.contentId;
+            _screenshots.add(screenshot);
+            if (!_current(generation)) return;
+            _events.add(ScreenshotWatchArrival(screenshot));
+            if (!_current(generation)) return;
+          }
+        } else if (index == entries.length - 1 && failure != null) {
+          _failed(entry, failure);
         }
-      } else if (index == entries.length - 1 && failure != null) {
-        _failed(entry, failure);
+      } finally {
+        _exitRead?.call(path);
       }
     }
     if (!_current(generation)) return;
@@ -647,16 +664,26 @@ class ScreenshotDirectoryWatcher {
             );
     }
     final entry = entries.last;
-    if (_fileIssue?.result.failure == null) _publish(_reading);
-    final (read, failure) = await _stableRead(entry, generation);
-    if (!_current(generation)) return const ScreenshotDiscarded();
-    if (read is ScreenshotFound) {
-      _succeeded(entry);
-    } else if (failure != null) {
-      _failed(entry, failure);
+    final path = entry.file.path;
+    if (_tryEnterRead != null && !_tryEnterRead!(path)) {
+      // A moving name yields not-ready to the caller without changing status
+      // or recording a newest-file issue.
+      return const ScreenshotUnavailable(ScreenshotReadFailure.notReady);
     }
-    _publish(_fileIssue?.result ?? result);
-    return read;
+    try {
+      if (_fileIssue?.result.failure == null) _publish(_reading);
+      final (read, failure) = await _stableRead(entry, generation);
+      if (!_current(generation)) return const ScreenshotDiscarded();
+      if (read is ScreenshotFound) {
+        _succeeded(entry);
+      } else if (failure != null) {
+        _failed(entry, failure);
+      }
+      _publish(_fileIssue?.result ?? result);
+      return read;
+    } finally {
+      _exitRead?.call(path);
+    }
   }
 
   Future<void> close() => _closing ??= _close();

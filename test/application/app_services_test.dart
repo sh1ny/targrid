@@ -191,6 +191,9 @@ void main() {
     expect(services.screenshotCleanup.lastResult, isNull);
     expect(port.calls, isEmpty);
     await shot.setLastModified(DateTime(2026, 11, 22, 14, 29, 59));
+    // Wait for the watcher's read of the touched file to finish before the
+    // raid ends, so its in-process read hold does not exclude cleanup.
+    await services.screenshotIntake.rescan();
     now = DateTime(2026, 11, 22, 14, 30, 1);
     await File('${logs.path}/application_000.log').writeAsString(
       line('application', 'Matching with group id: 2', '14:29:35.000') +

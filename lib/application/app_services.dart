@@ -152,6 +152,7 @@ class AppServices {
       claim: database.claimScreenshotCleanup,
       recycle: recyclePort ?? ChannelRecyclePort(),
       clock: clock ?? DateTime.now,
+      beginBatch: screenshotIntake.beginCleanupBatch,
     );
     localProgress = TaskLogProgressController(
       store: database,
