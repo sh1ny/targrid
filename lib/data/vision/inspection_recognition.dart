@@ -568,17 +568,46 @@ bool _isInspectHeaderStart(
   final minWidth = math.max(8, (14 * scale).round());
   if (xStart < 0 || xEnd - xStart < minWidth) return false;
 
-  final yTop = peak.y + (2 * scale).round();
-  if (yTop < 0 || yTop >= frame.height) return false;
+  bool hasSlateStrip(int rxStart, int rxEnd, int y) {
+    final x1 = math.max(0, rxStart);
+    final x2 = math.min(frame.width, rxEnd);
+    if (y < 0 ||
+        y >= frame.height ||
+        x2 - x1 < math.max(4, (4 * scale).round())) {
+      return false;
+    }
+    var match = 0;
+    final width = x2 - x1;
+    for (var x = x1; x < x2; x++) {
+      if (_isTitleBarSlate(frame, x, y)) match++;
+    }
+    return match * 4 >= width * 3;
+  }
 
-  final sampleWidth = xEnd - xStart;
-  var topMatch = 0;
-  for (var x = xStart; x < xEnd; x++) {
-    if (_isTitleBarSlate(frame, x, yTop)) topMatch++;
+  bool hasSecondaryRow(int rxStart, int rxEnd) {
+    final x1 = math.max(0, rxStart);
+    final x2 = math.min(frame.width, rxEnd);
+    final y1 = math.max(0, peak.y + (28 * scale).round());
+    final y2 = math.min(frame.height, peak.y + (36 * scale).round());
+    if (x2 - x1 < math.max(6, (8 * scale).round()) || y2 <= y1) return false;
+    var lit = 0;
+    var total = 0;
+    for (var y = y1; y < y2; y++) {
+      for (var x = x1; x < x2; x++) {
+        final (luma, _) = _pixelLumaChroma(frame, x, y);
+        if (luma >= 20) lit++;
+        total++;
+      }
+    }
+    return total > 0 && lit * 5 >= total;
   }
-  if (topMatch * 4 < sampleWidth * 3) {
-    return false;
-  }
+
+  final yTop = peak.y + (2 * scale).round();
+  final yNarrowBot = peak.y + (15 * scale).round();
+  final yGapStart = peak.y + (22 * scale).round();
+  final yGapEnd = math.min(frame.height, peak.y + (26 * scale).round());
+  final narrowX1 = peak.x + (16 * scale).round();
+  final narrowX2 = peak.x + (24 * scale).round();
 
   bool hasDarkPatch(
     int rxStart,
@@ -593,7 +622,7 @@ bool _isInspectHeaderStart(
     final x2 = math.min(frame.width, rxEnd);
     final y1 = math.max(0, ryStart);
     final y2 = math.min(frame.height, ryEnd);
-    if (x2 - x1 < math.max(6, (8 * scale).round()) || y2 <= y1) return false;
+    if (x2 - x1 < math.max(4, (4 * scale).round()) || y2 <= y1) return false;
     var dark = 0;
     var total = 0;
     for (var y = y1; y < y2; y++) {
@@ -606,10 +635,19 @@ bool _isInspectHeaderStart(
     return total > 0 && dark * den >= total * num;
   }
 
+  final hasStrip =
+      hasSlateStrip(xStart, xEnd, yTop) ||
+      (hasSlateStrip(narrowX1, narrowX2, yTop) &&
+          hasSlateStrip(narrowX1, narrowX2, yNarrowBot) &&
+          hasDarkPatch(narrowX1, narrowX2, yGapStart, yGapEnd, 16, 3, 4) &&
+          (hasSecondaryRow(peak.x, peak.x + (20 * scale).round()) ||
+              hasSecondaryRow(xStart, xEnd)));
+  if (!hasStrip) {
+    return false;
+  }
+
   // Dark gap immediately below the title bar (either right of the marker or
   // in the uncovered left column directly beneath the marker).
-  final yGapStart = peak.y + (22 * scale).round();
-  final yGapEnd = math.min(frame.height, peak.y + (26 * scale).round());
   final leftXStart = math.max(0, peak.x);
   final leftXEnd = math.min(frame.width, peak.x + (20 * scale).round());
   final hasGap =

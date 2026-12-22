@@ -41,9 +41,23 @@ final class FixtureScanInput implements ScanInput {
   final void Function(String path)? _onRelease;
 
   bool _closed = false;
+  Future<void>? _activeRun;
 
   @override
   Future<void> start<R>({
+    required Future<R> Function(ScanFrame frame) consume,
+    void Function(ScanFrame frame, R result)? onResult,
+    void Function(ScanFrame frame, Object error, StackTrace stackTrace)?
+    onError,
+  }) {
+    final run = _run(consume: consume, onResult: onResult, onError: onError);
+    _activeRun = run;
+    return run.whenComplete(() {
+      if (identical(_activeRun, run)) _activeRun = null;
+    });
+  }
+
+  Future<void> _run<R>({
     required Future<R> Function(ScanFrame frame) consume,
     void Function(ScanFrame frame, R result)? onResult,
     void Function(ScanFrame frame, Object error, StackTrace stackTrace)?
@@ -94,5 +108,9 @@ final class FixtureScanInput implements ScanInput {
   @override
   Future<void> close() async {
     _closed = true;
+    final active = _activeRun;
+    if (active != null) {
+      await active.catchError((Object _) {});
+    }
   }
 }

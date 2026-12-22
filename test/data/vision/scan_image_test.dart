@@ -1,12 +1,21 @@
 @Timeout(Duration(seconds: 15))
 library;
 
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:targrid/application/scan_input.dart';
+import 'package:targrid/data/vision/inspection_evidence.dart';
+import 'package:targrid/data/vision/inspection_geometry.dart';
 import 'package:targrid/data/vision/scan_image.dart';
 import 'package:targrid/data/vision/vision_image.dart';
+import 'package:targrid/domain/catalog.dart';
+import 'package:targrid/domain/title_matching.dart';
+
+import '../../application/support/fake_scan_ports.dart';
+import '../../qualification/support/scan_input.dart';
 
 /// Builds a tiny asymmetric RGB image with distinct contrasting corners:
 /// - top-left: pure red (255, 0, 0)
@@ -108,8 +117,7 @@ void main() {
       expect(bl[0], greaterThan(200)); // Blue channel in BGRX
       expect(bl[2], lessThan(40)); // Red channel
 
-      // Corrupt bytes -> ScanImageDecodeFailed, zero vision calls.
-      var visionCalls = 0;
+      // Corrupt, empty, and over-limit headers all fail decoding.
       for (final bad in [
         Uint8List(0),
         Uint8List.fromList([0, 1, 2, 3, 4, 5]),
@@ -118,11 +126,119 @@ void main() {
       ]) {
         final failed = await decodeScanImageOffUi(bad);
         expect(failed, isA<ScanImageDecodeFailed>());
-        if (failed is ScanImageDecoded) {
-          visionCalls++;
+      }
+
+      // Invalid image preceding a valid image through the real adapter +
+      // FakeScanVision: first returns imageDecodeFailed with zero vision calls,
+      // second submits once and succeeds, and both holds release once.
+      final tempDir = await Directory.systemTemp.createTemp(
+        'targrid_scan_image_invalid_',
+      );
+      try {
+        final badFile = File('${tempDir.path}${Platform.pathSeparator}bad.png');
+        final goodFile = File(
+          '${tempDir.path}${Platform.pathSeparator}good.png',
+        );
+        await badFile.writeAsBytes([0, 1, 2, 3, 4, 5], flush: true);
+        await goodFile.writeAsBytes(pngBytes, flush: true);
+
+        final fixedTime = DateTime.utc(2026, 12, 22, 12, 0, 0);
+        final catalog = CatalogSnapshot(
+          mode: GameMode.pvp,
+          revision: 'r1',
+          observedAt: fixedTime,
+          items: {
+            'kit': CatalogItem(
+              id: 'kit',
+              name: 'Salewa First Aid Kit',
+              normalizedName: 'salewa-first-aid-kit',
+            ),
+          },
+          traders: const {},
+          requirements: const [],
+        );
+        final index = TitleMatchIndex.build(catalog);
+        final vision = FakeScanVision(<String>[], name: 'invalid-seq');
+        await vision.start();
+        final retained = <String>[];
+        final released = <String>[];
+        final outcomes = <ScreenshotScanOutcome>[];
+        final input = FixtureScanInput(
+          entries: [
+            FixtureScanEntry(path: badFile.path, modifiedAtUtc: fixedTime),
+            FixtureScanEntry(path: goodFile.path, modifiedAtUtc: fixedTime),
+          ],
+          onRetain: retained.add,
+          onRelease: released.add,
+        );
+        final run = input.start<ScreenshotScanOutcome>(
+          consume: (frame) => processScreenshotFrame(
+            frame,
+            vision: vision,
+            index: index,
+            mode: GameMode.pvp,
+          ),
+          onResult: (_, outcome) => outcomes.add(outcome),
+          onError: (_, error, st) => Error.throwWithStackTrace(error, st),
+        );
+        final call = await vision.imageCalls.at(0);
+        call.deliver(
+          InspectionRecognised(
+            kind: InspectionFrameKind.fullClient,
+            scale: 1,
+            bestMarkerScore: 0.95,
+            evidence: [
+              InspectionEvidence(
+                markerScore: 0.95,
+                markerX: 0,
+                markerY: 0,
+                titleRect: const TitleRegion(x: 2, y: 0, width: 6, height: 4),
+                titleStatus: InspectionTitleStatus.read,
+                fir: const InspectionFirReading(
+                  reason: InspectionFirReason.cornerUnreadable,
+                ),
+                text: 'Salewa First Aid Kit',
+                crop: Uint8List(0),
+                cropWidth: 0,
+                cropHeight: 0,
+                cropDownscaled: false,
+                qpcMarker: 1,
+                qpcTitle: 2,
+                qpcPreprocess: 3,
+                qpcOcr: 4,
+              ),
+            ],
+          ),
+        );
+        await run;
+        await input.close();
+        await vision.close();
+
+        expect(vision.imageCalls.length, 1);
+        expect(outcomes, hasLength(2));
+        expect(
+          outcomes[0],
+          isA<ScreenshotScanDecodeFailed>().having(
+            (o) => o.code,
+            'code',
+            ScanInputFailureCode.imageDecodeFailed,
+          ),
+        );
+        expect(
+          outcomes[1],
+          isA<ScreenshotScanAccepted>().having(
+            (o) => o.itemId,
+            'itemId',
+            'kit',
+          ),
+        );
+        expect(retained, [badFile.path, goodFile.path]);
+        expect(released, [badFile.path, goodFile.path]);
+      } finally {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
         }
       }
-      expect(visionCalls, 0);
     });
   });
 }

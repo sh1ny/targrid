@@ -1672,21 +1672,23 @@ void main() {
         ),
       );
 
-      // 2b. Small diagonal cascades (+24,+24 and +24,+40) in both score orders
-      // must still refuse multipleWindows (F1).
-      for (final (dx, dy) in const [(24, 24), (24, 40)]) {
+      // 2b. Small diagonal cascades (+24,+24, +24,+40) and up-right overlaps
+      // (+24,-50, +30,-30) in both score orders must all refuse multipleWindows.
+      for (final (dx, dy) in const [(24, 24), (24, 40), (24, -50), (30, -30)]) {
         final cascadeImg = frameImage(width: 600, height: 300);
         fillRect(cascadeImg, 0, 0, 600, 300, 60, 60, 60);
-        paintInspectHeader(cascadeImg, 20, 20, 1.0);
-        paintInspectHeader(cascadeImg, 20 + dx, 20 + dy, 1.0);
+        const bgX = 40;
+        const bgY = 100;
+        paintInspectHeader(cascadeImg, bgX, bgY, 1.0);
+        paintInspectHeader(cascadeImg, bgX + dx, bgY + dy, 1.0);
         for (final peaks in [
           [
-            const TemplatePeak(20, 20, 0.96),
-            TemplatePeak(20 + dx, 20 + dy, 0.92),
+            const TemplatePeak(bgX, bgY, 0.96),
+            TemplatePeak(bgX + dx, bgY + dy, 0.92),
           ],
           [
-            const TemplatePeak(20, 20, 0.92),
-            TemplatePeak(20 + dx, 20 + dy, 0.96),
+            const TemplatePeak(bgX, bgY, 0.92),
+            TemplatePeak(bgX + dx, bgY + dy, 0.96),
           ],
         ]) {
           final cascadeRig = newRig(script: VisionScript(peaks: peaks));
