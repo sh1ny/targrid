@@ -46,13 +46,17 @@ On 2026-12-22 the owner split the scan change into four independently mergeable 
 
 5. `change-scan-input-to-screenshots` (L) - check every arrival from 2 under a read hold using 3 and 4. Scan the inspected item anywhere on the full frame. Retire the mouse hook, scan hotkey, window capture, targeted waits and opt-in frame recording, including packaging. Keep Map's raid panels on saved screenshots and move any remaining capture there. Audit the removals offline. Measure the 300 ms p95 target from file write to answer, not key press. One new ADR replaces ADR-0010, ADR-0014, ADR-0015, ADR-0016 and ADR-0019 and amends ADR-0012 and ADR-0013.
 
+   Remove Live scan from the status bar and Settings without replacing it. The existing Screenshots status shows whether Targrid watches the folder. Leave old scan recordings on disk. Mention them only in the release notes and tell players where to find them. The owner confirmed these choices on 2026-12-22.
+
    Before enabling the live queue, measure or bound pending encoded bytes. Map `multipleWindows` and `incompleteName` to separate `ScanRejectReason` values, never `ambiguous`, and `imageDecodeFailed` to its own `ScanFailureCode`. Offer no candidate for these outcomes. Use the following messages and recovery text.
 
    - "More than one inspect window is open". "Close the others, then take another screenshot."
    - "The item's name is covered or cut off". "Show the whole name, then take another screenshot."
    - "The latest screenshot couldn't be opened". "Take another screenshot."
 
-6. `add-trader-standing-from-screenshots` (M) - read signed standing for each identified trader from trader screenshots. Show it instead of Unchecked in Progress, or Unknown when unreadable. Keep loyalty thresholds separate. Depends on 5.
+6. `add-trader-standing-from-screenshots` (M) - read signed standing for each identified trader from trader screenshots. Show it instead of Unchecked in Progress. Keep loyalty thresholds separate. Reading standing does not change quest eligibility. Depends on 5.
+
+   Keep readings in memory only. Targrid forgets them when it closes. Mark a reading old after one hour and keep showing its age. Each trader's newest screenshot wins. If Targrid cannot read the standing in that screenshot, show Unknown instead of the earlier number. The owner confirmed these rules on 2026-12-22.
 
    Estimates for the split include removed lines. KB columns cover handwritten code, tests, generated files and planning respectively.
 
