@@ -352,12 +352,19 @@ void main() {
       expect(swapped.newFalsePositives, ['c3']);
       expect(swapped.regressions, ['c4']);
 
-      // 2. Omitting a baseline row fails.
-      final missing = compareScreenshotWithBaseline([
+      // 2. Omitting a run case or omitting a baseline row both fail.
+      final missingRunCase = compareScreenshotWithBaseline([
         shotReport('c1', 'kit', 'kit'),
       ], const Baseline({'c1': 'kit', 'c2': 'bolts'}));
-      expect(missing.passed, isFalse);
-      expect(missing.missingBaselineCases, ['c2']);
+      expect(missingRunCase.passed, isFalse);
+      expect(missingRunCase.missingBaselineCases, ['c2']);
+
+      final missingBaselineRow = compareScreenshotWithBaseline([
+        shotReport('c1', 'kit', 'kit'),
+        shotReport('c2', rejectOutcome, 'bolts'),
+      ], const Baseline({'c1': 'kit'}));
+      expect(missingBaselineRow.passed, isFalse);
+      expect(missingBaselineRow.unbaselinedCases, ['c2']);
 
       // 3. Mismatched image dimensions fail.
       final badDim = compareScreenshotWithBaseline([

@@ -733,6 +733,7 @@ final class ScreenshotBaselineComparison {
     required this.newFalsePositives,
     required this.failedCases,
     required this.missingBaselineCases,
+    required this.unbaselinedCases,
     required this.dimensionMismatches,
     required this.improvements,
   });
@@ -755,6 +756,9 @@ final class ScreenshotBaselineComparison {
   /// Baseline case IDs omitted from this run.
   final List<String> missingBaselineCases;
 
+  /// Run case IDs with no corresponding row in the baseline.
+  final List<String> unbaselinedCases;
+
   /// Cases whose decoded image dimensions did not match declared client size.
   final List<String> dimensionMismatches;
 
@@ -767,6 +771,7 @@ final class ScreenshotBaselineComparison {
       newFalsePositives.isEmpty &&
       failedCases.isEmpty &&
       missingBaselineCases.isEmpty &&
+      unbaselinedCases.isEmpty &&
       dimensionMismatches.isEmpty;
 }
 
@@ -844,6 +849,10 @@ ScreenshotBaselineComparison compareScreenshotWithBaseline(
     for (final id in baseline.outcomes.keys)
       if (!byId.containsKey(id)) id,
   ];
+  final unbaselinedCases = <String>[
+    for (final r in reports)
+      if (!baseline.outcomes.containsKey(r.caseId)) r.caseId,
+  ];
   final failedCases = <String>[
     for (final r in reports)
       if (r.failed) r.caseId,
@@ -880,6 +889,7 @@ ScreenshotBaselineComparison compareScreenshotWithBaseline(
     newFalsePositives: newFalsePositives,
     failedCases: failedCases,
     missingBaselineCases: missingBaselineCases,
+    unbaselinedCases: unbaselinedCases,
     dimensionMismatches: dimensionMismatches,
     improvements: improvements,
   );

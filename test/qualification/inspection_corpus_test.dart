@@ -240,6 +240,18 @@ void main() {
     timeout: Timeout.none,
   );
 
+  final fullScreenshotSkip = switch ((bundleEnv, corpusEnv)) {
+    (null, _) =>
+      'Unverified: requires BLACKGRID_RELEASE_BUNDLE (a built Release bundle).',
+    (_, null) =>
+      'Unverified: requires BLACKGRID_CORPUS_DIR (a corpus directory, see '
+          'docs/qualification/m2/CORPUS.md).',
+    (_, final dir)
+        when !File('$dir${Platform.pathSeparator}baseline.json').existsSync() =>
+      'Unverified: requires baseline.json in BLACKGRID_CORPUS_DIR.',
+    _ => false,
+  };
+
   test(
     'full screenshots preserve labeled outcomes',
     () async {
@@ -256,14 +268,17 @@ void main() {
       );
       final index = await buildTitleMatchIndexOffUi(snapshot);
       final baselineFile = at('baseline.json');
-      final baseline = baselineFile.existsSync()
-          ? parseBaseline(baselineFile.readAsStringSync())
-          : null;
+      expect(
+        baselineFile.existsSync(),
+        isTrue,
+        reason: 'baseline.json is required for full-screenshot comparison',
+      );
+      final baseline = parseBaseline(baselineFile.readAsStringSync());
 
       final inputs = [
         'corpus.json',
         'catalog.json',
-        if (baseline != null) 'baseline.json',
+        'baseline.json',
         for (final c in cases) c.image,
       ];
       final collision = inputInsideOutput(corpusDir, inputs);
@@ -348,21 +363,20 @@ void main() {
           reason: '${r.caseId}: failed (${r.rejection})',
         );
       }
-      if (baseline != null) {
-        final comparison = compareScreenshotWithBaseline(reports, baseline);
-        expect(
-          comparison.passed,
-          isTrue,
-          reason:
-              'regressions=${comparison.regressions}, '
-              'newFalsePositives=${comparison.newFalsePositives}, '
-              'failedCases=${comparison.failedCases}, '
-              'missingBaseline=${comparison.missingBaselineCases}, '
-              'dimensionMismatches=${comparison.dimensionMismatches}',
-        );
-      }
+      final comparison = compareScreenshotWithBaseline(reports, baseline);
+      expect(
+        comparison.passed,
+        isTrue,
+        reason:
+            'regressions=${comparison.regressions}, '
+            'newFalsePositives=${comparison.newFalsePositives}, '
+            'failedCases=${comparison.failedCases}, '
+            'missingBaseline=${comparison.missingBaselineCases}, '
+            'unbaselined=${comparison.unbaselinedCases}, '
+            'dimensionMismatches=${comparison.dimensionMismatches}',
+      );
     },
-    skip: skip,
+    skip: fullScreenshotSkip,
     timeout: Timeout.none,
   );
 

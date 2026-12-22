@@ -1672,6 +1672,35 @@ void main() {
         ),
       );
 
+      // 2b. Small diagonal cascades (+24,+24 and +24,+40) in both score orders
+      // must still refuse multipleWindows (F1).
+      for (final (dx, dy) in const [(24, 24), (24, 40)]) {
+        final cascadeImg = frameImage(width: 600, height: 300);
+        fillRect(cascadeImg, 0, 0, 600, 300, 60, 60, 60);
+        paintInspectHeader(cascadeImg, 20, 20, 1.0);
+        paintInspectHeader(cascadeImg, 20 + dx, 20 + dy, 1.0);
+        for (final peaks in [
+          [
+            const TemplatePeak(20, 20, 0.96),
+            TemplatePeak(20 + dx, 20 + dy, 0.92),
+          ],
+          [
+            const TemplatePeak(20, 20, 0.92),
+            TemplatePeak(20 + dx, 20 + dy, 0.96),
+          ],
+        ]) {
+          final cascadeRig = newRig(script: VisionScript(peaks: peaks));
+          expect(
+            await cascadeRig.recognition(shot1080, image: cascadeImg),
+            isA<InspectionRejected>().having(
+              (r) => r.reason,
+              'reason',
+              InspectionRejection.multipleWindows,
+            ),
+          );
+        }
+      }
+
       // 3. Single header with clipped right edge (no close button) -> incompleteName.
       final clippedImg = frameImage(width: 600, height: 300);
       fillRect(clippedImg, 0, 0, 600, 300, 60, 60, 60);
@@ -1703,6 +1732,69 @@ void main() {
       );
       expect(
         await brokenRig.recognition(shot1080, image: brokenImg),
+        isA<InspectionRejected>().having(
+          (r) => r.reason,
+          'reason',
+          InspectionRejection.incompleteName,
+        ),
+      );
+
+      // 4b. Cover starting below yTop (hiding glyphs without touching y=my+2) -> incompleteName (F2).
+      final lowerCoverImg = frameImage(width: 600, height: 300);
+      fillRect(lowerCoverImg, 0, 0, 600, 300, 60, 60, 60);
+      paintInspectHeader(lowerCoverImg, 20, 20, 1.0);
+      // Dark tooltip covering rows y=25..34 across x=80..140, leaving y=22 untouched.
+      fillRect(lowerCoverImg, 80, 25, 60, 10, 4, 4, 4);
+      final lowerCoverRig = newRig(
+        script: const VisionScript(
+          peaks: [TemplatePeak(20, 20, 0.95)],
+          findRowResults: [230],
+        ),
+      );
+      expect(
+        await lowerCoverRig.recognition(shot1080, image: lowerCoverImg),
+        isA<InspectionRejected>().having(
+          (r) => r.reason,
+          'reason',
+          InspectionRejection.incompleteName,
+        ),
+      );
+
+      // 4c. Slate container window overlapping the right half of the title with
+      // a 1 px border and supplying its own close button -> incompleteName (F2).
+      final slateCoverImg = frameImage(width: 600, height: 300);
+      fillRect(slateCoverImg, 0, 0, 600, 300, 60, 60, 60);
+      paintInspectHeader(slateCoverImg, 20, 20, 1.0, closeButton: false);
+      paintContainerGrid(slateCoverImg, 130, 20, 1.0, unscaledWidth: 160);
+      // Thin 1 px dark border on the container's left edge.
+      fillRect(slateCoverImg, 130, 20, 1, 21, 0, 0, 0);
+      final slateCoverRig = newRig(
+        script: const VisionScript(
+          peaks: [TemplatePeak(20, 20, 0.95)],
+          findRowResults: [280],
+        ),
+      );
+      expect(
+        await slateCoverRig.recognition(shot1080, image: slateCoverImg),
+        isA<InspectionRejected>().having(
+          (r) => r.reason,
+          'reason',
+          InspectionRejection.incompleteName,
+        ),
+      );
+
+      // 4d. Single header with in-frame close button and clipped glyph at title end -> incompleteName (F5).
+      final clipGlyphImg = frameImage(width: 600, height: 300);
+      fillRect(clipGlyphImg, 0, 0, 600, 300, 60, 60, 60);
+      paintInspectHeader(clipGlyphImg, 20, 20, 1.0, clipGlyph: true);
+      final clipGlyphRig = newRig(
+        script: const VisionScript(
+          peaks: [TemplatePeak(20, 20, 0.95)],
+          findRowResults: [230],
+        ),
+      );
+      expect(
+        await clipGlyphRig.recognition(shot1080, image: clipGlyphImg),
         isA<InspectionRejected>().having(
           (r) => r.reason,
           'reason',
