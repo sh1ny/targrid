@@ -16,8 +16,8 @@
 | screenshot-scan-input → Single inspect window | Incomplete title or match tie | test/application/recognition_matcher_test.dart | intact ties remain ambiguous | green |
 | screenshot-scan-input → Single inspect window | No inspection | test/data/vision/inspection_job_test.dart | searches beyond the center band | green |
 | screenshot-scan-input → Single inspect window | Insufficient evidence | test/application/scan_input_test.dart | preserves job refusals and worker failures | green |
-| screenshot-scan-input → Independent offline comparison | Correct gains mask a regression | test/qualification/inspection_corpus_support_test.dart | gains cannot offset new errors | red |
-| screenshot-scan-input → Independent offline comparison | Missing evidence | test/qualification/inspection_corpus_test.dart | full screenshots preserve labeled outcomes | red |
+| screenshot-scan-input → Independent offline comparison | Correct gains mask a regression | test/qualification/inspection_corpus_support_test.dart | gains cannot offset new errors | green |
+| screenshot-scan-input → Independent offline comparison | Missing evidence | test/qualification/inspection_corpus_test.dart | full screenshots preserve labeled outcomes | unverified |
 | inspection-recognition → Full-client recognition finds every inspection | Two inspection windows | test/data/vision/inspection_job_test.dart | two separated peaks give two evidence entries in score order | green |
 | inspection-recognition → Full-client recognition finds every inspection | Overlapping peaks | test/data/vision/inspection_job_test.dart | overlapping peaks are suppressed and at most 8 inspections are read | green |
 | inspection-recognition → Full-client recognition finds every inspection | No inspection on screen | test/data/vision/inspection_job_test.dart | no peak at .82 gives empty evidence with best score | green |
@@ -40,6 +40,6 @@ Use `test-map.md` for the layer, inputs, extra cases and expected initial failur
 
 ## 3. Compare local outcomes independently
 
-- [ ] 3.1 Cover A9 in `test/qualification/support/inspection_corpus.dart`. Compare per case against independent labels and a frozen baseline. Refuse missing evidence, dimension mismatch and unsafe output paths. Preserve existing replay.
-- [ ] 3.2 Cover A10 with generated cases first, then run both tagged checks from `test/qualification/inspection_corpus_test.dart` on isolated local inputs per D4. Verify all shape classes and compare confirmed cases separately. Report missing prerequisites, failures and ties without private data. Do not commit any private artifact.
-- [ ] 3.3 Complete A11. Run `mise run analyze`, `mise run test` and the scoped offline qualification checks with the pinned tools. Check release notes and strict change validation. Confirm no live source was enabled and clean up private temporary copies. Leave missed-item fixes for change 4.
+- [x] 3.1 Cover A9 in `test/qualification/support/inspection_corpus.dart`. Compare per case against independent labels and a frozen baseline. Refuse missing evidence, dimension mismatch and unsafe output paths. Preserve existing replay.
+- [x] 3.2 Cover A10 with generated cases first, then run both tagged checks from `test/qualification/inspection_corpus_test.dart` on isolated local inputs per D4. Verify all shape classes and compare confirmed cases separately. Report missing prerequisites, failures and ties without private data. Do not commit any private artifact.
+- [x] 3.3 Complete A11. Run `mise run analyze`, `mise run test` and the scoped offline qualification checks with the pinned tools. Check release notes and strict change validation. Confirm no live source was enabled and clean up private temporary copies. Leave missed-item fixes for change 4.

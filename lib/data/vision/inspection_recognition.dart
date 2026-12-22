@@ -566,17 +566,14 @@ bool _isInspectHeaderStart(
   if (xStart < 0 || xEnd - xStart < minWidth) return false;
 
   final yTop = peak.y + (2 * scale).round();
-  final yBot = peak.y + (18 * scale).round();
-  if (yTop < 0 || yBot >= frame.height) return false;
+  if (yTop < 0 || yTop >= frame.height) return false;
 
   final sampleWidth = xEnd - xStart;
   var topMatch = 0;
-  var botMatch = 0;
   for (var x = xStart; x < xEnd; x++) {
     if (_isTitleBarSlate(frame, x, yTop)) topMatch++;
-    if (_isTitleBarSlate(frame, x, yBot)) botMatch++;
   }
-  if (topMatch * 4 < sampleWidth * 3 || botMatch * 4 < sampleWidth * 3) {
+  if (topMatch * 4 < sampleWidth * 3) {
     return false;
   }
 
@@ -633,8 +630,7 @@ bool _isTitleStripIntact(
   if (region.isEmpty || region.x + region.width >= frame.width) return false;
 
   final yTop = peak.y + (2 * scale).round();
-  final yBot = peak.y + (18 * scale).round();
-  if (yTop < 0 || yBot >= frame.height) return false;
+  if (yTop < 0 || yTop >= frame.height) return false;
 
   final scanEnd = math.min(
     frame.width,
@@ -643,22 +639,20 @@ bool _isTitleStripIntact(
   if (scanEnd <= plan.probeStartX) return false;
 
   final maxBreak = math.max(3, (3 * scale).round());
-  for (final y in [yTop, yBot]) {
-    var breakRun = 0;
-    for (var x = plan.probeStartX; x < scanEnd; x++) {
-      if (_isTitleBarSlate(
-        frame,
-        x,
-        y,
-        minLuma: 12,
-        maxLuma: 42,
-        maxChroma: 18,
-      )) {
-        breakRun = 0;
-      } else {
-        breakRun++;
-        if (breakRun >= maxBreak) return false;
-      }
+  var breakRun = 0;
+  for (var x = plan.probeStartX; x < scanEnd; x++) {
+    if (_isTitleBarSlate(
+      frame,
+      x,
+      yTop,
+      minLuma: 12,
+      maxLuma: 42,
+      maxChroma: 18,
+    )) {
+      breakRun = 0;
+    } else {
+      breakRun++;
+      if (breakRun >= maxBreak) return false;
     }
   }
 
