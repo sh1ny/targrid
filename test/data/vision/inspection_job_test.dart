@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:targrid/data/capture/capture_frame.dart';
@@ -1442,6 +1443,7 @@ void main() {
       bool closeButton = true,
       bool breakStrip = false,
       bool clipGlyph = false,
+      bool drawTitleGlyphs = false,
     }) {
       int s(num v) => (v * scale).round();
       final totalW = s(unscaledWidth);
@@ -1454,6 +1456,28 @@ void main() {
       // Dark 3D preview area (dy = 38..74s): pure black.
       fillRect(img, mx, my + s(38), totalW, s(37), 0, 0, 0);
 
+      if (drawTitleGlyphs) {
+        // Generated glyph-like strokes inside the title band, keeping top
+        // margin padding (dy = 2s) clean and ending before the right edge.
+        final strokeW = math.max(1, s(2));
+        final strokeH = math.max(4, s(8));
+        final glyphY = my + s(5);
+        for (var gx = 26; gx < 114; gx += 6) {
+          fillRect(img, mx + s(gx), glyphY, strokeW, strokeH, 220, 222, 225);
+          if ((gx ~/ 6).isEven) {
+            fillRect(
+              img,
+              mx + s(gx),
+              glyphY,
+              math.max(2, s(4)),
+              math.max(1, s(2)),
+              215,
+              217,
+              220,
+            );
+          }
+        }
+      }
       if (closeButton) {
         final closeX = mx + totalW - s(10);
         fillRect(img, closeX, my + s(2), s(8), s(16), 12, 12, 65);
@@ -1615,6 +1639,35 @@ void main() {
       expect(mixedResult.evidence.single.markerY, 260);
       expect(mixedResult.evidence.single.text, 'Surv12 field surgical kit');
       expect(mixedRig.control.callsOf(VisionOp.recognise), hasLength(1));
+
+      // 5. Intact title strip containing generated glyph strokes is accepted
+      // at both 1080p and 1440p scales.
+      for (final (clientW, clientH, frameW, frameH) in [
+        (1920, 1080, 620, 320),
+        (3440, 1440, 840, 420),
+      ]) {
+        final scale = processingScale(clientW, clientH);
+        final img = frameImage(width: frameW, height: frameH);
+        fillRect(img, 0, 0, frameW, frameH, 70, 70, 70);
+        paintInspectHeader(img, 40, 40, scale, drawTitleGlyphs: true);
+        final closeX = 40 + (220 * scale).round() - (10 * scale).round();
+        final rig = newRig(
+          script: VisionScript(
+            peaks: const [TemplatePeak(40, 40, 0.95)],
+            findRowResults: [closeX],
+            ocrTexts: const ['Salewa First Aid Kit'],
+          ),
+        );
+        final req = InspectionRequest(
+          kind: InspectionFrameKind.fullClient,
+          clientWidth: clientW,
+          clientHeight: clientH,
+          screenshotPolicy: true,
+        );
+        final result = recognised(await rig.recognition(req, image: img));
+        expect(result.evidence, hasLength(1));
+        expect(result.evidence.single.text, 'Salewa First Aid Kit');
+      }
     });
 
     test('refuses competing or incomplete headers', () async {
@@ -1672,15 +1725,27 @@ void main() {
         ),
       );
 
-      // 2b. Small diagonal cascades (+24,+24, +24,+40) and up-right overlaps
-      // (+24,-50, +30,-30) in both score orders must all refuse multipleWindows.
-      for (final (dx, dy) in const [(24, 24), (24, 40), (24, -50), (30, -30)]) {
+      // 2b. Small diagonal cascades (+24,+24, +24,+40), up-right overlaps
+      // (+24,-50, +30,-30), and vertically aligned overlaps (0,+24, 0,+21,
+      // 0,+40, -12,+24) where the foreground covers the background's dark gap
+      // or preview in both score orders must all refuse multipleWindows.
+      for (final (dx, dy) in const [
+        (24, 24),
+        (24, 40),
+        (24, -50),
+        (30, -30),
+        (0, 24),
+        (0, 21),
+        (0, 40),
+        (-12, 24),
+      ]) {
         final cascadeImg = frameImage(width: 600, height: 300);
         fillRect(cascadeImg, 0, 0, 600, 300, 60, 60, 60);
         const bgX = 40;
         const bgY = 100;
         paintInspectHeader(cascadeImg, bgX, bgY, 1.0);
         paintInspectHeader(cascadeImg, bgX + dx, bgY + dy, 1.0);
+        final fgCloseX = bgX + dx + 220 - 10;
         for (final peaks in [
           [
             const TemplatePeak(bgX, bgY, 0.96),
@@ -1691,7 +1756,9 @@ void main() {
             TemplatePeak(bgX + dx, bgY + dy, 0.96),
           ],
         ]) {
-          final cascadeRig = newRig(script: VisionScript(peaks: peaks));
+          final cascadeRig = newRig(
+            script: VisionScript(peaks: peaks, findRowResults: [fgCloseX]),
+          );
           expect(
             await cascadeRig.recognition(shot1080, image: cascadeImg),
             isA<InspectionRejected>().having(

@@ -48,7 +48,7 @@ On 2026-12-22 the owner split the scan change into four independently mergeable 
 
    Remove Live scan from the status bar and Settings without replacing it. The existing Screenshots status shows whether Targrid watches the folder. Leave old scan recordings on disk. Mention them only in the release notes and tell players where to find them. The owner confirmed these choices on 2026-12-22.
 
-   Before enabling the live queue, measure or bound pending encoded bytes. Map `multipleWindows` and `incompleteName` to separate `ScanRejectReason` values, never `ambiguous`, and `imageDecodeFailed` to its own `ScanFailureCode`. Offer no candidate for these outcomes. Use the following messages and recovery text.
+   Before enabling the live queue, measure or bound pending encoded bytes, and switch `IntakeScanInput` from `intake.arrivals` to `ScreenshotIntakeArrival` on `intake.events` so a re-entrant folder rebind cannot publish a late result from the old folder. Map `multipleWindows` and `incompleteName` to separate `ScanRejectReason` values, never `ambiguous`, and `imageDecodeFailed` to its own `ScanFailureCode`. Offer no candidate for these outcomes. Use the following messages and recovery text.
 
    - "More than one inspect window is open". "Close the others, then take another screenshot."
    - "The item's name is covered or cut off". "Show the whole name, then take another screenshot."

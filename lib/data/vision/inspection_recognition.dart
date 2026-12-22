@@ -235,6 +235,37 @@ final class InspectionRecognitionJob
       frameWidth: frame.width,
       frameHeight: frame.height,
     );
+    final closeButton = plan.needsProbe
+        ? _value(
+            context.findInRangeRow(
+              frame,
+              plan.probeRow,
+              plan.probeStartX,
+              closeButtonBgrLo,
+              closeButtonBgrHi,
+            ),
+          )
+        : null;
+    final occluderRight = closeButton != null
+        ? math.min(frame.width, closeButton + (12 * scale).round())
+        : frame.width;
+    for (final other in distinct) {
+      if (identical(other, peak)) continue;
+      if (_isOccludedInspectHeaderStart(
+        frame,
+        other,
+        peak,
+        occluderRight,
+        scale,
+      )) {
+        return InspectionRejected(
+          kind: request.kind,
+          scale: scale,
+          reason: InspectionRejection.multipleWindows,
+          bestMarkerScore: best,
+        );
+      }
+    }
     if (!plan.needsProbe) {
       return InspectionRejected(
         kind: request.kind,
@@ -243,15 +274,6 @@ final class InspectionRecognitionJob
         bestMarkerScore: best,
       );
     }
-    final closeButton = _value(
-      context.findInRangeRow(
-        frame,
-        plan.probeRow,
-        plan.probeStartX,
-        closeButtonBgrLo,
-        closeButtonBgrHi,
-      ),
-    );
     if (!_isTitleStripIntact(frame, peak, plan, closeButton, scale)) {
       return InspectionRejected(
         kind: request.kind,
@@ -667,6 +689,81 @@ bool _isInspectHeaderStart(
   final pxEnd = math.min(frame.width, peak.x + (52 * scale).round());
   return hasDarkPatch(pxStart, pxEnd, yPrevStart, yPrevEnd, 20, 7, 10) ||
       hasDarkPatch(leftXStart, leftXEnd, yPrevStart, yPrevEnd, 20, 7, 10);
+}
+
+/// Whether [peak] is a second inspect header sitting directly above [occluder]
+/// whose dark gap or dark 3D preview is covered by [occluder]'s window span.
+bool _isOccludedInspectHeaderStart(
+  VisionImage frame,
+  PeakCandidate peak,
+  PeakCandidate occluder,
+  int occluderRight,
+  double scale,
+) {
+  if (peak.y >= occluder.y) return false;
+
+  final xStart = peak.x + (20 * scale).round();
+  final xEnd = math.min(frame.width, peak.x + (52 * scale).round());
+  final minWidth = math.max(8, (14 * scale).round());
+  if (xStart < 0 || xEnd - xStart < minWidth) return false;
+
+  // The foreground window must horizontally cover the background header's
+  // gap/preview columns and start above the bottom of its preview band.
+  final yGapStart = peak.y + (22 * scale).round();
+  final yGapEnd = math.min(frame.height, peak.y + (26 * scale).round());
+  final yPrevEnd = math.min(frame.height, peak.y + (66 * scale).round());
+  if (occluder.y >= yPrevEnd) return false;
+  if (occluder.x >= xEnd || occluderRight <= peak.x) return false;
+
+  bool hasSlateStrip(int rxStart, int rxEnd, int y) {
+    final x1 = math.max(0, rxStart);
+    final x2 = math.min(frame.width, rxEnd);
+    if (y < 0 ||
+        y >= frame.height ||
+        x2 - x1 < math.max(4, (4 * scale).round())) {
+      return false;
+    }
+    var match = 0;
+    final width = x2 - x1;
+    for (var x = x1; x < x2; x++) {
+      if (_isTitleBarSlate(frame, x, y)) match++;
+    }
+    return match * 4 >= width * 3;
+  }
+
+  final yTop = peak.y + (2 * scale).round();
+  final yBot = peak.y + (15 * scale).round();
+  if (!hasSlateStrip(xStart, xEnd, yTop)) return false;
+  if (occluder.y > yBot && !hasSlateStrip(xStart, xEnd, yBot)) return false;
+
+  // When the foreground window starts below the background dark gap, the gap
+  // itself is still uncovered and must match an inspect header rather than a
+  // container grid.
+  if (occluder.y > yGapEnd) {
+    bool hasDarkPatch(int rxStart, int rxEnd) {
+      final x1 = math.max(0, rxStart);
+      final x2 = math.min(frame.width, rxEnd);
+      final y1 = math.max(0, yGapStart);
+      final y2 = math.min(frame.height, yGapEnd);
+      if (x2 - x1 < math.max(4, (4 * scale).round()) || y2 <= y1) return false;
+      var dark = 0;
+      var total = 0;
+      for (var y = y1; y < y2; y++) {
+        for (var x = x1; x < x2; x++) {
+          final (luma, _) = _pixelLumaChroma(frame, x, y);
+          if (luma <= 16) dark++;
+          total++;
+        }
+      }
+      return total > 0 && dark * 4 >= total * 3;
+    }
+
+    final leftXStart = math.max(0, peak.x);
+    final leftXEnd = math.min(frame.width, peak.x + (20 * scale).round());
+    return hasDarkPatch(xStart, xEnd) || hasDarkPatch(leftXStart, leftXEnd);
+  }
+
+  return true;
 }
 
 /// Whether the single inspect header at [peak] has an uninterrupted title
