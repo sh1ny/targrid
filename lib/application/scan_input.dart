@@ -6,8 +6,14 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:typed_data';
 
+import '../data/vision/inspection_evidence.dart';
 import '../data/vision/scan_image.dart';
 import '../data/vision/vision_image.dart';
+import '../data/vision/vision_job.dart';
+import '../domain/catalog.dart';
+import '../domain/title_matching.dart';
+import 'recognition_matcher.dart';
+import 'scan_coordinator.dart';
 import 'screenshot_intake.dart';
 
 /// Failure code carried by [ScanDecodeFailedFrame].
@@ -271,5 +277,206 @@ final class IntakeScanInput implements ScanInput {
       await active;
     }
     _discardQueued();
+  }
+}
+
+/// Offline recognition outcome for one [ScanFrame] delivery.
+///
+/// Every variant carries the delivery's [arrivalId] and [modifiedAtUtc]. Only
+/// [ScreenshotScanAccepted] carries an accepted catalog item ID.
+sealed class ScreenshotScanOutcome {
+  const ScreenshotScanOutcome({
+    required this.arrivalId,
+    required this.modifiedAtUtc,
+  });
+
+  /// Monotonically assigned delivery identifier from the [ScanInput].
+  final int arrivalId;
+
+  /// Source file modification time in UTC.
+  final DateTime modifiedAtUtc;
+}
+
+/// One intact inspect window matched a single catalog item.
+final class ScreenshotScanAccepted extends ScreenshotScanOutcome {
+  /// Creates an accepted outcome.
+  const ScreenshotScanAccepted({
+    required super.arrivalId,
+    required super.modifiedAtUtc,
+    required this.itemId,
+    required this.outcome,
+    required this.recognition,
+  });
+
+  /// The accepted catalog item ID.
+  final String itemId;
+
+  /// The matcher acceptance carrying the winning evidence and title details.
+  final OutcomeAccepted<InspectionEvidence> outcome;
+
+  /// The full-frame recognition result that produced the winning evidence.
+  final InspectionRecognised recognition;
+}
+
+/// Recognition ran on the frame, and the matcher rejected it (for example no
+/// inspect window, unreadable text, or an intact catalog name tie).
+final class ScreenshotScanMatchRejected extends ScreenshotScanOutcome {
+  /// Creates a matcher-rejected outcome.
+  const ScreenshotScanMatchRejected({
+    required super.arrivalId,
+    required super.modifiedAtUtc,
+    required this.outcome,
+    required this.recognition,
+  });
+
+  /// The matcher rejection reason and supporting details.
+  final OutcomeRejected<InspectionEvidence> outcome;
+
+  /// The full-frame recognition result handed to the matcher.
+  final InspectionRecognised recognition;
+}
+
+/// Recognition refused the frame before matching (scale out of range, peak
+/// overflow, multiple inspect windows, or an incomplete title).
+final class ScreenshotScanJobRejected extends ScreenshotScanOutcome {
+  /// Creates a job-rejected outcome.
+  const ScreenshotScanJobRejected({
+    required super.arrivalId,
+    required super.modifiedAtUtc,
+    required this.reason,
+    required this.recognition,
+  });
+
+  /// Exact refusal reason reported by the recognition job.
+  final InspectionRejection reason;
+
+  /// The rejected recognition result.
+  final InspectionRejected recognition;
+}
+
+/// The input bytes could not be decoded into a valid [VisionImage].
+final class ScreenshotScanDecodeFailed extends ScreenshotScanOutcome {
+  /// Creates a decode-failure outcome.
+  const ScreenshotScanDecodeFailed({
+    required super.arrivalId,
+    required super.modifiedAtUtc,
+    required this.reason,
+    this.code = ScanInputFailureCode.imageDecodeFailed,
+  });
+
+  /// The scan-input failure code.
+  final ScanInputFailureCode code;
+
+  /// Diagnostic reason why decoding failed.
+  final String reason;
+}
+
+/// The vision worker failed, timed out, exited, or rejected the submission.
+final class ScreenshotScanWorkerFailed extends ScreenshotScanOutcome {
+  /// Creates a typed worker-failure outcome.
+  const ScreenshotScanWorkerFailed({
+    required super.arrivalId,
+    required super.modifiedAtUtc,
+    required this.failure,
+    this.answer,
+  });
+
+  /// The typed failure reported by the vision port.
+  final ScanFailure failure;
+
+  /// The raw vision answer, when a submission was attempted.
+  final VisionAnswer<InspectionRecognition>? answer;
+}
+
+/// Matcher callback matching [matchRecognitionOffUi].
+typedef ScreenshotRecognitionMatcher =
+    Future<RecognitionOutcome<InspectionEvidence>> Function(
+      TitleMatchIndex index, {
+      required InspectionRecognition? targeted,
+      InspectionRecognition? fullClient,
+      required GameMode mode,
+    });
+
+/// Processes one [ScanFrame] through [vision] and [index] under screenshot
+/// policy, forwarding job refusals and worker failures without calling the
+/// matcher.
+Future<ScreenshotScanOutcome> processScreenshotFrame(
+  ScanFrame frame, {
+  required ScanVisionPort vision,
+  required TitleMatchIndex index,
+  required GameMode mode,
+  ScreenshotRecognitionMatcher match = matchRecognitionOffUi,
+}) async {
+  switch (frame) {
+    case ScanDecodeFailedFrame(:final reason, :final code):
+      return ScreenshotScanDecodeFailed(
+        arrivalId: frame.arrivalId,
+        modifiedAtUtc: frame.modifiedAtUtc,
+        code: code,
+        reason: reason,
+      );
+    case ScanImageFrame(:final image):
+      if (vision.state == ScanWorkerState.unavailable) {
+        return ScreenshotScanWorkerFailed(
+          arrivalId: frame.arrivalId,
+          modifiedAtUtc: frame.modifiedAtUtc,
+          failure:
+              vision.unavailableReason ??
+              const ScanFailure(
+                ScanFailureCode.visionUnavailable,
+                'Vision worker is unavailable.',
+              ),
+        );
+      }
+      final answer = await vision.submitImage(
+        image,
+        InspectionRequest(
+          kind: InspectionFrameKind.fullClient,
+          clientWidth: image.width,
+          clientHeight: image.height,
+          screenshotPolicy: true,
+        ),
+      );
+      switch (answer) {
+        case VisionDelivered(:final result):
+          switch (result) {
+            case InspectionRejected(:final reason):
+              return ScreenshotScanJobRejected(
+                arrivalId: frame.arrivalId,
+                modifiedAtUtc: frame.modifiedAtUtc,
+                reason: reason,
+                recognition: result,
+              );
+            case InspectionRecognised():
+              final outcome = await match(
+                index,
+                targeted: null,
+                fullClient: result,
+                mode: mode,
+              );
+              return switch (outcome) {
+                OutcomeAccepted(:final match) => ScreenshotScanAccepted(
+                  arrivalId: frame.arrivalId,
+                  modifiedAtUtc: frame.modifiedAtUtc,
+                  itemId: match.bestId!,
+                  outcome: outcome,
+                  recognition: result,
+                ),
+                OutcomeRejected() => ScreenshotScanMatchRejected(
+                  arrivalId: frame.arrivalId,
+                  modifiedAtUtc: frame.modifiedAtUtc,
+                  outcome: outcome,
+                  recognition: result,
+                ),
+              };
+          }
+        default:
+          return ScreenshotScanWorkerFailed(
+            arrivalId: frame.arrivalId,
+            modifiedAtUtc: frame.modifiedAtUtc,
+            failure: scanFailureFromVision(answer)!,
+            answer: answer,
+          );
+      }
   }
 }

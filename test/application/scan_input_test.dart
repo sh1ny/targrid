@@ -6,13 +6,23 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+import 'package:targrid/application/scan_coordinator.dart';
 import 'package:targrid/application/scan_input.dart';
 import 'package:targrid/application/screenshot_intake.dart';
 import 'package:targrid/application/settings_controller.dart';
 import 'package:targrid/data/screenshot_directory_watcher.dart';
+import 'package:targrid/data/vision/inspection_evidence.dart';
+import 'package:targrid/data/vision/inspection_geometry.dart';
 import 'package:targrid/data/vision/scan_image.dart';
 import 'package:targrid/data/vision/vision_image.dart';
+import 'package:targrid/data/vision/vision_job.dart';
+import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/settings.dart';
+import 'package:targrid/domain/title_matching.dart';
+
+import '../qualification/support/scan_input.dart';
+import 'support/fake_scan_ports.dart';
 
 class _FakeSettings extends ChangeNotifier implements SettingsController {
   _FakeSettings(this._screenshotDirectory);
@@ -482,6 +492,351 @@ void main() {
 
       await input2.close();
       await intake.close();
+    });
+
+    test('folder and intake produce the same request', () async {
+      // Generate a small off-center asymmetric PNG.
+      final generated = img.Image(width: 24, height: 16, numChannels: 3);
+      for (var y = 0; y < 16; y++) {
+        for (var x = 0; x < 24; x++) {
+          final inCorner = x >= 14 && y >= 8;
+          generated.setPixelRgb(
+            x,
+            y,
+            inCorner ? 220 : 12,
+            inCorner ? 110 : 24,
+            inCorner ? 40 : 36,
+          );
+        }
+      }
+      final pngBytes = Uint8List.fromList(img.encodePng(generated));
+      final fixedTime = DateTime.utc(2026, 12, 22, 11, 30, 0);
+
+      final catalog = CatalogSnapshot(
+        mode: GameMode.pvp,
+        revision: 'r1',
+        observedAt: fixedTime,
+        items: {
+          'kit': CatalogItem(
+            id: 'kit',
+            name: 'Salewa First Aid Kit',
+            normalizedName: 'salewa-first-aid-kit',
+          ),
+        },
+        traders: const {},
+        requirements: const [],
+      );
+      final index = TitleMatchIndex.build(catalog);
+      final ev = InspectionEvidence(
+        markerScore: 0.96,
+        markerX: 14,
+        markerY: 8,
+        titleRect: const TitleRegion(x: 16, y: 8, width: 6, height: 4),
+        titleStatus: InspectionTitleStatus.read,
+        fir: const InspectionFirReading(
+          reason: InspectionFirReason.cornerUnreadable,
+        ),
+        text: 'Salewa First Aid Kit',
+        crop: Uint8List(0),
+        cropWidth: 0,
+        cropHeight: 0,
+        cropDownscaled: false,
+        qpcMarker: 1,
+        qpcTitle: 2,
+        qpcPreprocess: 3,
+        qpcOcr: 4,
+      );
+
+      // Run through FixtureScanInput.
+      final fixtureFile = await _writeFile(
+        tempRoot,
+        tempRoot,
+        'fixture_shot.png',
+        pngBytes,
+        fixedTime,
+      );
+      final fixtureEvents = <String>[];
+      final fixtureVision = FakeScanVision(fixtureEvents, name: 'fixture');
+      await fixtureVision.start();
+      final fixtureOutcomes = <ScreenshotScanOutcome>[];
+      final fixtureInput = FixtureScanInput(
+        entries: [
+          FixtureScanEntry(path: fixtureFile.path, modifiedAtUtc: fixedTime),
+        ],
+      );
+      final fixtureDone = fixtureInput.start<ScreenshotScanOutcome>(
+        consume: (frame) => processScreenshotFrame(
+          frame,
+          vision: fixtureVision,
+          index: index,
+          mode: GameMode.pvp,
+        ),
+        onResult: (_, outcome) => fixtureOutcomes.add(outcome),
+        onError: (_, error, stackTrace) =>
+            Error.throwWithStackTrace(error, stackTrace),
+      );
+      final fixtureCall = await fixtureVision.imageCalls.at(0);
+      fixtureCall.deliver(
+        InspectionRecognised(
+          kind: InspectionFrameKind.fullClient,
+          scale: 1,
+          bestMarkerScore: 0.96,
+          evidence: [ev],
+        ),
+      );
+      await fixtureDone;
+      await fixtureInput.close();
+
+      // Run the exact same PNG through IntakeScanInput.
+      final intakeDir = await Directory(
+        '${tempRoot.path}${Platform.pathSeparator}intake_same',
+      ).create();
+      final settings = _FakeSettings(intakeDir.path);
+      final watcher = ScreenshotDirectoryWatcher(
+        stabilityDelay: Duration.zero,
+        pollInterval: const Duration(hours: 1),
+        clock: () => fixedTime,
+      );
+      final intake = ScreenshotIntake(
+        settings: settings,
+        watcher: watcher,
+        clock: () => fixedTime,
+      );
+      final intakeEvents = <String>[];
+      final intakeVision = FakeScanVision(intakeEvents, name: 'intake');
+      await intakeVision.start();
+      final intakeOutcomes = <ScreenshotScanOutcome>[];
+      final intakeGotResult = Completer<void>();
+      final intakeInput = IntakeScanInput(intake: intake);
+      await intakeInput.start<ScreenshotScanOutcome>(
+        consume: (frame) => processScreenshotFrame(
+          frame,
+          vision: intakeVision,
+          index: index,
+          mode: GameMode.pvp,
+        ),
+        onResult: (_, outcome) {
+          intakeOutcomes.add(outcome);
+          if (!intakeGotResult.isCompleted) intakeGotResult.complete();
+        },
+      );
+      await intake.initialize();
+      await _writeFile(
+        tempRoot,
+        intakeDir,
+        'intake_shot.png',
+        pngBytes,
+        fixedTime,
+      );
+      await intake.rescan();
+      final intakeCall = await intakeVision.imageCalls.at(0);
+      intakeCall.deliver(
+        InspectionRecognised(
+          kind: InspectionFrameKind.fullClient,
+          scale: 1,
+          bestMarkerScore: 0.96,
+          evidence: [ev],
+        ),
+      );
+      await intakeGotResult.future;
+
+      // Both adapters submitted exactly one full-client screenshot request with
+      // identical pixels, dimensions, policy, and accepted answer.
+      expect(fixtureVision.imageCalls.length, 1);
+      expect(intakeVision.imageCalls.length, 1);
+      expect(fixtureVision.calls.length, 0);
+      expect(intakeVision.calls.length, 0);
+      expect(fixtureCall.request.kind, InspectionFrameKind.fullClient);
+      expect(intakeCall.request.kind, InspectionFrameKind.fullClient);
+      expect(fixtureCall.request.screenshotPolicy, isTrue);
+      expect(intakeCall.request.screenshotPolicy, isTrue);
+      expect(fixtureCall.request.clientWidth, 24);
+      expect(fixtureCall.request.clientHeight, 16);
+      expect(intakeCall.request.clientWidth, 24);
+      expect(intakeCall.request.clientHeight, 16);
+      expect(intakeCall.image.width, fixtureCall.image.width);
+      expect(intakeCall.image.height, fixtureCall.image.height);
+      expect(intakeCall.image.stride, fixtureCall.image.stride);
+      expect(intakeCall.image.channels, fixtureCall.image.channels);
+      expect(intakeCall.image.bytes, orderedEquals(fixtureCall.image.bytes));
+
+      expect(fixtureOutcomes.single, isA<ScreenshotScanAccepted>());
+      expect(intakeOutcomes.single, isA<ScreenshotScanAccepted>());
+      expect((fixtureOutcomes.single as ScreenshotScanAccepted).itemId, 'kit');
+      expect((intakeOutcomes.single as ScreenshotScanAccepted).itemId, 'kit');
+
+      await intakeInput.close();
+      await intake.close();
+      await fixtureVision.close();
+      await intakeVision.close();
+    });
+
+    test('preserves job refusals and worker failures', () async {
+      final fixedTime = DateTime.utc(2026, 12, 22, 12, 0, 0);
+      final catalog = CatalogSnapshot(
+        mode: GameMode.pvp,
+        revision: 'r1',
+        observedAt: fixedTime,
+        items: {
+          'kit': CatalogItem(
+            id: 'kit',
+            name: 'Salewa First Aid Kit',
+            normalizedName: 'salewa-first-aid-kit',
+          ),
+        },
+        traders: const {},
+        requirements: const [],
+      );
+      final index = TitleMatchIndex.build(catalog);
+      var matcherCalls = 0;
+
+      Future<RecognitionOutcome<InspectionEvidence>> countingMatch(
+        TitleMatchIndex idx, {
+        required InspectionRecognition? targeted,
+        InspectionRecognition? fullClient,
+        required GameMode mode,
+      }) async {
+        matcherCalls++;
+        return const OutcomeRejected<InspectionEvidence>(
+          OutcomeRejectReason.noMarker,
+        );
+      }
+
+      // 1. Vision failure and worker exit with queued reads: both active and
+      // queued deliveries get typed worker failures, zero matcher calls, and
+      // one release per hold.
+      final exitDir = await Directory(
+        '${tempRoot.path}${Platform.pathSeparator}exit_run',
+      ).create();
+      final exitSettings = _FakeSettings(exitDir.path);
+      final exitIntake = ScreenshotIntake(
+        settings: exitSettings,
+        watcher: ScreenshotDirectoryWatcher(
+          stabilityDelay: Duration.zero,
+          pollInterval: const Duration(hours: 1),
+          clock: () => fixedTime,
+        ),
+        clock: () => fixedTime,
+      );
+      final exitVision = FakeScanVision(<String>[], name: 'exit');
+      await exitVision.start();
+      final exitOutcomes = <ScreenshotScanOutcome>[];
+      final exitAllDone = Completer<void>();
+      final exitInput = IntakeScanInput(
+        intake: exitIntake,
+        decode: (bytes) async => ScanImageDecoded(_tinyImage(1)),
+      );
+      await exitInput.start<ScreenshotScanOutcome>(
+        consume: (frame) => processScreenshotFrame(
+          frame,
+          vision: exitVision,
+          index: index,
+          mode: GameMode.pvp,
+          match: countingMatch,
+        ),
+        onResult: (_, outcome) {
+          exitOutcomes.add(outcome);
+          if (exitOutcomes.length == 2 && !exitAllDone.isCompleted) {
+            exitAllDone.complete();
+          }
+        },
+      );
+      await exitIntake.initialize();
+      await _writeFile(tempRoot, exitDir, 'q1.png', [1, 2, 3], fixedTime);
+      await _writeFile(tempRoot, exitDir, 'q2.png', [4, 5, 6], fixedTime);
+      await exitIntake.rescan();
+
+      final firstCall = await exitVision.imageCalls.at(0);
+      // Crash worker while q2.png is queued, then answer q1.png with job failure.
+      exitVision.crash(
+        const ScanFailure(ScanFailureCode.visionUnavailable, 'worker exited'),
+      );
+      firstCall.answer(
+        const VisionJobFailed<InspectionRecognition>(
+          'native boom',
+          submittedQpc: 0,
+          startedQpc: 0,
+          finishedQpc: 0,
+        ),
+      );
+      await exitAllDone.future;
+
+      expect(exitOutcomes, hasLength(2));
+      expect(exitOutcomes[0], isA<ScreenshotScanWorkerFailed>());
+      expect(
+        (exitOutcomes[0] as ScreenshotScanWorkerFailed).failure.code,
+        ScanFailureCode.visionJobFailed,
+      );
+      expect(exitOutcomes[1], isA<ScreenshotScanWorkerFailed>());
+      expect(
+        (exitOutcomes[1] as ScreenshotScanWorkerFailed).failure.code,
+        ScanFailureCode.visionUnavailable,
+      );
+      expect(matcherCalls, 0);
+      final afterExit = exitIntake.beginCleanupBatch(['q1.png', 'q2.png']);
+      expect(afterExit.submit, ['q1.png', 'q2.png']);
+      afterExit.release();
+      await exitInput.close();
+      await exitIntake.close();
+      await exitVision.close();
+
+      // 2. Each InspectionRejection reason in independent runs: exact refusal,
+      // zero matcher calls, no item ID, and one release per hold.
+      for (final reason in [
+        InspectionRejection.scaleOutOfRange,
+        InspectionRejection.markerPeaksOverflow,
+        InspectionRejection.multipleWindows,
+        InspectionRejection.incompleteName,
+      ]) {
+        final retained = <String>[];
+        final released = <String>[];
+        final file = await _writeFile(
+          tempRoot,
+          tempRoot,
+          'rej_${reason.name}.png',
+          [1, 2, 3],
+          fixedTime,
+        );
+        final vision = FakeScanVision(<String>[], name: reason.name);
+        await vision.start();
+        final outcomes = <ScreenshotScanOutcome>[];
+        final input = FixtureScanInput(
+          entries: [
+            FixtureScanEntry(path: file.path, modifiedAtUtc: fixedTime),
+          ],
+          decode: (_) async => ScanImageDecoded(_tinyImage(2)),
+          onRetain: retained.add,
+          onRelease: released.add,
+        );
+        final run = input.start<ScreenshotScanOutcome>(
+          consume: (frame) => processScreenshotFrame(
+            frame,
+            vision: vision,
+            index: index,
+            mode: GameMode.pvp,
+            match: countingMatch,
+          ),
+          onResult: (_, outcome) => outcomes.add(outcome),
+        );
+        final call = await vision.imageCalls.at(0);
+        call.deliver(
+          InspectionRejected(
+            kind: InspectionFrameKind.fullClient,
+            scale: 1,
+            reason: reason,
+            bestMarkerScore: 0.9,
+          ),
+        );
+        await run;
+        await input.close();
+        await vision.close();
+
+        expect(outcomes.single, isA<ScreenshotScanJobRejected>());
+        expect((outcomes.single as ScreenshotScanJobRejected).reason, reason);
+        expect(matcherCalls, 0);
+        expect(retained, [file.path]);
+        expect(released, [file.path]);
+      }
     });
   });
 }

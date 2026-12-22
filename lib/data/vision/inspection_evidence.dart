@@ -32,6 +32,14 @@ enum InspectionRejection {
 
   /// More correlation peaks qualified than the native scan may list.
   markerPeaksOverflow,
+
+  /// More than one plausible inspect window header was found in screenshot
+  /// mode.
+  multipleWindows,
+
+  /// A single inspect window header in screenshot mode had a covered, broken,
+  /// or clipped title strip.
+  incompleteName,
 }
 
 /// Whether a title was read.

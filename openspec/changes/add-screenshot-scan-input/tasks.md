@@ -6,16 +6,16 @@
 |---|---|---|---|---|
 | screenshot-scan-input → Ordered held input | Equal saves and late completion | test/application/scan_input_test.dart | keeps equal bytes and late arrivals distinct | green |
 | screenshot-scan-input → Ordered held input | Failure and rebind | test/application/scan_input_test.dart | drains active and abandons queued on rebind | green |
-| screenshot-scan-input → Shared owned image path | Matching sources | test/application/scan_input_test.dart | folder and intake produce the same request | red |
+| screenshot-scan-input → Shared owned image path | Matching sources | test/application/scan_input_test.dart | folder and intake produce the same request | green |
 | screenshot-scan-input → Shared owned image path | Matching sources | test/application/scan_coordinator_hotkey_test.dart | hotkey survives image submission | green |
 | screenshot-scan-input → Shared owned image path | Invalid image | test/data/vision/scan_image_test.dart | preserves corners and refuses bad frames | green |
-| screenshot-scan-input → Single inspect window | Intact header away from center | test/data/vision/inspection_job_test.dart | searches beyond the center band | red |
-| screenshot-scan-input → Single inspect window | Inspection among containers | test/data/vision/inspection_job_test.dart | searches beyond the center band | red |
-| screenshot-scan-input → Single inspect window | Competing headers | test/data/vision/inspection_job_test.dart | refuses competing or incomplete headers | red |
-| screenshot-scan-input → Single inspect window | Incomplete title or match tie | test/data/vision/inspection_job_test.dart | refuses competing or incomplete headers | red |
-| screenshot-scan-input → Single inspect window | Incomplete title or match tie | test/application/recognition_matcher_test.dart | intact ties remain ambiguous | red |
-| screenshot-scan-input → Single inspect window | No inspection | test/data/vision/inspection_job_test.dart | searches beyond the center band | red |
-| screenshot-scan-input → Single inspect window | Insufficient evidence | test/application/scan_input_test.dart | preserves job refusals and worker failures | red |
+| screenshot-scan-input → Single inspect window | Intact header away from center | test/data/vision/inspection_job_test.dart | searches beyond the center band | green |
+| screenshot-scan-input → Single inspect window | Inspection among containers | test/data/vision/inspection_job_test.dart | searches beyond the center band | green |
+| screenshot-scan-input → Single inspect window | Competing headers | test/data/vision/inspection_job_test.dart | refuses competing or incomplete headers | green |
+| screenshot-scan-input → Single inspect window | Incomplete title or match tie | test/data/vision/inspection_job_test.dart | refuses competing or incomplete headers | green |
+| screenshot-scan-input → Single inspect window | Incomplete title or match tie | test/application/recognition_matcher_test.dart | intact ties remain ambiguous | green |
+| screenshot-scan-input → Single inspect window | No inspection | test/data/vision/inspection_job_test.dart | searches beyond the center band | green |
+| screenshot-scan-input → Single inspect window | Insufficient evidence | test/application/scan_input_test.dart | preserves job refusals and worker failures | green |
 | screenshot-scan-input → Independent offline comparison | Correct gains mask a regression | test/qualification/inspection_corpus_support_test.dart | gains cannot offset new errors | red |
 | screenshot-scan-input → Independent offline comparison | Missing evidence | test/qualification/inspection_corpus_test.dart | full screenshots preserve labeled outcomes | red |
 | inspection-recognition → Full-client recognition finds every inspection | Two inspection windows | test/data/vision/inspection_job_test.dart | two separated peaks give two evidence entries in score order | green |
@@ -33,10 +33,10 @@ Use `test-map.md` for the layer, inputs, extra cases and expected initial failur
 
 ## 2. Distinguish inspect headers before matching
 
-- [ ] 2.1 Verify A2: inspect the local copies at both resolutions, check the shape counts and distinguish an inspect strip from a container grid, including a partially hidden pair. Prepare D4's private shape manifest without using provisional names as labels. Stop on contradictory evidence.
-- [ ] 2.2 Cover A4 and A6. Submit one full-frame screenshot request per decoded delivery. Compare both adapters with the same generated input. Document C6 on `InspectionRequest` and keep live requests on the existing policy.
-- [ ] 2.3 Cover A7. Implement D3's scaled structural checks and typed job refusals before OCR selection. Carry C3 into Single inspect window. Rerun the three unchanged full-client scenarios and the hotkey isolation test with screenshot policy implemented.
-- [ ] 2.4 Cover A8. Forward job refusals and typed failures before matching. Verify failure drain, invalid scale, overflow, blurred titles, intact ties and independent FIR evidence. No live enum, label, matcher threshold or OCR changes.
+- [x] 2.1 Verify A2: inspect the local copies at both resolutions, check the shape counts and distinguish an inspect strip from a container grid, including a partially hidden pair. Prepare D4's private shape manifest without using provisional names as labels. Stop on contradictory evidence.
+- [x] 2.2 Cover A4 and A6. Submit one full-frame screenshot request per decoded delivery. Compare both adapters with the same generated input. Document C6 on `InspectionRequest` and keep live requests on the existing policy.
+- [x] 2.3 Cover A7. Implement D3's scaled structural checks and typed job refusals before OCR selection. Carry C3 into Single inspect window. Rerun the three unchanged full-client scenarios and the hotkey isolation test with screenshot policy implemented.
+- [x] 2.4 Cover A8. Forward job refusals and typed failures before matching. Verify failure drain, invalid scale, overflow, blurred titles, intact ties and independent FIR evidence. No live enum, label, matcher threshold or OCR changes.
 
 ## 3. Compare local outcomes independently
 

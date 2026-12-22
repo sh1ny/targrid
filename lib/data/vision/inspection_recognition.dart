@@ -120,6 +120,28 @@ final class InspectionRecognitionJob
       );
     }
     final listed = _value(peaks);
+    // With no peak the best match is asked once, so the result still reports
+    // the best score observed.
+    final best = listed.isEmpty
+        ? _value(context.matchTemplate(gray, template)).score
+        : listed.map((p) => p.score).reduce(math.max);
+    final qpcMarker = context.qpcNow();
+
+    if (request.screenshotPolicy) {
+      return _recogniseScreenshot(
+        context,
+        frame,
+        gray,
+        firTemplate.image,
+        request,
+        listed: listed,
+        side: side,
+        scale: scale,
+        best: best,
+        qpcMarker: qpcMarker,
+      );
+    }
+
     final found = suppressPeaks(
       [
         for (final TemplatePeak p in listed)
@@ -129,12 +151,6 @@ final class InspectionRecognitionJob
       side,
       maxPeaks: _maxPeaks,
     );
-    // With no peak the best match is asked once, so the result still reports
-    // the best score observed.
-    final best = listed.isEmpty
-        ? _value(context.matchTemplate(gray, template)).score
-        : listed.map((p) => p.score).reduce(math.max);
-    final qpcMarker = context.qpcNow();
 
     return InspectionRecognised(
       kind: request.kind,
@@ -153,6 +169,114 @@ final class InspectionRecognitionJob
             qpcMarker: qpcMarker,
           ),
       ]),
+    );
+  }
+
+  InspectionRecognition _recogniseScreenshot(
+    VisionJobContext context,
+    VisionImage frame,
+    VisionImage gray,
+    VisionImage firTemplate,
+    InspectionRequest request, {
+    required List<TemplatePeak> listed,
+    required int side,
+    required double scale,
+    required double best,
+    required int qpcMarker,
+  }) {
+    if (listed.isEmpty) {
+      return InspectionRecognised(
+        kind: request.kind,
+        scale: scale,
+        bestMarkerScore: best,
+        evidence: const [],
+      );
+    }
+    // Check every distinct peak until ambiguity is established (C6), rather
+    // than truncating to the live 8-peak cap before structural checks.
+    final distinct = suppressPeaks(
+      [
+        for (final TemplatePeak p in listed)
+          PeakCandidate(x: p.x, y: p.y, score: p.score),
+      ],
+      side,
+      side,
+      maxPeaks: listed.length,
+    );
+    final inspectStarts = <PeakCandidate>[];
+    for (final peak in distinct) {
+      if (_isInspectHeaderStart(frame, peak, scale)) {
+        inspectStarts.add(peak);
+        if (inspectStarts.length >= 2) {
+          return InspectionRejected(
+            kind: request.kind,
+            scale: scale,
+            reason: InspectionRejection.multipleWindows,
+            bestMarkerScore: best,
+          );
+        }
+      }
+    }
+    if (inspectStarts.isEmpty) {
+      return InspectionRecognised(
+        kind: request.kind,
+        scale: scale,
+        bestMarkerScore: best,
+        evidence: const [],
+      );
+    }
+    final peak = inspectStarts.single;
+    final plan = planTitleRegion(
+      markerX: peak.x,
+      markerY: peak.y,
+      scaledWidth: side,
+      scaledHeight: side,
+      scale: scale,
+      frameWidth: frame.width,
+      frameHeight: frame.height,
+    );
+    if (!plan.needsProbe) {
+      return InspectionRejected(
+        kind: request.kind,
+        scale: scale,
+        reason: InspectionRejection.incompleteName,
+        bestMarkerScore: best,
+      );
+    }
+    final closeButton = _value(
+      context.findInRangeRow(
+        frame,
+        plan.probeRow,
+        plan.probeStartX,
+        closeButtonBgrLo,
+        closeButtonBgrHi,
+      ),
+    );
+    if (!_isTitleStripIntact(frame, peak, plan, closeButton, scale)) {
+      return InspectionRejected(
+        kind: request.kind,
+        scale: scale,
+        reason: InspectionRejection.incompleteName,
+        bestMarkerScore: best,
+      );
+    }
+    final evidence = _readTitle(
+      context,
+      frame,
+      gray,
+      firTemplate,
+      peak,
+      side: side,
+      scale: scale,
+      qpcMarker: qpcMarker,
+      hasPreprobedCloseButton: true,
+      preprobedCloseButton: closeButton,
+    );
+    return InspectionRecognised(
+      kind: request.kind,
+      scale: scale,
+      bestMarkerScore: best,
+      evidence: List.unmodifiable([evidence]),
     );
   }
 
@@ -197,6 +321,8 @@ final class InspectionRecognitionJob
     required int side,
     required double scale,
     required int qpcMarker,
+    bool hasPreprobedCloseButton = false,
+    int? preprobedCloseButton,
   }) {
     final fir = readInspectionFir(
       frame: frame,
@@ -238,15 +364,17 @@ final class InspectionRecognitionJob
     );
     if (!plan.needsProbe) return empty(plan.unprobed, context.qpcNow());
 
-    final closeButton = _value(
-      context.findInRangeRow(
-        frame,
-        plan.probeRow,
-        plan.probeStartX,
-        closeButtonBgrLo,
-        closeButtonBgrHi,
-      ),
-    );
+    final closeButton = hasPreprobedCloseButton
+        ? preprobedCloseButton
+        : _value(
+            context.findInRangeRow(
+              frame,
+              plan.probeRow,
+              plan.probeStartX,
+              closeButtonBgrLo,
+              closeButtonBgrHi,
+            ),
+          );
     final region = plan.narrow(closeButton);
     final qpcTitle = context.qpcNow();
     if (region.isEmpty) return empty(region, qpcTitle);
@@ -393,3 +521,161 @@ T _value<T>(VisionResult<T> result) => switch (result) {
   VisionOk(:final value) => value,
   VisionFailed(:final failure) => throw VisionJobAbort(failure),
 };
+
+/// Pixel luma and chroma sampled directly from [frame] at ([x], [y]).
+(int luma, int chroma) _pixelLumaChroma(VisionImage frame, int x, int y) {
+  final off = y * frame.stride + x * frame.channels;
+  if (frame.channels == 1) {
+    return (frame.bytes[off], 0);
+  }
+  final b = frame.bytes[off];
+  final g = frame.bytes[off + 1];
+  final r = frame.bytes[off + 2];
+  final luma = (29 * b + 150 * g + 77 * r) >> 8;
+  final hi = math.max(r, math.max(g, b));
+  final lo = math.min(r, math.min(g, b));
+  return (luma, hi - lo);
+}
+
+bool _isTitleBarSlate(
+  VisionImage frame,
+  int x,
+  int y, {
+  int minLuma = 14,
+  int maxLuma = 38,
+  int maxChroma = 16,
+}) {
+  final (luma, chroma) = _pixelLumaChroma(frame, x, y);
+  return luma >= minLuma && luma <= maxLuma && chroma <= maxChroma;
+}
+
+/// Whether [peak] sits at the start of an inspect window header: a dark slate
+/// title strip with a dark gap directly below it and a dark 3D preview region
+/// beneath the secondary category/weight row.
+///
+/// Container grids, trader screens, flea listings, and lower-panel icons fail
+/// this check without copying the frame.
+bool _isInspectHeaderStart(
+  VisionImage frame,
+  PeakCandidate peak,
+  double scale,
+) {
+  final xStart = peak.x + (20 * scale).round();
+  final xEnd = math.min(frame.width, peak.x + (52 * scale).round());
+  final minWidth = math.max(8, (14 * scale).round());
+  if (xStart < 0 || xEnd - xStart < minWidth) return false;
+
+  final yTop = peak.y + (2 * scale).round();
+  final yBot = peak.y + (18 * scale).round();
+  if (yTop < 0 || yBot >= frame.height) return false;
+
+  final sampleWidth = xEnd - xStart;
+  var topMatch = 0;
+  var botMatch = 0;
+  for (var x = xStart; x < xEnd; x++) {
+    if (_isTitleBarSlate(frame, x, yTop)) topMatch++;
+    if (_isTitleBarSlate(frame, x, yBot)) botMatch++;
+  }
+  if (topMatch * 4 < sampleWidth * 3 || botMatch * 4 < sampleWidth * 3) {
+    return false;
+  }
+
+  // Dark gap immediately below the title bar (separates title bar from the
+  // secondary category/weight row; fails on container grids and lower-panel
+  // controls).
+  final yGapStart = peak.y + (22 * scale).round();
+  final yGapEnd = math.min(frame.height, peak.y + (26 * scale).round());
+  if (yGapStart < 0 || yGapEnd <= yGapStart) return false;
+  var gapDark = 0;
+  var gapTotal = 0;
+  for (var y = yGapStart; y < yGapEnd; y++) {
+    for (var x = xStart; x < xEnd; x++) {
+      final (luma, _) = _pixelLumaChroma(frame, x, y);
+      if (luma <= 16) gapDark++;
+      gapTotal++;
+    }
+  }
+  if (gapTotal == 0 || gapDark * 4 < gapTotal * 3) return false;
+
+  // Dark 3D item preview region below the secondary row.
+  final pxStart = math.max(0, peak.x + (10 * scale).round());
+  final pxEnd = math.min(frame.width, peak.x + (52 * scale).round());
+  final yPrevStart = peak.y + (42 * scale).round();
+  final yPrevEnd = math.min(frame.height, peak.y + (66 * scale).round());
+  if (pxEnd - pxStart < minWidth ||
+      yPrevStart < 0 ||
+      yPrevEnd - yPrevStart < math.max(4, (8 * scale).round())) {
+    return false;
+  }
+  var prevDark = 0;
+  var prevTotal = 0;
+  for (var y = yPrevStart; y < yPrevEnd; y++) {
+    for (var x = pxStart; x < pxEnd; x++) {
+      final (luma, _) = _pixelLumaChroma(frame, x, y);
+      if (luma <= 20) prevDark++;
+      prevTotal++;
+    }
+  }
+  return prevTotal > 0 && prevDark * 10 >= prevTotal * 7;
+}
+
+/// Whether the single inspect header at [peak] has an uninterrupted title
+/// strip ending at its own in-frame [closeButtonX] with no clipped glyphs.
+bool _isTitleStripIntact(
+  VisionImage frame,
+  PeakCandidate peak,
+  TitleRegionPlan plan,
+  int? closeButtonX,
+  double scale,
+) {
+  if (closeButtonX == null || closeButtonX >= frame.width) return false;
+  final region = plan.narrow(closeButtonX);
+  if (region.isEmpty || region.x + region.width >= frame.width) return false;
+
+  final yTop = peak.y + (2 * scale).round();
+  final yBot = peak.y + (18 * scale).round();
+  if (yTop < 0 || yBot >= frame.height) return false;
+
+  final scanEnd = math.min(
+    frame.width,
+    closeButtonX - math.max(2, (6 * scale).round()),
+  );
+  if (scanEnd <= plan.probeStartX) return false;
+
+  final maxBreak = math.max(3, (3 * scale).round());
+  for (final y in [yTop, yBot]) {
+    var breakRun = 0;
+    for (var x = plan.probeStartX; x < scanEnd; x++) {
+      if (_isTitleBarSlate(
+        frame,
+        x,
+        y,
+        minLuma: 12,
+        maxLuma: 42,
+        maxChroma: 18,
+      )) {
+        breakRun = 0;
+      } else {
+        breakRun++;
+        if (breakRun >= maxBreak) return false;
+      }
+    }
+  }
+
+  // Check for clipped glyph pixels touching the right edge of the narrowed
+  // title region.
+  final xEdge = region.x + region.width - 1;
+  if (xEdge > region.x && xEdge + 1 < frame.width) {
+    final yTextStart = math.max(0, region.y + (4 * scale).round());
+    final yTextEnd = math.min(
+      frame.height,
+      region.y + region.height - (2 * scale).round(),
+    );
+    for (var y = yTextStart; y < yTextEnd; y++) {
+      final (l1, _) = _pixelLumaChroma(frame, xEdge, y);
+      final (l2, _) = _pixelLumaChroma(frame, xEdge + 1, y);
+      if (l1 >= 120 && l2 >= 120) return false;
+    }
+  }
+  return true;
+}
