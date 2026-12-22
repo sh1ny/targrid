@@ -1668,6 +1668,31 @@ void main() {
         expect(result.evidence, hasLength(1));
         expect(result.evidence.single.text, 'Salewa First Aid Kit');
       }
+
+      // 6. Container grid directly above an intact inspect window (dy = +24)
+      // has uncovered grid pixels in its gap band and is not counted as a
+      // second inspect window.
+      final aboveImg = frameImage(width: 600, height: 300);
+      fillRect(aboveImg, 0, 0, 600, 300, 60, 60, 60);
+      paintContainerGrid(aboveImg, 40, 100, 1.0);
+      paintInspectHeader(aboveImg, 40, 124, 1.0);
+      final aboveCloseX = 40 + 220 - 10;
+      final aboveRig = newRig(
+        script: VisionScript(
+          peaks: const [
+            TemplatePeak(40, 100, 0.96),
+            TemplatePeak(40, 124, 0.92),
+          ],
+          findRowResults: [aboveCloseX],
+          ocrTexts: const ['Salewa First Aid Kit'],
+        ),
+      );
+      final aboveResult = recognised(
+        await aboveRig.recognition(shot1080, image: aboveImg),
+      );
+      expect(aboveResult.evidence, hasLength(1));
+      expect(aboveResult.evidence.single.markerY, 124);
+      expect(aboveResult.evidence.single.text, 'Salewa First Aid Kit');
     });
 
     test('refuses competing or incomplete headers', () async {

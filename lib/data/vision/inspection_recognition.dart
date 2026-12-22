@@ -736,15 +736,16 @@ bool _isOccludedInspectHeaderStart(
   if (!hasSlateStrip(xStart, xEnd, yTop)) return false;
   if (occluder.y > yBot && !hasSlateStrip(xStart, xEnd, yBot)) return false;
 
-  // When the foreground window starts below the background dark gap, the gap
-  // itself is still uncovered and must match an inspect header rather than a
-  // container grid.
-  if (occluder.y > yGapEnd) {
+  // Whenever any portion of the dark gap above the foreground window is still
+  // uncovered, verify it matches an inspect header rather than a container
+  // grid.
+  final uncoveredGapEnd = math.min(yGapEnd, occluder.y);
+  if (uncoveredGapEnd > yGapStart) {
     bool hasDarkPatch(int rxStart, int rxEnd) {
       final x1 = math.max(0, rxStart);
       final x2 = math.min(frame.width, rxEnd);
       final y1 = math.max(0, yGapStart);
-      final y2 = math.min(frame.height, yGapEnd);
+      final y2 = math.min(frame.height, uncoveredGapEnd);
       if (x2 - x1 < math.max(4, (4 * scale).round()) || y2 <= y1) return false;
       var dark = 0;
       var total = 0;
