@@ -50,6 +50,12 @@ class ScreenshotCleanupResult {
   final int skippedRaids;
 }
 
+/// Coordinates one cleanup slice with active readers and moving markers.
+typedef CleanupBatchCoordinator =
+    ({List<String> submit, void Function() release}) Function(
+      List<String> names,
+    );
+
 /// Serializes fresh raid screenshot cleanups through the recycle port.
 class ScreenshotCleanupController extends ChangeNotifier {
   /// Subscribes to cleanup-eligible lifecycle [transitions].
@@ -61,6 +67,7 @@ class ScreenshotCleanupController extends ChangeNotifier {
     required this._claim,
     required this._recycle,
     required this._clock,
+    this._beginBatch,
     Duration Function(int)? backstop,
     this._cancelWait = const Duration(seconds: 30),
   }) : _settings = settings,
@@ -77,6 +84,7 @@ class ScreenshotCleanupController extends ChangeNotifier {
   final Future<ScreenshotFolderListing> Function(String) _listFolder;
   final RecyclePort _recycle;
   final DateTime Function() _clock;
+  final CleanupBatchCoordinator? _beginBatch;
   final Duration Function(int) _backstop;
   final Duration _cancelWait;
   late final StreamSubscription<RaidTransition> _subscription;
@@ -228,21 +236,35 @@ class ScreenshotCleanupController extends ChangeNotifier {
     for (var offset = 0; offset < names.length; offset += 64) {
       if (_disposed) return;
       final end = offset + 64 < names.length ? offset + 64 : names.length;
-      final batch = names.sublist(offset, end);
+      final slice = names.sublist(offset, end);
+      final coordination = _beginBatch?.call(slice);
+      final submit = coordination?.submit ?? slice;
+      final release = coordination?.release;
+      notMoved += slice.length - submit.length;
+      if (submit.isEmpty) continue;
       final Future<RecycleReply> future;
       try {
-        future = _recycle.recycle(folder, batch);
+        future = _recycle.recycle(folder, submit);
       } catch (_) {
-        unconfirmed += batch.length;
+        release?.call();
+        unconfirmed += submit.length;
         continue;
+      }
+      if (release != null) {
+        unawaited(
+          future.then<void>(
+            (_) => release(),
+            onError: (Object _, StackTrace _) => release(),
+          ),
+        );
       }
       final RecycleReply? reply;
       try {
         reply = await future
             .then<RecycleReply?>((value) => value)
-            .timeout(_backstop(batch.length), onTimeout: () => null);
+            .timeout(_backstop(submit.length), onTimeout: () => null);
       } catch (_) {
-        unconfirmed += batch.length;
+        unconfirmed += submit.length;
         continue;
       }
       if (_disposed) return;
@@ -251,7 +273,7 @@ class ScreenshotCleanupController extends ChangeNotifier {
         _publish(
           moved: moved,
           notMoved: notMoved + names.length - end,
-          unconfirmed: unconfirmed + batch.length,
+          unconfirmed: unconfirmed + submit.length,
         );
         try {
           await future.timeout(_cancelWait);
@@ -263,7 +285,7 @@ class ScreenshotCleanupController extends ChangeNotifier {
             _publish(
               moved: moved,
               notMoved: notMoved + names.length - end,
-              unconfirmed: unconfirmed + batch.length,
+              unconfirmed: unconfirmed + submit.length,
               unavailable: true,
             );
           }
@@ -273,11 +295,11 @@ class ScreenshotCleanupController extends ChangeNotifier {
         return;
       }
       if (reply is RecycleCallFailure) {
-        notMoved += batch.length;
+        notMoved += submit.length;
       } else if (reply is RecycleUnknownOutcome) {
-        unconfirmed += batch.length;
+        unconfirmed += submit.length;
       } else if (reply is RecycleStatuses) {
-        for (final name in batch) {
+        for (final name in submit) {
           final status = reply.statuses[name];
           if (status is RecycleMoved) {
             moved++;

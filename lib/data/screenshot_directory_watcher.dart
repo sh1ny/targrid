@@ -56,8 +56,48 @@ final class ScreenshotDiscarded extends ScreenshotRead {
   const ScreenshotDiscarded();
 }
 
+/// Sort key for ordering saved screenshots by modification time then path.
+typedef ScreenshotKey = ({DateTime modifiedAt, String path});
+
+/// Compares two screenshot keys by modification time then path ascending.
+int compareScreenshotKeys(ScreenshotKey a, ScreenshotKey b) {
+  final order = a.modifiedAt.compareTo(b.modifiedAt);
+  return order == 0 ? a.path.compareTo(b.path) : order;
+}
+
+/// Synchronous lifecycle events published by [ScreenshotDirectoryWatcher].
+sealed class ScreenshotWatchEvent {
+  const ScreenshotWatchEvent();
+}
+
+/// The current binding established its silent baseline.
+final class ScreenshotBaselineEstablished extends ScreenshotWatchEvent {
+  /// Creates a baseline event with the maximum key present, if any.
+  const ScreenshotBaselineEstablished(this.maxKey);
+
+  /// The newest `(modifiedAt, path)` key in the baseline, or `null` if empty.
+  final ScreenshotKey? maxKey;
+}
+
+/// One stable screenshot arrival observed during a watch scan.
+final class ScreenshotWatchArrival extends ScreenshotWatchEvent {
+  /// Creates an arrival event for [screenshot].
+  const ScreenshotWatchArrival(this.screenshot);
+
+  /// The stably read screenshot.
+  final SavedScreenshot screenshot;
+}
+
+/// A watch scan finished delivering its arrivals.
+final class ScreenshotWatchScanEnded extends ScreenshotWatchEvent {
+  /// Creates a scan-end boundary event.
+  const ScreenshotWatchScanEnded();
+}
+
 /// Watch and explicit reads share the same stable-file reader and ordering.
-/// Initial files form a baseline, not evidence of a current raid.
+/// Initial files form a silent baseline; subsequent watch scans deliver every
+/// stable arrival once per observed presence in ascending `(modifiedAt, path)`
+/// order.
 class ScreenshotDirectoryWatcher {
   /// Uses [clock] to timestamp successful reads, not listing or OCR.
   ScreenshotDirectoryWatcher({
@@ -72,10 +112,16 @@ class ScreenshotDirectoryWatcher {
   final int maxBytes;
   final DateTime Function() _clock;
   final _screenshots = StreamController<SavedScreenshot>.broadcast(sync: true);
+  final _events = StreamController<ScreenshotWatchEvent>.broadcast(sync: true);
   final _statuses = StreamController<ScreenshotInputReport>.broadcast(
     sync: true,
   );
+
+  /// Stable arrivals in scan order, ascending `(modifiedAt, path)` within a scan.
   Stream<SavedScreenshot> get screenshots => _screenshots.stream;
+
+  /// Synchronous baseline, arrival, and scan-end events for the active binding.
+  Stream<ScreenshotWatchEvent> get events => _events.stream;
 
   /// Directory and stable-read outcomes, including whether the watch fell back to polling.
   Stream<ScreenshotInputReport> get statuses => _statuses.stream;
@@ -84,6 +130,7 @@ class ScreenshotDirectoryWatcher {
   int _generation = 0;
   bool _closed = false;
   bool _watchOnRecovery = false;
+  bool _baselineEstablished = false;
   ScreenshotInputReport _report = disabledScreenshotInput;
   DateTime? _lastReadAt;
   bool _polling = false;
@@ -101,12 +148,23 @@ class ScreenshotDirectoryWatcher {
   Future<void> _tail = Future.value();
   bool _pending = false;
   final Map<String, String> _seen = {};
-  final Set<String> _knownContentIds = {};
   final Map<String, _Stamp> _fileStamps = {};
   final Set<String> _dirty = {};
-  (DateTime, String)? _watermark;
+  final Set<Future<void>> _scans = {};
   final Set<Future<ScreenshotRead>> _reads = {};
   final Set<Future<void>> _bindings = {};
+  bool Function(String path)? _tryEnterRead;
+  void Function(String path)? _exitRead;
+
+  /// Attaches an in-process read coordination gate used before stability waits
+  /// and released after synchronous delivery or read exit.
+  void attachReadGate({
+    required bool Function(String path) tryEnter,
+    required void Function(String path) exit,
+  }) {
+    _tryEnterRead = tryEnter;
+    _exitRead = exit;
+  }
 
   /// Binds an already resolved folder.
   Future<void> bind(String directory) => bindResolved(() => directory);
@@ -122,6 +180,11 @@ class ScreenshotDirectoryWatcher {
 
   bool _current(int generation) => !_closed && generation == _generation;
 
+  void _emitBaseline(ScreenshotKey? maxKey, int generation) {
+    if (!_current(generation)) return;
+    _events.add(ScreenshotBaselineEstablished(maxKey));
+  }
+
   Future<void> _bind(FutureOr<String> Function() resolve) async {
     if (_closed) return;
     final generation = ++_generation;
@@ -130,13 +193,14 @@ class ScreenshotDirectoryWatcher {
     final oldWatch = _watch;
     _watch = null;
     _watchOnRecovery = false;
+    _baselineEstablished = false;
+    _active = null;
+    _pending = false;
     _tail = Future.value();
     _seen.clear();
-    _knownContentIds.clear();
     _fileStamps.clear();
     _dirty.clear();
     _fileIssue = null;
-    _watermark = null;
     _lastReadAt = null;
     _polling = false;
     _watchMessage = null;
@@ -164,17 +228,35 @@ class ScreenshotDirectoryWatcher {
     _directory = directory;
     final (entries, result) = await _list();
     if (!_current(generation)) return;
-    // Stamp existing files without hashing the entire folder.
-    for (final entry in entries) {
-      _fileStamps[entry.file.path] = entry.stamp;
-      _watermark = (entry.stamp.modified, entry.file.path);
-    }
     if (result.status == MapInputStatus.missing) {
+      _baselineEstablished = true;
       _watchOnRecovery = true;
       _polling = true;
+      _emitBaseline(null, generation);
+    } else if (result.status
+        case MapInputStatus.empty || MapInputStatus.watching) {
+      _baselineEstablished = true;
+      // Stamp existing files without hashing the entire folder.
+      for (final entry in entries) {
+        _fileStamps[entry.file.path] = entry.stamp;
+      }
+      _attachWatch(generation);
+      _emitBaseline(
+        entries.isEmpty
+            ? null
+            : (
+                modifiedAt: entries.last.stamp.modified,
+                path: entries.last.file.path,
+              ),
+        generation,
+      );
     } else {
+      // Listing failed for another reason: the first successful listing
+      // becomes the silent baseline.
+      _baselineEstablished = false;
       _attachWatch(generation);
     }
+    if (!_current(generation)) return;
     _publish(result);
     _timer = Timer.periodic(pollInterval, (_) => _schedule());
   }
@@ -392,14 +474,13 @@ class ScreenshotDirectoryWatcher {
           _notReady,
         );
       }
-      _fileStamps[file.path] = _stamp(after);
       _lastReadAt = _clock();
       return (
         ScreenshotFound(
           SavedScreenshot(
             path: file.path,
             modifiedAt: after.modified,
-            bytes: bytes,
+            bytes: bytes.asUnmodifiableView(),
             contentId: sha256.convert(bytes).toString(),
           ),
         ),
@@ -451,13 +532,19 @@ class ScreenshotDirectoryWatcher {
       return;
     }
     final generation = _generation;
-    _active = _queue(() => _scan(generation)).whenComplete(() {
-      _active = null;
-      if (_pending && !_closed) {
-        _pending = false;
-        _schedule();
+    late Future<void> run;
+    run = _queue(() => _scan(generation)).whenComplete(() {
+      _scans.remove(run);
+      if (identical(_active, run)) {
+        _active = null;
+        if (_pending && _current(generation)) {
+          _pending = false;
+          _schedule();
+        }
       }
     });
+    _scans.add(run);
+    _active = run;
   }
 
   /// Explicit deterministic rescan also makes filesystem race tests timer-free.
@@ -473,45 +560,81 @@ class ScreenshotDirectoryWatcher {
     final (entries, result) = await _list();
     if (!_current(generation)) return;
     _handleListing(generation, entries, result);
+    if (!_baselineEstablished) {
+      if (result.status case MapInputStatus.empty || MapInputStatus.watching) {
+        _baselineEstablished = true;
+        for (final entry in entries) {
+          _fileStamps[entry.file.path] = entry.stamp;
+        }
+        _dirty.clear();
+        _emitBaseline(
+          entries.isEmpty
+              ? null
+              : (
+                  modifiedAt: entries.last.stamp.modified,
+                  path: entries.last.file.path,
+                ),
+          generation,
+        );
+        if (!_current(generation)) return;
+      }
+      _publish(result);
+      return;
+    }
     if (result.status != MapInputStatus.watching) {
       _publish(result);
       if (result.status == MapInputStatus.empty) {
         _seen.clear();
         _fileStamps.clear();
+        _dirty.clear();
       }
       return;
     }
-    // Keep only the newest stable and eligible changed file for evidence.
-    SavedScreenshot? newest;
     for (final (index, entry) in entries.indexed) {
       final path = entry.file.path;
-      if (!_dirty.remove(path) && _fileStamps[path] == entry.stamp) continue;
-      final (read, failure) = await _stableRead(entry, generation);
-      if (!_current(generation)) return;
-      if (read case ScreenshotFound(:final screenshot)) {
-        _succeeded(entry);
-        if (_seen[path] == screenshot.contentId) continue;
-        final duplicate = !_knownContentIds.add(screenshot.contentId);
-        _seen[path] = screenshot.contentId;
-        if (!duplicate && _eligibleOrder(screenshot)) newest = screenshot;
-      } else if (index == entries.length - 1 && failure != null) {
-        _failed(entry, failure);
+      final stampMatches = _fileStamps[path] == entry.stamp;
+      final isDirty = _dirty.contains(path);
+      if (stampMatches) {
+        if (!isDirty) continue;
+        // Ignore dirty-only repeats of an unchanged baseline stamp.
+        if (!_seen.containsKey(path)) {
+          _dirty.remove(path);
+          continue;
+        }
+      }
+      if (_tryEnterRead != null && !_tryEnterRead!(path)) continue;
+      final wasDirty = _dirty.remove(path);
+      try {
+        final (read, failure) = await _stableRead(entry, generation);
+        if (!_current(generation)) return;
+        if (read case ScreenshotFound(:final screenshot)) {
+          _succeeded(entry);
+          _fileStamps[path] = entry.stamp;
+          if (_seen[path] != screenshot.contentId) {
+            _seen[path] = screenshot.contentId;
+            _screenshots.add(screenshot);
+            if (!_current(generation)) return;
+            _events.add(ScreenshotWatchArrival(screenshot));
+            if (!_current(generation)) return;
+          }
+        } else {
+          if (wasDirty) _dirty.add(path);
+          if (index == entries.length - 1 && failure != null) {
+            _failed(entry, failure);
+          }
+        }
+      } finally {
+        _exitRead?.call(path);
       }
     }
+    if (!_current(generation)) return;
     final paths = {for (final entry in entries) entry.file.path};
     _seen.removeWhere((path, _) => !paths.contains(path));
     _fileStamps.removeWhere((path, _) => !paths.contains(path));
+    _dirty.removeWhere((path) => !paths.contains(path));
     _publish(_fileIssue?.result ?? result);
-    if (newest != null && _current(generation)) {
-      _watermark = (newest.modifiedAt, newest.path);
-      _screenshots.add(newest);
-    }
-  }
-
-  bool _eligibleOrder(SavedScreenshot saved) {
-    final watermark = _watermark;
-    return watermark == null ||
-        _compare(saved.modifiedAt, saved.path, watermark.$1, watermark.$2) >= 0;
+    if (!_current(generation)) return;
+    _events.add(const ScreenshotWatchScanEnded());
   }
 
   /// Reads the newest saved screenshot and reports why none was read.
@@ -544,21 +667,26 @@ class ScreenshotDirectoryWatcher {
             );
     }
     final entry = entries.last;
-    if (_fileIssue?.result.failure == null) _publish(_reading);
-    final (read, failure) = await _stableRead(entry, generation);
-    if (!_current(generation)) return const ScreenshotDiscarded();
-    if (read case ScreenshotFound(:final screenshot)) {
-      _succeeded(entry);
-      _seen[screenshot.path] = screenshot.contentId;
-      _knownContentIds.add(screenshot.contentId);
-      if (_eligibleOrder(screenshot)) {
-        _watermark = (screenshot.modifiedAt, screenshot.path);
-      }
-    } else if (failure != null) {
-      _failed(entry, failure);
+    final path = entry.file.path;
+    if (_tryEnterRead != null && !_tryEnterRead!(path)) {
+      // A moving name yields not-ready to the caller without changing status
+      // or recording a newest-file issue.
+      return const ScreenshotUnavailable(ScreenshotReadFailure.notReady);
     }
-    _publish(_fileIssue?.result ?? result);
-    return read;
+    try {
+      if (_fileIssue?.result.failure == null) _publish(_reading);
+      final (read, failure) = await _stableRead(entry, generation);
+      if (!_current(generation)) return const ScreenshotDiscarded();
+      if (read is ScreenshotFound) {
+        _succeeded(entry);
+      } else if (failure != null) {
+        _failed(entry, failure);
+      }
+      _publish(_fileIssue?.result ?? result);
+      return read;
+    } finally {
+      _exitRead?.call(path);
+    }
   }
 
   Future<void> close() => _closing ??= _close();
@@ -569,10 +697,11 @@ class ScreenshotDirectoryWatcher {
     ++_generation;
     _timer?.cancel();
     await _watch?.cancel();
-    await _active;
+    await Future.wait(_scans.toList());
     await Future.wait(_reads.toList());
     await Future.wait(_bindings.toList());
     await _screenshots.close();
+    await _events.close();
     await _statuses.close();
   }
 }

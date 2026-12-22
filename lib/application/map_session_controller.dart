@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
@@ -14,7 +13,10 @@ import '../domain/raid_panel_text_parser.dart';
 import '../domain/screenshot_filename.dart';
 import '../domain/settings.dart';
 import '../maps/prepared_map.dart';
+import 'screenshot_intake.dart';
 import 'settings_controller.dart';
+
+export 'screenshot_intake.dart' show GameFolderBinding;
 
 /// How an explicit Read Latest ended.
 sealed class ReadLatestOutcome {
@@ -63,49 +65,50 @@ final class _ModePick {
   }
 }
 
-/// One input binding: a new revision has a null path until it resolves.
-typedef GameFolderBinding = ({int revision, String? path, bool failed});
-
 /// The sole ephemeral selection/evidence authority. No Scanner collaborator.
 ///
-/// Owns the effective game folders; Settings observes these bindings instead
-/// of running its own discovery.
+/// Owns the effective log folder and forwards screenshot folder bindings from
+/// [ScreenshotIntake] so Settings observes them without running its own
+/// discovery.
 class MapSessionController extends ChangeNotifier {
   MapSessionController({
     required this.settings,
     RaidPanelOcr? panelOcr,
     DateTime Function()? clock,
     SessionLogReader? logReader,
-    ScreenshotDirectoryWatcher? screenshotWatcher,
+    ScreenshotIntake? screenshotIntake,
     Future<RaidPanelEvidence> Function(Uint8List)? recognize,
-    this._discovery,
+    GamePathDiscovery? discovery,
   }) : _panelOcr = panelOcr,
        _clock = clock ?? DateTime.now,
        _logs = logReader ?? SessionLogReader(),
-       _screenshots =
-           screenshotWatcher ?? ScreenshotDirectoryWatcher(clock: clock),
-       _recognize = recognize ?? panelOcr?.recognize;
+       _intake =
+           screenshotIntake ??
+           ScreenshotIntake(
+             settings: settings,
+             discovery: discovery,
+             clock: clock,
+           ),
+       _ownsIntake = screenshotIntake == null,
+       _recognize = recognize ?? panelOcr?.recognize,
+       _discovery = discovery;
   final SettingsController settings;
   final RaidPanelOcr? _panelOcr;
   final DateTime Function() _clock;
   final SessionLogReader _logs;
-  final ScreenshotDirectoryWatcher _screenshots;
+  final ScreenshotIntake _intake;
+  final bool _ownsIntake;
   final Future<RaidPanelEvidence> Function(Uint8List)? _recognize;
 
-  /// Locates unconfigured inputs; null keeps empty settings disabled.
+  /// Locates unconfigured log inputs; null keeps empty settings disabled.
   final GamePathDiscovery? _discovery;
   GameFolderBinding _logFolder = (revision: 0, path: null, failed: false);
-  GameFolderBinding _screenshotFolder = (
-    revision: 0,
-    path: null,
-    failed: false,
-  );
 
   /// The current game log folder, independent of the first reader scan.
   GameFolderBinding get logFolder => _logFolder;
 
   /// The current screenshots folder, independent of its first listing.
-  GameFolderBinding get screenshotFolder => _screenshotFolder;
+  GameFolderBinding get screenshotFolder => _intake.folder;
 
   String get _logDirectory => _logFolder.path ?? '';
   SessionLogState _log = const SessionLogState();
@@ -134,10 +137,12 @@ class MapSessionController extends ChangeNotifier {
   bool _readingLatest = false;
   DateTime? _raidMatchedAt;
   StreamSubscription<SessionLogState>? _logSubscription;
-  StreamSubscription<SavedScreenshot>? _screenshotSubscription;
+  StreamSubscription<ScreenshotIntakeEvent>? _intakeEventsSubscription;
   StreamSubscription<ScreenshotInputReport>? _statusSubscription;
+  final Set<String> _knownContentIds = {};
+  ScreenshotKey? _watermark;
+  SavedScreenshot? _scanCandidate;
   Future<void> _logBinding = Future.value();
-  Future<void> _screenshotBinding = Future.value();
   Future<void>? _active;
   Future<void>? _closing;
   Future<void>? _initializing;
@@ -224,76 +229,80 @@ class MapSessionController extends ChangeNotifier {
     return notes.isEmpty ? null : notes.join(' ');
   }
 
-  /// Resolves the saved screenshot folder to an absolute path for cleanup.
-  ///
-  /// Returns an empty string if the folder cannot be resolved or the saved
-  /// folder setting changes during resolution. It does not need to wait for
-  /// the watcher to bind.
-  Future<String> resolveScreenshotCleanupFolder() async {
-    if (_closed) return '';
-    final configured = settings.settings.screenshotDirectory;
-    var changed = false;
-    void trackFolder() {
-      if (settings.settings.screenshotDirectory != configured) changed = true;
-    }
-
-    settings.addListener(trackFolder);
-    try {
-      final directory = await _resolveScreenshotDirectory(configured);
-      if (_closed ||
-          changed ||
-          settings.settings.screenshotDirectory != configured ||
-          directory.isEmpty) {
-        return '';
-      }
-      final path = Platform.isWindows
-          ? directory.replaceAll('/', r'\')
-          : directory;
-      final absolute = Directory(path).absolute;
-      return absolute.isAbsolute ? absolute.path : '';
-    } catch (_) {
-      return '';
-    } finally {
-      settings.removeListener(trackFolder);
-    }
-  }
-
-  Future<String> _resolveScreenshotDirectory(String configured) async =>
-      configured.isNotEmpty
-      ? configured
-      : await _discovery?.screenshots() ?? '';
-
   Future<void> initialize() => _initializing ??= _initialize();
 
   Future<void> _initialize() async {
     if (_closed || _initialized) return;
     _initialized = true;
     _logSubscription = _logs.states.listen(_onLog);
-    // Without log context, watched samples are labeled assumed. A known map
-    // disagreement requires the explicit Read Latest association instead.
-    _screenshotSubscription = _screenshots.screenshots.listen((saved) {
-      if (_closed ||
-          _disagreement ||
-          (_contextStarted != null &&
-              !saved.modifiedAt.isAfter(_contextStarted!))) {
-        return;
-      }
-      _readingLatest = false;
-      _enqueue(
-        saved,
-        assumed: _waitingForLogContext,
-        order: ++_order,
-        context: _context,
-      );
-    });
-    _statusSubscription = _screenshots.statuses.listen((status) {
+    _screenshot = _intake.status;
+    if (_intake.hasBaseline) _watermark = _intake.baselineMaxKey;
+    _intakeEventsSubscription = _intake.events.listen(_onIntakeEvent);
+    _statusSubscription = _intake.statuses.listen((status) {
       if (_closed) return;
       _screenshot = status;
       notifyListeners();
     });
+    _intake.addListener(_onIntakeChanged);
     settings.addListener(_onPreferences);
     _onPreferences();
-    await Future.wait([_logBinding, _screenshotBinding]);
+    await Future.wait([_logBinding, _intake.initialize()]);
+  }
+
+  void _onIntakeChanged() {
+    if (!_closed) notifyListeners();
+  }
+
+  void _resetScreenshotSelection() {
+    _knownContentIds.clear();
+    _watermark = null;
+    _scanCandidate = null;
+  }
+
+  bool _eligibleScreenshotOrder(SavedScreenshot saved) {
+    final watermark = _watermark;
+    return watermark == null ||
+        compareScreenshotKeys((
+              modifiedAt: saved.modifiedAt,
+              path: saved.path,
+            ), watermark) >=
+            0;
+  }
+
+  void _onIntakeEvent(ScreenshotIntakeEvent event) {
+    if (_closed) return;
+    switch (event) {
+      case ScreenshotIntakeBindingChanged():
+        _resetScreenshotSelection();
+      case ScreenshotIntakeBaseline(:final maxKey):
+        _watermark = maxKey;
+        _scanCandidate = null;
+      case ScreenshotIntakeArrival(:final arrival):
+        final saved = arrival.screenshot;
+        final novel = _knownContentIds.add(saved.contentId);
+        if (novel && _eligibleScreenshotOrder(saved)) {
+          _scanCandidate = saved;
+        }
+      case ScreenshotIntakeScanEnded():
+        final candidate = _scanCandidate;
+        _scanCandidate = null;
+        if (candidate == null) return;
+        _watermark = (modifiedAt: candidate.modifiedAt, path: candidate.path);
+        // Without log context, watched samples are labeled assumed. A known
+        // map disagreement requires the explicit Read Latest association.
+        if (_disagreement ||
+            (_contextStarted != null &&
+                !candidate.modifiedAt.isAfter(_contextStarted!))) {
+          return;
+        }
+        _readingLatest = false;
+        _enqueue(
+          candidate,
+          assumed: _waitingForLogContext,
+          order: ++_order,
+          context: _context,
+        );
+    }
   }
 
   void _invalidate() {
@@ -347,20 +356,6 @@ class MapSessionController extends ChangeNotifier {
       _logFolder = (revision: revision, path: null, failed: false);
       _logBinding = _bindLogs(next.gameLogDirectory, revision);
     }
-    if (screenshotsChanged) {
-      final revision = _screenshotFolder.revision + 1;
-      _screenshotFolder = (revision: revision, path: null, failed: false);
-      final resolution = _resolveScreenshots(
-        next.screenshotDirectory,
-        revision,
-      );
-      _screenshotBinding = _screenshots.bindResolved(() async {
-        final resolved = await resolution;
-        if (_screenshotFolder.revision != revision) return '';
-        if (resolved.failure case final failure?) throw failure;
-        return resolved.path;
-      });
-    }
     notifyListeners();
   }
 
@@ -386,28 +381,6 @@ class MapSessionController extends ChangeNotifier {
         ),
       );
     }
-  }
-
-  Future<({String path, Object? failure})> _resolveScreenshots(
-    String configured,
-    int revision,
-  ) async {
-    var path = '';
-    Object? failure;
-    try {
-      path = await _resolveScreenshotDirectory(configured);
-    } catch (error) {
-      failure = error;
-    }
-    if (!_closed && _screenshotFolder.revision == revision) {
-      _screenshotFolder = (
-        revision: revision,
-        path: path,
-        failed: failure != null,
-      );
-      notifyListeners();
-    }
-    return (path: path, failure: failure);
   }
 
   void _onLog(SessionLogState log) {
@@ -523,11 +496,11 @@ class MapSessionController extends ChangeNotifier {
     _readingLatest = true;
     notifyListeners();
     try {
-      await Future.wait([_logBinding, _screenshotBinding]);
+      await Future.wait([_logBinding, _intake.ready]);
       if (_closed || order != _order || context != _context) {
         return const ReadLatestSuperseded();
       }
-      final read = await _screenshots.readLatest();
+      final read = await _intake.readLatest();
       // The order check stays: a watched screenshot advances it without
       // changing the context. Whatever the watcher returned is overridden.
       if (_closed || order != _order || context != _context) {
@@ -535,6 +508,15 @@ class MapSessionController extends ChangeNotifier {
       }
       switch (read) {
         case ScreenshotFound(:final screenshot):
+          _knownContentIds.add(screenshot.contentId);
+          final key = (
+            modifiedAt: screenshot.modifiedAt,
+            path: screenshot.path,
+          );
+          if (_watermark == null ||
+              compareScreenshotKeys(key, _watermark!) > 0) {
+            _watermark = key;
+          }
           await _enqueue(
             screenshot,
             assumed: true,
@@ -677,13 +659,14 @@ class MapSessionController extends ChangeNotifier {
     _closed = true;
     _invalidate();
     settings.removeListener(_onPreferences);
+    _intake.removeListener(_onIntakeChanged);
     await _logSubscription?.cancel();
-    await _screenshotSubscription?.cancel();
+    await _intakeEventsSubscription?.cancel();
     await _statusSubscription?.cancel();
     try {
       await _logBinding;
       await _logs.close();
-      await _screenshots.close();
+      if (_ownsIntake) await _intake.close();
       await _active;
       await _panelOcr?.close();
     } finally {

@@ -24,7 +24,6 @@ import '../data/release_awareness_store.dart';
 import '../data/scan_frame_recorder.dart';
 import '../data/scan_timing_log.dart';
 import '../data/session_log_reader.dart';
-import '../data/screenshot_folder_lister.dart';
 import '../domain/catalog.dart';
 import '../maps/map_marker_icons.dart';
 import '../maps/native_map_scene.dart';
@@ -51,6 +50,7 @@ import 'raid_timers_controller.dart';
 import 'release_awareness.dart';
 import 'recycle_port.dart';
 import 'screenshot_cleanup_controller.dart';
+import 'screenshot_intake.dart';
 import 'task_log_progress_controller.dart';
 import 'scan_coordinator.dart';
 import 'runtime_map_artwork_controller.dart';
@@ -139,14 +139,20 @@ class AppServices {
     // so the first replay of the session folder reaches it.
     final logReader = SessionLogReader();
     raidLifecycle = RaidLifecycleController(logReader);
+    screenshotIntake = ScreenshotIntake(
+      settings: settings,
+      discovery: pathDiscovery,
+      clock: clock,
+    );
     screenshotCleanup = ScreenshotCleanupController(
       transitions: raidLifecycle.cleanupTransitions,
       settings: settings,
-      folder: () => mapSession.resolveScreenshotCleanupFolder(),
-      listFolder: ScreenshotFolderLister().list,
+      folder: screenshotIntake.resolveCleanupFolder,
+      listFolder: screenshotIntake.listCleanupFolder,
       claim: database.claimScreenshotCleanup,
       recycle: recyclePort ?? ChannelRecyclePort(),
       clock: clock ?? DateTime.now,
+      beginBatch: screenshotIntake.beginCleanupBatch,
     );
     localProgress = TaskLogProgressController(
       store: database,
@@ -204,6 +210,7 @@ class AppServices {
     mapSession = MapSessionController(
       settings: settings,
       logReader: logReader,
+      screenshotIntake: screenshotIntake,
       panelOcr: panelOcr ?? RaidPanelOcr(),
       clock: clock,
       discovery: pathDiscovery,
@@ -276,6 +283,9 @@ class AppServices {
   /// Folds the session logs into the raid phase; the reader is owned by
   /// [mapSession], which binds and closes it.
   late final RaidLifecycleController raidLifecycle;
+
+  /// Owns the screenshot folder, stable arrivals, and cleanup coordination.
+  late final ScreenshotIntake screenshotIntake;
 
   /// Recycles only fresh ended raids' screenshots and owns the cleanup queue.
   late final ScreenshotCleanupController screenshotCleanup;
@@ -570,6 +580,7 @@ class AppServices {
         }
       }
       await mapSession.close();
+      await screenshotIntake.close();
     } finally {
       // Consumers before the authority they listen to, the authority before
       // the sources it listens to. After mapSession.close() has closed the

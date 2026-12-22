@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:targrid/application/app_services.dart';
 import 'package:targrid/application/audio_port.dart';
 import 'package:targrid/application/recycle_port.dart';
+import 'package:targrid/application/screenshot_intake.dart';
 import 'package:targrid/data/database.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/local_progress.dart';
@@ -191,6 +192,9 @@ void main() {
     expect(services.screenshotCleanup.lastResult, isNull);
     expect(port.calls, isEmpty);
     await shot.setLastModified(DateTime(2026, 11, 22, 14, 29, 59));
+    // Wait for the watcher's read of the touched file to finish before the
+    // raid ends, so its in-process read hold does not exclude cleanup.
+    await services.screenshotIntake.rescan();
     now = DateTime(2026, 11, 22, 14, 30, 1);
     await File('${logs.path}/application_000.log').writeAsString(
       line('application', 'Matching with group id: 2', '14:29:35.000') +
@@ -223,6 +227,89 @@ void main() {
       throwsA(isA<FlutterError>()),
     );
     call.complete();
+  });
+
+  test('AppServices wires screenshot read holds to exclude retained files from cleanup', () async {
+    final root = await Directory.systemTemp.createTemp(
+      'blackgrid-cleanup-hold-',
+    );
+    final logs = await Directory('${root.path}/logs/log_2026.11.22_14-00-00')
+        .create(recursive: true);
+    final shots = await Directory('${root.path}/shots').create();
+    const name =
+        '2026-11-22[14-05]_-120.5, 2.1, 33.4_0, 0.70711, 0, 0.70711_12.34.png';
+    String line(String channel, String message, String time) =>
+        '2026-11-22 $time|0.16.9.0.40000|Info|$channel|$message\n';
+    await File('${logs.path}/application_000.log').writeAsString(
+      line('application', 'Matching with group id: 1', '14:00:00.000'),
+    );
+    final backend = File('${logs.path}/backend_000.log');
+    const exit =
+        'WebSocketSharp - binary message received: type=Notification, trackingId=t1, payloadType=userMatchOver, payloadLength=393';
+    await backend.writeAsString('');
+    var now = DateTime(2026, 11, 22, 14, 29, 31);
+    final port = _DisposalRecyclePort();
+    final services = AppServices(
+      database: BlackgridDatabase(NativeDatabase.memory()),
+      client: MockClient((_) async => http.Response('', 503)),
+      clock: () => now,
+      recyclePort: port,
+    );
+    addTearDown(() async {
+      await services.dispose();
+      for (final call in port.calls) {
+        if (!call.completion.isCompleted) call.complete();
+      }
+      await root.delete(recursive: true);
+    });
+    await services.settings.save(
+      (current) => current.copyWith(
+        gameLogDirectory: '${root.path}/logs',
+        screenshotDirectory: shots.path,
+        cleanUpRaidScreenshots: true,
+      ),
+    );
+    await services.initialize();
+
+    final retained = Completer<ScreenshotReadHold>();
+    final sub = services.screenshotIntake.arrivals.listen((arrival) {
+      if (arrival.path.endsWith(name) && !retained.isCompleted) {
+        retained.complete(arrival.retain());
+      }
+    });
+    addTearDown(sub.cancel);
+
+    final shot = await File('${shots.path}/$name').writeAsBytes([1, 2, 3]);
+    await shot.setLastModified(DateTime(2026, 11, 22, 14, 29, 50));
+    await services.screenshotIntake.rescan();
+    final hold = await retained.future.timeout(const Duration(seconds: 5));
+
+    final cleaned = Completer<void>();
+    void onCleanup() {
+      if (services.screenshotCleanup.lastResult != null &&
+          !cleaned.isCompleted) {
+        cleaned.complete();
+      }
+    }
+
+    services.screenshotCleanup.addListener(onCleanup);
+    addTearDown(() => services.screenshotCleanup.removeListener(onCleanup));
+
+    now = DateTime(2026, 11, 22, 14, 30, 1);
+    await File('${logs.path}/application_000.log').writeAsString(
+      line('application', 'Matching with group id: 2', '14:29:35.000') +
+          line('application', 'GameStarted: 2', '14:29:40.000'),
+      mode: FileMode.append,
+    );
+    await backend.writeAsString(
+      line('backend', exit, '14:30:00.000'),
+      mode: FileMode.append,
+    );
+    await cleaned.future.timeout(const Duration(seconds: 5));
+    expect(port.calls, isEmpty);
+    expect(services.screenshotCleanup.lastResult!.notMoved, 1);
+    expect(services.screenshotCleanup.lastResult!.moved, 0);
+    hold.release();
   });
 
   /// Services in PvP with the fixture catalog, whose `task-a` has the counter
