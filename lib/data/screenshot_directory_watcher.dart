@@ -603,13 +603,13 @@ class ScreenshotDirectoryWatcher {
         }
       }
       if (_tryEnterRead != null && !_tryEnterRead!(path)) continue;
+      final wasDirty = _dirty.remove(path);
       try {
         final (read, failure) = await _stableRead(entry, generation);
         if (!_current(generation)) return;
         if (read case ScreenshotFound(:final screenshot)) {
           _succeeded(entry);
           _fileStamps[path] = entry.stamp;
-          _dirty.remove(path);
           if (_seen[path] != screenshot.contentId) {
             _seen[path] = screenshot.contentId;
             _screenshots.add(screenshot);
@@ -617,8 +617,11 @@ class ScreenshotDirectoryWatcher {
             _events.add(ScreenshotWatchArrival(screenshot));
             if (!_current(generation)) return;
           }
-        } else if (index == entries.length - 1 && failure != null) {
-          _failed(entry, failure);
+        } else {
+          if (wasDirty) _dirty.add(path);
+          if (index == entries.length - 1 && failure != null) {
+            _failed(entry, failure);
+          }
         }
       } finally {
         _exitRead?.call(path);

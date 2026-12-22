@@ -113,15 +113,18 @@ void main() {
           .writeAsBytes([7]);
       await z.setLastModified(t1);
       await a.setLastModified(t1);
-      // Reverse order in listing; repeat Z events, omit A events.
+      // Reverse order in listing; run Read Latest before watch events or poll.
       fake.entries
         ..clear()
         ..addAll([z, a, x]);
-      watch.add(FileSystemCreateEvent(z.path, false));
-      watch.add(FileSystemModifyEvent(z.path, false, true));
 
       final latest = _found(await watcher.readLatest());
       expect(latest.path, z.path);
+      expect(arrivals, isEmpty);
+
+      // Repeat Z events, omit A events, then poll twice.
+      watch.add(FileSystemCreateEvent(z.path, false));
+      watch.add(FileSystemModifyEvent(z.path, false, true));
 
       await watcher.rescan();
       await watcher.rescan();
@@ -285,6 +288,30 @@ void main() {
       await watcher.rescan();
       expect(arrivals.last.path, f.path);
       expect(arrivals.last.bytes, [9]);
+
+      // A same-stamp modify event arriving during a watch read is preserved
+      // for the follow-up scan instead of being discarded when the read finishes.
+      var emitDuringRead = true;
+      fBytes = Uint8List.fromList([10]);
+      final g = await File('${directory.path}${Platform.pathSeparator}g.png')
+          .writeAsBytes([10]);
+      await g.setLastModified(t6.add(const Duration(seconds: 1)));
+      fake.entries.add(
+        _FakeFile(g, () async {
+          final current = fBytes;
+          if (emitDuringRead) {
+            emitDuringRead = false;
+            fBytes = Uint8List.fromList([11]);
+            watch.add(FileSystemModifyEvent(g.path, false, true));
+          }
+          return current;
+        }),
+      );
+      await watcher.rescan();
+      expect(arrivals.where((s) => s.path == g.path).map((s) => s.bytes), [
+        [10],
+        [11],
+      ]);
     }, createDirectory: (_) => fake);
   });
 
