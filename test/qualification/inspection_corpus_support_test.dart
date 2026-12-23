@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:targrid/application/recognition_matcher.dart';
+import 'package:targrid/application/scan_epoch.dart';
 import 'package:targrid/application/scan_input.dart';
 import 'package:targrid/data/capture/capture_snapshot.dart';
 import 'package:targrid/data/vision/inspection_evidence.dart';
@@ -409,8 +410,13 @@ void main() {
       );
       final fixedTime = DateTime.utc(2026, 12, 22);
       final scanOutcome = ScreenshotScanMatchRejected(
-        arrivalId: 1,
-        modifiedAtUtc: fixedTime,
+        receipt: ScanReceipt(
+          arrivalId: 1,
+          modifiedAtUtc: fixedTime,
+          receivedAtUtc: fixedTime,
+          receivedElapsedMicros: 0,
+          epoch: const ScanEpoch(0, 0),
+        ),
         outcome: const OutcomeRejected<InspectionEvidence>(
           OutcomeRejectReason.matcherFailed,
         ),
@@ -499,11 +505,17 @@ void main() {
       expect(tieAndRefused.mismatches, containsAll(['t1', 's1']));
 
       // Matcher failure on a negative is a failed case, not a pass.
+      final negTime = DateTime.utc(2026, 12, 22);
       final matcherFail = provisionalOutcomeFromScan(
         'n1',
         ScreenshotScanMatchRejected(
-          arrivalId: 1,
-          modifiedAtUtc: DateTime.utc(2026, 12, 22),
+          receipt: ScanReceipt(
+            arrivalId: 1,
+            modifiedAtUtc: negTime,
+            receivedAtUtc: negTime,
+            receivedElapsedMicros: 0,
+            epoch: const ScanEpoch(0, 0),
+          ),
           outcome: const OutcomeRejected<InspectionEvidence>(
             OutcomeRejectReason.matcherFailed,
           ),

@@ -4,20 +4,39 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:targrid/application/scan_epoch.dart';
 import 'package:targrid/application/scan_input.dart';
 import 'package:targrid/data/vision/scan_image.dart';
 
 /// One entry in a local fixture manifest delivered by [FixtureScanInput].
 final class FixtureScanEntry {
   /// Creates a manifest entry for [path] with explicit UTC [modifiedAtUtc].
-  FixtureScanEntry({required this.path, required DateTime modifiedAtUtc})
-    : modifiedAtUtc = modifiedAtUtc.toUtc();
+  ///
+  /// Optional [receivedAtUtc], [receivedElapsedMicros], and [epoch] override
+  /// the adapter's clock and epoch readers for this entry.
+  FixtureScanEntry({
+    required this.path,
+    required DateTime modifiedAtUtc,
+    DateTime? receivedAtUtc,
+    this.receivedElapsedMicros,
+    this.epoch,
+  }) : modifiedAtUtc = modifiedAtUtc.toUtc(),
+       receivedAtUtc = receivedAtUtc?.toUtc();
 
   /// Absolute path to the encoded PNG or JPEG fixture file.
   final String path;
 
   /// Explicit file modification timestamp normalized to UTC.
   final DateTime modifiedAtUtc;
+
+  /// Optional explicit admission UTC timestamp normalized to UTC.
+  final DateTime? receivedAtUtc;
+
+  /// Optional explicit monotonic elapsed microseconds at admission.
+  final int? receivedElapsedMicros;
+
+  /// Optional explicit scan epoch at admission.
+  final ScanEpoch? epoch;
 }
 
 /// Delivers local fixture files sequentially through the [ScanInput] contract
@@ -28,17 +47,38 @@ final class FixtureScanEntry {
 /// be generated.
 final class FixtureScanInput implements ScanInput {
   /// Creates a fixture adapter over [entries].
+  ///
+  /// When [elapsedMicros] is omitted, a single running [Stopwatch] provides
+  /// monotonic readings for the adapter's lifetime.
   FixtureScanInput({
     required List<FixtureScanEntry> entries,
     this._decode = decodeScanImageOffUi,
     this._onRetain,
     this._onRelease,
-  }) : _entries = List.unmodifiable(entries);
+    DateTime Function()? utcClock,
+    int Function()? elapsedMicros,
+    ScanEpoch Function()? readEpoch,
+  }) : _entries = List.unmodifiable(entries),
+       _utcClock = utcClock ?? _defaultUtcClock,
+       _elapsedMicros = elapsedMicros ?? _startStopwatchReader(),
+       _readEpoch = readEpoch ?? _defaultEpoch;
+
+  static DateTime _defaultUtcClock() => DateTime.now().toUtc();
+
+  static ScanEpoch _defaultEpoch() => const ScanEpoch(0, 0);
+
+  static int Function() _startStopwatchReader() {
+    final stopwatch = Stopwatch()..start();
+    return () => stopwatch.elapsedMicroseconds;
+  }
 
   final List<FixtureScanEntry> _entries;
   final ScanImageDecoder _decode;
   final void Function(String path)? _onRetain;
   final void Function(String path)? _onRelease;
+  final DateTime Function() _utcClock;
+  final int Function() _elapsedMicros;
+  final ScanEpoch Function() _readEpoch;
 
   bool _closed = false;
   Future<void>? _activeRun;
@@ -66,7 +106,13 @@ final class FixtureScanInput implements ScanInput {
     var arrivalId = 0;
     for (final entry in _entries) {
       if (_closed) break;
-      final id = ++arrivalId;
+      final receipt = ScanReceipt(
+        arrivalId: ++arrivalId,
+        modifiedAtUtc: entry.modifiedAtUtc,
+        receivedAtUtc: entry.receivedAtUtc ?? _utcClock(),
+        receivedElapsedMicros: entry.receivedElapsedMicros ?? _elapsedMicros(),
+        epoch: entry.epoch ?? _readEpoch(),
+      );
       _onRetain?.call(entry.path);
       try {
         ScanImageDecodeResult decoded;
@@ -79,13 +125,11 @@ final class FixtureScanInput implements ScanInput {
         if (_closed) break;
         final frame = switch (decoded) {
           ScanImageDecoded(:final image) => ScanImageFrame(
-            arrivalId: id,
-            modifiedAtUtc: entry.modifiedAtUtc,
+            receipt: receipt,
             image: image,
           ),
           ScanImageDecodeFailed(:final reason) => ScanDecodeFailedFrame(
-            arrivalId: id,
-            modifiedAtUtc: entry.modifiedAtUtc,
+            receipt: receipt,
             reason: reason,
           ),
         };
