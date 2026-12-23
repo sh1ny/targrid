@@ -405,7 +405,7 @@ Future<ScreenshotScanOutcome> processScreenshotFrame(
   required ScanVisionPort vision,
   required TitleMatchIndex index,
   required GameMode mode,
-  ScreenshotRecognitionMatcher match = matchRecognitionOffUi,
+  ScreenshotRecognitionMatcher match = matchScreenshotRecognitionOffUi,
 }) async {
   switch (frame) {
     case ScanDecodeFailedFrame(:final reason, :final code):

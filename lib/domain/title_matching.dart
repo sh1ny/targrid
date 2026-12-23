@@ -510,6 +510,8 @@ final class TitleMatchIndex {
     this.revision,
     this._ids,
     this._names,
+    this._rawNames,
+    this._shortNames,
     this._nameRunes,
     this._nameCompact,
     this._rawRunes,
@@ -528,6 +530,8 @@ final class TitleMatchIndex {
       ..sort((a, b) => a.id.compareTo(b.id));
     final ids = <String>[];
     final names = <String>[];
+    final rawNames = <String>[];
+    final shortNames = <String?>[];
     final nameRunes = <Int32List>[];
     final nameCompact = <Int32List>[];
     final rawRunes = <Int32List>[];
@@ -539,6 +543,8 @@ final class TitleMatchIndex {
       final runes = _runes(candidate);
       ids.add(item.id);
       names.add(candidate);
+      rawNames.add(item.name);
+      shortNames.add(item.shortName);
       nameRunes.add(runes);
       nameCompact.add(_withoutSpaces(runes));
       rawRunes.add(_runes(_mapCyrillic(item.name).toLowerCase()));
@@ -563,6 +569,8 @@ final class TitleMatchIndex {
       snapshot.revision,
       ids,
       names,
+      rawNames,
+      shortNames,
       nameRunes,
       nameCompact,
       rawRunes,
@@ -579,6 +587,8 @@ final class TitleMatchIndex {
 
   final List<String> _ids;
   final List<String> _names;
+  final List<String> _rawNames;
+  final List<String?> _shortNames;
   final List<Int32List> _nameRunes;
   final List<Int32List> _nameCompact;
   final List<Int32List> _rawRunes;
@@ -642,7 +652,46 @@ TitleConfirmation? confirmTitle(TitleMatchIndex index, String ocrText) {
 /// `ambiguous` instead, keeping its best, runner-up and margin. A best
 /// candidate sharing its display name lists its same-name items right after
 /// it in the candidates, whatever the result.
-TitleMatch matchTitle(TitleMatchIndex index, String ocrText, GameMode mode) {
+TitleMatch matchTitle(TitleMatchIndex index, String ocrText, GameMode mode) =>
+    _matchTitle(index, ocrText, mode);
+
+/// Matches a single read screenshot [ocrText] against [index] for [mode],
+/// applying the bounded screenshot recovery rules when ordinary matching
+/// rejects `ambiguous`.
+///
+/// The [crop] must be the original undownscaled binary title image
+/// ([cropWidth] by [cropHeight], black ink on white) when [cropDownscaled] is
+/// `false`. Any missing, downscaled, or malformed crop leaves ordinary
+/// refusals unchanged.
+TitleMatch matchScreenshotTitle(
+  TitleMatchIndex index,
+  String ocrText,
+  GameMode mode, {
+  Uint8List? crop,
+  int cropWidth = 0,
+  int cropHeight = 0,
+  bool cropDownscaled = false,
+}) => _matchTitle(
+  index,
+  ocrText,
+  mode,
+  screenshotRecovery: true,
+  crop: crop,
+  cropWidth: cropWidth,
+  cropHeight: cropHeight,
+  cropDownscaled: cropDownscaled,
+);
+
+TitleMatch _matchTitle(
+  TitleMatchIndex index,
+  String ocrText,
+  GameMode mode, {
+  bool screenshotRecovery = false,
+  Uint8List? crop,
+  int cropWidth = 0,
+  int cropHeight = 0,
+  bool cropDownscaled = false,
+}) {
   final title = normaliseTitle(ocrText);
   TitleRejected reject(
     TitleRejectReason reason, {
@@ -772,6 +821,53 @@ TitleMatch matchTitle(TitleMatchIndex index, String ocrText, GameMode mode) {
   );
   final runnerId = runner < 0 ? null : index._ids[runner];
   if (reason != null || sameName != null) {
+    final hasIntactCrop =
+        screenshotRecovery &&
+        !cropDownscaled &&
+        crop != null &&
+        cropWidth > 0 &&
+        cropHeight > 0 &&
+        crop.length == cropWidth * cropHeight;
+    if (hasIntactCrop &&
+        sameName == null &&
+        reason == TitleRejectReason.ambiguous) {
+      if (_corroboratedModelDigit(
+        index: index,
+        ocrText: ocrText,
+        best: best,
+        scores: scores,
+        bestScore: bestScore,
+        margin: margin,
+        confirmation: confirmation,
+        crop: crop,
+        cropWidth: cropWidth,
+        cropHeight: cropHeight,
+      )) {
+        return TitleAccepted(
+          bestId: index._ids[best],
+          normalisedTitle: title,
+          bestScore: bestScore,
+          runnerUpId: runnerId,
+          runnerUpScore: runnerScore,
+          margin: margin,
+          confirmedBy: confirmation,
+          mode: index.mode,
+          revision: index.revision,
+          candidates: candidates,
+        );
+      }
+      final recoveredBase = _addedNameAfterRepeatedModel(
+        index: index,
+        ocrText: ocrText,
+        mode: mode,
+        scores: scores,
+        bestScore: bestScore,
+        margin: margin,
+      );
+      if (recoveredBase != null) {
+        return recoveredBase;
+      }
+    }
     return reject(
       reason ?? TitleRejectReason.ambiguous,
       bestId: index._ids[best],
@@ -797,6 +893,372 @@ TitleMatch matchTitle(TitleMatchIndex index, String ocrText, GameMode mode) {
   );
 }
 
+final _whitespaceRun = RegExp(r'\s+');
+final _modelEndingInOne = RegExp(r'^[A-Z]+1$');
+final _closeModelDigitTail = RegExp(r'^([02-9]|1[02-9])$');
+final _hasAsciiLetter = RegExp(r'[A-Za-z]');
+final _hasAsciiDigit = RegExp(r'[0-9]');
+final _alphabeticWord = RegExp(r'^\p{L}+$', unicode: true);
+
+const _minWordBreakColumns = 8;
+const _minPrintedOneWidth = 4;
+const _inkThreshold = 128;
+
+TitleAccepted? _addedNameAfterRepeatedModel({
+  required TitleMatchIndex index,
+  required String ocrText,
+  required GameMode mode,
+  required Float64List scores,
+  required double bestScore,
+  required double margin,
+}) {
+  if (_single(margin) != 0.0) return null;
+
+  // Require a zero-margin tie of exactly two highest-scoring IDs.
+  final targetScore = _single(bestScore);
+  var firstTie = -1;
+  var secondTie = -1;
+  for (var i = 0; i < index.length; i++) {
+    if (_single(scores[i]) == targetScore) {
+      if (firstTie < 0) {
+        firstTie = i;
+      } else if (secondTie < 0) {
+        secondTie = i;
+      } else {
+        return null;
+      }
+    }
+  }
+  if (secondTie < 0) return null;
+
+  // Both tied IDs must have unique display names.
+  if (index._sameName[firstTie] != null || index._sameName[secondTie] != null) {
+    return null;
+  }
+
+  final raw0 = index._rawNames[firstTie].trim();
+  final raw1 = index._rawNames[secondTie].trim();
+  final int baseIdx;
+  final int defaultIdx;
+  if (raw1 == '$raw0 Default') {
+    baseIdx = firstTie;
+    defaultIdx = secondTie;
+  } else if (raw0 == '$raw1 Default') {
+    baseIdx = secondTie;
+    defaultIdx = firstTie;
+  } else {
+    return null;
+  }
+
+  final baseRaw = index._rawNames[baseIdx].trim();
+  final basePrefix = '$baseRaw ';
+  for (var i = 0; i < index.length; i++) {
+    if (i == baseIdx || i == defaultIdx) continue;
+    if (index._rawNames[i].trim().startsWith(basePrefix)) return null;
+  }
+
+  // The base short name must be one whole model word containing letters and
+  // digits, present once in the base.
+  final shortRaw = index._shortNames[baseIdx]?.trim();
+  if (shortRaw == null ||
+      shortRaw.isEmpty ||
+      shortRaw.contains(_whitespaceRun) ||
+      !_hasAsciiLetter.hasMatch(shortRaw) ||
+      !_hasAsciiDigit.hasMatch(shortRaw)) {
+    return null;
+  }
+
+  final (modelStart, modelEnd) = _uniqueWholeWordSpan(baseRaw, shortRaw);
+  if (modelStart < 0) return null;
+
+  // Require complete raw base (allowing at most one S-for-5 slip inside the
+  // base model word), followed by a space, that exact short name, a space,
+  // and one alphabetic custom word other than Default.
+  final trimmed = ocrText.trim();
+  final lastSpace = trimmed.lastIndexOf(' ');
+  if (lastSpace <= 0) return null;
+  final customWord = trimmed.substring(lastSpace + 1);
+  if (!_alphabeticWord.hasMatch(customWord) ||
+      customWord.toLowerCase() == 'default') {
+    return null;
+  }
+  final beforeCustom = trimmed.substring(0, lastSpace);
+  final repeatedTail = ' $shortRaw';
+  if (!beforeCustom.endsWith(repeatedTail)) return null;
+  final basePortion = beforeCustom.substring(
+    0,
+    beforeCustom.length - repeatedTail.length,
+  );
+  if (!_matchesBaseWithOptionalSForFiveSlip(
+    basePortion: basePortion,
+    baseRaw: baseRaw,
+    modelStart: modelStart,
+    modelEnd: modelEnd,
+  )) {
+    return null;
+  }
+
+  // Match the original base portion once without recovery; require normal
+  // acceptance of the same base, confirmation, and margin at least .05.
+  final baseMatch = _matchTitle(
+    index,
+    basePortion,
+    mode,
+    screenshotRecovery: false,
+  );
+  if (baseMatch is! TitleAccepted) return null;
+  if (baseMatch.bestId != index._ids[baseIdx]) return null;
+  final confirmed = baseMatch.confirmedBy;
+  if (confirmed == null ||
+      confirmed.id != index._ids[baseIdx] ||
+      _single(confirmed.confidence) < recognitionGates.similarity) {
+    return null;
+  }
+  if (_single(baseMatch.margin) < recognitionGates.margin) return null;
+  return baseMatch;
+}
+
+/// Returns the character span `[start, end)` of [word] as a whole
+/// space-delimited word in [text] when it appears exactly once, or `(-1, -1)`.
+(int, int) _uniqueWholeWordSpan(String text, String word) {
+  var start = -1;
+  var end = -1;
+  var pos = 0;
+  while (pos < text.length) {
+    while (pos < text.length && text.codeUnitAt(pos) == 0x20) {
+      pos++;
+    }
+    if (pos >= text.length) break;
+    var wordEnd = pos;
+    while (wordEnd < text.length && text.codeUnitAt(wordEnd) != 0x20) {
+      wordEnd++;
+    }
+    if (wordEnd - pos == word.length && text.startsWith(word, pos)) {
+      if (start >= 0) return (-1, -1);
+      start = pos;
+      end = wordEnd;
+    }
+    pos = wordEnd;
+  }
+  return (start, end);
+}
+
+bool _matchesBaseWithOptionalSForFiveSlip({
+  required String basePortion,
+  required String baseRaw,
+  required int modelStart,
+  required int modelEnd,
+}) {
+  if (basePortion == baseRaw) return true;
+  if (basePortion.length != baseRaw.length) return false;
+  var slips = 0;
+  for (var i = 0; i < baseRaw.length; i++) {
+    final a = basePortion.codeUnitAt(i);
+    final b = baseRaw.codeUnitAt(i);
+    if (a == b) continue;
+    // Allow only one uppercase 'S' (0x53) read for '5' (0x35) inside the
+    // base model word.
+    if (slips > 0 ||
+        i < modelStart ||
+        i >= modelEnd ||
+        a != 0x53 ||
+        b != 0x35) {
+      return false;
+    }
+    slips++;
+  }
+  return slips == 1;
+}
+
+bool _corroboratedModelDigit({
+  required TitleMatchIndex index,
+  required String ocrText,
+  required int best,
+  required Float64List scores,
+  required double bestScore,
+  required double margin,
+  required TitleConfirmation? confirmation,
+  required Uint8List crop,
+  required int cropWidth,
+  required int cropHeight,
+}) {
+  if (_single(bestScore) != 1.0) return false;
+  if (confirmation == null ||
+      confirmation.id != index._ids[best] ||
+      _single(confirmation.confidence) != 1.0) {
+    return false;
+  }
+  final m = _single(margin);
+  if (m <= 0 || m >= recognitionGates.closeMargin) return false;
+
+  final trimmed = ocrText.trim();
+  final bestRaw = index._rawNames[best].trim();
+  if (trimmed != bestRaw) return false;
+
+  final bestWords = bestRaw.split(_whitespaceRun);
+  var diffIndex = -1;
+  String? modelPrefix;
+
+  for (var i = 0; i < index.length; i++) {
+    if (i == best) continue;
+    final competitorMargin = singleMargin(bestScore, scores[i]);
+    if (competitorMargin >= recognitionGates.closeMargin) continue;
+    // Reject equal-score ties.
+    if (competitorMargin <= 0) return false;
+
+    final otherWords = index._rawNames[i].trim().split(_whitespaceRun);
+    if (otherWords.length != bestWords.length) return false;
+
+    var thisDiff = -1;
+    for (var w = 0; w < bestWords.length; w++) {
+      if (otherWords[w] != bestWords[w]) {
+        if (thisDiff >= 0) return false;
+        thisDiff = w;
+      }
+    }
+    if (thisDiff < 0) return false;
+    if (diffIndex < 0) {
+      diffIndex = thisDiff;
+      final token = bestWords[diffIndex];
+      if (!_modelEndingInOne.hasMatch(token)) return false;
+      modelPrefix = token.substring(0, token.length - 1);
+    } else if (thisDiff != diffIndex) {
+      return false;
+    }
+
+    final otherToken = otherWords[diffIndex];
+    if (!otherToken.startsWith(modelPrefix!)) return false;
+    final tail = otherToken.substring(modelPrefix.length);
+    if (!_closeModelDigitTail.hasMatch(tail)) return false;
+  }
+
+  if (diffIndex < 0) return false;
+
+  return _cropConfirmsPrintedOne(
+    crop: crop,
+    width: cropWidth,
+    height: cropHeight,
+    expectedWords: bestWords.length,
+    targetWordIndex: diffIndex,
+  );
+}
+
+bool _cropConfirmsPrintedOne({
+  required Uint8List crop,
+  required int width,
+  required int height,
+  required int expectedWords,
+  required int targetWordIndex,
+}) {
+  bool colHasInk(int x) {
+    for (var y = 0; y < height; y++) {
+      if (crop[y * width + x] < _inkThreshold) return true;
+    }
+    return false;
+  }
+
+  // Split into word spans at runs of at least eight all-white columns.
+  final spans = <({int start, int end})>[];
+  var spanStart = -1;
+  var lastInk = -1;
+  var whiteRun = 0;
+  for (var x = 0; x < width; x++) {
+    if (colHasInk(x)) {
+      if (spanStart < 0) spanStart = x;
+      lastInk = x;
+      whiteRun = 0;
+    } else if (spanStart >= 0) {
+      whiteRun++;
+      if (whiteRun >= _minWordBreakColumns) {
+        spans.add((start: spanStart, end: lastInk + 1));
+        spanStart = -1;
+        lastInk = -1;
+        whiteRun = 0;
+      }
+    }
+  }
+  if (spanStart >= 0) {
+    spans.add((start: spanStart, end: lastInk + 1));
+  }
+
+  if (spans.length != expectedWords) return false;
+  final span = spans[targetWordIndex];
+  if (targetWordIndex == spans.length - 1 &&
+      width - span.end < _minWordBreakColumns) {
+    return false;
+  }
+
+  // Find the final contiguous run of ink-bearing columns in the target word.
+  var glyphStart = span.end;
+  while (glyphStart > span.start && colHasInk(glyphStart - 1)) {
+    glyphStart--;
+  }
+  // Require preceding letter ink separated by at least one white column.
+  if (glyphStart <= span.start) return false;
+
+  final glyphEnd = span.end;
+  final glyphWidth = glyphEnd - glyphStart;
+  if (glyphWidth < _minPrintedOneWidth) return false;
+
+  // Tight vertical bounds of the final glyph.
+  var topY = height;
+  var bottomY = -1;
+  for (var y = 0; y < height; y++) {
+    for (var x = glyphStart; x < glyphEnd; x++) {
+      if (crop[y * width + x] < _inkThreshold) {
+        if (y < topY) topY = y;
+        if (y + 1 > bottomY) bottomY = y + 1;
+      }
+    }
+  }
+  if (bottomY <= topY) return false;
+  final glyphHeight = bottomY - topY;
+  if (glyphHeight < 2 * glyphWidth) return false;
+
+  // Require at least two adjacent solid columns from top to bottom.
+  final solid = List<bool>.filled(glyphWidth, false);
+  for (var dx = 0; dx < glyphWidth; dx++) {
+    final x = glyphStart + dx;
+    var allInk = true;
+    for (var y = topY; y < bottomY; y++) {
+      if (crop[y * width + x] >= _inkThreshold) {
+        allInk = false;
+        break;
+      }
+    }
+    solid[dx] = allInk;
+  }
+  var stemLeft = -1;
+  var stemRight = -1;
+  for (var dx = 0; dx < glyphWidth - 1; dx++) {
+    if (solid[dx] && solid[dx + 1]) {
+      if (stemLeft < 0) stemLeft = dx;
+      stemRight = dx + 1;
+    }
+  }
+  if (stemLeft < 0) return false;
+
+  // Require a foot across all but at most one column in one of the bottom
+  // three rows, with ink on both sides of the stem.
+  final footTop = bottomY - 3 < topY ? topY : bottomY - 3;
+  for (var y = footTop; y < bottomY; y++) {
+    var inkCols = 0;
+    var leftOfStem = false;
+    var rightOfStem = false;
+    for (var dx = 0; dx < glyphWidth; dx++) {
+      if (crop[y * width + glyphStart + dx] < _inkThreshold) {
+        inkCols++;
+        if (dx < stemLeft) leftOfStem = true;
+        if (dx > stemRight) rightOfStem = true;
+      }
+    }
+    if (inkCols >= glyphWidth - 1 && leftOfStem && rightOfStem) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /// Whether item [a] ranks before item [b]: higher score, then smaller ID.
 bool _ranksBefore(TitleMatchIndex index, Float64List scores, int a, int b) =>
     scores[a] > scores[b] ||
@@ -812,6 +1274,10 @@ final class RankableEvidence<E> {
     required this.text,
     required this.emptyTitleRegion,
     required this.peakOrder,
+    this.crop,
+    this.cropWidth = 0,
+    this.cropHeight = 0,
+    this.cropDownscaled = false,
   });
 
   /// The caller's payload, returned untouched in the outcome.
@@ -829,6 +1295,18 @@ final class RankableEvidence<E> {
 
   /// Index of the candidate in its result's evidence list.
   final int peakOrder;
+
+  /// Optional thresholded title crop for screenshot-only recovery.
+  final Uint8List? crop;
+
+  /// Width of [crop] in pixels.
+  final int cropWidth;
+
+  /// Height of [crop] in pixels.
+  final int cropHeight;
+
+  /// Whether [crop] was downscaled from the OCR input.
+  final bool cropDownscaled;
 }
 
 /// The candidates of one recognition result.
@@ -948,6 +1426,7 @@ RecognitionOutcome<E> rankOutcome<E>(
   required RecognitionResultInput<E> targeted,
   RecognitionResultInput<E>? fallback,
   required GameMode mode,
+  bool screenshotRecovery = false,
 }) {
   OutcomeRejected<E> reject(
     OutcomeRejectReason reason, {
@@ -965,8 +1444,24 @@ RecognitionOutcome<E> rankOutcome<E>(
     return reject(OutcomeRejectReason.catalogModeMismatch);
   }
 
-  TitleMatch matchEntry(RankableEvidence<E> e) =>
-      matchTitle(index, e.emptyTitleRegion ? '' : e.text, mode);
+  final allowScreenshotRecovery =
+      screenshotRecovery &&
+      targeted.entries.isEmpty &&
+      fallback != null &&
+      fallback.entries.length == 1 &&
+      !fallback.entries.single.emptyTitleRegion;
+
+  TitleMatch matchEntry(RankableEvidence<E> e) => allowScreenshotRecovery
+      ? matchScreenshotTitle(
+          index,
+          e.text,
+          mode,
+          crop: e.crop,
+          cropWidth: e.cropWidth,
+          cropHeight: e.cropHeight,
+          cropDownscaled: e.cropDownscaled,
+        )
+      : matchTitle(index, e.emptyTitleRegion ? '' : e.text, mode);
 
   ({RankableEvidence<E> entry, TitleMatch match}) best(
     List<({RankableEvidence<E> entry, TitleMatch match})> candidates,

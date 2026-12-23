@@ -796,8 +796,10 @@ ScreenshotCaseReport screenshotCaseReportFromOutcome(
   ScreenshotScanMatchRejected(:final outcome) => ScreenshotCaseReport(
     caseId: corpusCase.id,
     expected: corpusCase.expected,
-    outcome: rejectOutcome,
-    failed: false,
+    outcome: outcome.reason == OutcomeRejectReason.matcherFailed
+        ? failedOutcome
+        : rejectOutcome,
+    failed: outcome.reason == OutcomeRejectReason.matcherFailed,
     clientWidth: corpusCase.clientWidth,
     clientHeight: corpusCase.clientHeight,
     imageWidth: imageWidth,
@@ -892,5 +894,162 @@ ScreenshotBaselineComparison compareScreenshotWithBaseline(
     unbaselinedCases: unbaselinedCases,
     dimensionMismatches: dimensionMismatches,
     improvements: improvements,
+  );
+}
+
+/// One provisional shape-set expectation (separate from owner-confirmed labels).
+final class ProvisionalShapeCase {
+  /// Creates a provisional expectation for [id].
+  const ProvisionalShapeCase({required this.id, required this.expected});
+
+  /// Neutral case identifier.
+  final String id;
+
+  /// Provisional expected item ID or exact refusal reason.
+  final String expected;
+}
+
+/// One observed full-screenshot outcome for provisional per-case comparison.
+final class ProvisionalShapeOutcome {
+  /// Creates an observed outcome for [caseId].
+  const ProvisionalShapeOutcome({
+    required this.caseId,
+    required this.outcome,
+    required this.failed,
+  });
+
+  /// Neutral case identifier.
+  final String caseId;
+
+  /// Accepted item ID, exact refusal reason, or [failedOutcome].
+  final String outcome;
+
+  /// Whether decode, worker, or title matching failed.
+  final bool failed;
+}
+
+/// Result of comparing provisional private sample outcomes per case.
+final class ProvisionalComparisonResult {
+  /// Creates a provisional comparison result.
+  const ProvisionalComparisonResult({
+    required this.mismatches,
+    required this.missingCases,
+    required this.duplicateCases,
+    required this.unexpectedCases,
+    required this.failedCases,
+    required this.matchedCount,
+  });
+
+  /// Case IDs whose observed item ID or refusal reason differed from expected.
+  final List<String> mismatches;
+
+  /// Expected case IDs absent from the observed outcomes.
+  final List<String> missingCases;
+
+  /// Case IDs appearing more than once in expected or observed inputs.
+  final List<String> duplicateCases;
+
+  /// Observed case IDs not present in the expected set.
+  final List<String> unexpectedCases;
+
+  /// Case IDs whose decode, worker, or matcher failed.
+  final List<String> failedCases;
+
+  /// Number of cases matching their provisional expectation without failure.
+  final int matchedCount;
+
+  /// Whether every case matched its provisional expectation without errors.
+  bool get passed =>
+      mismatches.isEmpty &&
+      missingCases.isEmpty &&
+      duplicateCases.isEmpty &&
+      unexpectedCases.isEmpty &&
+      failedCases.isEmpty;
+}
+
+/// Converts a [ScreenshotScanOutcome] for [caseId] into a
+/// [ProvisionalShapeOutcome].
+ProvisionalShapeOutcome provisionalOutcomeFromScan(
+  String caseId,
+  ScreenshotScanOutcome outcome,
+) => switch (outcome) {
+  ScreenshotScanAccepted(:final itemId) => ProvisionalShapeOutcome(
+    caseId: caseId,
+    outcome: itemId,
+    failed: false,
+  ),
+  ScreenshotScanMatchRejected(:final outcome) => ProvisionalShapeOutcome(
+    caseId: caseId,
+    outcome: outcome.reason == OutcomeRejectReason.matcherFailed
+        ? failedOutcome
+        : outcome.reason.name,
+    failed: outcome.reason == OutcomeRejectReason.matcherFailed,
+  ),
+  ScreenshotScanJobRejected(:final reason) => ProvisionalShapeOutcome(
+    caseId: caseId,
+    outcome: reason.name,
+    failed: false,
+  ),
+  ScreenshotScanDecodeFailed() ||
+  ScreenshotScanWorkerFailed() => ProvisionalShapeOutcome(
+    caseId: caseId,
+    outcome: failedOutcome,
+    failed: true,
+  ),
+};
+
+/// Compares observed provisional outcomes strictly per case against [expected].
+ProvisionalComparisonResult compareProvisionalOutcomes(
+  List<ProvisionalShapeCase> expected,
+  List<ProvisionalShapeOutcome> actual,
+) {
+  final duplicateCases = <String>[];
+  final expectedById = <String, ProvisionalShapeCase>{};
+  for (final e in expected) {
+    if (expectedById.containsKey(e.id)) {
+      if (!duplicateCases.contains(e.id)) duplicateCases.add(e.id);
+    } else {
+      expectedById[e.id] = e;
+    }
+  }
+  final actualById = <String, ProvisionalShapeOutcome>{};
+  for (final a in actual) {
+    if (actualById.containsKey(a.caseId)) {
+      if (!duplicateCases.contains(a.caseId)) duplicateCases.add(a.caseId);
+    } else {
+      actualById[a.caseId] = a;
+    }
+  }
+  final missingCases = <String>[
+    for (final id in expectedById.keys)
+      if (!actualById.containsKey(id)) id,
+  ];
+  final unexpectedCases = <String>[
+    for (final id in actualById.keys)
+      if (!expectedById.containsKey(id)) id,
+  ];
+  final failedCases = <String>[
+    for (final a in actual)
+      if (a.failed && !duplicateCases.contains(a.caseId)) a.caseId,
+  ];
+  final mismatches = <String>[];
+  var matchedCount = 0;
+  for (final entry in expectedById.entries) {
+    final id = entry.key;
+    final observed = actualById[id];
+    if (observed == null || observed.failed) continue;
+    if (observed.outcome == entry.value.expected) {
+      matchedCount++;
+    } else {
+      mismatches.add(id);
+    }
+  }
+  return ProvisionalComparisonResult(
+    mismatches: mismatches,
+    missingCases: missingCases,
+    duplicateCases: duplicateCases,
+    unexpectedCases: unexpectedCases,
+    failedCases: failedCases,
+    matchedCount: matchedCount,
   );
 }
