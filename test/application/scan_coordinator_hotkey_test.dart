@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:targrid/application/catalog_controller.dart';
 import 'package:targrid/application/scan_coordinator.dart';
+import 'package:targrid/application/scan_result.dart';
 import 'package:targrid/application/settings_controller.dart';
 import 'package:targrid/data/capture/capture_snapshot.dart';
 import 'package:targrid/data/capture/input_trigger_source.dart';

@@ -13,6 +13,7 @@ import 'dart:typed_data';
 
 import 'package:targrid/application/output_path_guard.dart';
 import 'package:targrid/application/scan_input.dart';
+import 'package:targrid/application/scan_result.dart';
 import 'package:targrid/data/capture/capture_geometry.dart';
 import 'package:targrid/data/capture/capture_snapshot.dart';
 import 'package:targrid/data/vision/inspection_evidence.dart';
@@ -806,6 +807,17 @@ ScreenshotCaseReport screenshotCaseReportFromOutcome(
     imageHeight: imageHeight,
     rejection: outcome.reason.name,
   ),
+  ScreenshotScanCatalogUnavailable() => ScreenshotCaseReport(
+    caseId: corpusCase.id,
+    expected: corpusCase.expected,
+    outcome: failedOutcome,
+    failed: true,
+    clientWidth: corpusCase.clientWidth,
+    clientHeight: corpusCase.clientHeight,
+    imageWidth: imageWidth,
+    imageHeight: imageHeight,
+    rejection: ScanRejectReason.catalogUnavailable.name,
+  ),
   ScreenshotScanJobRejected(:final reason) => ScreenshotCaseReport(
     caseId: corpusCase.id,
     expected: corpusCase.expected,
@@ -990,6 +1002,7 @@ ProvisionalShapeOutcome provisionalOutcomeFromScan(
     outcome: reason.name,
     failed: false,
   ),
+  ScreenshotScanCatalogUnavailable() ||
   ScreenshotScanDecodeFailed() ||
   ScreenshotScanWorkerFailed() => ProvisionalShapeOutcome(
     caseId: caseId,

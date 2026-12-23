@@ -2,7 +2,7 @@ import 'package:targrid/application/catalog_controller.dart';
 import 'package:targrid/application/history_controller.dart';
 import 'package:targrid/application/progress_authority.dart';
 import 'package:targrid/application/progress_reader.dart';
-import 'package:targrid/application/scan_coordinator.dart';
+import 'package:targrid/application/scan_result.dart';
 import 'package:targrid/application/scan_decision_feed.dart';
 import 'package:targrid/application/scan_epoch.dart';
 import 'package:targrid/application/session_scan_state.dart';

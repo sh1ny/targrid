@@ -15,18 +15,9 @@ import '../data/vision/vision_job.dart';
 import '../domain/catalog.dart';
 import '../domain/title_matching.dart';
 import 'recognition_matcher.dart';
-import 'scan_coordinator.dart';
 import 'scan_epoch.dart';
+import 'scan_result.dart';
 import 'screenshot_intake.dart';
-
-/// Failure code carried by [ScanDecodeFailedFrame].
-///
-/// Kept separate from `ScanFailureCode` so live scanner failure labels remain
-/// unchanged.
-enum ScanInputFailureCode {
-  /// The encoded screenshot could not be decoded into a valid [VisionImage].
-  imageDecodeFailed,
-}
 
 /// Immutable admission stamp captured when a screenshot enters a [ScanInput].
 ///
@@ -119,11 +110,11 @@ final class ScanDecodeFailedFrame extends ScanFrame {
   const ScanDecodeFailedFrame({
     required super.receipt,
     required this.reason,
-    this.code = ScanInputFailureCode.imageDecodeFailed,
+    this.code = ScanFailureCode.imageDecodeFailed,
   });
 
   /// The failure classification for this frame.
-  final ScanInputFailureCode code;
+  final ScanFailureCode code;
 
   /// Diagnostic reason why decoding failed.
   final String reason;
@@ -420,6 +411,8 @@ final class ScreenshotScanAccepted extends ScreenshotScanOutcome {
     required this.itemId,
     required this.outcome,
     required this.recognition,
+    this.catalogMode,
+    this.catalogRevision,
   });
 
   /// The accepted catalog item ID.
@@ -430,6 +423,12 @@ final class ScreenshotScanAccepted extends ScreenshotScanOutcome {
 
   /// The full-frame recognition result that produced the winning evidence.
   final InspectionRecognised recognition;
+
+  /// Game mode of the catalog index used during matching.
+  final GameMode? catalogMode;
+
+  /// Revision of the catalog index used during matching.
+  final String? catalogRevision;
 }
 
 /// Recognition ran on the frame, and the matcher rejected it (for example no
@@ -440,12 +439,35 @@ final class ScreenshotScanMatchRejected extends ScreenshotScanOutcome {
     required super.receipt,
     required this.outcome,
     required this.recognition,
+    this.catalogMode,
+    this.catalogRevision,
   });
 
   /// The matcher rejection reason and supporting details.
   final OutcomeRejected<InspectionEvidence> outcome;
 
   /// The full-frame recognition result handed to the matcher.
+  final InspectionRecognised recognition;
+
+  /// Game mode of the catalog index used during matching, or `null` when
+  /// matching did not use an index.
+  final GameMode? catalogMode;
+
+  /// Revision of the catalog index used during matching, or `null` when
+  /// matching did not use an index.
+  final String? catalogRevision;
+}
+
+/// Recognition found inspect-window evidence, but no catalog index was
+/// available to match against.
+final class ScreenshotScanCatalogUnavailable extends ScreenshotScanOutcome {
+  /// Creates a missing-catalog outcome.
+  const ScreenshotScanCatalogUnavailable({
+    required super.receipt,
+    required this.recognition,
+  });
+
+  /// The full-frame recognition result with non-empty evidence.
   final InspectionRecognised recognition;
 }
 
@@ -472,11 +494,11 @@ final class ScreenshotScanDecodeFailed extends ScreenshotScanOutcome {
   const ScreenshotScanDecodeFailed({
     required super.receipt,
     required this.reason,
-    this.code = ScanInputFailureCode.imageDecodeFailed,
+    this.code = ScanFailureCode.imageDecodeFailed,
   });
 
-  /// The scan-input failure code.
-  final ScanInputFailureCode code;
+  /// The scan failure code.
+  final ScanFailureCode code;
 
   /// Diagnostic reason why decoding failed.
   final String reason;
@@ -510,10 +532,16 @@ typedef ScreenshotRecognitionMatcher =
 /// Processes one [ScanFrame] through [vision] and [index] under screenshot
 /// policy, forwarding job refusals and worker failures without calling the
 /// matcher.
+///
+/// Decode failure takes precedence over [startupFailure] and reader state.
+/// When [index] is `null`, recognised empty evidence returns `noMarker`, while
+/// non-empty evidence returns [ScreenshotScanCatalogUnavailable] without
+/// calling [match].
 Future<ScreenshotScanOutcome> processScreenshotFrame(
   ScanFrame frame, {
-  required ScanVisionPort vision,
-  required TitleMatchIndex index,
+  required ScanImageReader? vision,
+  ScanFailure? startupFailure,
+  required TitleMatchIndex? index,
   required GameMode mode,
   ScreenshotRecognitionMatcher match = matchScreenshotRecognitionOffUi,
 }) async {
@@ -525,6 +553,21 @@ Future<ScreenshotScanOutcome> processScreenshotFrame(
         reason: reason,
       );
     case ScanImageFrame(:final image):
+      if (startupFailure != null) {
+        return ScreenshotScanWorkerFailed(
+          receipt: frame.receipt,
+          failure: startupFailure,
+        );
+      }
+      if (vision == null) {
+        return ScreenshotScanWorkerFailed(
+          receipt: frame.receipt,
+          failure: const ScanFailure(
+            ScanFailureCode.visionUnavailable,
+            'Vision worker is unavailable.',
+          ),
+        );
+      }
       if (vision.state == ScanWorkerState.unavailable) {
         return ScreenshotScanWorkerFailed(
           receipt: frame.receipt,
@@ -555,6 +598,23 @@ Future<ScreenshotScanOutcome> processScreenshotFrame(
                 recognition: result,
               );
             case InspectionRecognised():
+              if (index == null) {
+                if (result.evidence.isEmpty) {
+                  return ScreenshotScanMatchRejected(
+                    receipt: frame.receipt,
+                    outcome: const OutcomeRejected<InspectionEvidence>(
+                      OutcomeRejectReason.noMarker,
+                    ),
+                    recognition: result,
+                  );
+                }
+                return ScreenshotScanCatalogUnavailable(
+                  receipt: frame.receipt,
+                  recognition: result,
+                );
+              }
+              final catalogMode = index.mode;
+              final catalogRevision = index.revision;
               final outcome = await match(
                 index,
                 targeted: null,
@@ -567,11 +627,15 @@ Future<ScreenshotScanOutcome> processScreenshotFrame(
                   itemId: match.bestId!,
                   outcome: outcome,
                   recognition: result,
+                  catalogMode: catalogMode,
+                  catalogRevision: catalogRevision,
                 ),
                 OutcomeRejected() => ScreenshotScanMatchRejected(
                   receipt: frame.receipt,
                   outcome: outcome,
                   recognition: result,
+                  catalogMode: catalogMode,
+                  catalogRevision: catalogRevision,
                 ),
               };
           }

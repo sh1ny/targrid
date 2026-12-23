@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import 'catalog_controller.dart';
 import 'scan_coordinator.dart';
+import 'scan_result.dart';
 import 'scan_correction.dart';
 import 'scan_epoch.dart';
 import 'selection_controller.dart';

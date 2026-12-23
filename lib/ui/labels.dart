@@ -2,6 +2,9 @@ import '../application/catalog_controller.dart';
 import '../application/live_map_data_controller.dart';
 import '../application/progress_reader.dart';
 import '../application/scan_coordinator.dart';
+import '../application/scan_result.dart';
+import '../application/screenshot_report.dart';
+import '../data/vision/inspection_evidence.dart';
 import '../domain/decision.dart';
 import '../domain/inspection_context.dart';
 import '../domain/map_session.dart';
@@ -79,6 +82,8 @@ String raidPanelStateLabel(RaidPanelState state) => switch (state) {
 /// Explains why a scan did not produce an item.
 String scanRejectReasonLabel(ScanRejectReason reason) => switch (reason) {
   ScanRejectReason.noMarker => 'no item name found on screen',
+  ScanRejectReason.multipleWindows => 'more than one inspect window',
+  ScanRejectReason.incompleteName => 'item name covered or cut off',
   ScanRejectReason.matcherFailed => 'item matching failed',
   ScanRejectReason.emptyCatalog => 'no item data to match against',
   ScanRejectReason.titleTooShort => 'item name was too short',
@@ -126,7 +131,81 @@ String scanFailureCodeLabel(ScanFailureCode code) => switch (code) {
   ScanFailureCode.visionStartFailed => 'item reader error',
   ScanFailureCode.markerTemplateUnavailable ||
   ScanFailureCode.markerTemplateInvalid => 'item marker file problem',
+  ScanFailureCode.imageDecodeFailed => "screenshot couldn't be opened",
 };
+
+/// Offline player-facing explanation triple for a non-item screenshot report.
+final class ScreenshotExplanation {
+  /// Creates a screenshot explanation.
+  const ScreenshotExplanation({
+    required this.headline,
+    required this.nextStep,
+    required this.shortLabel,
+  });
+
+  /// Primary message shown for the screenshot state.
+  final String headline;
+
+  /// Actionable next step for the player.
+  final String nextStep;
+
+  /// Short status label for compact views.
+  final String shortLabel;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ScreenshotExplanation &&
+      other.headline == headline &&
+      other.nextStep == nextStep &&
+      other.shortLabel == shortLabel;
+
+  @override
+  int get hashCode => Object.hash(headline, nextStep, shortLabel);
+
+  @override
+  String toString() =>
+      'ScreenshotExplanation($headline | $nextStep | $shortLabel)';
+}
+
+/// Returns the approved offline screenshot explanation for [report], or `null`
+/// when [report] is not one of the four specified non-item screenshot cases.
+///
+/// Returns `null` for `scaleOutOfRange` and `markerPeaksOverflow` (which have
+/// no approved wording) and for genuine catalog ties (`ambiguous`), without
+/// changing the live [scanRejectReasonLabel] wording.
+ScreenshotExplanation? screenshotExplanation(ScreenshotReport report) {
+  if (report.jobRejection == InspectionRejection.scaleOutOfRange ||
+      report.jobRejection == InspectionRejection.markerPeaksOverflow) {
+    return null;
+  }
+  return switch (report.end) {
+    ScanRejected(reason: ScanRejectReason.noMarker) =>
+      const ScreenshotExplanation(
+        headline: 'No item in the latest screenshot',
+        nextStep: "Open an item's inspect window, then take a screenshot.",
+        shortLabel: 'no item in the screenshot',
+      ),
+    ScanRejected(reason: ScanRejectReason.multipleWindows) =>
+      const ScreenshotExplanation(
+        headline: 'More than one inspect window is open',
+        nextStep: 'Close the others, then take another screenshot.',
+        shortLabel: 'more than one inspect window',
+      ),
+    ScanRejected(reason: ScanRejectReason.incompleteName) =>
+      const ScreenshotExplanation(
+        headline: "The item's name is covered or cut off",
+        nextStep: 'Show the whole name, then take another screenshot.',
+        shortLabel: 'item name covered or cut off',
+      ),
+    ScanFailed(failure: ScanFailure(code: ScanFailureCode.imageDecodeFailed)) =>
+      const ScreenshotExplanation(
+        headline: "The latest screenshot couldn't be opened",
+        nextStep: 'Take another screenshot.',
+        shortLabel: "screenshot couldn't be opened",
+      ),
+    _ => null,
+  };
+}
 
 /// Names the scan pass a result came from.
 String scanPassLabel(ScanPass pass) => switch (pass) {

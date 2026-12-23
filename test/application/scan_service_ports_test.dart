@@ -1,4 +1,5 @@
 import 'package:targrid/application/scan_coordinator.dart';
+import 'package:targrid/application/scan_result.dart';
 import 'package:targrid/data/capture/capture_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 

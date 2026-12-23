@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:targrid/application/app_services.dart';
 import 'package:targrid/application/scan_coordinator.dart';
+import 'package:targrid/application/scan_result.dart';
 import 'package:targrid/data/capture/capture_snapshot.dart';
 import 'package:targrid/data/capture/input_trigger_source.dart';
 import 'package:targrid/data/database.dart';

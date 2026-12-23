@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ffi';
 
 import 'package:targrid/application/scan_coordinator.dart';
+import 'package:targrid/application/scan_result.dart';
 import 'package:targrid/data/capture/capture_failure.dart';
 import 'package:targrid/data/capture/capture_frame.dart';
 import 'package:targrid/data/capture/capture_snapshot.dart';
