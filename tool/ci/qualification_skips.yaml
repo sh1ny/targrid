@@ -22,6 +22,18 @@
     docs/qualification/m2/CORPUS.md).
   why: Needs a private labeled corpus that CI does not have.
 - kind: private_input
+  file: test/qualification/inspection_corpus_test.dart
+  reason: >-
+    Unverified: requires BLACKGRID_CORPUS_DIR (a corpus directory, see
+    docs/qualification/m2/CORPUS.md).
+  why: Needs a private labeled corpus that CI does not have.
+- kind: private_input
+  file: test/qualification/inspection_corpus_test.dart
+  reason: >-
+    Unverified: requires BLACKGRID_SHAPE_MANIFEST (local private shape
+    manifest outside the repo).
+  why: Needs a private local shape manifest that CI does not have.
+- kind: private_input
   file: test/qualification/targeted_region_replay_test.dart
   reason: >-
     Requires BLACKGRID_RECORDING_DIRS (;-separated recording session folders,

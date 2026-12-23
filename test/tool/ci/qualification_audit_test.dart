@@ -10,6 +10,12 @@ import '../../data/capture/support/native_guard.dart';
 const _corpusReason =
     'Requires BLACKGRID_CORPUS_DIR (a corpus directory, see '
     'docs/qualification/m2/CORPUS.md).';
+const _fullScreenshotCorpusReason =
+    'Unverified: requires BLACKGRID_CORPUS_DIR (a corpus directory, see '
+    'docs/qualification/m2/CORPUS.md).';
+const _shapeManifestReason =
+    'Unverified: requires BLACKGRID_SHAPE_MANIFEST (local private shape '
+    'manifest outside the repo).';
 const _replayReason =
     'Requires BLACKGRID_RECORDING_DIRS (;-separated recording session '
     'folders, see docs/qualification/m2/REPLAY.md).';
@@ -576,6 +582,59 @@ void main() {
         ).single.coveredBy?.test,
         't',
       );
+    });
+
+    test('the committed allowlist accepts the private screenshot corpus and '
+        'shape manifest skips without loosening missing prerequisites', () {
+      final result = auditReport(
+        [
+          _suite(1, '$_root\\$_corpusFile'.replaceAll('/', r'\')),
+          ..._test(
+            2,
+            1,
+            'full screenshots preserve labeled outcomes',
+            skipReason: _fullScreenshotCorpusReason,
+          ),
+          ..._test(
+            3,
+            1,
+            'local shape set distinguishes inspection counts',
+            skipReason: _shapeManifestReason,
+          ),
+          _suite(2, 'test/qualification/m2_bundle_integrity_test.dart'),
+          ..._test(4, 2, 'bundle integrity'),
+          _done,
+        ],
+        _committed(),
+        repoRoot: _root,
+      );
+
+      expect(result.passed, isTrue, reason: '${result.findings}');
+      expect(result.accepted.map((s) => s.testName), [
+        'full screenshots preserve labeled outcomes',
+        'local shape set distinguishes inspection counts',
+      ]);
+
+      final missingBaseline = auditReport(
+        [
+          _suite(1, _corpusFile),
+          ..._test(
+            2,
+            1,
+            'full screenshots preserve labeled outcomes',
+            skipReason:
+                'Unverified: requires baseline.json in BLACKGRID_CORPUS_DIR.',
+          ),
+          _suite(2, 'test/qualification/other_test.dart'),
+          ..._test(3, 2, 'ran'),
+          _done,
+        ],
+        _committed(),
+        repoRoot: _root,
+      );
+
+      expect(missingBaseline.passed, isFalse);
+      expect(missingBaseline.findings.single, isA<UnlistedSkip>());
     });
 
     test('the committed allowlist holds no capture-guard or missing-input '

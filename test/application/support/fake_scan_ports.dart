@@ -7,6 +7,7 @@ import 'package:targrid/data/capture/capture_frame.dart';
 import 'package:targrid/data/capture/capture_snapshot.dart';
 import 'package:targrid/data/capture/input_trigger_source.dart';
 import 'package:targrid/data/vision/inspection_recognition.dart';
+import 'package:targrid/data/vision/vision_image.dart';
 import 'package:targrid/data/vision/vision_job.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/settings.dart';
@@ -245,6 +246,39 @@ final class FakeVisionCall {
   );
 }
 
+/// One owned image submitted to the fake vision service; the test answers it.
+final class FakeVisionImageCall {
+  FakeVisionImageCall(this.image, this.request);
+
+  final VisionImage image;
+  final InspectionRequest request;
+  final Completer<VisionAnswer<InspectionRecognition>> _answer =
+      Completer<VisionAnswer<InspectionRecognition>>();
+
+  bool get isAnswered => _answer.isCompleted;
+
+  /// Answers with [answer].
+  void answer(VisionAnswer<InspectionRecognition> answer) {
+    if (_answer.isCompleted) return;
+    _answer.complete(answer);
+  }
+
+  /// Delivers [result] with the given worker stamps.
+  void deliver(
+    InspectionRecognition result, {
+    int submitted = 0,
+    int started = 0,
+    int finished = 0,
+  }) => answer(
+    VisionDelivered<InspectionRecognition>(
+      result,
+      submittedQpc: submitted,
+      startedQpc: started,
+      finishedQpc: finished,
+    ),
+  );
+}
+
 /// One match request; the test completes it.
 final class FakeMatchCall {
   FakeMatchCall({
@@ -349,6 +383,10 @@ final class FakeScanVision implements ScanVisionPort {
   /// Every frame submitted, in order.
   final CallLog<FakeVisionCall> calls = CallLog<FakeVisionCall>();
 
+  /// Every owned image submitted, in order.
+  final CallLog<FakeVisionImageCall> imageCalls =
+      CallLog<FakeVisionImageCall>();
+
   int startCalls = 0;
   int closeCalls = 0;
   int invalidations = 0;
@@ -399,11 +437,31 @@ final class FakeScanVision implements ScanVisionPort {
   }
 
   @override
+  Future<VisionAnswer<InspectionRecognition>> submitImage(
+    VisionImage image,
+    InspectionRequest request,
+  ) {
+    final invalid = image.validate();
+    if (invalid != null) {
+      return Future.value(
+        VisionInvalidInput<InspectionRecognition>(0, invalid.reason),
+      );
+    }
+    events.add('$name.submitImage');
+    final call = FakeVisionImageCall(image, request);
+    imageCalls.add(call);
+    return call._answer.future;
+  }
+
+  @override
   void invalidate() {
     invalidations++;
     events.add('$name.invalidate');
     if (!answerOnInvalidate) return;
     for (final call in calls.items) {
+      call.answer(const VisionInvalidated<InspectionRecognition>(0));
+    }
+    for (final call in imageCalls.items) {
       call.answer(const VisionInvalidated<InspectionRecognition>(0));
     }
   }
@@ -414,6 +472,9 @@ final class FakeScanVision implements ScanVisionPort {
     events.add('$name.close');
     _state = ScanWorkerState.closing;
     for (final call in calls.items) {
+      call.answer(const VisionClosed<InspectionRecognition>(0));
+    }
+    for (final call in imageCalls.items) {
       call.answer(const VisionClosed<InspectionRecognition>(0));
     }
     final gate = startGate;

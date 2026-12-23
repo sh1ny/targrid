@@ -20,7 +20,7 @@ The Scanner reads only the screenshots the player takes in game. The mouse hook,
 
 Promoted to Now at the M14 close on 2026-12-18; the owner confirmed the exit criteria on 2026-12-16, adding the trader standing criterion.
 
-**Prerequisite:** the owner's example screenshots of the 1.3.5 misses. They become the test cases for the OCR pass. Only change 3 needs them to start. Change 2 can start while they are awaited.
+On 2026-12-22 the owner split the scan change into four independently mergeable changes, 3 through 6 below. Fix missed items before switching inputs. The owner supplied examples from 1.3.5 and will report remaining misses after change 3. Treat proposed item labels as unconfirmed until the owner checks them. Keep screenshots local and uncommitted. Only generated pictures go into tests in the repository.
 
 **Exit criteria**:
 - The offline audit test proves no global input hook and no window capture remain. (agent)
@@ -38,19 +38,44 @@ Promoted to Now at the M14 close on 2026-12-18; the owner confirmed the exit cri
    The first task group builds one market quote from the catalog item and carries it on the item decision. The decision engine and the widgets read the same quote: the price used, its time, its freshness, the lowest offer, the 48 h change and the guard result. A guarded 24 h average uses the catalog's fetch time. One tested function applies the existing one-hour freshness rule. From the weekly architecture review, chosen by the owner on 2026-12-19.
 
 2. `refactor-screenshot-intake` (M) - one module owns the screenshots folder. It checks that files are complete, delivers each arrival once and in order, and tracks which files are being read. Map keeps its own newest-only rule. Cleanup asks the module before recycling a file and cannot recycle one being read. Amend ADR-0049's "no identity locking or staging" to allow a read hold inside Targrid, not a file lock. Nothing changes for the player. From the weekly architecture review, chosen by the owner on 2026-12-12.
-3. `change-scan-input-to-screenshots` (L) - one change, as the owner asked. The Scanner takes every arrival from change 2 and uses its read holds. Every new screenshot is checked for an open item inspect window, found anywhere on the full screenshot, and that item is scanned. Read trader standing from a screenshot of the trader screen. The Progress view then shows that standing instead of Unchecked. The mouse hook, scan hotkey and window capture are retired. Raid panels and any other capture move to screenshots. The OCR reliability pass runs on the owner's examples and finds whether the misses come from the new game UI (fonts, layout, scaling) or from recognition. The latency target is measured from the file being written, not from a key press. New ADR; replaces ADR-0010, ADR-0014, ADR-0015, ADR-0016 and ADR-0019, and amends ADR-0012 and ADR-0013. Depends on 2.
+3. `add-screenshot-scan-input` (M) - find an inspect window anywhere on a full screenshot and scan the item offline. Refuse competing windows, covered titles and non-item screens. Compare the existing corpus and local samples. Keep the hotkey working. Nothing changes for players yet. Build after 2 merges.
 
-   The first task group adds the scan input interface while the hotkey still works. A scan input delivers owned full-frame images with an ID, the time the file was written and a read hold. The vision port takes a `VisionImage`. Change 2's intake module and a fixture folder are adapters to that interface, so the M15 fixtures use the same path as play. Opt-in frame recording retires with window capture under the replacement for ADR-0015. From the weekly architecture review, chosen by the owner on 2026-12-19.
+   The first task group adds a scan input interface for owned full-frame images with an arrival ID, file write time and read hold. The vision port takes a `VisionImage`. Change 2's intake and a fixture folder feed the same path. The owner chose this boundary on 2026-12-19.
 
-4. `redesign-scanner-workspace` (M) - a three-step strip (open the inspect window, take a screenshot, read the answer); verdict and reason first; four price cells; compact "Needed for" rows; the 7-day price line; a screenshot feed with reading, read, "Is it one of these?" and "No item in this screenshot" states. Depends on 1, 3 and M13.
+4. `fix-missed-screenshot-items` (S) - reproduce the misses since 1.3.5 on the owner's examples. Compare fonts, layout, scaling, title crops, OCR and catalog matching before changing any stage. Check the observed name ties against confirmed labels. Prove the fixes on real windows and the existing corpus without new false positives. Depends on 3 and must land before 5.
+
+5. `change-scan-input-to-screenshots` (L) - check every arrival from 2 under a read hold using 3 and 4. Scan the inspected item anywhere on the full frame. Retire the mouse hook, scan hotkey, window capture, targeted waits and opt-in frame recording, including packaging. Keep Map's raid panels on saved screenshots and move any remaining capture there. Audit the removals offline. Measure the 300 ms p95 target from file write to answer, not key press. One new ADR replaces ADR-0010, ADR-0014, ADR-0015, ADR-0016 and ADR-0019 and amends ADR-0012 and ADR-0013.
+
+   Remove Live scan from the status bar and Settings without replacing it. The existing Screenshots status shows whether Targrid watches the folder. Leave old scan recordings on disk. Mention them only in the release notes and tell players where to find them. The owner confirmed these choices on 2026-12-22.
+
+   Before enabling the live queue, measure or bound pending encoded bytes, and switch `IntakeScanInput` from `intake.arrivals` to `ScreenshotIntakeArrival` on `intake.events` so a re-entrant folder rebind cannot publish a late result from the old folder. Map `multipleWindows` and `incompleteName` to separate `ScanRejectReason` values, never `ambiguous`, and `imageDecodeFailed` to its own `ScanFailureCode`. Offer no candidate for these outcomes. Use the following messages and recovery text.
+
+   - "More than one inspect window is open". "Close the others, then take another screenshot."
+   - "The item's name is covered or cut off". "Show the whole name, then take another screenshot."
+   - "The latest screenshot couldn't be opened". "Take another screenshot."
+
+6. `add-trader-standing-from-screenshots` (M) - read signed standing for each identified trader from trader screenshots. Show it instead of Unchecked in Progress. Keep loyalty thresholds separate. Reading standing does not change quest eligibility. Depends on 5.
+
+   Keep readings in memory only. Targrid forgets them when it closes. Mark a reading old after one hour and keep showing its age. Each trader's newest screenshot wins. If Targrid cannot read the standing in that screenshot, show Unknown instead of the earlier number. The owner confirmed these rules on 2026-12-22.
+
+   Estimates for the split include removed lines. KB columns cover handwritten code, tests, generated files and planning respectively.
+
+   | Change | Tasks / groups | New / changed capabilities | KB | Review tokens |
+   | --- | --- | --- | --- | --- |
+   | 3 | 11 / 3 | 1 / 1 | 100 / 125 / 0 / 65 | 85,000 |
+   | 4 | 4 / 1 | 0 / 2 | 20 / 35 / 0 / 15 | 22,000 |
+   | 5 | 18 / 4 | 0 / 17 | 360 / 320 / 0 / 130 | 225,000 |
+   | 6 | 7 / 2 | 1 / 3 | 70 / 80 / 0 / 40 | 55,000 |
+
+7. `redesign-scanner-workspace` (M) - a three-step strip (open the inspect window, take a screenshot, read the answer); verdict and reason first; four price cells; compact "Needed for" rows; the 7-day price line; a screenshot feed with reading, read, "Is it one of these?" and "No item in this screenshot" states. Depends on 1, 5 and M13.
 
    The first task group gives catalog pictures one widget that takes a picture kind and a size and owns the lease, visibility, decode size and fallback. Item icons follow the same clip-aware visibility rule as portraits. The cache keeps one interface for all three picture kinds and is never null. Only the client enforces the 304 and size rules. From the weekly architecture review, chosen by the owner on 2026-12-19.
 
-5. `add-first-run` (M) - first run checks the game folders live, runs M12's map download, tests the Scanner with one screenshot and reads progress from the logs. It carries old M13's setup and troubleshooting guide, in the app and the README: the screenshot key (Steam players should avoid F12), the logs folder, OneDrive moving screenshots, the launcher's "Clear Cache" deleting old logs, and the Windows "unknown publisher" warning. Depends on 3 and M12.
+8. `add-first-run` (M) - first run checks the game folders live, runs M12's map download, tests the Scanner with one screenshot and reads progress from the logs. It carries old M13's setup and troubleshooting guide, in the app and the README: the screenshot key (Steam players should avoid F12), the logs folder, OneDrive moving screenshots, the launcher's "Clear Cache" deleting old logs, and the Windows "unknown publisher" warning. Depends on 5 and M12.
 
    The plan checks whether first run changes how `AppServices` coordinates mode changes and refreshes. If it does, move that coordination into its own module with an injected clock. From the weekly architecture review, chosen by the owner on 2026-12-19.
 
-6. `refactor-quest-state` (M) - runs alongside the other M15 changes. It depends on none of them, and none depends on it. M16's raid plan and hover hints read quest state from this module. From the weekly architecture review, chosen by the owner on 2026-12-19.
+9. `refactor-quest-state` (M) - runs alongside the other M15 changes. It depends on none of them, and none depends on it. M16's raid plan and hover hints read quest state from this module. From the weekly architecture review, chosen by the owner on 2026-12-19.
 
    - The first task group moves the per-quest projection and edit rules out of the Tree. One module decides whether an edit is allowed and why, handles Mark, Clear and Undo against the change shown, and tracks "Not saved" marks. Tree keeps camera, focus and layout. List, Progress, Settings, the Map's quest section, Lightkeeper and Collector use the module to read quest state and make edits. As in Quests, Undo in Settings and the Map section does nothing if the record has changed since it was shown. A later save from the game logs or Settings clears that quest's "Not saved" mark.
    - The second task group puts one pure readout beside `QuestStateProjection`. It provides the state word, ring, lock text, recorded summary and objective summary in full, short and compact forms. Progress counts and the Map's quest section use the same projection. Use List's words everywhere: "Locked", "Not started" and "Active", not blank, "Unknown" or "Started". Count a failed Kappa quest that cannot restart as closed and show it as failed on the Kappa card.

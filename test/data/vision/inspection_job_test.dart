@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:targrid/data/capture/capture_frame.dart';
@@ -167,8 +168,14 @@ final class Rig {
     InspectionRequest request, {
     int width = frameWidth,
     int height = frameHeight,
+    VisionImage? image,
   }) async {
-    final answer = await run(request, width: width, height: height);
+    final answer = await run(
+      request,
+      width: width,
+      height: height,
+      image: image,
+    );
     expect(answer, isA<VisionDelivered<InspectionRecognition>>());
     return (answer as VisionDelivered<InspectionRecognition>).result;
   }
@@ -1396,5 +1403,529 @@ void main() {
     expect(rig.service.state, VisionServiceState.ready);
     expect(Isolate.current.debugName, isNot('bgv_worker'));
     expect(rig.control.operationCount, greaterThan(0));
+  });
+
+  group('screenshot policy', () {
+    void fillRect(
+      VisionImage img,
+      int x0,
+      int y0,
+      int w,
+      int h,
+      int b,
+      int g,
+      int r,
+    ) {
+      final xStart = x0 < 0 ? 0 : x0;
+      final yStart = y0 < 0 ? 0 : y0;
+      final xEnd = x0 + w > img.width ? img.width : x0 + w;
+      final yEnd = y0 + h > img.height ? img.height : y0 + h;
+      for (var y = yStart; y < yEnd; y++) {
+        final row = y * img.stride;
+        for (var x = xStart; x < xEnd; x++) {
+          final off = row + x * 4;
+          img.bytes[off] = b;
+          img.bytes[off + 1] = g;
+          img.bytes[off + 2] = r;
+          img.bytes[off + 3] = 255;
+        }
+      }
+    }
+
+    /// Paints a synthetic inspect header matching the measured Tarkov anatomy
+    /// at ([mx], [my]) scaled by [scale].
+    void paintInspectHeader(
+      VisionImage img,
+      int mx,
+      int my,
+      double scale, {
+      int unscaledWidth = 220,
+      bool closeButton = true,
+      bool breakStrip = false,
+      bool clipGlyph = false,
+      bool drawTitleGlyphs = false,
+    }) {
+      int s(num v) => (v * scale).round();
+      final totalW = s(unscaledWidth);
+      // Title bar background (dy = 0..20s): uniform dark slate BGR(27,27,25).
+      fillRect(img, mx, my, totalW, s(21), 27, 27, 25);
+      // Dark gap below title bar (dy = 21..27s): pure black.
+      fillRect(img, mx, my + s(21), totalW, s(7), 0, 0, 0);
+      // Secondary category/weight row (dy = 28..37s).
+      fillRect(img, mx, my + s(28), totalW, s(10), 42, 41, 39);
+      // Dark 3D preview area (dy = 38..74s): pure black.
+      fillRect(img, mx, my + s(38), totalW, s(37), 0, 0, 0);
+
+      if (drawTitleGlyphs) {
+        // Generated glyph-like strokes inside the title band, keeping top
+        // margin padding (dy = 2s) clean and ending before the right edge.
+        final strokeW = math.max(1, s(2));
+        final strokeH = math.max(4, s(8));
+        final glyphY = my + s(5);
+        for (var gx = 26; gx < 114; gx += 6) {
+          fillRect(img, mx + s(gx), glyphY, strokeW, strokeH, 220, 222, 225);
+          if ((gx ~/ 6).isEven) {
+            fillRect(
+              img,
+              mx + s(gx),
+              glyphY,
+              math.max(2, s(4)),
+              math.max(1, s(2)),
+              215,
+              217,
+              220,
+            );
+          }
+        }
+      }
+      if (closeButton) {
+        final closeX = mx + totalW - s(10);
+        fillRect(img, closeX, my + s(2), s(8), s(16), 12, 12, 65);
+      }
+      if (breakStrip) {
+        // Crossing bright border interrupts the title strip.
+        fillRect(img, mx + s(90), my, s(12), s(21), 200, 200, 200);
+      }
+      if (clipGlyph) {
+        // Bright glyph pixels right against the narrowed title end.
+        final closeX = mx + totalW - s(10);
+        final titleEnd = closeX - (64 * scale).truncate();
+        fillRect(img, titleEnd - s(6), my + s(6), s(8), s(8), 230, 230, 230);
+      }
+    }
+
+    /// Paints a synthetic container window with a title bar, close button, and
+    /// a grid directly beneath the title bar (no dark gap or dark 3D preview).
+    void paintContainerGrid(
+      VisionImage img,
+      int mx,
+      int my,
+      double scale, {
+      int unscaledWidth = 220,
+    }) {
+      int s(num v) => (v * scale).round();
+      final totalW = s(unscaledWidth);
+      fillRect(img, mx, my, totalW, s(21), 27, 27, 25);
+      final closeX = mx + totalW - s(10);
+      fillRect(img, closeX, my + s(2), s(8), s(16), 12, 12, 65);
+      // Container grid cells directly under title bar.
+      fillRect(img, mx, my + s(21), totalW, s(54), 52, 54, 50);
+      for (var gx = mx; gx < mx + totalW; gx += s(20)) {
+        fillRect(img, gx, my + s(21), 1, s(54), 95, 97, 92);
+      }
+      for (var gy = my + s(21); gy < my + s(75); gy += s(20)) {
+        fillRect(img, mx, gy, totalW, 1, 95, 97, 92);
+      }
+    }
+
+    test('searches beyond the center band', () async {
+      // 1. Intact inspect strips near all 4 corners at two scales.
+      for (final (clientW, clientH, frameW, frameH) in [
+        (1920, 1080, 620, 320),
+        (3440, 1440, 840, 420),
+      ]) {
+        final scale = processingScale(clientW, clientH);
+        final corners = [
+          (12, 12),
+          (frameW - (240 * scale).round(), 12),
+          (12, frameH - (90 * scale).round()),
+          (frameW - (240 * scale).round(), frameH - (90 * scale).round()),
+        ];
+        for (final (mx, my) in corners) {
+          final img = frameImage(width: frameW, height: frameH);
+          fillRect(img, 0, 0, frameW, frameH, 80, 80, 80);
+          paintInspectHeader(img, mx, my, scale);
+          final closeX = mx + (220 * scale).round() - (10 * scale).round();
+          final rig = newRig(
+            script: VisionScript(
+              peaks: [TemplatePeak(mx, my, 0.95)],
+              findRowResults: [closeX],
+              ocrTexts: const ['Salewa First Aid Kit'],
+            ),
+          );
+          final req = InspectionRequest(
+            kind: InspectionFrameKind.fullClient,
+            clientWidth: clientW,
+            clientHeight: clientH,
+            screenshotPolicy: true,
+          );
+          final result = recognised(await rig.recognition(req, image: img));
+          expect(result.evidence, hasLength(1));
+          expect(result.evidence.single.markerX, mx);
+          expect(result.evidence.single.markerY, my);
+          expect(result.evidence.single.text, 'Salewa First Aid Kit');
+          expect(result.evidence.single.titleRect.x, greaterThan(mx));
+          expect(result.evidence.single.titleRect.y, my);
+          expect(result.evidence.single.fir, isNotNull);
+        }
+      }
+
+      // 2. Overflow and no-marker cases in screenshot mode.
+      const shot1080 = InspectionRequest(
+        kind: InspectionFrameKind.fullClient,
+        clientWidth: 1920,
+        clientHeight: 1080,
+        screenshotPolicy: true,
+      );
+      final overflowRig = newRig(
+        script: const VisionScript(
+          failures: [(op: VisionOp.peaks, call: 0, status: -6)],
+        ),
+      );
+      expect(
+        await overflowRig.recognition(shot1080),
+        isA<InspectionRejected>().having(
+          (r) => r.reason,
+          'reason',
+          InspectionRejection.markerPeaksOverflow,
+        ),
+      );
+      final noMarkerRig = newRig(
+        script: const VisionScript(peaks: [], bestScore: 0.55),
+      );
+      final noMarkerResult = recognised(
+        await noMarkerRig.recognition(shot1080),
+      );
+      expect(noMarkerResult.evidence, isEmpty);
+      expect(noMarkerResult.bestMarkerScore, 0.55);
+
+      // 3. Inventory/menu icons and container grids alone give no window.
+      final negImg = frameImage(width: 600, height: 300);
+      fillRect(negImg, 0, 0, 600, 300, 60, 62, 58);
+      paintContainerGrid(negImg, 20, 20, 1.0);
+      paintContainerGrid(negImg, 280, 20, 1.0);
+      final negRig = newRig(
+        script: const VisionScript(
+          peaks: [
+            TemplatePeak(20, 20, 0.96),
+            TemplatePeak(280, 20, 0.95),
+            TemplatePeak(40, 160, 0.90), // lone menu icon on gray background
+          ],
+          findRowResults: [230, 490, null],
+        ),
+      );
+      final negResult = recognised(
+        await negRig.recognition(shot1080, image: negImg),
+      );
+      expect(negResult.evidence, isEmpty);
+      expect(negRig.control.callsOf(VisionOp.recognise), isEmpty);
+
+      // 4. Valid inspect window beside 4 marked container grids and after 8
+      // stronger container peaks (9th peak!) is still found alone.
+      final mixedImg = frameImage(width: 800, height: 500);
+      fillRect(mixedImg, 0, 0, 800, 500, 70, 70, 70);
+      final containerPeaks = <TemplatePeak>[];
+      for (var i = 0; i < 8; i++) {
+        final cx = (i % 4) * 190 + 10;
+        final cy = (i ~/ 4) * 100 + 10;
+        paintContainerGrid(mixedImg, cx, cy, 1.0, unscaledWidth: 170);
+        containerPeaks.add(TemplatePeak(cx, cy, 0.99 - i * 0.01));
+      }
+      // 9th peak: weaker score than all 8 containers, real inspect window.
+      paintInspectHeader(mixedImg, 50, 260, 1.0);
+      final validCloseX = 50 + 220 - 10;
+      final mixedRig = newRig(
+        script: VisionScript(
+          peaks: [...containerPeaks, const TemplatePeak(50, 260, 0.88)],
+          findRowResults: [validCloseX],
+          ocrTexts: const ['Surv12 field surgical kit'],
+        ),
+      );
+      final mixedResult = recognised(
+        await mixedRig.recognition(shot1080, image: mixedImg),
+      );
+      expect(mixedResult.evidence, hasLength(1));
+      expect(mixedResult.evidence.single.markerX, 50);
+      expect(mixedResult.evidence.single.markerY, 260);
+      expect(mixedResult.evidence.single.text, 'Surv12 field surgical kit');
+      expect(mixedRig.control.callsOf(VisionOp.recognise), hasLength(1));
+
+      // 5. Intact title strip containing generated glyph strokes is accepted
+      // at both 1080p and 1440p scales.
+      for (final (clientW, clientH, frameW, frameH) in [
+        (1920, 1080, 620, 320),
+        (3440, 1440, 840, 420),
+      ]) {
+        final scale = processingScale(clientW, clientH);
+        final img = frameImage(width: frameW, height: frameH);
+        fillRect(img, 0, 0, frameW, frameH, 70, 70, 70);
+        paintInspectHeader(img, 40, 40, scale, drawTitleGlyphs: true);
+        final closeX = 40 + (220 * scale).round() - (10 * scale).round();
+        final rig = newRig(
+          script: VisionScript(
+            peaks: const [TemplatePeak(40, 40, 0.95)],
+            findRowResults: [closeX],
+            ocrTexts: const ['Salewa First Aid Kit'],
+          ),
+        );
+        final req = InspectionRequest(
+          kind: InspectionFrameKind.fullClient,
+          clientWidth: clientW,
+          clientHeight: clientH,
+          screenshotPolicy: true,
+        );
+        final result = recognised(await rig.recognition(req, image: img));
+        expect(result.evidence, hasLength(1));
+        expect(result.evidence.single.text, 'Salewa First Aid Kit');
+      }
+
+      // 6. Container grid directly above an intact inspect window (dy = +24)
+      // has uncovered grid pixels in its gap band and is not counted as a
+      // second inspect window.
+      final aboveImg = frameImage(width: 600, height: 300);
+      fillRect(aboveImg, 0, 0, 600, 300, 60, 60, 60);
+      paintContainerGrid(aboveImg, 40, 100, 1.0);
+      paintInspectHeader(aboveImg, 40, 124, 1.0);
+      final aboveCloseX = 40 + 220 - 10;
+      final aboveRig = newRig(
+        script: VisionScript(
+          peaks: const [
+            TemplatePeak(40, 100, 0.96),
+            TemplatePeak(40, 124, 0.92),
+          ],
+          findRowResults: [aboveCloseX],
+          ocrTexts: const ['Salewa First Aid Kit'],
+        ),
+      );
+      final aboveResult = recognised(
+        await aboveRig.recognition(shot1080, image: aboveImg),
+      );
+      expect(aboveResult.evidence, hasLength(1));
+      expect(aboveResult.evidence.single.markerY, 124);
+      expect(aboveResult.evidence.single.text, 'Salewa First Aid Kit');
+    });
+
+    test('refuses competing or incomplete headers', () async {
+      const shot1080 = InspectionRequest(
+        kind: InspectionFrameKind.fullClient,
+        clientWidth: 1920,
+        clientHeight: 1080,
+        screenshotPolicy: true,
+      );
+
+      // 1. Two inspect headers in forward and reversed score order -> multipleWindows.
+      final twoImg = frameImage(width: 600, height: 300);
+      fillRect(twoImg, 0, 0, 600, 300, 60, 60, 60);
+      paintInspectHeader(twoImg, 20, 20, 1.0);
+      paintInspectHeader(twoImg, 300, 20, 1.0);
+
+      for (final peaks in [
+        const [TemplatePeak(20, 20, 0.96), TemplatePeak(300, 20, 0.92)],
+        const [TemplatePeak(20, 20, 0.92), TemplatePeak(300, 20, 0.96)],
+      ]) {
+        final rig = newRig(
+          script: VisionScript(
+            peaks: peaks,
+            ocrTexts: const ['Same Item', 'Same Item'],
+          ),
+        );
+        expect(
+          await rig.recognition(shot1080, image: twoImg),
+          isA<InspectionRejected>().having(
+            (r) => r.reason,
+            'reason',
+            InspectionRejection.multipleWindows,
+          ),
+        );
+        expect(rig.control.callsOf(VisionOp.recognise), isEmpty);
+      }
+
+      // 2. Two overlapping inspect headers where the foreground interrupts
+      // the background title and hides its close button -> multipleWindows.
+      final overlapImg = frameImage(width: 600, height: 300);
+      fillRect(overlapImg, 0, 0, 600, 300, 60, 60, 60);
+      paintInspectHeader(overlapImg, 20, 20, 1.0, closeButton: false);
+      paintInspectHeader(overlapImg, 100, 16, 1.0);
+      final overlapRig = newRig(
+        script: const VisionScript(
+          peaks: [TemplatePeak(20, 20, 0.96), TemplatePeak(100, 16, 0.92)],
+        ),
+      );
+      expect(
+        await overlapRig.recognition(shot1080, image: overlapImg),
+        isA<InspectionRejected>().having(
+          (r) => r.reason,
+          'reason',
+          InspectionRejection.multipleWindows,
+        ),
+      );
+
+      // 2b. Small diagonal cascades (+24,+24, +24,+40), up-right overlaps
+      // (+24,-50, +30,-30), and vertically aligned overlaps (0,+24, 0,+21,
+      // 0,+40, -12,+24) where the foreground covers the background's dark gap
+      // or preview in both score orders must all refuse multipleWindows.
+      for (final (dx, dy) in const [
+        (24, 24),
+        (24, 40),
+        (24, -50),
+        (30, -30),
+        (0, 24),
+        (0, 21),
+        (0, 40),
+        (-12, 24),
+      ]) {
+        final cascadeImg = frameImage(width: 600, height: 300);
+        fillRect(cascadeImg, 0, 0, 600, 300, 60, 60, 60);
+        const bgX = 40;
+        const bgY = 100;
+        paintInspectHeader(cascadeImg, bgX, bgY, 1.0);
+        paintInspectHeader(cascadeImg, bgX + dx, bgY + dy, 1.0);
+        final fgCloseX = bgX + dx + 220 - 10;
+        for (final peaks in [
+          [
+            const TemplatePeak(bgX, bgY, 0.96),
+            TemplatePeak(bgX + dx, bgY + dy, 0.92),
+          ],
+          [
+            const TemplatePeak(bgX, bgY, 0.92),
+            TemplatePeak(bgX + dx, bgY + dy, 0.96),
+          ],
+        ]) {
+          final cascadeRig = newRig(
+            script: VisionScript(peaks: peaks, findRowResults: [fgCloseX]),
+          );
+          expect(
+            await cascadeRig.recognition(shot1080, image: cascadeImg),
+            isA<InspectionRejected>().having(
+              (r) => r.reason,
+              'reason',
+              InspectionRejection.multipleWindows,
+            ),
+          );
+        }
+      }
+
+      // 3. Single header with clipped right edge (no close button) -> incompleteName.
+      final clippedImg = frameImage(width: 600, height: 300);
+      fillRect(clippedImg, 0, 0, 600, 300, 60, 60, 60);
+      paintInspectHeader(clippedImg, 450, 20, 1.0, closeButton: false);
+      final clippedRig = newRig(
+        script: const VisionScript(
+          peaks: [TemplatePeak(450, 20, 0.95)],
+          findRowResults: [null],
+        ),
+      );
+      expect(
+        await clippedRig.recognition(shot1080, image: clippedImg),
+        isA<InspectionRejected>().having(
+          (r) => r.reason,
+          'reason',
+          InspectionRejection.incompleteName,
+        ),
+      );
+
+      // 4. Single header with a crossing border interrupting the title strip -> incompleteName.
+      final brokenImg = frameImage(width: 600, height: 300);
+      fillRect(brokenImg, 0, 0, 600, 300, 60, 60, 60);
+      paintInspectHeader(brokenImg, 20, 20, 1.0, breakStrip: true);
+      final brokenRig = newRig(
+        script: const VisionScript(
+          peaks: [TemplatePeak(20, 20, 0.95)],
+          findRowResults: [230],
+        ),
+      );
+      expect(
+        await brokenRig.recognition(shot1080, image: brokenImg),
+        isA<InspectionRejected>().having(
+          (r) => r.reason,
+          'reason',
+          InspectionRejection.incompleteName,
+        ),
+      );
+
+      // 4b. Cover starting below yTop (hiding glyphs without touching y=my+2) -> incompleteName (F2).
+      final lowerCoverImg = frameImage(width: 600, height: 300);
+      fillRect(lowerCoverImg, 0, 0, 600, 300, 60, 60, 60);
+      paintInspectHeader(lowerCoverImg, 20, 20, 1.0);
+      // Dark tooltip covering rows y=25..34 across x=80..140, leaving y=22 untouched.
+      fillRect(lowerCoverImg, 80, 25, 60, 10, 4, 4, 4);
+      final lowerCoverRig = newRig(
+        script: const VisionScript(
+          peaks: [TemplatePeak(20, 20, 0.95)],
+          findRowResults: [230],
+        ),
+      );
+      expect(
+        await lowerCoverRig.recognition(shot1080, image: lowerCoverImg),
+        isA<InspectionRejected>().having(
+          (r) => r.reason,
+          'reason',
+          InspectionRejection.incompleteName,
+        ),
+      );
+
+      // 4c. Slate container window overlapping the right half of the title with
+      // a 1 px border and supplying its own close button -> incompleteName (F2).
+      final slateCoverImg = frameImage(width: 600, height: 300);
+      fillRect(slateCoverImg, 0, 0, 600, 300, 60, 60, 60);
+      paintInspectHeader(slateCoverImg, 20, 20, 1.0, closeButton: false);
+      paintContainerGrid(slateCoverImg, 130, 20, 1.0, unscaledWidth: 160);
+      // Thin 1 px dark border on the container's left edge.
+      fillRect(slateCoverImg, 130, 20, 1, 21, 0, 0, 0);
+      final slateCoverRig = newRig(
+        script: const VisionScript(
+          peaks: [TemplatePeak(20, 20, 0.95)],
+          findRowResults: [280],
+        ),
+      );
+      expect(
+        await slateCoverRig.recognition(shot1080, image: slateCoverImg),
+        isA<InspectionRejected>().having(
+          (r) => r.reason,
+          'reason',
+          InspectionRejection.incompleteName,
+        ),
+      );
+
+      // 4d. Single header with in-frame close button and clipped glyph at title end -> incompleteName (F5).
+      final clipGlyphImg = frameImage(width: 600, height: 300);
+      fillRect(clipGlyphImg, 0, 0, 600, 300, 60, 60, 60);
+      paintInspectHeader(clipGlyphImg, 20, 20, 1.0, clipGlyph: true);
+      final clipGlyphRig = newRig(
+        script: const VisionScript(
+          peaks: [TemplatePeak(20, 20, 0.95)],
+          findRowResults: [230],
+        ),
+      );
+      expect(
+        await clipGlyphRig.recognition(shot1080, image: clipGlyphImg),
+        isA<InspectionRejected>().having(
+          (r) => r.reason,
+          'reason',
+          InspectionRejection.incompleteName,
+        ),
+      );
+
+      // 5. Duplicate peaks of one intact header yield one title.
+      final dupImg = frameImage(width: 600, height: 300);
+      fillRect(dupImg, 0, 0, 600, 300, 60, 60, 60);
+      paintInspectHeader(dupImg, 20, 20, 1.0);
+      final dupRig = newRig(
+        script: const VisionScript(
+          peaks: [TemplatePeak(20, 20, 0.96), TemplatePeak(22, 21, 0.90)],
+          findRowResults: [230],
+          ocrTexts: ['Horse figurine'],
+        ),
+      );
+      final dupResult = recognised(
+        await dupRig.recognition(shot1080, image: dupImg),
+      );
+      expect(dupResult.evidence, hasLength(1));
+      expect(dupResult.evidence.single.text, 'Horse figurine');
+
+      // 6. Repeat with live policy -> original per-peak evidence, never screenshot refusals.
+      final liveRig = newRig(
+        script: const VisionScript(
+          peaks: [TemplatePeak(20, 20, 0.96), TemplatePeak(300, 20, 0.92)],
+          findRowResults: [230, 510],
+          ocrTexts: ['First', 'Second'],
+        ),
+      );
+      final liveResult = recognised(
+        await liveRig.recognition(fullClient, image: twoImg),
+      );
+      expect(liveResult.evidence, hasLength(2));
+      expect(liveResult.evidence.map((e) => e.text), ['First', 'Second']);
+    });
   });
 }

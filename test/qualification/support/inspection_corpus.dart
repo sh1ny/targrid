@@ -12,6 +12,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:targrid/application/output_path_guard.dart';
+import 'package:targrid/application/scan_input.dart';
 import 'package:targrid/data/capture/capture_geometry.dart';
 import 'package:targrid/data/capture/capture_snapshot.dart';
 import 'package:targrid/data/vision/inspection_evidence.dart';
@@ -656,4 +657,240 @@ Map<String, Object?> buildReport(
     'cases': [for (final r in reports) r.toJson()],
     'baseline': comparison?.toJson(),
   };
+}
+
+/// Outcome marker for a case whose decode or vision job failed.
+const String failedOutcome = 'failed';
+
+/// Per-case outcome of a full-screenshot qualification run.
+final class ScreenshotCaseReport {
+  /// Creates a full-screenshot case report.
+  const ScreenshotCaseReport({
+    required this.caseId,
+    required this.expected,
+    required this.outcome,
+    required this.failed,
+    required this.clientWidth,
+    required this.clientHeight,
+    required this.imageWidth,
+    required this.imageHeight,
+    this.rejection,
+  });
+
+  /// Case identifier.
+  final String caseId;
+
+  /// Expected item ID, or [rejectOutcome].
+  final String expected;
+
+  /// Produced item ID, [rejectOutcome], or [failedOutcome].
+  final String outcome;
+
+  /// Whether decode or vision failed; a failed job never counts as a valid
+  /// rejection.
+  final bool failed;
+
+  /// Declared client width.
+  final int clientWidth;
+
+  /// Declared client height.
+  final int clientHeight;
+
+  /// Actual decoded image width.
+  final int imageWidth;
+
+  /// Actual decoded image height.
+  final int imageHeight;
+
+  /// Optional refusal reason for diagnostics.
+  final String? rejection;
+
+  /// Whether this case matched its expected item without failing.
+  bool get correct =>
+      !failed && expected != rejectOutcome && outcome == expected;
+
+  /// Whether this case accepted an item it should not have.
+  bool get falsePositive =>
+      !failed && outcome != rejectOutcome && outcome != expected;
+
+  /// Whether decoded dimensions differ from the declared client dimensions.
+  bool get dimensionMismatch =>
+      imageWidth != clientWidth || imageHeight != clientHeight;
+}
+
+/// Strict per-case comparison of full-screenshot outcomes against a frozen
+/// [Baseline].
+///
+/// Unlike aggregate tallies, any lost correct case, new false positive,
+/// failed job (including on negative cases), missing baseline case, or
+/// dimension mismatch fails the comparison even when totals improve.
+final class ScreenshotBaselineComparison {
+  /// Creates a strict per-case comparison.
+  const ScreenshotBaselineComparison({
+    required this.baseline,
+    required this.current,
+    required this.regressions,
+    required this.newFalsePositives,
+    required this.failedCases,
+    required this.missingBaselineCases,
+    required this.unbaselinedCases,
+    required this.dimensionMismatches,
+    required this.improvements,
+  });
+
+  /// The baseline's tally over shared cases.
+  final Tally baseline;
+
+  /// This run's tally over shared cases.
+  final Tally current;
+
+  /// Cases the baseline got right and this run did not.
+  final List<String> regressions;
+
+  /// Cases this run accepted wrongly and the baseline did not.
+  final List<String> newFalsePositives;
+
+  /// Cases whose decode or vision job failed.
+  final List<String> failedCases;
+
+  /// Baseline case IDs omitted from this run.
+  final List<String> missingBaselineCases;
+
+  /// Run case IDs with no corresponding row in the baseline.
+  final List<String> unbaselinedCases;
+
+  /// Cases whose decoded image dimensions did not match declared client size.
+  final List<String> dimensionMismatches;
+
+  /// Cases this run got right and the baseline did not.
+  final List<String> improvements;
+
+  /// Whether every per-case invariant passed.
+  bool get passed =>
+      regressions.isEmpty &&
+      newFalsePositives.isEmpty &&
+      failedCases.isEmpty &&
+      missingBaselineCases.isEmpty &&
+      unbaselinedCases.isEmpty &&
+      dimensionMismatches.isEmpty;
+}
+
+/// Maps a [ScreenshotScanOutcome] for [corpusCase] into a
+/// [ScreenshotCaseReport].
+ScreenshotCaseReport screenshotCaseReportFromOutcome(
+  CorpusCase corpusCase,
+  ScreenshotScanOutcome outcome, {
+  required int imageWidth,
+  required int imageHeight,
+}) => switch (outcome) {
+  ScreenshotScanAccepted(:final itemId) => ScreenshotCaseReport(
+    caseId: corpusCase.id,
+    expected: corpusCase.expected,
+    outcome: itemId,
+    failed: false,
+    clientWidth: corpusCase.clientWidth,
+    clientHeight: corpusCase.clientHeight,
+    imageWidth: imageWidth,
+    imageHeight: imageHeight,
+  ),
+  ScreenshotScanMatchRejected(:final outcome) => ScreenshotCaseReport(
+    caseId: corpusCase.id,
+    expected: corpusCase.expected,
+    outcome: rejectOutcome,
+    failed: false,
+    clientWidth: corpusCase.clientWidth,
+    clientHeight: corpusCase.clientHeight,
+    imageWidth: imageWidth,
+    imageHeight: imageHeight,
+    rejection: outcome.reason.name,
+  ),
+  ScreenshotScanJobRejected(:final reason) => ScreenshotCaseReport(
+    caseId: corpusCase.id,
+    expected: corpusCase.expected,
+    outcome: rejectOutcome,
+    failed: false,
+    clientWidth: corpusCase.clientWidth,
+    clientHeight: corpusCase.clientHeight,
+    imageWidth: imageWidth,
+    imageHeight: imageHeight,
+    rejection: reason.name,
+  ),
+  ScreenshotScanDecodeFailed(:final code) => ScreenshotCaseReport(
+    caseId: corpusCase.id,
+    expected: corpusCase.expected,
+    outcome: failedOutcome,
+    failed: true,
+    clientWidth: corpusCase.clientWidth,
+    clientHeight: corpusCase.clientHeight,
+    imageWidth: imageWidth,
+    imageHeight: imageHeight,
+    rejection: code.name,
+  ),
+  ScreenshotScanWorkerFailed(:final failure) => ScreenshotCaseReport(
+    caseId: corpusCase.id,
+    expected: corpusCase.expected,
+    outcome: failedOutcome,
+    failed: true,
+    clientWidth: corpusCase.clientWidth,
+    clientHeight: corpusCase.clientHeight,
+    imageWidth: imageWidth,
+    imageHeight: imageHeight,
+    rejection: failure.code.name,
+  ),
+};
+
+/// Compares full-screenshot [reports] strictly per case against [baseline].
+ScreenshotBaselineComparison compareScreenshotWithBaseline(
+  List<ScreenshotCaseReport> reports,
+  Baseline baseline,
+) {
+  final byId = {for (final r in reports) r.caseId: r};
+  final missingBaselineCases = <String>[
+    for (final id in baseline.outcomes.keys)
+      if (!byId.containsKey(id)) id,
+  ];
+  final unbaselinedCases = <String>[
+    for (final r in reports)
+      if (!baseline.outcomes.containsKey(r.caseId)) r.caseId,
+  ];
+  final failedCases = <String>[
+    for (final r in reports)
+      if (r.failed) r.caseId,
+  ];
+  final dimensionMismatches = <String>[
+    for (final r in reports)
+      if (r.dimensionMismatch) r.caseId,
+  ];
+
+  final shared = [
+    for (final r in reports)
+      if (baseline.outcomes.containsKey(r.caseId)) r,
+  ];
+  final expected = {for (final r in shared) r.caseId: r.expected};
+  final regressions = <String>[];
+  final newFalsePositives = <String>[];
+  final improvements = <String>[];
+  for (final r in shared) {
+    final reference = baseline.outcomes[r.caseId]!;
+    final referenceCorrect =
+        r.expected != rejectOutcome && reference == r.expected;
+    final referenceWrong =
+        reference != rejectOutcome && reference != r.expected;
+    if (referenceCorrect && !r.correct) regressions.add(r.caseId);
+    if (!referenceCorrect && r.correct) improvements.add(r.caseId);
+    if (r.falsePositive && !referenceWrong) newFalsePositives.add(r.caseId);
+  }
+  return ScreenshotBaselineComparison(
+    baseline: tallyOutcomes(expected, baseline.outcomes),
+    current: tallyOutcomes(expected, {
+      for (final r in shared) r.caseId: r.failed ? rejectOutcome : r.outcome,
+    }),
+    regressions: regressions,
+    newFalsePositives: newFalsePositives,
+    failedCases: failedCases,
+    missingBaselineCases: missingBaselineCases,
+    unbaselinedCases: unbaselinedCases,
+    dimensionMismatches: dimensionMismatches,
+    improvements: improvements,
+  );
 }

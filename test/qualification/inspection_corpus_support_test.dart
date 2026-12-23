@@ -309,6 +309,92 @@ void main() {
       expect(comparison.improvements, ['b']);
       expect(comparison.current.expectedItemCases, 2);
     });
+
+    test('gains cannot offset new errors', () {
+      ScreenshotCaseReport shotReport(
+        String id,
+        String expected,
+        String outcome, {
+        bool failed = false,
+        int clientWidth = 1920,
+        int clientHeight = 1080,
+        int? imageWidth,
+        int? imageHeight,
+      }) => ScreenshotCaseReport(
+        caseId: id,
+        expected: expected,
+        outcome: outcome,
+        failed: failed,
+        clientWidth: clientWidth,
+        clientHeight: clientHeight,
+        imageWidth: imageWidth ?? clientWidth,
+        imageHeight: imageHeight ?? clientHeight,
+      );
+
+      // 1. Swapping one old false positive for a new one while improving
+      // another case keeps aggregate counts equal or better, yet must fail.
+      final swapped = compareScreenshotWithBaseline(
+        [
+          shotReport('c1', 'kit', 'kit'), // improved from reject
+          shotReport('c2', rejectOutcome, rejectOutcome), // fixed old FP
+          shotReport('c3', rejectOutcome, 'bolts'), // NEW FP
+          shotReport('c4', 'bolts', rejectOutcome), // lost correct case
+        ],
+        const Baseline({
+          'c1': rejectOutcome,
+          'c2': 'kit',
+          'c3': rejectOutcome,
+          'c4': 'bolts',
+        }),
+      );
+      expect(swapped.passed, isFalse);
+      expect(swapped.improvements, ['c1']);
+      expect(swapped.newFalsePositives, ['c3']);
+      expect(swapped.regressions, ['c4']);
+
+      // 2. Omitting a run case or omitting a baseline row both fail.
+      final missingRunCase = compareScreenshotWithBaseline([
+        shotReport('c1', 'kit', 'kit'),
+      ], const Baseline({'c1': 'kit', 'c2': 'bolts'}));
+      expect(missingRunCase.passed, isFalse);
+      expect(missingRunCase.missingBaselineCases, ['c2']);
+
+      final missingBaselineRow = compareScreenshotWithBaseline([
+        shotReport('c1', 'kit', 'kit'),
+        shotReport('c2', rejectOutcome, 'bolts'),
+      ], const Baseline({'c1': 'kit'}));
+      expect(missingBaselineRow.passed, isFalse);
+      expect(missingBaselineRow.unbaselinedCases, ['c2']);
+
+      // 3. Mismatched image dimensions fail.
+      final badDim = compareScreenshotWithBaseline([
+        shotReport(
+          'c1',
+          'kit',
+          'kit',
+          clientWidth: 1920,
+          clientHeight: 1080,
+          imageWidth: 1922,
+          imageHeight: 1082,
+        ),
+      ], const Baseline({'c1': 'kit'}));
+      expect(badDim.passed, isFalse);
+      expect(badDim.dimensionMismatches, ['c1']);
+
+      // 4. A failed job on a negative (reject) case never counts as a valid
+      // rejection and fails the comparison.
+      final failedNeg = compareScreenshotWithBaseline([
+        shotReport('neg1', rejectOutcome, failedOutcome, failed: true),
+      ], const Baseline({'neg1': rejectOutcome}));
+      expect(failedNeg.passed, isFalse);
+      expect(failedNeg.failedCases, ['neg1']);
+
+      // 5. Overlapping output directory is rejected by inputInsideOutput.
+      expect(
+        inputInsideOutput(r'C:\fake-corpus', ['$corpusOutputDir/shot.png']),
+        '$corpusOutputDir/shot.png',
+      );
+    });
   });
 
   group('two-case synthetic corpus', () {

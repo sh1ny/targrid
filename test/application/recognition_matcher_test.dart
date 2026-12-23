@@ -250,5 +250,63 @@ void main() {
         throwsStateError,
       );
     });
+
+    test('intact ties remain ambiguous', () async {
+      final tiedCatalog = CatalogSnapshot(
+        mode: GameMode.pvp,
+        revision: 'r1',
+        observedAt: DateTime.utc(2026, 12, 22),
+        items: {
+          'wc-1': CatalogItem(
+            id: 'wc-1',
+            name: 'Weapon case',
+            normalizedName: 'weapon-case',
+          ),
+          'wc-2': CatalogItem(
+            id: 'wc-2',
+            name: 'Weapon case',
+            normalizedName: 'weapon-case-2',
+          ),
+          'kit': CatalogItem(
+            id: 'kit',
+            name: 'Salewa First Aid Kit',
+            normalizedName: 'salewa-first-aid-kit',
+          ),
+        },
+        traders: const {},
+        requirements: const [],
+      );
+      final index = await buildTitleMatchIndexOffUi(tiedCatalog);
+
+      // Intact catalog name tie remains ambiguous (not incompleteName).
+      final tieOutcome = await matchRecognitionOffUi(
+        index,
+        targeted: null,
+        fullClient: _recognised(InspectionFrameKind.fullClient, [
+          _evidence('Weapon case', score: 0.96),
+        ], best: 0.96),
+        mode: GameMode.pvp,
+      );
+      expect(tieOutcome, isA<OutcomeRejected<InspectionEvidence>>());
+      expect(
+        (tieOutcome as OutcomeRejected<InspectionEvidence>).reason,
+        OutcomeRejectReason.ambiguous,
+      );
+
+      // Blurred / unreadable intact text stays rejected by the matcher.
+      final blurredOutcome = await matchRecognitionOffUi(
+        index,
+        targeted: null,
+        fullClient: _recognised(InspectionFrameKind.fullClient, [
+          _evidence('qx zzz ???', score: 0.96),
+        ], best: 0.96),
+        mode: GameMode.pvp,
+      );
+      expect(blurredOutcome, isA<OutcomeRejected<InspectionEvidence>>());
+      expect(
+        (blurredOutcome as OutcomeRejected<InspectionEvidence>).reason,
+        isNot(OutcomeRejectReason.ambiguous),
+      );
+    });
   });
 }

@@ -17,6 +17,7 @@ import 'package:targrid/data/vision/inspection_geometry.dart';
 import 'package:targrid/data/vision/marker_template.dart';
 import 'package:targrid/data/vision/vision_image.dart';
 import 'package:targrid/data/vision/vision_job.dart';
+import 'package:targrid/data/vision/vision_service.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/catalog_store.dart';
 import 'package:targrid/domain/inspection_context.dart';
@@ -27,8 +28,59 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import '../data/vision/support/clock_capture_platform.dart';
+import '../data/vision/support/holdable_vision_native.dart';
 import '../support/m1_harness.dart';
 import 'support/fake_scan_ports.dart';
+
+/// Top-level job that echoes the first pixel's BGR channels in evidence text
+/// so the test proves pixel order crossed into the worker isolate without
+/// touching capture frames.
+final class _PixelEchoJob
+    implements VisionJob<InspectionRequest, InspectionRecognition> {
+  const _PixelEchoJob();
+
+  @override
+  InspectionRecognition run(
+    VisionJobContext context,
+    VisionJobInput input,
+    InspectionRequest params,
+  ) => input.withImage((image) {
+    final b = image.bytes[0];
+    final g = image.bytes[1];
+    final r = image.bytes[2];
+    return InspectionRecognised(
+      kind: params.kind,
+      scale: 1,
+      bestMarkerScore: 0.95,
+      evidence: [
+        InspectionEvidence(
+          markerScore: 0.95,
+          markerX: 0,
+          markerY: 0,
+          titleRect: const TitleRegion(x: 0, y: 0, width: 1, height: 1),
+          titleStatus: InspectionTitleStatus.read,
+          fir: const InspectionFirReading(
+            reason: InspectionFirReason.cornerUnreadable,
+          ),
+          text:
+              '$b,$g,$r:${image.width}x${image.height}:${params.screenshotPolicy}',
+          crop: Uint8List(0),
+          cropWidth: 0,
+          cropHeight: 0,
+          cropDownscaled: false,
+          qpcMarker: 1,
+          qpcTitle: 2,
+          qpcPreprocess: 3,
+          qpcOcr: 4,
+        ),
+      ],
+    );
+  });
+}
+
+VisionJob<InspectionRequest, InspectionRecognition> _pixelEchoJobFactory() =>
+    const _PixelEchoJob();
 
 class _Store implements CatalogStore {
   _Store(this.snapshots);
@@ -306,6 +358,7 @@ void main() {
   // Install Flutter's Listenable error handler, as app startup does.
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  _Rig? activeRig;
   late _Rig rig;
 
   Future<_Rig> readyRig({
@@ -313,7 +366,7 @@ void main() {
     Map<GameMode, CatalogSnapshot>? snapshots,
     ScanEpoch Function()? epoch,
   }) async {
-    rig = await _Rig.standalone(
+    rig = activeRig = await _Rig.standalone(
       epoch: epoch,
       snapshots:
           snapshots ??
@@ -327,7 +380,11 @@ void main() {
     return rig;
   }
 
-  tearDown(() => rig.dispose());
+  tearDown(() async {
+    final current = activeRig;
+    activeRig = null;
+    await current?.dispose();
+  });
 
   test('the epoch is stamped when the scan begins', () async {
     const e0 = ScanEpoch(1, 1);
@@ -1515,6 +1572,94 @@ void main() {
       expect(report.outcome, isA<OutcomeRejected<InspectionEvidence>>());
       expect(state(), before);
       expect(changes, 0);
+    });
+  });
+
+  group('owned image vision port', () {
+    test('owned port delivers independently of native frames', () async {
+      final visionControl = VisionControlBlock();
+      final runtimeDir = createFakeRuntimeDirectory();
+      final service = VisionService<InspectionRequest, InspectionRecognition>(
+        runtimeDirectory: runtimeDir.path,
+        jobFactory: _pixelEchoJobFactory,
+        opener: holdableVisionOpener(visionControl.address),
+        platformFactory: clockPlatformFactory(visionControl.address),
+        qpcNow: () => 42,
+      );
+      final port = scanVisionPort(service);
+      final captureEvents = <String>[];
+      final fakeCapture = FakeScanCapture(captureEvents);
+      try {
+        expect(await port.start(), isNull);
+
+        // BGRX: blue=10, green=20, red=30, alpha=255.
+        final image = VisionImage(
+          Uint8List.fromList([
+            10,
+            20,
+            30,
+            255,
+            40,
+            50,
+            60,
+            255,
+            70,
+            80,
+            90,
+            255,
+            100,
+            110,
+            120,
+            255,
+          ]),
+          width: 2,
+          height: 2,
+          stride: 8,
+          channels: 4,
+        );
+        final answer = await port.submitImage(
+          image,
+          const InspectionRequest(
+            kind: InspectionFrameKind.fullClient,
+            clientWidth: 2,
+            clientHeight: 2,
+            screenshotPolicy: true,
+          ),
+        );
+        expect(answer, isA<VisionDelivered<InspectionRecognition>>());
+        final delivered =
+            (answer as VisionDelivered<InspectionRecognition>).result;
+        expect(delivered, isA<InspectionRecognised>());
+        final recognised = delivered as InspectionRecognised;
+        expect(recognised.evidence.single.text, '10,20,30:2x2:true');
+        expect(fakeCapture.calls.length, 0);
+
+        // Malformed descriptor is rejected immediately without reaching native.
+        final badImage = VisionImage(
+          Uint8List(4),
+          width: 2,
+          height: 2,
+          stride: 8,
+          channels: 4,
+        );
+        final badAnswer = await port.submitImage(
+          badImage,
+          const InspectionRequest(
+            kind: InspectionFrameKind.fullClient,
+            clientWidth: 2,
+            clientHeight: 2,
+            screenshotPolicy: true,
+          ),
+        );
+        expect(badAnswer, isA<VisionInvalidInput<InspectionRecognition>>());
+      } finally {
+        await port.close();
+        await fakeCapture.close();
+        visionControl.free();
+        if (await runtimeDir.exists()) {
+          await runtimeDir.delete(recursive: true);
+        }
+      }
     });
   });
 }
