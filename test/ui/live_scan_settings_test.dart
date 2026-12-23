@@ -4,7 +4,6 @@ import 'package:targrid/ui/settings/settings_row.dart';
 import 'dart:async';
 
 import 'package:targrid/application/scan_coordinator.dart';
-import 'package:targrid/data/scan_frame_recorder.dart';
 import 'package:targrid/data/vision/vision_failure.dart';
 import 'package:targrid/data/vision/marker_template.dart';
 import 'package:targrid/domain/settings.dart';
@@ -18,8 +17,6 @@ import 'support/scan_ui_support.dart';
 
 const _switchKey = Key('live-scan-switch');
 const _statusKey = Key('live-scan-status');
-const _recordKey = Key('record-frames-switch');
-const _recordStatusKey = Key('record-frames-status');
 
 Future<ScanUiRig> _pump(
   WidgetTester tester, {
@@ -80,20 +77,8 @@ bool _switchValueOf(WidgetTester tester, Key key) => tester
 
 bool _switchValue(WidgetTester tester) => _switchValueOf(tester, _switchKey);
 
-/// The press handler of the switch row [key], or `null` while it is disabled.
-VoidCallback? _rowTap(WidgetTester tester, Key key) => tester
-    .widget<InkWell>(
-      find
-          .descendant(of: find.byKey(key), matching: find.byType(InkWell))
-          .first,
-    )
-    .onTap;
-
 String _status(WidgetTester tester) =>
     tester.widget<Text>(find.byKey(_statusKey)).data!;
-
-String _recordStatus(WidgetTester tester) =>
-    tester.widget<Text>(find.byKey(_recordStatusKey)).data!;
 
 Finder _toggle(Key key) => find.descendant(
   of: find.byKey(key),
@@ -305,138 +290,18 @@ void main() {
     });
   });
 
-  testWidgets('record status shows written, dropped and folder', (
-    tester,
-  ) async {
+  testWidgets('only live scan and key remain when ready', (tester) async {
     final rig = await _pump(tester);
     await tester.runAsync(rig.ready);
     await tester.pump();
 
-    await tester.tap(_toggle(_recordKey));
-    await _until(
-      tester,
-      () => rig.recorder.status.value.state == ScanRecordingState.on,
-    );
-    final writer = rig.writers.single;
-    for (var n = 1; n <= 12; n++) {
-      rig.recorder.record(recordedScan('s$n'));
-      writer.ack('s$n');
-    }
-    // Two outstanding fill the bound, so the third is dropped.
-    rig.recorder.record(recordedScan('s13'));
-    rig.recorder.record(recordedScan('s14'));
-    rig.recorder.record(recordedScan('s15'));
-    await tester.pump();
-
-    final folder = rig.recorder.status.value.folder!;
-    expect(_switchValueOf(tester, _recordKey), isTrue);
-    final text = _recordStatus(tester);
-    _expectStatusAboveSeparator(
-      tester,
-      find.byKey(_recordKey),
-      _recordStatusKey,
-    );
-    expect(text, contains('12 written'));
-    expect(text, contains('1 dropped'));
-    expect(text, contains(folder));
+    expect(find.text('Live scan'), findsOneWidget);
+    expect(find.text('Scan key'), findsOneWidget);
+    expect(find.text('Live scan is ready'), findsOneWidget);
+    expect(find.text('F9 scans at the cursor'), findsOneWidget);
+    expect(find.byKey(const Key('record-frames-switch')), findsNothing);
+    expect(find.byKey(const Key('record-frames-status')), findsNothing);
+    expect(find.text('Record scan frames'), findsNothing);
+    expect(find.byType(SettingsRow), findsNWidgets(2));
   });
-
-  testWidgets('record switch is off and disabled unless live scan is ready', (
-    tester,
-  ) async {
-    final rig = await _pump(tester);
-
-    // Off.
-    expect(_switchValueOf(tester, _recordKey), isFalse);
-    expect(_rowTap(tester, _recordKey), isNull);
-
-    // Starting: the marker loader never answers.
-    final gate = Completer<InspectionTemplatesResult>();
-    final loader = rig.ports.markerLoader;
-    rig.ports.markerGate = gate.future;
-    await tester.tap(_toggle(_switchKey));
-    await _until(
-      tester,
-      () => rig.coordinator.status.state == LiveScanState.starting,
-    );
-    expect(_switchValueOf(tester, _recordKey), isFalse);
-    expect(_rowTap(tester, _recordKey), isNull);
-    gate.complete(await loader(''));
-
-    // Ready.
-    await _until(
-      tester,
-      () => rig.coordinator.status.state == LiveScanState.ready,
-    );
-    expect(_switchValueOf(tester, _recordKey), isFalse);
-    expect(_rowTap(tester, _recordKey), isNotNull);
-
-    // Unavailable.
-    await tester.tap(_toggle(_switchKey));
-    await _until(
-      tester,
-      () => rig.coordinator.status.state == LiveScanState.off,
-    );
-    rig.ports.markerGate = null;
-    rig.ports.markerOverride = const InspectionTemplatesUnavailable(
-      VisionMissingFile('data/vision/inspection_marker.pgm'),
-    );
-    await tester.tap(_toggle(_switchKey));
-    await _until(
-      tester,
-      () => rig.coordinator.status.state == LiveScanState.unavailable,
-    );
-    expect(_switchValueOf(tester, _recordKey), isFalse);
-    expect(_rowTap(tester, _recordKey), isNull);
-  });
-
-  testWidgets('a starting recording session can be switched off', (
-    tester,
-  ) async {
-    final rig = await _pump(tester);
-    await tester.runAsync(rig.ready);
-    await tester.pump();
-    final gate = rig.writerGate = Completer<void>();
-
-    await tester.tap(_toggle(_recordKey));
-    await _until(
-      tester,
-      () => rig.recorder.status.value.state == ScanRecordingState.starting,
-    );
-    expect(_switchValueOf(tester, _recordKey), isTrue);
-    expect(_rowTap(tester, _recordKey), isNotNull);
-
-    await tester.tap(_toggle(_recordKey));
-    await tester.pump();
-
-    expect(rig.recorder.status.value.state, ScanRecordingState.off);
-    expect(_switchValueOf(tester, _recordKey), isFalse);
-    await tester.runAsync(() async {
-      gate.complete();
-      await rig.recorder.close(timeout: Duration.zero);
-    });
-  });
-
-  testWidgets(
-    'record status shows the write error and folder after a self-stop',
-    (tester) async {
-      final rig = await _pump(tester);
-      await tester.runAsync(rig.ready);
-      await tester.pump();
-      await tester.tap(_toggle(_recordKey));
-      await _until(
-        tester,
-        () => rig.recorder.status.value.state == ScanRecordingState.on,
-      );
-      rig.recorder.record(recordedScan('s1'));
-
-      rig.writers.single.fail('s1', 'disk full');
-      await tester.pump();
-
-      expect(_switchValueOf(tester, _recordKey), isFalse);
-      final text = _recordStatus(tester);
-      expect(text, contains('disk full'));
-      expect(text, contains(rig.recorder.status.value.folder!));
-    },
-  );
 }

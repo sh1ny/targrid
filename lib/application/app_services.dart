@@ -21,7 +21,6 @@ import '../data/live_map_cache.dart';
 import '../data/live_map_refresh.dart';
 import '../data/raid_panel_ocr.dart';
 import '../data/release_awareness_store.dart';
-import '../data/scan_frame_recorder.dart';
 import '../data/scan_timing_log.dart';
 import '../data/session_log_reader.dart';
 import '../domain/catalog.dart';
@@ -63,10 +62,9 @@ import 'settings_controller.dart';
 class AppServices {
   /// Creates the application services and owns their disposal.
   ///
-  /// If [scanFrameRecorder] is supplied, these services own and dispose it in
-  /// the same way as the default recorder. Alerts play through [audioPort],
-  /// which defaults to the runner's `blackgrid/audio` channel.
-  /// [loadQuestCorrections] reads the packaged observations when supplied.
+  /// Alerts play through [audioPort], which defaults to the runner's
+  /// `blackgrid/audio` channel. [loadQuestCorrections] reads the packaged
+  /// observations when supplied.
   AppServices({
     required this.database,
     required http.Client client,
@@ -78,8 +76,6 @@ class AppServices {
     RaidPanelOcr? panelOcr,
     GamePathDiscovery? pathDiscovery,
     Directory? scanLogDirectory,
-    Directory? scanFramesDirectory,
-    ScanFrameRecorder? scanFrameRecorder,
     PictureCache? pictures,
     MapMarkerIcons? markerIcons,
     AudioPort? audioPort,
@@ -224,16 +220,6 @@ class AppServices {
       scanLogDirectory ??
           Directory('${Directory.systemTemp.path}/blackgrid-scan-logs'),
     );
-    this.scanFrameRecorder =
-        scanFrameRecorder ??
-        ScanFrameRecorder(
-          root:
-              (scanFramesDirectory ??
-                      Directory(
-                        '${Directory.systemTemp.path}/blackgrid-scan-frames',
-                      ))
-                  .path,
-        );
     scanner = ScanCoordinator(
       settings: settings,
       catalog: catalog,
@@ -244,7 +230,6 @@ class AppServices {
       platformFactory: scanPlatformFactory ?? openDefaultScanPlatform,
       runtimeDirectory: scanRuntimeDirectory,
       waiter: scanWaiter,
-      recorder: this.scanFrameRecorder,
       settleDelay: scanSettleDelay,
       fallbackDelay: scanFallbackDelay,
       epoch: _currentEpoch,
@@ -321,9 +306,6 @@ class AppServices {
 
   /// The bounded timing log the scanner appends to.
   late final ScanTimingLog scanTimingLog;
-
-  /// The opt-in recorder of scan frames, driven by the scanner.
-  late final ScanFrameRecorder scanFrameRecorder;
   bool _mapsInitialized = false;
   int _mapContentGeneration = -1;
   int _publishedArtworkGeneration = 0;
@@ -380,7 +362,6 @@ class AppServices {
       loadQuestCorrections: loadBundledQuestCorrections,
       pathDiscovery: GamePathDiscovery(),
       scanLogDirectory: paths.logs,
-      scanFramesDirectory: paths.scanFrames,
     );
     try {
       await result.initialize();
@@ -573,11 +554,7 @@ class AppServices {
       try {
         await scanner.dispose();
       } finally {
-        try {
-          await scanFrameRecorder.close();
-        } finally {
-          await scanTimingLog.close();
-        }
+        await scanTimingLog.close();
       }
       await mapSession.close();
       await screenshotIntake.close();

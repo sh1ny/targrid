@@ -8,15 +8,15 @@
 | local-data-durability → Targrid has its own local data | Blackgrid profile exists at first launch | `test/data/local_paths_test.dart` | a legacy-only profile stays untouched and its settings are not loaded | green |
 | local-data-durability → Targrid has its own local data | Both profiles exist | `test/data/local_paths_test.dart` | both profiles exist and only Targrid data is reopened | green |
 | local-data-durability → Targrid has its own local data | Targrid profile cannot be opened | `test/data/local_paths_test.dart` | a blocked Targrid root does not fall back | green |
-| scan-frame-recording → No new frame recordings | Scan without a session folder | `test/application/app_services_scan_test.dart` | only live triggers select items | red |
-| scan-frame-recording → No new frame recordings | Previous session was interrupted | `test/application/app_services_scan_test.dart` | new scans leave previous sessions and v3 lines alone | red |
+| scan-frame-recording → No new frame recordings | Scan without a session folder | `test/application/app_services_scan_test.dart` | only live triggers select items | green |
+| scan-frame-recording → No new frame recordings | Previous session was interrupted | `test/application/app_services_scan_test.dart` | new scans leave previous sessions and v3 lines alone | green |
 | scan-pipeline → Each finished scan is logged as one JSON line | Accepted scan line | `test/application/scan_report_test.dart` | accepted fallback report encodes v3 with started and decided | green |
 | scan-pipeline → Each finished scan is logged as one JSON line | Hotkey scan line | `test/application/scan_report_test.dart` | hotkey report encodes trigger hotkey | green |
-| scan-pipeline → Each finished scan is logged as one JSON line | Recording on | `test/application/app_services_scan_test.dart` | new scans leave previous sessions and v3 lines alone | red |
-| scan-pipeline → Each finished scan is logged as one JSON line | Recording turned on mid-scan | `test/application/app_services_scan_test.dart` | new scans leave previous sessions and v3 lines alone | red |
-| scan-pipeline → Each finished scan is logged as one JSON line | Rejected scan line | `test/application/scan_report_test.dart` | rejected report has fallback started and no decided | red |
+| scan-pipeline → Each finished scan is logged as one JSON line | Recording on | `test/application/app_services_scan_test.dart` | new scans leave previous sessions and v3 lines alone | green |
+| scan-pipeline → Each finished scan is logged as one JSON line | Recording turned on mid-scan | `test/application/app_services_scan_test.dart` | new scans leave previous sessions and v3 lines alone | green |
+| scan-pipeline → Each finished scan is logged as one JSON line | Rejected scan line | `test/application/scan_report_test.dart` | rejected report has fallback started and no decided | green |
 | scan-pipeline → Each finished scan is logged as one JSON line | Superseded scan line | `test/application/scan_report_test.dart` | superseded report encodes only the stages reached | green |
-| scan-pipeline → Scans acquire only recognition frames | Targeted acceptance | `test/application/scan_coordinator_flow_test.dart` | accepted targeted scan requests no fallback | red |
+| scan-pipeline → Scans acquire only recognition frames | Targeted acceptance | `test/application/scan_coordinator_flow_test.dart` | accepted targeted scan requests no fallback | green |
 | scan-pipeline → Scans acquire only recognition frames | Fallback and abandonment | `test/application/scan_coordinator_flow_test.dart` | superseded fallback releases without submission | green |
 | scanner-workspace → Scanner main column sections | Wide window places Why beside Prices | `test/ui/scanner_workspace_test.dart` | scanner-workspace: Wide window places Why beside Prices | green |
 | scanner-workspace → Scanner main column sections | Narrow window stacks the sections | `test/ui/scanner_workspace_test.dart` | scanner-workspace: Narrow window stacks the sections | green |
@@ -25,7 +25,7 @@
 | scanner-workspace → Why lists the item's needs | A large still-needed total | `test/ui/scanner_workspace_test.dart` | scanner-workspace: A large still-needed total | green |
 | scanner-workspace → Why lists the item's needs | No item or unavailable item data | `test/ui/scanner_workspace_test.dart` | scanner-workspace: No item or unavailable item data | green |
 | scanner-workspace → Why lists the item's needs | Warning that repeats the found-in-raid question | `test/ui/scanner_workspace_test.dart` | scanner-workspace: Warning that repeats the found-in-raid question | green |
-| scanner-workspace → Why lists the item's needs | Recording stopped | `test/ui/scanner_workspace_test.dart` | Why follows the answer without a recording note | red |
+| scanner-workspace → Why lists the item's needs | Recording stopped | `test/ui/scanner_workspace_test.dart` | Why follows the answer without a recording note | green |
 | scanner-workspace → Why lists the item's needs | Needs unknown | `test/ui/scanner_workspace_test.dart` | scanner-workspace: Needs unknown | green |
 | screenshot-scan-input → Ordered held input | Equal saves and late completion | `test/application/scan_input_test.dart` | keeps equal bytes and late arrivals distinct | green |
 | screenshot-scan-input → Ordered held input | Failure and rebind | `test/application/scan_input_test.dart` | drains active and abandons queued on rebind | green |
@@ -34,11 +34,11 @@
 | screenshot-scan-input → Pending encoded byte measurement | A burst waits for the reader | `test/application/scan_input_test.dart` | pending bytes exclude the active head | red |
 | screenshot-scan-input → Pending encoded byte measurement | A folder change discards pending work | `test/application/scan_input_test.dart` | rebind drops only waiting bytes | red |
 | settings-diagnostics → Problems the player must act on stay reachable from the main windows | Rejected scan still explains itself | `test/ui/scan_evidence_panel_test.dart` | rejected report gives a plain reason with the best candidate not accepted | green |
-| settings-diagnostics → Problems the player must act on stay reachable from the main windows | Errors the player must act on stay visible | `test/ui/shell_test.dart` | Scanner keeps catalog errors reachable without recording | red |
+| settings-diagnostics → Problems the player must act on stay reachable from the main windows | Errors the player must act on stay visible | `test/ui/shell_test.dart` | Scanner keeps catalog errors reachable without recording | green |
 | settings-diagnostics → Problems the player must act on stay reachable from the main windows | Local progress error stays reachable | `test/ui/settings_page_shell_test.dart` | settings-diagnostics: Local progress error stays reachable | green |
 | settings-page → Settings rows | Toggle by row | `test/ui/settings_page_test.dart` | settings-page: Toggle by row | green |
 | settings-page → Settings rows | Wide window | `test/ui/settings_page_test.dart` | settings-page: Wide window | green |
-| settings-page → Settings rows | Setting disabled while saving | `test/ui/settings_page_test.dart` | settings-page: Setting disabled while saving | red |
+| settings-page → Settings rows | Setting disabled while saving | `test/ui/settings_page_test.dart` | settings-page: Setting disabled while saving | green |
 | settings-page → Settings rows | Second switch while saving | `test/ui/settings_page_test.dart` | settings-page: Second switch while saving | green |
 | settings-page → General, Live scan and Map sections | Game mode | `test/ui/settings_page_test.dart` | settings-page: Game mode | green |
 | settings-page → General, Live scan and Map sections | General shows version and update consent | `test/ui/settings_page_test.dart` | General shows the stamped version and update consent off by default | green |
@@ -46,9 +46,9 @@
 | settings-page → General, Live scan and Map sections | Another instance saves an unrelated setting | `test/data/release_awareness_store_test.dart` | A stale theme edit cannot restore withdrawn consent | green |
 | settings-page → General, Live scan and Map sections | Scan key refused | `test/ui/settings_page_test.dart` | settings-page: Scan key refused | green |
 | settings-page → General, Live scan and Map sections | Live scan unavailable | `test/ui/settings_page_test.dart` | settings-page: Live scan unavailable | green |
-| settings-page → General, Live scan and Map sections | Ready with a saved key | `test/ui/live_scan_settings_test.dart` | only live scan and key remain when ready | red |
-| settings-page → Every setting stays reachable | All controls present | `test/ui/settings_page_test.dart` | settings-page: All controls present | red |
-| settings-page → Every setting stays reachable | Disabled rule kept | `test/ui/settings_page_test.dart` | live scan off keeps key without recorder | red |
+| settings-page → General, Live scan and Map sections | Ready with a saved key | `test/ui/live_scan_settings_test.dart` | only live scan and key remain when ready | green |
+| settings-page → Every setting stays reachable | All controls present | `test/ui/settings_page_test.dart` | settings-page: All controls present | green |
+| settings-page → Every setting stays reachable | Disabled rule kept | `test/ui/settings_page_test.dart` | live scan off keeps key without recorder | green |
 | vision-worker → Answers carry monotonic stage timestamps | Timestamps of a completed request | `test/data/vision/vision_service_test.dart` | completed answer reports ordered submit, start and end timestamps | green |
 | vision-worker → Answers carry monotonic stage timestamps | Request answered without running | `test/data/vision/vision_service_test.dart` | superseded answer reports submission only | green |
 | vision-worker → Answers carry monotonic stage timestamps | Owned images without capture installed | `test/data/vision/vision_service_test.dart` | owned images complete without capture | red |
@@ -68,9 +68,9 @@ Use test-map.md for layers, inputs, supporting cases and expected failures. A gr
 
 ## 1. Remove recording and keep the live Scanner
 
-- [ ] 1.1 Before deleting code, render U3's planned views. Write R1 to R4 and U1 to U2 tests. See red on recording output, extra capture, timing flag, row and stop note, not on unrelated setup. For the two restart scenarios keep the seeded session and log comparison as a guard and first exercise the old enabled writer on the new scan to expose a new file and true flag. Include the same negative UI checks for the fresh and interrupted profiles. Keep normal mouse, key, fallback, history, cleanup, layout and error checks green. Verify the planned captures and record the failing assertions.
-- [ ] 1.2 Implement D1 in one cut through the design's removal list, including callers, harnesses, UI, mixed tests, legacy replay filename and documentation. No producer, no extra capture, no live screenshot subscription. Carry C1 to No new frame recordings and C2 to Each finished scan is logged as one JSON line in the deltas. Update the purpose, architecture index and guides as listed, not accepted ADRs. Verify R1 to R4 and U1 to U2, all mapped rows except screenshot-scan-input and vision-worker, the historical reader cases, the removal searches and analyzer. Keep both trigger sources and the real fallback working. Mark those rows green.
-- [ ] 1.3 Run U3 using the built widgets. Place each planned image on the left and built image on the right, with matching dimensions and fixture state. Compare every pair and give the owner and reviewer the local paths. Verify no unapproved difference, blank row, lost focus path or missing error. Stop for any new UI decision. Do not commit the images.
+- [x] 1.1 Before deleting code, render U3's planned views. Write R1 to R4 and U1 to U2 tests. See red on recording output, extra capture, timing flag, row and stop note, not on unrelated setup. For the two restart scenarios keep the seeded session and log comparison as a guard and first exercise the old enabled writer on the new scan to expose a new file and true flag. Include the same negative UI checks for the fresh and interrupted profiles. Keep normal mouse, key, fallback, history, cleanup, layout and error checks green. Verify the planned captures and record the failing assertions.
+- [x] 1.2 Implement D1 in one cut through the design's removal list, including callers, harnesses, UI, mixed tests, legacy replay filename and documentation. No producer, no extra capture, no live screenshot subscription. Carry C1 to No new frame recordings and C2 to Each finished scan is logged as one JSON line in the deltas. Update the purpose, architecture index and guides as listed, not accepted ADRs. Verify R1 to R4 and U1 to U2, all mapped rows except screenshot-scan-input and vision-worker, the historical reader cases, the removal searches and analyzer. Keep both trigger sources and the real fallback working. Mark those rows green.
+- [x] 1.3 Run U3 using the built widgets. Place each planned image on the left and built image on the right, with matching dimensions and fixture state. Compare every pair and give the owner and reviewer the local paths. Verify no unapproved difference, blank row, lost focus path or missing error. Stop for any new UI decision. Do not commit the images.
 
 ## 2. Fence offline arrivals and measure waiting bytes
 

@@ -4,7 +4,6 @@ import '../application/app_services.dart';
 import 'answer_strip.dart';
 import 'ember/ember_tokens.dart';
 import 'evidence_panels.dart';
-import 'live_scan_text.dart';
 import 'scan_evidence_panel.dart';
 import 'scanner_sections.dart';
 
@@ -83,7 +82,6 @@ class _ScannerScreenState extends State<ScannerScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              RecordingStopNote(scanner: services.scanner),
               if (sideBySide)
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,

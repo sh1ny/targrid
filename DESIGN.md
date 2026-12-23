@@ -673,7 +673,7 @@ The current sidebar section has a Segment On fill, an 8px radius and Ink text. T
 | Section | Settings |
 |---|---|
 | General | Theme (System, Dark, Light; X8), game mode (PvP, PvE, Seasonal; also in the top bar), the full installed Version, and Check for updates (off by default) |
-| Live scan | Live scan on/off (also in the status bar), scan key, record scan frames. A click scans whenever live scan is on, as today; there is no separate setting for it |
+| Live scan | Live scan on/off (also in the status bar) and scan key. A click scans whenever live scan is on, as today; there is no separate setting for it |
 | Item and map data | Refresh item data, with its freshness |
 | Local progress | As the `settings-page` spec describes |
 | Game files | Game log folder, screenshot folder, follow logs |

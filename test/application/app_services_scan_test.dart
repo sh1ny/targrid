@@ -1,9 +1,15 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:targrid/application/app_services.dart';
 import 'package:targrid/application/scan_coordinator.dart';
+import 'package:targrid/data/capture/capture_snapshot.dart';
+import 'package:targrid/data/capture/input_trigger_source.dart';
 import 'package:targrid/data/database.dart';
+import 'package:targrid/data/vision/inspection_evidence.dart';
+import 'package:targrid/data/vision/inspection_geometry.dart';
 import 'package:targrid/data/vision/marker_template.dart';
 import 'package:targrid/data/vision/vision_image.dart';
 import 'package:targrid/data/vision/vision_job.dart';
@@ -224,5 +230,232 @@ void main() {
     );
     expect(second.services.scans.latest, isNull);
     expect(second.services.scans.hasAcceptedScan, isFalse);
+  });
+
+  test('only live triggers select items', () async {
+    final tempRoot = Directory.systemTemp.createTempSync('targrid-r4-live-');
+    addTearDown(() => tempRoot.deleteSync(recursive: true));
+    final shots = Directory('${tempRoot.path}${Platform.pathSeparator}shots')
+      ..createSync();
+    final framesRoot = Directory(
+      '${tempRoot.path}${Platform.pathSeparator}scan-frames',
+    );
+    final oldSession = Directory(
+      '${framesRoot.path}${Platform.pathSeparator}old',
+    )..createSync(recursive: true);
+    final oldJsonl = File(
+      '${oldSession.path}${Platform.pathSeparator}frames.jsonl',
+    )..writeAsStringSync('{"id":"partial","incomplete":');
+    final oldImage = File(
+      '${oldSession.path}${Platform.pathSeparator}frame.png',
+    )..writeAsBytesSync(<int>[1, 2, 3, 4]);
+    final oldJsonlBytes = oldJsonl.readAsBytesSync();
+    final oldImageBytes = oldImage.readAsBytesSync();
+
+    final ports = ScanFakePorts();
+    final h = M1Harness(scanPorts: ports);
+    addTearDown(h.dispose);
+    await h.initialize();
+    await h.services.settings.save(
+      (current) =>
+          current.copyWith(liveScan: true, screenshotDirectory: shots.path),
+    );
+    await h.services.scanner.setLiveScan(true);
+    await h.services.scanner.settled;
+
+    // Deliver a synthetic screenshot into the bound folder and reconcile.
+    final shot = File(
+      '${shots.path}${Platform.pathSeparator}2026-12-23[10-00]_0.0,0.0,0.0_0.0,0.0,0.0,1.0_0.0 (0).png',
+    )..writeAsBytesSync(<int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+    expect(shot.existsSync(), isTrue);
+    await h.services.screenshotIntake.rescan();
+
+    expect(h.services.selection.selectedId, isNull);
+    expect(h.services.history.rows, isEmpty);
+    expect(ports.vision.calls.length, 0);
+
+    // Now drive a live trigger.
+    final report = await publishTargetedScan(
+      h.services.scanner,
+      ports,
+      text: 'Alternative component',
+    );
+    expect((report.end as ScanAccepted).itemId, 'item-b');
+    await untilRow(
+      h.services.history,
+      (row) => row.itemId == 'item-b' && row.source == ActivitySource.scan,
+    );
+
+    expect(h.services.selection.selectedId, 'item-b');
+    expect(h.services.history.rows, hasLength(1));
+    expect(
+      framesRoot
+          .listSync()
+          .map((e) => e.uri.pathSegments.where((s) => s.isNotEmpty).last)
+          .toList(),
+      ['old'],
+    );
+    expect(oldJsonl.readAsBytesSync(), oldJsonlBytes);
+    expect(oldImage.readAsBytesSync(), oldImageBytes);
+  });
+
+  test('new scans leave previous sessions and v3 lines alone', () async {
+    final tempRoot = Directory.systemTemp.createTempSync('targrid-r4-restart-');
+    addTearDown(() => tempRoot.deleteSync(recursive: true));
+    final logsDir = Directory('${tempRoot.path}${Platform.pathSeparator}logs')
+      ..createSync();
+    final framesRoot = Directory(
+      '${tempRoot.path}${Platform.pathSeparator}scan-frames',
+    );
+    final oldSession = Directory(
+      '${framesRoot.path}${Platform.pathSeparator}old',
+    )..createSync(recursive: true);
+    final oldJsonl = File(
+      '${oldSession.path}${Platform.pathSeparator}frames.jsonl',
+    )..writeAsStringSync('{"id":"partial","incomplete":');
+    final oldImage = File(
+      '${oldSession.path}${Platform.pathSeparator}frame.png',
+    )..writeAsBytesSync(<int>[5, 6, 7, 8]);
+    final oldJsonlBytes = oldJsonl.readAsBytesSync();
+    final oldImageBytes = oldImage.readAsBytesSync();
+
+    const priorV3Line =
+        '{"v":3,"utc":"2026-12-20T10:00:00.000Z","trigger":"mouse","recording":true,"end":"accepted","item":"item-a","pass":"targeted","droppedTriggers":0,"supersededTriggers":0,"ms":{"trigger":0}}';
+    final timingFile = File(
+      '${logsDir.path}${Platform.pathSeparator}scan-timings.jsonl',
+    )..writeAsStringSync('$priorV3Line\n');
+
+    final db = BlackgridDatabase(NativeDatabase.memory());
+    await db.saveSettings(
+      AppSettings(
+        mode: GameMode.pvp,
+        liveScan: true,
+        scanHotkey: ScanHotkey.f9,
+      ),
+    );
+    await db.commitCatalog(
+      CatalogSnapshot(
+        mode: GameMode.pvp,
+        revision: 'r1',
+        observedAt: DateTime.utc(2026, 12, 20),
+        items: {
+          'item-a': CatalogItem(
+            id: 'item-a',
+            name: 'Synthetic component',
+            normalizedName: 'synthetic-component',
+          ),
+        },
+        traders: const {},
+        requirements: const [],
+      ),
+    );
+    final ports = ScanFakePorts();
+    final services = AppServices(
+      database: db,
+      client: MockClient((_) async => http.Response('', 503)),
+      scanLogDirectory: logsDir,
+      scanRuntimeDirectory: _Rig.runtimeDirectory,
+      scanTemplatesLoader: ports.markerLoader,
+      scanCaptureFactory: ports.captureFactory,
+      scanVisionFactory: ports.visionFactory,
+      scanPlatformFactory: ports.platformFactory,
+      scanSettleDelay: Duration.zero,
+      scanFallbackDelay: Duration.zero,
+    );
+    try {
+      await services.initialize();
+      await services.scanner.settled;
+      final published = Completer<void>();
+      void onScan() {
+        if (services.scanner.latest != null && !published.isCompleted) {
+          published.complete();
+        }
+      }
+
+      services.scanner.addListener(onScan);
+
+      ports.platform!.trigger.emit(
+        const ScanTrigger(
+          TriggerEvent(
+            x: 10,
+            y: 20,
+            qpc: 1000,
+            hwnd: 1,
+            pid: 2,
+            tid: 3,
+            source: TriggerSource.hotkey,
+          ),
+          0,
+        ),
+      );
+      (await ports.capture.calls.at(0)).succeed(ports.frames.frame());
+      (await ports.vision.calls.at(0)).deliver(
+        const InspectionRecognised(
+          kind: InspectionFrameKind.targeted,
+          scale: 1,
+          bestMarkerScore: 0.2,
+          evidence: [],
+        ),
+      );
+      (await ports.capture.calls.at(1)).succeed(ports.frames.frame());
+      (await ports.vision.calls.at(1)).deliver(
+        InspectionRecognised(
+          kind: InspectionFrameKind.fullClient,
+          scale: 1,
+          bestMarkerScore: 0.9,
+          evidence: [
+            InspectionEvidence(
+              fir: const InspectionFirReading(
+                reason: InspectionFirReason.cornerUnreadable,
+              ),
+              markerScore: 0.9,
+              markerX: 1,
+              markerY: 2,
+              titleRect: const TitleRegion(x: 1, y: 2, width: 10, height: 4),
+              titleStatus: InspectionTitleStatus.read,
+              text: 'Unknown',
+              crop: Uint8List(0),
+              cropWidth: 0,
+              cropHeight: 0,
+              cropDownscaled: false,
+              qpcMarker: 1001,
+              qpcTitle: 1002,
+              qpcPreprocess: 1003,
+              qpcOcr: 1004,
+            ),
+          ],
+        ),
+      );
+      await published.future;
+      services.scanner.removeListener(onScan);
+    } finally {
+      await services.dispose();
+      await db.close();
+    }
+
+    final lines = timingFile
+        .readAsLinesSync()
+        .where((line) => line.trim().isNotEmpty)
+        .toList();
+    expect(lines, hasLength(2));
+    expect(lines[0], priorV3Line);
+    final appended = jsonDecode(lines[1]) as Map<String, Object?>;
+    expect(appended['v'], 3);
+    expect(appended['recording'], false);
+    expect(
+      framesRoot
+          .listSync()
+          .map((e) => e.uri.pathSegments.where((s) => s.isNotEmpty).last)
+          .toList(),
+      ['old'],
+    );
+    expect(oldJsonl.readAsBytesSync(), oldJsonlBytes);
+    expect(oldImage.readAsBytesSync(), oldImageBytes);
+    expect(
+      Directory(
+        '${logsDir.parent.path}${Platform.pathSeparator}scan-frames-absent',
+      ).existsSync(),
+      isFalse,
+    );
   });
 }

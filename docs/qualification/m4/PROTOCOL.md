@@ -38,11 +38,11 @@ Before the first scan, record the setup as an `environment` block with the field
 
 Use the same setup for the Targrid session (step 2) and the reference baseline (step 4). A field you cannot read stays `null` with a reason.
 
-## 2. Live session, recording off
+## 2. Live session
 
 1. The owner builds and starts Targrid from the commit named in `app_build`. Close the previous Blackgrid app and the reference companion.
 2. Note the UTC time just before the first scan. This is the report's `--since`.
-3. In Scanner, switch live scan on. Leave **Record scan frames off** for the whole session. A scan touched by recording is excluded from the figures (its line has `"recording":true`), so a session with recording on gives no verdict.
+3. In Settings or the status bar, switch live scan on. New timing lines always write `"recording":false` (older lines with `"recording":true` are still excluded by the latency report).
 4. Scan at least **40 items with the mouse** (release over the item to inspect) and at least **20 with the hotkey** (F9 unless rebound). Mix item kinds and screen positions. Include at least one **Weapon case**, and if possible both variants (flea-listable and no-flea).
    - A Weapon case, or any other item whose name the catalog shares with another item (ammo packs, dogtags, gear crates and other cases), now ends `ambiguous` and offers a correction instead of a recommendation (ADR-0021). Each such row shows `flea`, `no flea` or `flea unknown` and the last 6 characters of the item ID. Pick the right variant and note whether the labels let you tell them apart.
    - **These shared-name scans pay the full fallback before the offer appears**, because an ambiguous targeted result falls back to the full-client pass. They count toward the total figure (step 3). If the total p95 fails, check how many of the slow scans were shared names before reading it as a pipeline regression.

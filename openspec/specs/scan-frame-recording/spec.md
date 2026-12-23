@@ -1,7 +1,7 @@
 # scan-frame-recording Specification
 
 ## Purpose
-Saves live scan frames and their corpus metadata to disk while the user turns recording on, so that real scans become exact, labellable cases for the offline inspection corpus. Recording never changes what the recorded scan recognises or publishes.
+Ensures Targrid does not record scan frames or case metadata and leaves any previously recorded session folders and files untouched.
 
 ## Requirements
 

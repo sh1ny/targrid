@@ -15,10 +15,8 @@ import 'package:targrid/domain/settings.dart';
 import 'package:targrid/ui/settings/settings_page.dart';
 import 'package:targrid/data/vision/marker_template.dart';
 import 'package:targrid/data/vision/vision_failure.dart';
-import 'package:targrid/data/scan_frame_recorder.dart';
 
 import 'dart:async';
-import 'dart:io';
 
 import '../support/pump_async.dart';
 
@@ -42,13 +40,6 @@ bool _on(WidgetTester tester, Finder row) => tester
       find.descendant(of: row, matching: find.byType(EmberToggleSwitch)),
     )
     .on;
-
-/// The press handler of the switch row [row], or `null` while it is disabled.
-VoidCallback? _tap(WidgetTester tester, Finder row) => tester
-    .widget<InkWell>(
-      find.descendant(of: row, matching: find.byType(InkWell)).first,
-    )
-    .onTap;
 
 void main() {
   testWidgets('scanner-evidence: Setting cannot be saved', (tester) async {
@@ -184,58 +175,6 @@ void main() {
     gate.complete(await ports.markerLoader(''));
     await tester.runAsync(() => h.services.scanner.settled);
   });
-  testWidgets('scanner-evidence: Recording runs', (tester) async {
-    final root = Directory.systemTemp.createTempSync(
-      'blackgrid-answer-strip-recording-',
-    );
-    addTearDown(() => root.deleteSync(recursive: true));
-    final writers = <FakeRecordWriter>[];
-    final recorder = ScanFrameRecorder(
-      root: root.path,
-      writerFactory:
-          ({required folder, required token, required onAnswer}) async {
-            final writer = FakeRecordWriter(token, onAnswer);
-            writers.add(writer);
-            return writer;
-          },
-    );
-    final h = await pumpM1(
-      tester,
-      scanPorts: ScanFakePorts(),
-      scanFrameRecorder: recorder,
-    );
-    await tester.runAsync(() async {
-      await h.services.scanner.setLiveScan(true);
-      await h.services.scanner.settled;
-    });
-    await _openSettings(tester);
-    final panel = find.byKey(const Key('settings-live-scan'));
-    final toggle = find.descendant(
-      of: panel,
-      matching: find.byKey(const Key('record-frames-switch')),
-    );
-    await tester.ensureVisible(toggle);
-    await tester.pumpAndSettle();
-    await tapM1Async(
-      tester,
-      toggle,
-      () => recorder.status.value.state == ScanRecordingState.on,
-    );
-    for (var n = 1; n <= 12; n++) {
-      recorder.record(recordedScan('s$n'));
-      writers.single.ack('s$n');
-    }
-    recorder.record(recordedScan('s13'));
-    recorder.record(recordedScan('s14'));
-    recorder.record(recordedScan('s15'));
-    await tester.pump();
-    final status = tester
-        .widget<Text>(find.byKey(const Key('record-frames-status')))
-        .data!;
-    expect(status, contains('12 written'));
-    expect(status, contains('1 dropped'));
-    expect(status, contains(recorder.status.value.folder!));
-  });
   testWidgets('scanner-evidence: Switching on from Scanner', (tester) async {
     final ports = ScanFakePorts();
     final h = await pumpM1(tester, scanPorts: ports);
@@ -315,13 +254,11 @@ void main() {
     await _openSettings(tester);
     final target = find.byKey(const Key('settings-live-scan'));
     expect(target, findsOneWidget);
-    final record = find.descendant(
-      of: target,
-      matching: find.byKey(const Key('record-frames-switch')),
+    expect(find.byKey(const Key('record-frames-switch')), findsNothing);
+    expect(
+      find.descendant(of: target, matching: find.text('Live scan is off')),
+      findsOneWidget,
     );
-    await tester.ensureVisible(record);
-    expect(_on(tester, record), isFalse);
-    expect(_tap(tester, record), isNull);
     final toggle = find.descendant(
       of: target,
       matching: find.byKey(const Key('live-scan-switch')),
@@ -333,8 +270,14 @@ void main() {
       toggle,
       () => h.services.scanner.status.state == LiveScanState.starting,
     );
-    expect(_on(tester, record), isFalse);
-    expect(_tap(tester, record), isNull);
+    expect(
+      find.descendant(
+        of: target,
+        matching: find.text('Live scan is starting…'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('record-frames-switch')), findsNothing);
     gate.complete(
       const InspectionTemplatesUnavailable(
         VisionMissingFile('synthetic-missing.pgm'),
@@ -343,8 +286,14 @@ void main() {
     await tester.runAsync(() => h.services.scanner.settled);
     await tester.pumpAndSettle();
     expect(h.services.scanner.status.state, LiveScanState.unavailable);
-    expect(_on(tester, record), isFalse);
-    expect(_tap(tester, record), isNull);
+    expect(
+      find.descendant(
+        of: target,
+        matching: find.textContaining('Live scan unavailable:'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('record-frames-switch')), findsNothing);
   });
   testWidgets(
     'Map file inputs persist independently of the Follow logs preference',

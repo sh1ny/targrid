@@ -310,20 +310,18 @@ void main() {
         ),
         droppedTriggers: 0,
         supersededTriggers: 0,
-        recording: true,
       );
 
       final line = report.toLogLine(_frequency);
 
       expect(line['v'], 3);
-      expect(line['recording'], true);
+      expect(line['recording'], false);
       expect(line['end'], 'rejected');
       final ms = line['ms']! as Map<String, Object?>;
       expect(ms.containsKey('decided'), isFalse);
       expect(ms['published'], 300.0);
       final fallbackMs = ms['fallback']! as Map<String, Object?>;
       expect(fallbackMs['started'], 120.0);
-      expect(report.withoutCrops().recording, isTrue);
       jsonEncode(line);
     });
 

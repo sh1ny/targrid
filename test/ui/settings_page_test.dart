@@ -7,7 +7,6 @@ import 'dart:io';
 import 'package:targrid/application/app_services.dart';
 import 'package:targrid/application/catalog_controller.dart';
 import 'package:targrid/application/live_map_data_controller.dart';
-import 'package:targrid/application/scan_coordinator.dart';
 import 'package:targrid/application/recycle_port.dart';
 import 'package:targrid/application/screenshot_cleanup_controller.dart';
 import 'package:targrid/data/database.dart';
@@ -157,13 +156,6 @@ bool _inView(WidgetTester tester, Finder target) {
 
 bool _holdsFocus(WidgetTester tester, Finder title) =>
     Focus.of(tester.element(title)).hasPrimaryFocus;
-
-/// The tap handler of a switch row, or `null` while the row is disabled.
-VoidCallback? _rowTap(WidgetTester tester, Finder row) => tester
-    .widget<InkWell>(
-      find.descendant(of: row, matching: find.byType(InkWell)).first,
-    )
-    .onTap;
 
 Finder _rowNamed(String name) =>
     find.ancestor(of: find.text(name), matching: find.byType(SettingsRow));
@@ -737,23 +729,37 @@ void main() {
       final db = GatedDatabase(NativeDatabase.memory());
       final h = await _harness(tester, database: db, ports: ScanFakePorts());
       await _pump(tester, h.services);
-      final record = find.byKey(const Key('record-frames-switch'));
-      await _show(tester, record);
+      final picker = find.byKey(const Key('scan-hotkey-picker'));
+      await _show(tester, picker);
+      expect(find.byKey(const Key('record-frames-switch')), findsNothing);
       await _overlapSettingsEdit(
         tester,
         h,
         db,
         begin: () async {
           await tester.runAsync(() async {
-            unawaited(h.services.settings.setThemeChoice(ThemeChoice.light));
+            unawaited(h.services.scanner.setHotkey(ScanHotkey.f10));
           });
         },
         editWhileSaving: () async {
-          expect(_rowTap(tester, record), isNull);
-          await tester.tap(record);
+          await tester.pump();
+          expect(
+            tester.widget<EmberPillSelect<ScanHotkey>>(picker).onChanged,
+            isNull,
+          );
+          expect(find.byKey(const Key('record-frames-switch')), findsNothing);
         },
       );
-      expect(_rowTap(tester, record), isNull);
+      await tester.runAsync(() => h.services.scanner.settled);
+      await tester.pump();
+      expect(
+        tester.widget<EmberPillSelect<ScanHotkey>>(picker).value,
+        ScanHotkey.f10,
+      );
+      expect(
+        tester.widget<EmberPillSelect<ScanHotkey>>(picker).onChanged,
+        isNotNull,
+      );
     });
 
     for (final (name, failFirst) in [
@@ -996,24 +1002,6 @@ void main() {
       final text = tester.widget<Text>(status).data!;
       expect(text, contains('unavailable'));
       expect(text, contains('synthetic-missing.pgm'));
-    });
-
-    testWidgets('settings-page: Disabled rule kept', (tester) async {
-      final ports = ScanFakePorts();
-      final h = await _harness(tester, ports: ports);
-      await _pump(tester, h.services);
-      final record = find.byKey(const Key('record-frames-switch'));
-      await _show(tester, record);
-      expect(h.services.scanner.status.state, LiveScanState.off);
-      expect(_rowTap(tester, record), isNull);
-
-      await tester.runAsync(() async {
-        await h.services.scanner.setLiveScan(true);
-        await h.services.scanner.settled;
-      });
-      await tester.pumpAndSettle();
-      expect(h.services.scanner.status.state, LiveScanState.ready);
-      expect(_rowTap(tester, record), isNotNull);
     });
 
     testWidgets('release-versioning: Release build shows its version', (
@@ -1592,9 +1580,10 @@ void main() {
         'fence reputation',
       );
       await present(find.byKey(const Key('live-scan-switch')), 'live scan');
-      await present(
+      expect(
         find.byKey(const Key('record-frames-switch')),
-        'record scan frames',
+        findsNothing,
+        reason: 'record scan frames removed',
       );
       await present(find.byKey(const Key('scan-hotkey-picker')), 'scan key');
       await present(
@@ -1617,6 +1606,18 @@ void main() {
       ]) {
         expect(find.byKey(Key(key)), findsOneWidget, reason: key);
       }
+    });
+
+    testWidgets('live scan off keeps key without recorder', (tester) async {
+      await _pumpHarness(tester, ports: ScanFakePorts());
+      final picker = find.byKey(const Key('scan-hotkey-picker'));
+      await _show(tester, picker);
+      expect(
+        tester.widget<EmberPillSelect<ScanHotkey>>(picker).onChanged,
+        isNotNull,
+      );
+      expect(find.byKey(const Key('record-frames-switch')), findsNothing);
+      expect(find.text('Record scan frames'), findsNothing);
     });
   });
 }

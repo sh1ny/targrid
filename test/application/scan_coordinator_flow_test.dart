@@ -1662,4 +1662,74 @@ void main() {
       }
     });
   });
+
+  group('no recording captures', () {
+    test('accepted targeted scan requests no fallback', () async {
+      final rig = await _Rig.standalone(
+        snapshots: {GameMode.pvp: _snapshot(GameMode.pvp, 'r1')},
+      );
+      addTearDown(rig.dispose);
+      await rig.loadCatalog(GameMode.pvp);
+      await rig.ready();
+
+      rig.fire(100);
+      final captureCall = await rig.capture.calls.at(0);
+      final frame = rig.frames.frame();
+      captureCall.succeed(frame);
+      final evidence = _ev();
+      (await rig.vision.calls.at(0))
+          .deliver(_recognised(InspectionFrameKind.targeted, [evidence]));
+      (await rig.matcher.calls.at(0)).complete(_accepted(evidence));
+
+      final report = await rig.published.at(0);
+      expect(report.end, isA<ScanAccepted>());
+      expect(rig.capture.calls.length, 1);
+      expect(rig.vision.calls.length, 1);
+      expect(rig.published.length, 1);
+      expect(rig.frames.released, [frame.frameId]);
+    });
+
+    test('superseded fallback releases without submission', () async {
+      final rig = await _Rig.standalone(
+        snapshots: {GameMode.pvp: _snapshot(GameMode.pvp, 'r1')},
+      );
+      addTearDown(rig.dispose);
+      await rig.loadCatalog(GameMode.pvp);
+      await rig.ready();
+
+      rig.fire(100);
+      final targeted1 = await rig.capture.calls.at(0);
+      final frame1 = rig.frames.frame();
+      targeted1.succeed(frame1);
+      (await rig.vision.calls.at(0))
+          .deliver(_recognised(InspectionFrameKind.targeted, const []));
+      (await rig.matcher.calls.at(0))
+          .complete(_rejected(OutcomeRejectReason.noMarker));
+
+      final fallback1 = await rig.capture.calls.at(1);
+      expect(fallback1.mode, CaptureMode.fallback);
+
+      // A newer trigger arrives while fallback capture is held.
+      rig.fire(200);
+      final abandonedFrame = rig.frames.frame();
+      fallback1.succeed(abandonedFrame);
+
+      final targeted2 = await rig.capture.calls.at(2);
+      final frame2 = rig.frames.frame();
+      targeted2.succeed(frame2);
+      final evidence = _ev();
+      (await rig.vision.calls.at(1))
+          .deliver(_recognised(InspectionFrameKind.targeted, [evidence]));
+      (await rig.matcher.calls.at(1)).complete(_accepted(evidence));
+
+      final report = await rig.published.at(0);
+      expect(report.end, isA<ScanAccepted>());
+      expect(rig.published.length, 1);
+      expect(rig.vision.calls.length, 2);
+      expect(
+        rig.frames.released.where((id) => id == abandonedFrame.frameId),
+        hasLength(1),
+      );
+    });
+  });
 }

@@ -8,7 +8,6 @@ import 'package:targrid/application/output_path_guard.dart';
 import 'package:targrid/application/recognition_matcher.dart';
 import 'package:targrid/data/capture/capture_frame.dart';
 import 'package:targrid/data/capture/capture_native.dart';
-import 'package:targrid/data/scan_frame_recorder.dart';
 import 'package:targrid/data/vision/inspection_recognition.dart';
 import 'package:targrid/data/vision/marker_template.dart';
 import 'package:targrid/data/vision/vision_job.dart';
@@ -20,6 +19,9 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/inspection_corpus.dart' show BgrxImage, decodePngBgrx;
 import 'support/targeted_region_replay.dart';
+
+/// Legacy recording manifest filename read by this replay harness.
+const _scanFramesFileName = 'frames.jsonl';
 
 /// How long one job may take before the run reports where it stuck.
 const _jobLimit = Duration(seconds: 60);
@@ -92,7 +94,7 @@ void main() {
           (
             directory: dir,
             session: parseFramesJsonl(
-              File('$dir$sep$scanFramesFileName').readAsStringSync(),
+              File('$dir$sep$_scanFramesFileName').readAsStringSync(),
             ),
           ),
       ];
@@ -261,8 +263,8 @@ String? _missingInput(String bundle, List<String> sessionDirs, String catalog) {
   if (!Directory(bundle).existsSync()) return 'No Release bundle at $bundle.';
   if (sessionDirs.isEmpty) return 'BLACKGRID_RECORDING_DIRS names no folder.';
   for (final dir in sessionDirs) {
-    if (!File('$dir$sep$scanFramesFileName').existsSync()) {
-      return 'No recording session at $dir (no $scanFramesFileName).';
+    if (!File('$dir$sep$_scanFramesFileName').existsSync()) {
+      return 'No recording session at $dir (no $_scanFramesFileName).';
     }
   }
   if (!File(catalog).existsSync()) return 'No catalog at $catalog.';

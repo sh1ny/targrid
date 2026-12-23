@@ -1,6 +1,5 @@
 import 'package:targrid/application/picture_cache.dart';
 import 'package:targrid/domain/catalog.dart';
-import 'package:targrid/data/scan_frame_recorder.dart';
 import 'package:targrid/data/database.dart';
 import 'package:targrid/ui/app.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,7 +16,6 @@ Future<M1Harness> pumpM1(
   double scale = 1,
   GameMode mode = GameMode.pvp,
   ScanFakePorts? scanPorts,
-  ScanFrameRecorder? scanFrameRecorder,
   BlackgridDatabase? database,
   PictureCache? itemIcons,
   DateTime Function()? clock,
@@ -37,7 +35,6 @@ Future<M1Harness> pumpM1(
   final h = (await runAsyncWithFrames(tester, () async {
     final result = M1Harness(
       scanPorts: scanPorts,
-      scanFrameRecorder: scanFrameRecorder,
       database: database,
       itemIcons: itemIcons,
       clock: clock,
