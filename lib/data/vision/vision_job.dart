@@ -147,8 +147,9 @@ final class VisionJobInput {
   }
 }
 
-/// What a submitter receives for one request. Timestamps are monotonic QPC
-/// ticks from the capture DLL's clock.
+/// What a submitter receives for one request. Timestamps are monotonic Windows
+/// performance counter ticks on the same time base as capture and trigger
+/// timestamps.
 sealed class VisionAnswer<R> {
   const VisionAnswer(this.submittedQpc);
 

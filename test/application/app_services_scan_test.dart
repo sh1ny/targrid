@@ -20,6 +20,8 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:image/image.dart' as img;
+import 'package:targrid/application/screenshot_intake.dart';
 
 import '../support/m1_harness.dart';
 import '../ui/support/scan_ui_support.dart';
@@ -237,20 +239,6 @@ void main() {
     addTearDown(() => tempRoot.deleteSync(recursive: true));
     final shots = Directory('${tempRoot.path}${Platform.pathSeparator}shots')
       ..createSync();
-    final framesRoot = Directory(
-      '${tempRoot.path}${Platform.pathSeparator}scan-frames',
-    );
-    final oldSession = Directory(
-      '${framesRoot.path}${Platform.pathSeparator}old',
-    )..createSync(recursive: true);
-    final oldJsonl = File(
-      '${oldSession.path}${Platform.pathSeparator}frames.jsonl',
-    )..writeAsStringSync('{"id":"partial","incomplete":');
-    final oldImage = File(
-      '${oldSession.path}${Platform.pathSeparator}frame.png',
-    )..writeAsBytesSync(<int>[1, 2, 3, 4]);
-    final oldJsonlBytes = oldJsonl.readAsBytesSync();
-    final oldImageBytes = oldImage.readAsBytesSync();
 
     final ports = ScanFakePorts();
     final h = M1Harness(scanPorts: ports);
@@ -260,16 +248,33 @@ void main() {
       (current) =>
           current.copyWith(liveScan: true, screenshotDirectory: shots.path),
     );
+    await h.services.screenshotIntake.ready;
     await h.services.scanner.setLiveScan(true);
     await h.services.scanner.settled;
 
-    // Deliver a synthetic screenshot into the bound folder and reconcile.
-    final shot = File(
-      '${shots.path}${Platform.pathSeparator}2026-12-23[10-00]_0.0,0.0,0.0_0.0,0.0,0.0,1.0_0.0 (0).png',
-    )..writeAsBytesSync(<int>[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+    // Subscribe before writing the screenshot so we prove an arrival occurred.
+    var arrivalCount = 0;
+    final sub = h.services.screenshotIntake.events.listen((event) {
+      if (event is ScreenshotIntakeArrival) arrivalCount++;
+    });
+    addTearDown(sub.cancel);
+
+    // Write a valid PNG with an already-stable timestamp and reconcile.
+    const shotName =
+        '2026-12-23[10-00]_0.0,0.0,0.0_0.0,0.0,0.0,1.0_0.0 (0).png';
+    final png = img.Image(width: 4, height: 4);
+    final shot = File('${shots.path}${Platform.pathSeparator}$shotName')
+      ..writeAsBytesSync(img.encodePng(png), flush: true)
+      ..setLastModifiedSync(
+        DateTime.now().subtract(const Duration(seconds: 5)),
+      );
     expect(shot.existsSync(), isTrue);
     await h.services.screenshotIntake.rescan();
 
+    expect(arrivalCount, 1);
+    final batch = h.services.screenshotIntake.beginCleanupBatch([shotName]);
+    expect(batch.submit, [shotName]);
+    batch.release();
     expect(h.services.selection.selectedId, isNull);
     expect(h.services.history.rows, isEmpty);
     expect(ports.vision.calls.length, 0);
@@ -288,15 +293,6 @@ void main() {
 
     expect(h.services.selection.selectedId, 'item-b');
     expect(h.services.history.rows, hasLength(1));
-    expect(
-      framesRoot
-          .listSync()
-          .map((e) => e.uri.pathSegments.where((s) => s.isNotEmpty).last)
-          .toList(),
-      ['old'],
-    );
-    expect(oldJsonl.readAsBytesSync(), oldJsonlBytes);
-    expect(oldImage.readAsBytesSync(), oldImageBytes);
   });
 
   test('new scans leave previous sessions and v3 lines alone', () async {
@@ -319,119 +315,131 @@ void main() {
     final oldJsonlBytes = oldJsonl.readAsBytesSync();
     final oldImageBytes = oldImage.readAsBytesSync();
 
+    List<String> childNames(Directory dir) =>
+        dir
+            .listSync()
+            .map((e) => e.uri.pathSegments.where((s) => s.isNotEmpty).last)
+            .toList()
+          ..sort();
+
     const priorV3Line =
         '{"v":3,"utc":"2026-12-20T10:00:00.000Z","trigger":"mouse","recording":true,"end":"accepted","item":"item-a","pass":"targeted","droppedTriggers":0,"supersededTriggers":0,"ms":{"trigger":0}}';
     final timingFile = File(
       '${logsDir.path}${Platform.pathSeparator}scan-timings.jsonl',
     )..writeAsStringSync('$priorV3Line\n');
 
-    final db = BlackgridDatabase(NativeDatabase.memory());
-    await db.saveSettings(
-      AppSettings(
-        mode: GameMode.pvp,
-        liveScan: true,
-        scanHotkey: ScanHotkey.f9,
-      ),
-    );
-    await db.commitCatalog(
-      CatalogSnapshot(
-        mode: GameMode.pvp,
-        revision: 'r1',
-        observedAt: DateTime.utc(2026, 12, 20),
-        items: {
-          'item-a': CatalogItem(
-            id: 'item-a',
-            name: 'Synthetic component',
-            normalizedName: 'synthetic-component',
-          ),
-        },
-        traders: const {},
-        requirements: const [],
-      ),
-    );
-    final ports = ScanFakePorts();
-    final services = AppServices(
-      database: db,
-      client: MockClient((_) async => http.Response('', 503)),
-      scanLogDirectory: logsDir,
-      scanRuntimeDirectory: _Rig.runtimeDirectory,
-      scanTemplatesLoader: ports.markerLoader,
-      scanCaptureFactory: ports.captureFactory,
-      scanVisionFactory: ports.visionFactory,
-      scanPlatformFactory: ports.platformFactory,
-      scanSettleDelay: Duration.zero,
-      scanFallbackDelay: Duration.zero,
-    );
-    try {
-      await services.initialize();
-      await services.scanner.settled;
-      final published = Completer<void>();
-      void onScan() {
-        if (services.scanner.latest != null && !published.isCompleted) {
-          published.complete();
-        }
-      }
-
-      services.scanner.addListener(onScan);
-
-      ports.platform!.trigger.emit(
-        const ScanTrigger(
-          TriggerEvent(
-            x: 10,
-            y: 20,
-            qpc: 1000,
-            hwnd: 1,
-            pid: 2,
-            tid: 3,
-            source: TriggerSource.hotkey,
-          ),
-          0,
+    Future<void> runFallbackScan(Directory targetLogs) async {
+      final db = BlackgridDatabase(NativeDatabase.memory());
+      await db.saveSettings(
+        AppSettings(
+          mode: GameMode.pvp,
+          liveScan: true,
+          scanHotkey: ScanHotkey.f9,
         ),
       );
-      (await ports.capture.calls.at(0)).succeed(ports.frames.frame());
-      (await ports.vision.calls.at(0)).deliver(
-        const InspectionRecognised(
-          kind: InspectionFrameKind.targeted,
-          scale: 1,
-          bestMarkerScore: 0.2,
-          evidence: [],
-        ),
-      );
-      (await ports.capture.calls.at(1)).succeed(ports.frames.frame());
-      (await ports.vision.calls.at(1)).deliver(
-        InspectionRecognised(
-          kind: InspectionFrameKind.fullClient,
-          scale: 1,
-          bestMarkerScore: 0.9,
-          evidence: [
-            InspectionEvidence(
-              fir: const InspectionFirReading(
-                reason: InspectionFirReason.cornerUnreadable,
-              ),
-              markerScore: 0.9,
-              markerX: 1,
-              markerY: 2,
-              titleRect: const TitleRegion(x: 1, y: 2, width: 10, height: 4),
-              titleStatus: InspectionTitleStatus.read,
-              text: 'Unknown',
-              crop: Uint8List(0),
-              cropWidth: 0,
-              cropHeight: 0,
-              cropDownscaled: false,
-              qpcMarker: 1001,
-              qpcTitle: 1002,
-              qpcPreprocess: 1003,
-              qpcOcr: 1004,
+      await db.commitCatalog(
+        CatalogSnapshot(
+          mode: GameMode.pvp,
+          revision: 'r1',
+          observedAt: DateTime.utc(2026, 12, 20),
+          items: {
+            'item-a': CatalogItem(
+              id: 'item-a',
+              name: 'Synthetic component',
+              normalizedName: 'synthetic-component',
             ),
-          ],
+          },
+          traders: const {},
+          requirements: const [],
         ),
       );
-      await published.future;
-      services.scanner.removeListener(onScan);
-    } finally {
-      await services.dispose();
-      await db.close();
+      final ports = ScanFakePorts();
+      final services = AppServices(
+        database: db,
+        client: MockClient((_) async => http.Response('', 503)),
+        scanLogDirectory: targetLogs,
+        scanRuntimeDirectory: _Rig.runtimeDirectory,
+        scanTemplatesLoader: ports.markerLoader,
+        scanCaptureFactory: ports.captureFactory,
+        scanVisionFactory: ports.visionFactory,
+        scanPlatformFactory: ports.platformFactory,
+        scanSettleDelay: Duration.zero,
+        scanFallbackDelay: Duration.zero,
+      );
+      try {
+        await services.initialize();
+        await services.scanner.settled;
+        final published = Completer<void>();
+        void onScan() {
+          if (services.scanner.latest != null && !published.isCompleted) {
+            published.complete();
+          }
+        }
+
+        services.scanner.addListener(onScan);
+
+        ports.platform!.trigger.emit(
+          const ScanTrigger(
+            TriggerEvent(
+              x: 10,
+              y: 20,
+              qpc: 1000,
+              hwnd: 1,
+              pid: 2,
+              tid: 3,
+              source: TriggerSource.hotkey,
+            ),
+            0,
+          ),
+        );
+        (await ports.capture.calls.at(0)).succeed(ports.frames.frame());
+        (await ports.vision.calls.at(0)).deliver(
+          const InspectionRecognised(
+            kind: InspectionFrameKind.targeted,
+            scale: 1,
+            bestMarkerScore: 0.2,
+            evidence: [],
+          ),
+        );
+        (await ports.capture.calls.at(1)).succeed(ports.frames.frame());
+        (await ports.vision.calls.at(1)).deliver(
+          InspectionRecognised(
+            kind: InspectionFrameKind.fullClient,
+            scale: 1,
+            bestMarkerScore: 0.9,
+            evidence: [
+              InspectionEvidence(
+                fir: const InspectionFirReading(
+                  reason: InspectionFirReason.cornerUnreadable,
+                ),
+                markerScore: 0.9,
+                markerX: 1,
+                markerY: 2,
+                titleRect: const TitleRegion(x: 1, y: 2, width: 10, height: 4),
+                titleStatus: InspectionTitleStatus.read,
+                text: 'Unknown',
+                crop: Uint8List(0),
+                cropWidth: 0,
+                cropHeight: 0,
+                cropDownscaled: false,
+                qpcMarker: 1001,
+                qpcTitle: 1002,
+                qpcPreprocess: 1003,
+                qpcOcr: 1004,
+              ),
+            ],
+          ),
+        );
+        await published.future;
+        services.scanner.removeListener(onScan);
+      } finally {
+        await services.dispose();
+        await db.close();
+      }
     }
+
+    expect(childNames(tempRoot), ['logs', 'scan-frames']);
+    await runFallbackScan(logsDir);
 
     final lines = timingFile
         .readAsLinesSync()
@@ -442,20 +450,19 @@ void main() {
     final appended = jsonDecode(lines[1]) as Map<String, Object?>;
     expect(appended['v'], 3);
     expect(appended['recording'], false);
-    expect(
-      framesRoot
-          .listSync()
-          .map((e) => e.uri.pathSegments.where((s) => s.isNotEmpty).last)
-          .toList(),
-      ['old'],
-    );
+    expect(childNames(tempRoot), ['logs', 'scan-frames']);
+    expect(childNames(framesRoot), ['old']);
     expect(oldJsonl.readAsBytesSync(), oldJsonlBytes);
     expect(oldImage.readAsBytesSync(), oldImageBytes);
-    expect(
-      Directory(
-        '${logsDir.parent.path}${Platform.pathSeparator}scan-frames-absent',
-      ).existsSync(),
-      isFalse,
-    );
+
+    // Without a seeded scan-frames folder, scanning creates none.
+    final freshRoot = Directory.systemTemp.createTempSync('targrid-r4-fresh-');
+    addTearDown(() => freshRoot.deleteSync(recursive: true));
+    final freshLogs = Directory(
+      '${freshRoot.path}${Platform.pathSeparator}logs',
+    )..createSync();
+    expect(childNames(freshRoot), ['logs']);
+    await runFallbackScan(freshLogs);
+    expect(childNames(freshRoot), ['logs']);
   });
 }

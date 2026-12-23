@@ -143,4 +143,4 @@ Readers skip an unparseable final line: a crash during an append can leave a par
 
 ### Timings
 
-Timings and timing-log lines from a recording session include the pixel copy and the extra whole-client capture after a targeted acceptance, and a click made during that capture can wait up to 500 ms. Judge latency with recording off.
+Timings and timing-log lines from older recording sessions included the pixel copy and the extra whole-client capture after a targeted acceptance, and a click made during that capture could wait up to 500 ms. The latency report still excludes those old `"recording":true` lines, while all new lines write `"recording":false`.
