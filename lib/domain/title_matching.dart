@@ -1183,6 +1183,10 @@ bool _cropConfirmsPrintedOne({
 
   if (spans.length != expectedWords) return false;
   final span = spans[targetWordIndex];
+  if (targetWordIndex == spans.length - 1 &&
+      width - span.end < _minWordBreakColumns) {
+    return false;
+  }
 
   // Find the final contiguous run of ink-bearing columns in the target word.
   var glyphStart = span.end;

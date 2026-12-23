@@ -1018,9 +1018,14 @@ void main() {
         g[y][stemX] = true;
         g[y][stemX + 1] = true;
       }
-      // Small top serif on the left of the stem.
+      // Top serif on the left of the stem (2 columns wide when footless so
+      // glyph width stays >= 4 and reaches the foot check).
       g[y0 + 1][stemX - 1] = true;
       g[y0 + 2][stemX - 1] = true;
+      if (!foot) {
+        g[y0 + 1][stemX - 2] = true;
+        g[y0 + 2][stemX - 2] = true;
+      }
       // Full foot on the bottom row spanning both sides of the stem.
       if (foot) {
         for (var x = x0; x < x0 + width; x++) {
@@ -1177,15 +1182,31 @@ void main() {
       }
 
       final validCrop = buildCodeCrop(wordCount: 5, codeWordIndex: 0);
-      // Wide round glyph, appended 2, no gap, bare stem, missing, downscaled.
+      // Wide round glyph, appended 2, no gap, bare stem without foot (width 4),
+      // word gap below 8, missing crop, downscaled crop.
       for (final badCrop in [
         buildCodeCrop(wordCount: 5, codeWordIndex: 0, wideRoundLast: true),
         buildCodeCrop(wordCount: 5, codeWordIndex: 0, appendTwo: true),
         buildCodeCrop(wordCount: 5, codeWordIndex: 0, letterGap: 0),
         buildCodeCrop(wordCount: 5, codeWordIndex: 0, foot: false),
+        buildCodeCrop(wordCount: 5, codeWordIndex: 0, wordGap: 7),
       ]) {
         expectSameRefusal(matchShot(v1Index, v1Text, crop: badCrop), ordinary);
       }
+
+      // Last-word code flush with right edge (< 8 trailing white columns).
+      final endIndex = TitleMatchIndex.build(
+        snapshot([
+          slugItem('e1', 'Arc Tactical plate carrier (Sea Green) M1'),
+          slugItem('e2', 'Arc Tactical plate carrier (Sea Green) M12'),
+        ]),
+      );
+      const endText = 'Arc Tactical plate carrier (Sea Green) M1';
+      final flushEndCrop = buildCodeCrop(wordCount: 7, codeWordIndex: 6);
+      expectSameRefusal(
+        matchShot(endIndex, endText, crop: flushEndCrop),
+        rejected(matchTitle(endIndex, endText, GameMode.pvp)),
+      );
       expectSameRefusal(matchShot(v1Index, v1Text), ordinary);
       expectSameRefusal(
         matchShot(v1Index, v1Text, crop: validCrop, downscaled: true),
@@ -1391,12 +1412,30 @@ void main() {
         'Arc XR-S15 5.45x39 carbine XR-515 Pine',
       );
 
-      // Competing raw base variant and third tied ID.
+      // Competing raw base variant scoring strictly below the base/Default tie.
       final variantIndex = TitleMatchIndex.build(
         snapshot([
           ...baseItems,
-          slugItem('c-variant', 'Arc XR-515 5.45x39 carbine Tactical'),
+          slugItem(
+            'c-variant',
+            'Arc XR-515 5.45x39 carbine Tactical Long Barrel Edition',
+          ),
         ]),
+      );
+      final variantOrdinary = rejected(
+        matchTitle(
+          variantIndex,
+          'Arc XR-S15 5.45x39 carbine XR-515 Pine',
+          GameMode.pvp,
+        ),
+      );
+      expect(
+        variantOrdinary.candidates[0].score,
+        variantOrdinary.candidates[1].score,
+      );
+      expect(
+        variantOrdinary.candidates[2].score,
+        lessThan(variantOrdinary.candidates[0].score),
       );
       expectUnchangedRefusal(
         variantIndex,
@@ -1431,7 +1470,7 @@ void main() {
         accepted(
           matchShot(
             variantIndex,
-            'Arc XR-515 5.45x39 carbine Tactical',
+            'Arc XR-515 5.45x39 carbine Tactical Long Barrel Edition',
             crop: intactCrop,
           ),
         ).bestId,

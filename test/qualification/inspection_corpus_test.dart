@@ -475,7 +475,8 @@ void main() {
                   case ScreenshotScanMatchRejected(
                         outcome: OutcomeRejected(:final reason),
                       )
-                      when reason != OutcomeRejectReason.noMarker:
+                      when reason != OutcomeRejectReason.noMarker &&
+                          reason != OutcomeRejectReason.matcherFailed:
                     singlesMatched++;
                     if (reason == OutcomeRejectReason.ambiguous) {
                       singlesTies++;
