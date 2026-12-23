@@ -29,10 +29,10 @@
 | scanner-workspace → Why lists the item's needs | Needs unknown | `test/ui/scanner_workspace_test.dart` | scanner-workspace: Needs unknown | green |
 | screenshot-scan-input → Ordered held input | Equal saves and late completion | `test/application/scan_input_test.dart` | keeps equal bytes and late arrivals distinct | green |
 | screenshot-scan-input → Ordered held input | Failure and rebind | `test/application/scan_input_test.dart` | drains active and abandons queued on rebind | green |
-| screenshot-scan-input → Ordered held input | Another listener changes folders during delivery | `test/application/scan_input_test.dart` | raw listener rebind cannot deliver stale input | red |
+| screenshot-scan-input → Ordered held input | Another listener changes folders during delivery | `test/application/scan_input_test.dart` | raw listener rebind cannot deliver stale input | green |
 | screenshot-scan-input → Ordered held input | Close during a failed read | `test/application/scan_input_test.dart` | close suppresses a late consumer error | green |
-| screenshot-scan-input → Pending encoded byte measurement | A burst waits for the reader | `test/application/scan_input_test.dart` | pending bytes exclude the active head | red |
-| screenshot-scan-input → Pending encoded byte measurement | A folder change discards pending work | `test/application/scan_input_test.dart` | rebind drops only waiting bytes | red |
+| screenshot-scan-input → Pending encoded byte measurement | A burst waits for the reader | `test/application/scan_input_test.dart` | pending bytes exclude the active head | green |
+| screenshot-scan-input → Pending encoded byte measurement | A folder change discards pending work | `test/application/scan_input_test.dart` | rebind drops only waiting bytes | green |
 | settings-diagnostics → Problems the player must act on stay reachable from the main windows | Rejected scan still explains itself | `test/ui/scan_evidence_panel_test.dart` | rejected report gives a plain reason with the best candidate not accepted | green |
 | settings-diagnostics → Problems the player must act on stay reachable from the main windows | Errors the player must act on stay visible | `test/ui/shell_test.dart` | Scanner keeps catalog errors reachable without recording | green |
 | settings-diagnostics → Problems the player must act on stay reachable from the main windows | Local progress error stays reachable | `test/ui/settings_page_shell_test.dart` | settings-diagnostics: Local progress error stays reachable | green |
@@ -74,9 +74,9 @@ Use test-map.md for layers, inputs, supporting cases and expected failures. A gr
 
 ## 2. Fence offline arrivals and measure waiting bytes
 
-- [ ] 2.1 Write I1 and I2. Show that a rebind inside the earlier raw listener admits stale A on the base, and that ordinary failures, close and independent holds have working guards. Add I3's deterministic byte cases before implementing the observation. Verify the missing measurement is the only obstacle to running those cases.
-- [ ] 2.2 Implement D2 using one ordered subscription, existing retains and existing drain. Write C3 at IntakeScanInput and carry C4 to Pending encoded byte measurement in its delta. Add only the on-demand measurement. Verify all six screenshot-scan-input rows and the cleanup and watcher guards in I2. Require no lost arrival, stale callback or premature release. Mark the rows green.
-- [ ] 2.3 [evidence] Run I3 at 3, 10 and 100 arrivals. Record fixture sizes, actual pending high water, separate active bytes, observations after rebind and drain, and the ceiling projection from Resource Bounds. Verify the expected byte counts and releases. State that payload is not bounded and 3b must review the figures before wiring anything. Save only aggregate synthetic results → evidence/pending-bytes.md
+- [x] 2.1 Write I1 and I2. Show that a rebind inside the earlier raw listener admits stale A on the base, and that ordinary failures, close and independent holds have working guards. Add I3's deterministic byte cases before implementing the observation. Verify the missing measurement is the only obstacle to running those cases.
+- [x] 2.2 Implement D2 using one ordered subscription, existing retains and existing drain. Write C3 at IntakeScanInput and carry C4 to Pending encoded byte measurement in its delta. Add only the on-demand measurement. Verify all six screenshot-scan-input rows and the cleanup and watcher guards in I2. Require no lost arrival, stale callback or premature release. Mark the rows green.
+- [x] 2.3 [evidence] Run I3 at 3, 10 and 100 arrivals. Record fixture sizes, actual pending high water, separate active bytes, observations after rebind and drain, and the ceiling projection from Resource Bounds. Verify the expected byte counts and releases. State that payload is not bounded and 3b must review the figures before wiring anything. Save only aggregate synthetic results → evidence/pending-bytes.md
 
 ## 3. Remove capture from vision timing
 

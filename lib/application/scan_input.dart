@@ -6,6 +6,8 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../data/vision/inspection_evidence.dart';
 import '../data/vision/scan_image.dart';
 import '../data/vision/vision_image.dart';
@@ -115,10 +117,15 @@ final class _QueuedArrival {
 
 /// Adapts [ScreenshotIntake] arrivals into serial, held [ScanFrame] deliveries.
 ///
-/// Subscribes synchronously in [start] before the folder binds, retains each
-/// arrival's read hold during the synchronous arrival callback, decodes only
-/// the queued head, and releases every hold once in `finally` on completion,
-/// failure, rebind abandonment, or close.
+/// Subscribes synchronously once to [ScreenshotIntake.events] in [start]
+/// before the folder binds, retains each arrival's read hold during the
+/// synchronous event callback, decodes only the queued head, and releases
+/// every hold once in `finally` on completion, failure, rebind abandonment, or
+/// close. Only ordered events survive the raw listener rebind check: an
+/// earlier raw arrival listener can synchronously switch folders before
+/// intake checks the folder revision, so subscribing only to the ordered event
+/// stream ensures stale arrivals are never retained or stamped with a newer
+/// epoch.
 final class IntakeScanInput implements ScanInput {
   /// Creates an adapter over [intake] using [decode] for off-isolate decoding.
   IntakeScanInput({required this._intake, this._decode = decodeScanImageOffUi});
@@ -127,7 +134,6 @@ final class IntakeScanInput implements ScanInput {
   final ScanImageDecoder _decode;
   final Queue<_QueuedArrival> _queue = Queue<_QueuedArrival>();
 
-  StreamSubscription<ScreenshotArrival>? _arrivalsSub;
   StreamSubscription<ScreenshotIntakeEvent>? _eventsSub;
 
   Future<void> Function(ScanFrame frame, int epoch)? _dispatchFrame;
@@ -138,6 +144,20 @@ final class IntakeScanInput implements ScanInput {
   int _epoch = 0;
   bool _started = false;
   bool _closed = false;
+
+  /// Encoded payload bytes currently waiting in the queue behind the active
+  /// head, summed on demand for offline qualification measurement.
+  ///
+  /// Excludes the active head (already popped for decode or consumption) and
+  /// measures encoded payload only, not process RSS or a memory cap.
+  @visibleForTesting
+  int get pendingEncodedBytes {
+    var total = 0;
+    for (final entry in _queue) {
+      total += entry.bytes.lengthInBytes;
+    }
+    return total;
+  }
 
   @override
   Future<void> start<R>({
@@ -166,16 +186,21 @@ final class IntakeScanInput implements ScanInput {
       }
     };
 
-    // Subscribe synchronously before returning so callers can bind afterwards.
+    // Subscribe synchronously once before returning so callers can bind
+    // afterwards and receive arrivals and binding changes in one order.
     _eventsSub = _intake.events.listen(_onEvent);
-    _arrivalsSub = _intake.arrivals.listen(_onArrival);
     return Future<void>.value();
   }
 
   void _onEvent(ScreenshotIntakeEvent event) {
     if (_closed) return;
-    if (event is ScreenshotIntakeBindingChanged) {
-      _invalidateBinding();
+    switch (event) {
+      case ScreenshotIntakeArrival(:final arrival):
+        _onArrival(arrival);
+      case ScreenshotIntakeBindingChanged():
+        _invalidateBinding();
+      case ScreenshotIntakeBaseline() || ScreenshotIntakeScanEnded():
+        break;
     }
   }
 
@@ -267,9 +292,7 @@ final class IntakeScanInput implements ScanInput {
   Future<void> _close() async {
     _closed = true;
     _epoch++;
-    await _arrivalsSub?.cancel();
     await _eventsSub?.cancel();
-    _arrivalsSub = null;
     _eventsSub = null;
     _discardQueued();
     final active = _drainFuture;

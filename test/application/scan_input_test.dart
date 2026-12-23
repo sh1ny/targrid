@@ -1089,5 +1089,394 @@ void main() {
 
       await vision.close();
     });
+
+    test('raw listener rebind cannot deliver stale input', () async {
+      final folderA = await Directory(
+        '${tempRoot.path}${Platform.pathSeparator}raw_a',
+      ).create();
+      final folderB = await Directory(
+        '${tempRoot.path}${Platform.pathSeparator}raw_b',
+      ).create();
+      final settings = _FakeSettings(folderA.path);
+      final clock = DateTime.utc(2026, 12, 22, 13, 0, 0);
+      final watcher = ScreenshotDirectoryWatcher(
+        stabilityDelay: Duration.zero,
+        pollInterval: const Duration(hours: 1),
+        clock: () => clock,
+      );
+      final intake = ScreenshotIntake(
+        settings: settings,
+        watcher: watcher,
+        clock: () => clock,
+      );
+
+      // Install an earlier raw listener BEFORE starting the adapter.
+      var switched = false;
+      final rebindSeen = Completer<void>();
+      final rawSub = intake.arrivals.listen((_) {
+        if (!switched) {
+          switched = true;
+          settings.setScreenshotDirectory(folderB.path);
+        }
+      });
+      final eventSub = intake.events.listen((event) {
+        if (switched &&
+            event is ScreenshotIntakeBindingChanged &&
+            !rebindSeen.isCompleted) {
+          rebindSeen.complete();
+        }
+      });
+
+      final decodedTags = <int>[];
+      final results = <ScanFrame>[];
+      final errors = <Object>[];
+      final bDone = Completer<void>();
+
+      final input = IntakeScanInput(
+        intake: intake,
+        decode: (bytes) async {
+          decodedTags.add(bytes.first);
+          return ScanImageDecoded(_tinyImage(bytes.first));
+        },
+      );
+      await input.start<ScanFrame>(
+        consume: (frame) async => frame,
+        onResult: (frame, _) {
+          results.add(frame);
+          if (frame is ScanImageFrame &&
+              frame.image.bytes[0] == 2 &&
+              !bDone.isCompleted) {
+            bDone.complete();
+          }
+        },
+        onError: (_, error, _) => errors.add(error),
+      );
+      await intake.initialize();
+
+      final tA = DateTime.utc(2026, 12, 22, 13, 1, 0);
+      final tB = DateTime.utc(2026, 12, 22, 13, 2, 0);
+      await _writeFile(tempRoot, folderA, 'stale_a.png', [1, 1, 1], tA);
+      await intake.rescan();
+      await rebindSeen.future;
+      await intake.ready;
+
+      await _writeFile(tempRoot, folderB, 'fresh_b.png', [2, 2, 2], tB);
+      await intake.rescan();
+      await bDone.future;
+
+      expect(decodedTags, [2]);
+      expect(results, hasLength(1));
+      expect(results.single.arrivalId, 1);
+      expect(results.single.modifiedAtUtc, tB);
+      expect(errors, isEmpty);
+
+      final cleanupA = intake.beginCleanupBatch(['stale_a.png']);
+      expect(cleanupA.submit, ['stale_a.png']);
+      cleanupA.release();
+
+      await rawSub.cancel();
+      await eventSub.cancel();
+      await input.close();
+      await intake.close();
+    });
+
+    test('close suppresses a late consumer error', () async {
+      final folder = await Directory(
+        '${tempRoot.path}${Platform.pathSeparator}close_err',
+      ).create();
+      final settings = _FakeSettings(folder.path);
+      final clock = DateTime.utc(2026, 12, 22, 14, 0, 0);
+      final watcher = ScreenshotDirectoryWatcher(
+        stabilityDelay: Duration.zero,
+        pollInterval: const Duration(hours: 1),
+        clock: () => clock,
+      );
+      final intake = ScreenshotIntake(
+        settings: settings,
+        watcher: watcher,
+        clock: () => clock,
+      );
+
+      var decodeCount = 0;
+      final firstEntered = Completer<void>();
+      final failFirst = Completer<void>();
+      final results = <int>[];
+      final errors = <Object>[];
+
+      final input = IntakeScanInput(
+        intake: intake,
+        decode: (bytes) async {
+          decodeCount++;
+          return ScanImageDecoded(_tinyImage(decodeCount));
+        },
+      );
+      await input.start<int>(
+        consume: (frame) async {
+          if (frame.arrivalId == 1) {
+            firstEntered.complete();
+            await failFirst.future;
+            throw StateError('late boom');
+          }
+          return frame.arrivalId;
+        },
+        onResult: (_, id) => results.add(id),
+        onError: (_, error, _) => errors.add(error),
+      );
+      await intake.initialize();
+
+      final t = DateTime.utc(2026, 12, 22, 14, 1, 0);
+      await _writeFile(tempRoot, folder, 'first.png', [1, 2, 3], t);
+      await _writeFile(tempRoot, folder, 'second.png', [4, 5, 6], t);
+      await intake.rescan();
+      await firstEntered.future;
+
+      final closing = input.close();
+      failFirst.complete();
+      await closing;
+      await input.close();
+
+      expect(results, isEmpty);
+      expect(errors, isEmpty);
+      expect(decodeCount, 1);
+
+      final cleanup = intake.beginCleanupBatch(['first.png', 'second.png']);
+      expect(cleanup.submit, ['first.png', 'second.png']);
+      cleanup.release();
+
+      // Repeat rebind with decode blocked: old completion never enters consumer.
+      final folder2 = await Directory(
+        '${tempRoot.path}${Platform.pathSeparator}decode_rebind',
+      ).create();
+      final decodeEntered = Completer<void>();
+      final finishDecode = Completer<void>();
+      var consumedCount = 0;
+
+      final input2 = IntakeScanInput(
+        intake: intake,
+        decode: (bytes) async {
+          if (!decodeEntered.isCompleted) decodeEntered.complete();
+          await finishDecode.future;
+          return ScanImageDecoded(_tinyImage(1));
+        },
+      );
+      await input2.start<void>(
+        consume: (_) async {
+          consumedCount++;
+        },
+      );
+      await _writeFile(tempRoot, folder, 'blocked_decode.png', [9, 9, 9], t);
+      await intake.rescan();
+      await decodeEntered.future;
+
+      settings.setScreenshotDirectory(folder2.path);
+      await intake.ready;
+      finishDecode.complete();
+      await input2.close();
+
+      expect(consumedCount, 0);
+      final cleanupDecode = intake.beginCleanupBatch(['blocked_decode.png']);
+      expect(cleanupDecode.submit, ['blocked_decode.png']);
+      cleanupDecode.release();
+
+      await intake.close();
+    });
+
+    test('pending bytes exclude the active head', () async {
+      final folder = await Directory(
+        '${tempRoot.path}${Platform.pathSeparator}pending_bytes',
+      ).create();
+      final settings = _FakeSettings(folder.path);
+      final clock = DateTime.utc(2026, 12, 22, 15, 0, 0);
+      final watcher = ScreenshotDirectoryWatcher(
+        stabilityDelay: Duration.zero,
+        pollInterval: const Duration(hours: 1),
+        clock: () => clock,
+      );
+      final intake = ScreenshotIntake(
+        settings: settings,
+        watcher: watcher,
+        clock: () => clock,
+      );
+
+      final firstEntered = Completer<void>();
+      final releaseFirst = Completer<void>();
+      final secondEntered = Completer<void>();
+      final releaseSecond = Completer<void>();
+      final allDone = Completer<void>();
+      final deliveredIds = <int>[];
+
+      final input = IntakeScanInput(
+        intake: intake,
+        decode: (bytes) async => ScanImageDecoded(_tinyImage(bytes.length)),
+      );
+      await input.start<int>(
+        consume: (frame) async {
+          deliveredIds.add(frame.arrivalId);
+          if (frame.arrivalId == 1) {
+            firstEntered.complete();
+            await releaseFirst.future;
+          } else if (frame.arrivalId == 2) {
+            secondEntered.complete();
+            await releaseSecond.future;
+          }
+          return frame.arrivalId;
+        },
+        onResult: (_, id) {
+          if (id == 3 && !allDone.isCompleted) allDone.complete();
+        },
+      );
+      await intake.initialize();
+
+      final t = DateTime.utc(2026, 12, 22, 15, 1, 0);
+      await _writeFile(tempRoot, folder, 'p1.png', List<int>.filled(8, 1), t);
+      await _writeFile(tempRoot, folder, 'p2.png', List<int>.filled(3, 2), t);
+      await _writeFile(tempRoot, folder, 'p3.png', List<int>.filled(5, 3), t);
+      await intake.rescan();
+      await firstEntered.future;
+
+      // Active head is 8 bytes; waiting queue holds 3 + 5 = 8 bytes.
+      expect(input.pendingEncodedBytes, 8);
+
+      releaseFirst.complete();
+      await secondEntered.future;
+      // Active head is 3 bytes; waiting queue holds 5 bytes.
+      expect(input.pendingEncodedBytes, 5);
+
+      releaseSecond.complete();
+      await allDone.future;
+      expect(input.pendingEncodedBytes, 0);
+      expect(deliveredIds, [1, 2, 3]);
+
+      await input.close();
+      expect(input.pendingEncodedBytes, 0);
+
+      // Repeat with 10 and 100 distinct 1 KiB files while the head blocks.
+      for (final count in [10, 100]) {
+        final burstDir = await Directory(
+          '${tempRoot.path}${Platform.pathSeparator}burst_$count',
+        ).create();
+        settings.setScreenshotDirectory(burstDir.path);
+        await intake.ready;
+
+        final headEntered = Completer<void>();
+        final releaseHead = Completer<void>();
+        final burstDone = Completer<void>();
+        final ids = <int>[];
+        final burstInput = IntakeScanInput(
+          intake: intake,
+          decode: (bytes) async => ScanImageDecoded(_tinyImage(1)),
+        );
+        await burstInput.start<int>(
+          consume: (frame) async {
+            ids.add(frame.arrivalId);
+            if (frame.arrivalId == 1) {
+              headEntered.complete();
+              await releaseHead.future;
+            }
+            return frame.arrivalId;
+          },
+          onResult: (_, id) {
+            if (id == count && !burstDone.isCompleted) burstDone.complete();
+          },
+        );
+
+        final payload = List<int>.filled(1024, 42);
+        final names = <String>[];
+        for (var i = 1; i <= count; i++) {
+          final name = 'shot_${i.toString().padLeft(3, '0')}.png';
+          names.add(name);
+          await _writeFile(tempRoot, burstDir, name, payload, t);
+        }
+        await intake.rescan();
+        await headEntered.future;
+
+        expect(burstInput.pendingEncodedBytes, (count - 1) * 1024);
+
+        releaseHead.complete();
+        await burstDone.future;
+        expect(burstInput.pendingEncodedBytes, 0);
+        expect(ids, List<int>.generate(count, (i) => i + 1));
+
+        final cleanup = intake.beginCleanupBatch(names);
+        expect(cleanup.submit, names);
+        cleanup.release();
+
+        await burstInput.close();
+        expect(burstInput.pendingEncodedBytes, 0);
+      }
+
+      await intake.close();
+    });
+
+    test('rebind drops only waiting bytes', () async {
+      final folder1 = await Directory(
+        '${tempRoot.path}${Platform.pathSeparator}rebind_bytes_1',
+      ).create();
+      final folder2 = await Directory(
+        '${tempRoot.path}${Platform.pathSeparator}rebind_bytes_2',
+      ).create();
+      final settings = _FakeSettings(folder1.path);
+      final clock = DateTime.utc(2026, 12, 22, 16, 0, 0);
+      final watcher = ScreenshotDirectoryWatcher(
+        stabilityDelay: Duration.zero,
+        pollInterval: const Duration(hours: 1),
+        clock: () => clock,
+      );
+      final intake = ScreenshotIntake(
+        settings: settings,
+        watcher: watcher,
+        clock: () => clock,
+      );
+
+      final headEntered = Completer<void>();
+      final releaseHead = Completer<void>();
+      final input = IntakeScanInput(
+        intake: intake,
+        decode: (bytes) async => ScanImageDecoded(_tinyImage(bytes.length)),
+      );
+      await input.start<int>(
+        consume: (frame) async {
+          if (frame.arrivalId == 1) {
+            headEntered.complete();
+            await releaseHead.future;
+          }
+          return frame.arrivalId;
+        },
+      );
+      await intake.initialize();
+
+      final t = DateTime.utc(2026, 12, 22, 16, 1, 0);
+      await _writeFile(tempRoot, folder1, 'a.png', List<int>.filled(8, 1), t);
+      await _writeFile(tempRoot, folder1, 'b.png', List<int>.filled(3, 2), t);
+      await _writeFile(tempRoot, folder1, 'c.png', List<int>.filled(5, 3), t);
+      await intake.rescan();
+      await headEntered.future;
+
+      expect(input.pendingEncodedBytes, 8);
+
+      // Rebind while head is still blocked.
+      settings.setScreenshotDirectory(folder2.path);
+      await intake.ready;
+
+      // Waiting bytes drop to 0 immediately; active head stays protected.
+      expect(input.pendingEncodedBytes, 0);
+      final duringActive = intake.beginCleanupBatch([
+        'a.png',
+        'b.png',
+        'c.png',
+      ]);
+      expect(duringActive.submit, ['b.png', 'c.png']);
+      duringActive.release();
+
+      releaseHead.complete();
+      await input.close();
+      expect(input.pendingEncodedBytes, 0);
+
+      final afterClose = intake.beginCleanupBatch(['a.png', 'b.png', 'c.png']);
+      expect(afterClose.submit, ['a.png', 'b.png', 'c.png']);
+      afterClose.release();
+
+      await intake.close();
+    });
   });
 }
