@@ -10,7 +10,7 @@ Scanner SHALL show its answer block first: picture, name, verdict, reason, price
 
 #### Scenario: Answer first in both areas
 - **WHEN** Scanner and Map are shown with a current item at 960 × 720, 1,081 × 720 and 1,920 × 1,080 in either Ember room
-- **THEN** Scanner's answer starts above Why, Prices, Scan evidence and any recording note; on Map the card sits inside the viewport, with no answer block above the map
+- **THEN** Scanner's answer starts above Why, Prices and Scan evidence; on Map the card sits inside the viewport, with no answer block above the map
 
 #### Scenario: No answer in other areas
 - **WHEN** an item with a decision is current and the player uses Quests, Settings, Stats or Import

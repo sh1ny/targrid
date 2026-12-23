@@ -1,10 +1,8 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:targrid/data/database.dart';
 import 'package:targrid/application/selection_controller.dart';
-import 'package:targrid/data/scan_frame_recorder.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/decision.dart';
 import 'package:targrid/domain/settings.dart' show ActivitySource;
@@ -155,15 +153,8 @@ Future<M1Harness> _scannerWithItem(
   Size size, {
   double scale = 1,
   ScanFakePorts? ports,
-  ScanFrameRecorder? recorder,
 }) async {
-  final h = await pumpM1(
-    tester,
-    size: size,
-    scale: scale,
-    scanPorts: ports,
-    scanFrameRecorder: recorder,
-  );
+  final h = await pumpM1(tester, size: size, scale: scale, scanPorts: ports);
   await tester.runAsync(
     () => h.services.selection.selectManual(
       h.services.catalog.snapshot!.items['item-a']!,
@@ -444,52 +435,31 @@ void main() {
     },
   );
 
-  testWidgets('scanner-workspace: Recording stopped', (tester) async {
+  testWidgets('Why follows the answer without a recording note', (
+    tester,
+  ) async {
     final ports = ScanFakePorts();
-    final writers = <FakeRecordWriter>[];
-    final root = Directory.systemTemp.createTempSync('blackgrid-workspace-');
-    addTearDown(() => root.deleteSync(recursive: true));
-    final recorder = ScanFrameRecorder(
-      root: root.path,
-      writerFactory:
-          ({required folder, required token, required onAnswer}) async {
-            final writer = FakeRecordWriter(token, onAnswer);
-            writers.add(writer);
-            return writer;
-          },
-    );
     final h = await _scannerWithItem(
       tester,
       const Size(1660, 870),
       ports: ports,
-      recorder: recorder,
     );
     await tester.runAsync(() async {
       await h.services.scanner.setLiveScan(true);
       await h.services.scanner.settled;
-      await h.services.scanner.setRecording(true);
     });
-    recorder.record(recordedScan('failure'));
-    writers.single.fail('failure', 'synthetic disk failure');
     await tester.pumpAndSettle();
 
-    final note = find.byKey(const Key('recording-stop-note'));
-    expect(note, findsOneWidget);
-    expect(
-      find.textContaining('Recording stopped: synthetic disk failure'),
-      findsOneWidget,
-    );
+    expect(find.byKey(const Key('recording-stop-note')), findsNothing);
+    expect(find.textContaining('Recording stopped'), findsNothing);
+    final answer = tester.getRect(find.byKey(const Key('answer-strip')));
     final why = tester.getRect(_section('Why'));
     final prices = tester.getRect(_section('Prices'));
     final evidence = tester.getRect(_section('Scan evidence'));
-    expect(tester.getRect(note).bottom, lessThanOrEqualTo(why.top));
-    expect(tester.getRect(note).bottom, lessThanOrEqualTo(prices.top));
+    expect(why.top, greaterThanOrEqualTo(answer.bottom));
     expect(prices.top, why.top);
     expect(evidence.top, greaterThanOrEqualTo(why.bottom));
     expect(evidence.top, greaterThanOrEqualTo(prices.bottom));
-    addTearDown(
-      () => tester.runAsync(() => recorder.close(timeout: Duration.zero)),
-    );
   });
 
   testWidgets('scanner-workspace: Needs unknown', (tester) async {

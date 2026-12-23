@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:targrid/application/catalog_controller.dart';
@@ -8,7 +7,6 @@ import 'package:targrid/application/settings_controller.dart';
 import 'package:targrid/data/capture/capture_snapshot.dart';
 import 'package:targrid/data/capture/input_trigger_source.dart';
 import 'package:targrid/data/catalog_client.dart';
-import 'package:targrid/data/scan_frame_recorder.dart';
 import 'package:targrid/data/vision/inspection_evidence.dart';
 import 'package:targrid/data/vision/inspection_geometry.dart';
 import 'package:targrid/data/vision/marker_template.dart';
@@ -627,19 +625,6 @@ void main() {
       final frames = FakeScanFrames(events);
       final matcher = FakeScanMatcher();
       final builder = FakeIndexBuilder();
-      final recorded = <RecordedScan>[];
-      final tempDir = await Directory.systemTemp.createTemp(
-        'targrid_hotkey_isolation_',
-      );
-      final recorder = ScanFrameRecorder(
-        root: '${tempDir.path}/scan-frames',
-        clock: () => DateTime.utc(2026, 12, 22, 10, 0, 0),
-        writerFactory: ({
-          required folder,
-          required token,
-          required onAnswer,
-        }) async => _InMemoryScanWriter(folder, token, onAnswer, recorded),
-      );
       late FakeScanVision liveVision;
       late FakeScanCapture liveCapture;
       late FakeScanPlatform livePlatform;
@@ -653,7 +638,6 @@ void main() {
         waiter: immediateScanWaiter,
         indexBuilder: builder.call,
         matcher: matcher.call,
-        recorder: recorder,
         templatesLoader: (_) async => InspectionTemplatesLoaded([
           _marker,
           VisionTemplate(firTemplateName, _marker.image),
@@ -676,8 +660,6 @@ void main() {
       try {
         await coordinator.setLiveScan(true);
         await coordinator.settled;
-        await coordinator.setRecording(true);
-        expect(recorder.status.value.state, ScanRecordingState.on);
 
         // Run an independent owned-image submission on a separate vision port
         // to verify no offline outcome escapes into the live coordinator.
@@ -709,9 +691,8 @@ void main() {
         );
         await offlinePending;
         expect(coordinator.latest, isNull);
-        expect(recorded, isEmpty);
 
-        // Fire fake hotkey: targeted miss, then full-client hit, with recording.
+        // Fire fake hotkey: targeted miss, then full-client hit.
         livePlatform.trigger.emit(
           const ScanTrigger(
             TriggerEvent(
@@ -731,8 +712,6 @@ void main() {
         expect(targetedCapture.mode, CaptureMode.targeted);
         targetedCapture.succeed(
           frames.frame(
-            pixels: true,
-            seed: 1,
             width: 8,
             height: 4,
             stride: 32,
@@ -764,8 +743,6 @@ void main() {
         expect(fullCapture.mode, CaptureMode.fallback);
         fullCapture.succeed(
           frames.frame(
-            pixels: true,
-            seed: 2,
             width: 8,
             height: 4,
             stride: 32,
@@ -827,18 +804,12 @@ void main() {
         final report = await published.at(0);
         expect(report.end, isA<ScanAccepted>());
         expect((report.end as ScanAccepted).itemId, 'kit');
-        expect(recorded, hasLength(1));
-        expect(recorded.single.acceptedId, 'kit');
-        expect(recorded.single.clientWidth, 1920);
-        expect(recorded.single.clientHeight, 1080);
+        expect(liveCapture.calls.length, 2);
+        expect(frames.released, hasLength(2));
         await offlineVision.close();
       } finally {
         await coordinator.dispose();
-        recorder.stop();
         await db.close();
-        if (await tempDir.exists()) {
-          await tempDir.delete(recursive: true);
-        }
       }
     });
   });
@@ -869,22 +840,4 @@ class _SingleItemCatalogStore implements CatalogStore {
     CatalogSnapshot snapshot, {
     CatalogSources sources = const {},
   }) async {}
-}
-
-final class _InMemoryScanWriter implements ScanFrameWriter {
-  _InMemoryScanWriter(this.folder, this.token, this._onAnswer, this._recorded);
-
-  final String folder;
-  final int token;
-  final void Function(ScanFrameWriterAnswer answer) _onAnswer;
-  final List<RecordedScan> _recorded;
-
-  @override
-  void write(RecordedScan scan) {
-    _recorded.add(scan);
-    _onAnswer(ScanFrameAck(token, scan.id));
-  }
-
-  @override
-  void kill() {}
 }

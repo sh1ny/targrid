@@ -6,9 +6,6 @@ import 'dart:io';
 
 import 'package:targrid/application/output_path_guard.dart';
 import 'package:targrid/application/recognition_matcher.dart';
-import 'package:targrid/data/capture/capture_frame.dart';
-import 'package:targrid/data/capture/capture_native.dart';
-import 'package:targrid/data/scan_frame_recorder.dart';
 import 'package:targrid/data/vision/inspection_recognition.dart';
 import 'package:targrid/data/vision/marker_template.dart';
 import 'package:targrid/data/vision/vision_job.dart';
@@ -21,20 +18,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/inspection_corpus.dart' show BgrxImage, decodePngBgrx;
 import 'support/targeted_region_replay.dart';
 
+/// Legacy recording manifest filename read by this replay harness.
+const _scanFramesFileName = 'frames.jsonl';
+
 /// How long one job may take before the run reports where it stuck.
 const _jobLimit = Duration(seconds: 60);
-
-/// The bundle's capture DLL. The factories are top-level so they are always
-/// sendable: a closure in the test body would share a context with the
-/// service itself.
-String _bundleCaptureDll() =>
-    '${Directory(Platform.environment['BLACKGRID_RELEASE_BUNDLE']!).resolveSymbolicLinksSync()}'
-    '${Platform.pathSeparator}$captureLibraryName';
-
-CapturePlatform _bundleCapture() =>
-    NativeCapturePlatform.open(_bundleCaptureDll());
-
-FrameRegistry _bundleFrames() => _bundleCapture().frames;
 
 /// The targeted-region replay (design D5), over recorded scan frames.
 ///
@@ -92,7 +80,7 @@ void main() {
           (
             directory: dir,
             session: parseFramesJsonl(
-              File('$dir$sep$scanFramesFileName').readAsStringSync(),
+              File('$dir$sep$_scanFramesFileName').readAsStringSync(),
             ),
           ),
       ];
@@ -112,8 +100,6 @@ void main() {
         runtimeDirectory: bundle,
         jobFactory: inspectionRecognitionJobFactory,
         templates: loaded.templates,
-        platformFactory: _bundleCapture,
-        registryFactory: _bundleFrames,
       );
       final results = <ReplayFrameResult>[];
       try {
@@ -261,8 +247,8 @@ String? _missingInput(String bundle, List<String> sessionDirs, String catalog) {
   if (!Directory(bundle).existsSync()) return 'No Release bundle at $bundle.';
   if (sessionDirs.isEmpty) return 'BLACKGRID_RECORDING_DIRS names no folder.';
   for (final dir in sessionDirs) {
-    if (!File('$dir$sep$scanFramesFileName').existsSync()) {
-      return 'No recording session at $dir (no $scanFramesFileName).';
+    if (!File('$dir$sep$_scanFramesFileName').existsSync()) {
+      return 'No recording session at $dir (no $_scanFramesFileName).';
     }
   }
   if (!File(catalog).existsSync()) return 'No catalog at $catalog.';

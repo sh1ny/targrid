@@ -34,7 +34,6 @@ import 'package:http/testing.dart';
 
 import '../data/capture/support/fake_capture_platform.dart';
 import '../data/capture/support/holdable_capture_platform.dart';
-import '../data/vision/support/clock_capture_platform.dart';
 import '../data/vision/support/holdable_vision_native.dart';
 import '../data/vision/support/shared_frame_registry.dart';
 import 'support/fake_scan_ports.dart';
@@ -134,9 +133,8 @@ final class _Rig {
           jobFactory: _heldJobFactory,
           templates: templates,
           opener: holdableVisionOpener(vision.address),
-          platformFactory: clockPlatformFactory(vision.address),
+          clockFactory: fakeVisionClockFactory(vision.address),
           registryFactory: sharedFrameRegistryFactory(frames.address),
-          qpcNow: vision.clock.now,
           deadline: const Duration(seconds: 10),
           closeDrain: closeDrain,
         );

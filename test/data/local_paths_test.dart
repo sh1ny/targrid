@@ -99,9 +99,51 @@ void main() {
     expect(await old.readAsBytes(), before);
   });
 
-  test('recordings resolve under Targrid', () async {
-    final paths = await LocalPaths.resolve();
-    expect(paths.scanFrames.path, '${data.path}${sep}Targrid${sep}scan-frames');
+  test('existing session survives profile reopen', () async {
+    final oldDir = Directory(
+      '${data.path}${sep}Targrid${sep}scan-frames${sep}old',
+    )..createSync(recursive: true);
+    final partialJsonl = File('${oldDir.path}${sep}frames.jsonl')
+      ..writeAsStringSync('{"id":"partial","incomplete":');
+    final tempImage = File('${oldDir.path}${sep}frame-001.png')
+      ..writeAsBytesSync(<int>[0x89, 0x50, 0x4E, 0x47, 1, 2, 3]);
+    final jsonlBefore = partialJsonl.readAsBytesSync();
+    final imageBefore = tempImage.readAsBytesSync();
+
+    for (var i = 0; i < 2; i++) {
+      final paths = await LocalPaths.resolve();
+      final db = BlackgridDatabase.open(paths.database);
+      try {
+        await db.readSettings();
+      } finally {
+        await db.close();
+      }
+    }
+
+    final names = oldDir.listSync().map((e) => e.uri.pathSegments.last).toList()
+      ..sort();
+    expect(names, ['frame-001.png', 'frames.jsonl']);
+    expect(partialJsonl.readAsBytesSync(), jsonlBefore);
+    expect(tempImage.readAsBytesSync(), imageBefore);
+
+    // A fresh profile without a session creates no scan-frames folder.
+    final freshData = Directory.systemTemp.createTempSync('targrid-fresh-');
+    addTearDown(() => freshData.deleteSync(recursive: true));
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => call.method == 'localDataPath' ? freshData.path : null,
+    );
+    final freshPaths = await LocalPaths.resolve();
+    final freshDb = BlackgridDatabase.open(freshPaths.database);
+    try {
+      await freshDb.readSettings();
+    } finally {
+      await freshDb.close();
+    }
+    expect(
+      Directory('${freshData.path}${sep}Targrid${sep}scan-frames').existsSync(),
+      isFalse,
+    );
   });
 
   test('logs directory lives under the data root', () {

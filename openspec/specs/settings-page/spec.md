@@ -104,9 +104,8 @@ Each setting SHALL be one row: its name, a one-line explanation, and its control
 - **THEN** the settings column is no wider than 720px
 
 #### Scenario: Setting disabled while saving
-- **GIVEN** live scan is off and a preference save is in progress
-- **WHEN** the player tries to toggle Record scan frames
-- **THEN** the control remains disabled and recording does not start
+- **WHEN** a scan key rebind is still saving and the player returns to the Live scan section
+- **THEN** the scan key picker stays disabled until the rebind finishes and no recording control appears
 
 #### Scenario: Second switch while saving
 - **GIVEN** a save of Follow logs is still in progress
@@ -114,7 +113,7 @@ Each setting SHALL be one row: its name, a one-line explanation, and its control
 - **THEN** both new values are saved without another click
 
 ### Requirement: General, Live scan and Map sections
-General SHALL hold the theme choice, the game mode (PvP, PvE, Seasonal), the stamped app version and a separate Check for updates switch beside it. Live scan SHALL hold live scan on or off with its state, the scan key with its state, record scan frames with its status, and any live scan, hotkey, recording or timing log error. Maps SHALL hold Save marker filters and keep its existing effect.
+General SHALL hold the theme choice, the game mode (PvP, PvE, Seasonal), the stamped app version and a separate Check for updates switch beside it. Live scan SHALL hold live scan on or off with its state, the scan key with its state, and any live scan, hotkey or timing log error. Maps SHALL hold Save marker filters and keep its existing effect.
 
 #### Scenario: Game mode
 - **WHEN** the player chooses PvE in General
@@ -139,6 +138,10 @@ General SHALL hold the theme choice, the game mode (PvP, PvE, Seasonal), the sta
 #### Scenario: Live scan unavailable
 - **WHEN** live scan is unavailable
 - **THEN** the Live scan section says it is unavailable and why
+
+#### Scenario: Ready with a saved key
+- **WHEN** Live scan is ready with F9 registered and the player opens its Settings section
+- **THEN** the section shows "Live scan" above "Scan key", "Live scan is ready" and "F9 scans at the cursor", with no Record scan frames row, counts or folder
 
 ### Requirement: Item and map data section
 Item and map data SHALL show a table with Data, Age, Source and an action column for data whose age Targrid records, including item and map data, with their separate refresh actions. Each refresh SHALL be disabled while it runs or while no game mode is known, and Refresh map data also while no map data is available. The catalog failure banner's "Refresh" SHALL replace that row's ordinary Refresh item data action while the banner is shown. A failed refresh SHALL appear inline in plain words.
@@ -264,15 +267,15 @@ Every setting SHALL save when it is changed, with no Save button. Text fields SH
 - **THEN** the top of the page shows the load notice
 
 ### Requirement: Every setting stays reachable
-Every control the Settings dialog had SHALL have a row on the page, with the same effect and the same enabled and disabled rules except that saving another preference SHALL NOT disable an otherwise enabled preference edit: theme, game mode, refresh item data, refresh map data, game log folder, screenshot folder, follow logs, save marker filters, every raid timer setting, live scan, record scan frames, scan key, and Diagnostics. No other screen SHALL open the Settings dialog.
+Each of the following controls SHALL have a row on the page, with the same effect and the same enabled and disabled rules except that saving another preference SHALL NOT disable an otherwise enabled preference edit: theme, game mode, refresh item data, refresh map data, game log folder, screenshot folder, follow logs, save marker filters, every raid timer setting, live scan, scan key, and Diagnostics. No other screen SHALL open the Settings dialog.
 
 #### Scenario: All controls present
 - **WHEN** Settings opens
 - **THEN** each control in the list above is on the page, and no control mentions a Tracker token, Tracker progress or Refresh progress
 
 #### Scenario: Disabled rule kept
-- **WHEN** live scan is off
-- **THEN** record scan frames is disabled, as it was in the dialog
+- **WHEN** Live scan is off and no key change is pending
+- **THEN** the player can still choose a scan key and no recording switch appears, even disabled
 
 ### Requirement: Local progress section
 Local progress SHALL hold one row per game mode (PvP, PvE, seasonal) showing its wipe's start date and last log folder read, "No wipe yet", or that the wipe is unavailable. Each row SHALL have "Replay game logs", with a date that defaults to the wipe's start, and "Start a new wipe", with a required start date. The section SHALL show the running read, or the last run's result.

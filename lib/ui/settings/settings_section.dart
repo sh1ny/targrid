@@ -6,7 +6,7 @@ enum SettingsSection {
   /// Theme, game mode and the app version.
   general('General'),
 
-  /// Live scan, the scan key and recording scan frames.
+  /// Live scan and the scan key.
   liveScan('Live scan'),
 
   /// Refreshing item data and map data.

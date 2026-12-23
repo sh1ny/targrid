@@ -6,7 +6,6 @@ import 'package:targrid/application/app_services.dart';
 import 'package:targrid/application/picture_cache.dart';
 import 'package:targrid/application/progress_reader.dart';
 import 'package:targrid/data/database.dart';
-import 'package:targrid/data/scan_frame_recorder.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/local_progress.dart';
 import 'package:targrid/domain/local_progress_store.dart';
@@ -22,7 +21,6 @@ class M1Harness {
     BlackgridDatabase? database,
     ScanFakePorts? scanPorts,
     PictureCache? itemIcons,
-    ScanFrameRecorder? scanFrameRecorder,
     DateTime Function()? clock,
     String releaseAppVersion = 'dev',
     Future<String?> Function(Future<void>)? checkLatestRelease,
@@ -49,7 +47,6 @@ class M1Harness {
         return http.Response('{}', 404);
       }),
       pictures: itemIcons,
-      scanFrameRecorder: scanFrameRecorder,
       releaseAppVersion: releaseAppVersion,
       checkLatestRelease: checkLatestRelease,
       loadReleaseNotes: loadReleaseNotes,

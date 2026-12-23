@@ -142,7 +142,7 @@ At each launch, the app SHALL delete the saved progress-site token files `pvp.dp
 
 ### Requirement: Targrid has its own local data
 
-Targrid SHALL use `%LOCALAPPDATA%\Targrid\targrid.sqlite` for its database and the same product directory for caches, scan logs and frame recordings. It SHALL NOT read, copy, move or delete the previous product's `%LOCALAPPDATA%\Blackgrid` profile or use it as a fallback.
+Targrid SHALL use `%LOCALAPPDATA%\Targrid\targrid.sqlite` for its database and the same product directory for caches and scan logs. It SHALL NOT read, copy, move or delete the previous product's `%LOCALAPPDATA%\Blackgrid` profile or use it as a fallback.
 
 #### Scenario: First launch with no local profiles
 - **WHEN** Targrid first starts and there is no Targrid or Blackgrid profile

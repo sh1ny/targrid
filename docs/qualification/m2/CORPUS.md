@@ -108,16 +108,12 @@ Each thresholded title crop of the deciding evidence is written as a grayscale P
 
 Without a baseline the run only reports. With one, the test fails when the number of correct cases is below the baseline's or the number of false positives is above it, over the cases present in both.
 
-## Recording a corpus from live scans
+## Existing recordings (retired producer)
 
-Instead of taking screenshots by hand, the user can record the frames of their own live scans (ADR-0015). The agent never records: it needs the game running, which belongs to the user.
+Frame recording has been removed from Targrid. The format notes below remain for reading and converting existing session folders already on disk.
 
-### Recording
-
-- The "Record scan frames" switch is in the Scanner panel. It is off at every start (never persisted) and can be switched on only while live scan is `ready`. Leaving `ready` turns it off.
-- Each recording session writes to `%LOCALAPPDATA%\Blackgrid\scan-frames\<yyyyMMdd-HHmmss>[-N]\` (`-N` separates two sessions started in the same second). The panel shows the path.
-- The folder holds `<id>-full.png`, `<id>-targeted.png` and `frames.jsonl`. The id is `<session folder name>-NNNN`, where `NNNN` is the scan number.
-- The recorder holds at most 2 scans at a time and drops (and counts) the rest; a session stops at 500 hand-offs. Click one item at a time.
+- Existing session folders live under `%LOCALAPPDATA%\Targrid\scan-frames\<yyyyMMdd-HHmmss>[-N]\` (or `%LOCALAPPDATA%\Blackgrid\scan-frames\...` from earlier builds).
+- Each folder holds `<id>-full.png`, `<id>-targeted.png` and `frames.jsonl`. The id is `<session folder name>-NNNN`, where `NNNN` is the scan number.
 
 ### `frames.jsonl`
 
@@ -147,4 +143,4 @@ Readers skip an unparseable final line: a crash during an append can leave a par
 
 ### Timings
 
-Timings and timing-log lines from a recording session include the pixel copy and the extra whole-client capture after a targeted acceptance, and a click made during that capture can wait up to 500 ms. Judge latency with recording off.
+Timings and timing-log lines from older recording sessions included the pixel copy and the extra whole-client capture after a targeted acceptance, and a click made during that capture could wait up to 500 ms. The latency report still excludes those old `"recording":true` lines, while all new lines write `"recording":false`.

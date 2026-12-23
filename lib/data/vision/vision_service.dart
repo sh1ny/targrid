@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:ffi';
+import 'dart:io';
 import 'dart:isolate';
 
+import 'package:ffi/ffi.dart';
+
 import '../capture/capture_frame.dart';
-import '../capture/capture_native.dart';
 import '../capture/capture_service.dart'
     show FrameRegistryFactory, openDefaultFrameRegistry;
 import 'vision_job.dart';
@@ -10,6 +13,46 @@ import 'vision_native.dart' show openVisionNative;
 import 'vision_runtime.dart';
 
 part 'vision_worker.dart';
+
+/// Builds a monotonic QPC tick reader inside an isolate.
+///
+/// Must be a top-level function or a closure over sendable values so it can
+/// cross into the vision worker isolate.
+typedef VisionClockFactory = int Function() Function();
+
+int Function(Pointer<Int64>)? _cachedQueryPerformanceCounter;
+
+int Function(Pointer<Int64>) _windowsQueryPerformanceCounter() =>
+    _cachedQueryPerformanceCounter ??= DynamicLibrary.open('kernel32.dll')
+        .lookupFunction<
+          Int32 Function(Pointer<Int64>),
+          int Function(Pointer<Int64>)
+        >('QueryPerformanceCounter');
+
+/// Opens the isolate-local Windows performance counter tick reader directly
+/// from `kernel32.dll`, without opening the capture library.
+///
+/// Uses the same monotonic QPC tick scale as capture and trigger timestamps.
+int Function() openDefaultVisionClock() {
+  if (!Platform.isWindows) {
+    throw UnsupportedError(
+      'Windows performance counter is unavailable on '
+      '${Platform.operatingSystem}.',
+    );
+  }
+  final qpc = _windowsQueryPerformanceCounter();
+  return () {
+    final out = calloc<Int64>();
+    try {
+      if (qpc(out) == 0) {
+        throw StateError('QueryPerformanceCounter failed.');
+      }
+      return out.value;
+    } finally {
+      calloc.free(out);
+    }
+  };
+}
 
 /// Where a [VisionService] is in its life (design T2).
 enum VisionServiceState {
@@ -69,7 +112,7 @@ final class VisionInvalidTemplateStart extends VisionStartFailure {
 }
 
 /// The worker could not be started or ended before it was ready for a reason
-/// that is not a runtime failure (spawn error, capture platform, close).
+/// that is not a runtime failure (spawn error, clock, close).
 final class VisionWorkerStartFailure extends VisionStartFailure {
   const VisionWorkerStartFailure(this.message);
 
@@ -108,18 +151,18 @@ final class VisionService<P, R> {
   /// Copies [templates] now, so later changes to the callers' bytes do not
   /// reach the worker.
   ///
-  /// [jobFactory], [opener] and [platformFactory] are sent to the worker, so
-  /// each must be a top-level function or a closure over sendable values.
-  /// [qpcNow] is the caller-side clock for submission times and defaults to
-  /// the platform's `qpcNow`; tests share one fake clock through both.
+  /// [jobFactory], [opener], [clockFactory] and [registryFactory] are sent to
+  /// the worker, so each must be a top-level function or a closure over
+  /// sendable values. [clockFactory] builds the tick reader used for
+  /// caller-side submission times, worker job bounds and [VisionJobContext];
+  /// tests share one fake clock through its control address.
   VisionService({
     required this.runtimeDirectory,
     required this.jobFactory,
     List<VisionTemplate> templates = const [],
     this.opener = openVisionNative,
-    this.platformFactory = openDefaultNativeCapturePlatform,
+    this.clockFactory = openDefaultVisionClock,
     this.registryFactory = openDefaultFrameRegistry,
-    this._qpcNow,
     this.deadline = const Duration(milliseconds: 1500),
     this.closeDrain = const Duration(seconds: 2),
   }) : _templates = [for (final t in templates) _TemplateInit.copy(t)];
@@ -133,9 +176,8 @@ final class VisionService<P, R> {
   /// Opens the native libraries inside the worker.
   final VisionNativeOpener opener;
 
-  /// Builds the capture platform inside the worker (and here, unless a
-  /// [qpcNow] was given) for the QPC clock.
-  final CapturePlatformFactory platformFactory;
+  /// Builds the isolate-local QPC tick reader for both caller and worker.
+  final VisionClockFactory clockFactory;
 
   /// Builds the frame registry inside the worker, which adopts each frame
   /// ticket with it. Called on the first frame request.
@@ -488,9 +530,9 @@ final class VisionService<P, R> {
     var clock = _qpcNow;
     if (clock == null) {
       try {
-        clock = _qpcNow = platformFactory().qpcNow;
+        clock = _qpcNow = clockFactory();
       } on Object {
-        // The worker reports the same platform failure; timestamps are 0.
+        // The worker reports the same clock failure; timestamps are 0.
         return 0;
       }
     }
@@ -509,7 +551,7 @@ final class VisionService<P, R> {
         replyTo: port.sendPort,
         runtimeDirectory: runtimeDirectory,
         opener: opener,
-        platformFactory: platformFactory,
+        clockFactory: clockFactory,
         registryFactory: registryFactory,
         jobFactory: jobFactory,
         templates: _templates,

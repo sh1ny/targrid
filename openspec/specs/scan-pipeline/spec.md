@@ -197,23 +197,23 @@ Each scan SHALL record monotonic timestamps, on the trigger and capture clock, o
 - **THEN** its record holds publication and no decision timestamp
 
 ### Requirement: Each finished scan is logged as one JSON line
-Every scan that ends (accepted, rejected, failed or superseded) SHALL be appended as one UTF-8 JSON line to `logs/scan-timings.jsonl` in the app's local data folder, after its publication and decision have been applied. The line SHALL hold schema version 3, UTC time, the trigger source (`mouse` or `hotkey`), whether frame recording touched the scan (`recording`: true when recording was on when the scan started or any of its frames was copied for recording), end state, item ID or rejection or failure reason, per-pass marker and candidate scores, OCR text, per-pass stage durations in milliseconds from the trigger including the pass start as `started`, the decision as `ms.decided` when recorded, and dropped and superseded counts. It SHALL hold no pixels or crop bytes.
+Every scan that ends (accepted, rejected, failed or superseded) SHALL be appended as one UTF-8 JSON line to `logs/scan-timings.jsonl` in the app's local data folder, after its publication and decision have been applied. The line SHALL hold schema version 3, UTC time, the trigger source (`mouse` or `hotkey`), `recording` set to false for compatibility, end state, item ID or rejection or failure reason, per-pass marker and candidate scores, OCR text, per-pass stage durations in milliseconds from the trigger including the pass start as `started`, the decision as `ms.decided` when recorded, and dropped and superseded counts. It SHALL hold no pixels or crop bytes.
 
 #### Scenario: Accepted scan line
-- **WHEN** a scan started by a mouse release with recording off ends accepted from the fallback pass and becomes the current selection
+- **WHEN** a scan started by a mouse release ends accepted from the fallback pass and becomes the current selection
 - **THEN** the log gains one line with `"v":3`, `"trigger":"mouse"`, `"recording":false`, end state `accepted`, the item ID, `fallback` as the winning pass, `ms.decided`, and under `ms` a `targeted` and a `fallback` object with a millisecond value for every stage each pass recorded, including `started`
 
 #### Scenario: Hotkey scan line
 - **WHEN** a scan started by the hotkey ends accepted from the targeted pass
-- **THEN** the log gains one line with `"v":3` and `"trigger":"hotkey"`
+- **THEN** the log gains one line with `"v":3`, `"trigger":"hotkey"` and `"recording":false`
 
 #### Scenario: Recording on
-- **WHEN** frame recording is on when a scan starts, and recording turns off before the scan ends
-- **THEN** the scan's line holds `"recording":true`
+- **WHEN** the previous version closed with recording on and the upgraded app logs a new scan
+- **THEN** the new v3 line has `"recording":false` and the app does not resume the old session
 
 #### Scenario: Recording turned on mid-scan
-- **WHEN** recording is off when a scan starts and is turned on before its fallback pass, whose frame is then copied for recording
-- **THEN** the scan's line holds `"recording":true`
+- **WHEN** an existing log includes a scan for which an earlier version turned recording on mid-scan and a new scan now reaches fallback
+- **THEN** the old line keeps `"recording":true` and the new line has `"recording":false`
 
 #### Scenario: Rejected scan line
 - **WHEN** a scan ends rejected `ambiguous` after both passes
@@ -286,40 +286,6 @@ A trigger arriving while a scan waits before a capture request SHALL supersede t
 #### Scenario: Click during the fallback wait
 - **WHEN** a new trigger arrives while scan 1 waits for its fallback deadline
 - **THEN** scan 1 requests no fallback capture and publishes no evidence, and the new scan shows the `targeted` phase
-
-### Requirement: Recording receives each pass's pixels before vision
-While frame recording is on, the pipeline SHALL copy each pass's captured pixels and metadata for the recorder before handing the frame to the vision worker. The frame itself SHALL stay owned and released exactly as without recording. While recording is off, the pipeline SHALL make no copy.
-
-#### Scenario: Recorded fallback scan
-- **WHEN** recording is on and a scan runs a targeted and a fallback pass
-- **THEN** the recorder receives a copy of both frames with the trigger's client point, and each frame is released once by the vision worker
-
-#### Scenario: Superseded before vision
-- **WHEN** a recorded scan is superseded after its capture answer and before its frame reaches the vision worker
-- **THEN** the frame is released, and the recorder writes nothing for that scan
-
-### Requirement: Targeted acceptance gets one extra full-client capture while recording
-While recording is on, a scan accepted by its targeted pass SHALL, after it is published and logged, request one full-client capture for the same trigger target. That frame SHALL be used only for recording: it is never recognised, never changes the published scan and never adds keys to its timing log line. A trigger arriving during this capture SHALL take the pending slot and wait for its answer, as during a capture stage, including the `captureTimeout` → `captureBusy` outcome.
-
-#### Scenario: Accepted on the targeted pass
-- **WHEN** recording is on and a scan is accepted by its targeted pass
-- **THEN** the accepted evidence is published first, then one full-client capture is requested and its frame goes to the recorder
-
-#### Scenario: Recording off
-- **WHEN** recording is off and a scan is accepted by its targeted pass
-- **THEN** no capture is requested after the scan ends
-
-#### Scenario: Trigger during the extra capture
-- **WHEN** a new trigger arrives while the extra capture is in flight
-- **THEN** the new scan starts once that capture answers, and the extra frame is still recorded
-
-#### Scenario: Extra capture overruns with a trigger pending
-- **WHEN** a trigger is pending and the extra capture answers `captureTimeout`
-- **THEN** the pending trigger's scan ends `failed` with `captureBusy` and is logged, and the recorded scan's line has `image: null` and `fullFailure: "captureTimeout"`
-
-#### Scenario: Extra capture fails
-- **WHEN** the extra capture fails with `targetChanged`
-- **THEN** the published scan is unchanged, and the recorder writes the scan's strip with `image: null` and `fullFailure: "targetChanged"`
 
 ### Requirement: The scan hotkey is a persisted setting
 The scan hotkey SHALL be a persisted setting holding one of F1-F24 or off, defaulting to F9. A saved value that is missing, of the wrong type or outside that set SHALL load as F9 without failing the settings load or changing other settings.
@@ -397,3 +363,15 @@ A rebind while live scan is `ready` SHALL register the new key first and save it
 #### Scenario: Rebind out of an unavailable state
 - **WHEN** the state is `unavailable` with F9 and the user picks F10, which is free
 - **THEN** F10 is registered and saved, and the state is `registered` with F10
+
+### Requirement: Scans acquire only recognition frames
+
+A live scan SHALL hand each current recognition frame to vision without a recording copy and SHALL NOT request another capture for that scan after publication. An abandoned frame SHALL still be released once.
+
+#### Scenario: Targeted acceptance
+- **WHEN** the targeted pass accepts an item and no new trigger arrives
+- **THEN** there was one capture, one vision submission and one publication, with no full-client request
+
+#### Scenario: Fallback and abandonment
+- **WHEN** the targeted pass misses and a newer trigger supersedes the scan during fallback capture
+- **THEN** the old fallback frame is released once without a vision submission and only the newer scan can publish

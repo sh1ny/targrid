@@ -21,7 +21,6 @@ import 'package:targrid/ui/scanner_screen.dart';
 import 'package:targrid/ui/scanner_sections.dart';
 import 'package:targrid/ui/ember/ember_tokens.dart';
 import 'package:targrid/ui/panels.dart';
-import 'package:targrid/data/scan_frame_recorder.dart';
 import 'package:targrid/domain/inspection_context.dart';
 import 'package:targrid/domain/verdict_reason.dart';
 import 'package:targrid/ui/labels.dart';
@@ -45,8 +44,6 @@ import 'dart:async';
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/services.dart';
-
-import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1343,182 +1340,6 @@ void main() {
     expect(h.services.scanner.status.state, LiveScanState.off);
     expect(find.textContaining('preference was not saved'), findsWidgets);
   });
-  testWidgets('scanner-evidence: Write failure', (tester) async {
-    final root = Directory.systemTemp.createTempSync(
-      'blackgrid-answer-strip-failure-',
-    );
-    addTearDown(() => root.deleteSync(recursive: true));
-    final writers = <FakeRecordWriter>[];
-    final recorder = ScanFrameRecorder(
-      root: root.path,
-      writerFactory:
-          ({required folder, required token, required onAnswer}) async {
-            final writer = FakeRecordWriter(token, onAnswer);
-            writers.add(writer);
-            return writer;
-          },
-    );
-    final h = await pumpM1(
-      tester,
-      scanPorts: ScanFakePorts(),
-      scanFrameRecorder: recorder,
-    );
-    await tester.runAsync(() async {
-      await h.services.scanner.setLiveScan(true);
-      await h.services.scanner.settled;
-    });
-    await tester.tap(find.byKey(const Key('nav-scanner')));
-    await tester.pumpAndSettle();
-    await tester.runAsync(() async {
-      await tester.tap(find.byKey(const Key('nav-settings')));
-      await tester.pumpAndSettle();
-    });
-    await pumpUntilComplete(tester, () => h.services.localProgress.settled);
-    await tester.pumpAndSettle();
-    final panel = find.byKey(const Key('settings-live-scan'));
-    final toggle = find.descendant(
-      of: panel,
-      matching: find.byKey(const Key('record-frames-switch')),
-    );
-    await tester.ensureVisible(toggle);
-    await tester.pumpAndSettle();
-    await tapM1Async(
-      tester,
-      toggle,
-      () => recorder.status.value.state == ScanRecordingState.on,
-    );
-    recorder.record(recordedScan('failure'));
-    writers.single.fail('failure', 'synthetic disk failure');
-    await tester.pump();
-    final folder = recorder.status.value.folder!;
-    expect(
-      find.descendant(
-        of: panel,
-        matching: find.textContaining('synthetic disk failure'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: panel, matching: find.textContaining(folder)),
-      findsOneWidget,
-    );
-    await tester.tap(find.widgetWithText(TextButton, 'Back to Scanner'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('recording-stop-note')), findsOneWidget);
-    expect(find.textContaining('synthetic disk failure'), findsOneWidget);
-    await tester.runAsync(() async {
-      await tester.tap(find.byKey(const Key('nav-settings')));
-      await tester.pumpAndSettle();
-    });
-    await pumpUntilComplete(tester, () => h.services.localProgress.settled);
-    await tester.pumpAndSettle();
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('settings-live-scan')),
-        matching: find.textContaining(folder),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byKey(const Key('settings-live-scan')),
-        matching: find.textContaining('synthetic disk failure'),
-      ),
-      findsOneWidget,
-    );
-  });
-  for (final width in [900.0, 960.0]) {
-    testWidgets('narrow recording failure stays visible $width', (
-      tester,
-    ) async {
-      final root = Directory.systemTemp.createTempSync(
-        'blackgrid-answer-strip-failure-',
-      );
-      addTearDown(() => root.deleteSync(recursive: true));
-      final writers = <FakeRecordWriter>[];
-      final recorder = ScanFrameRecorder(
-        root: root.path,
-        writerFactory:
-            ({required folder, required token, required onAnswer}) async {
-              final writer = FakeRecordWriter(token, onAnswer);
-              writers.add(writer);
-              return writer;
-            },
-      );
-      final h = await pumpM1(
-        tester,
-        size: Size(width, 720),
-        scanPorts: ScanFakePorts(),
-        scanFrameRecorder: recorder,
-      );
-      await tester.runAsync(() async {
-        await h.services.scanner.setLiveScan(true);
-        await h.services.scanner.settled;
-      });
-      await tester.tap(find.byKey(const Key('nav-scanner')));
-      await tester.pumpAndSettle();
-      await tester.runAsync(() async {
-        await tester.tap(find.byKey(const Key('nav-settings')));
-        await tester.pumpAndSettle();
-      });
-      await pumpUntilComplete(tester, () => h.services.localProgress.settled);
-      await tester.pumpAndSettle();
-      final panel = find.byKey(const Key('settings-live-scan'));
-      final toggle = find.descendant(
-        of: panel,
-        matching: find.byKey(const Key('record-frames-switch')),
-      );
-      await tester.ensureVisible(toggle);
-      await tester.pumpAndSettle();
-      await tapM1Async(
-        tester,
-        toggle,
-        () => recorder.status.value.state == ScanRecordingState.on,
-      );
-      recorder.record(recordedScan('failure'));
-      writers.single.fail('failure', 'synthetic disk failure');
-      await tester.pump();
-      final folder = recorder.status.value.folder!;
-      expect(
-        find.descendant(
-          of: panel,
-          matching: find.textContaining('synthetic disk failure'),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(of: panel, matching: find.textContaining(folder)),
-        findsOneWidget,
-      );
-      await tester.tap(find.widgetWithText(TextButton, 'Back to Scanner'));
-      await tester.pumpAndSettle();
-      final note = find.byKey(const Key('recording-stop-note'));
-      expect(note, findsOneWidget);
-      expect(tester.getTopLeft(note).dy, greaterThanOrEqualTo(0));
-      expect(tester.getBottomRight(note).dy, lessThanOrEqualTo(720));
-      expect(find.textContaining('synthetic disk failure'), findsOneWidget);
-      await tester.runAsync(() async {
-        await tester.tap(find.byKey(const Key('nav-settings')));
-        await tester.pumpAndSettle();
-      });
-      await pumpUntilComplete(tester, () => h.services.localProgress.settled);
-      await tester.pumpAndSettle();
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('settings-live-scan')),
-          matching: find.textContaining(folder),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('settings-live-scan')),
-          matching: find.textContaining('synthetic disk failure'),
-        ),
-        findsOneWidget,
-      );
-    });
-  }
   testWidgets('workspace-shell: Settings targets', (tester) async {
     final h = await pumpM1(tester);
     Future<void> check(String key, String section) async {
@@ -2500,78 +2321,57 @@ void main() {
       }
     });
 
-    testWidgets(
-      'Scanner keeps catalog and recording problems in their sections',
-      (tester) async {
-        final root = Directory.systemTemp.createTempSync('blackgrid-guard-');
-        addTearDown(() => root.deleteSync(recursive: true));
-        final writers = <FakeRecordWriter>[];
-        final recorder = ScanFrameRecorder(
-          root: root.path,
-          writerFactory:
-              ({required folder, required token, required onAnswer}) async {
-                final writer = FakeRecordWriter(token, onAnswer);
-                writers.add(writer);
-                return writer;
-              },
-        );
-        final h = await pumpM1(
-          tester,
-          size: const Size(1660, 2400),
-          scanPorts: ScanFakePorts(),
-          scanFrameRecorder: recorder,
-        );
-        await tester.runAsync(() async {
-          await h.services.scanner.setLiveScan(true);
-          await h.services.scanner.settled;
-          await h.services.scanner.setRecording(true);
-        });
-        expect(recorder.status.value.state, ScanRecordingState.on);
-        recorder.record(recordedScan('failure'));
-        writers.single.fail('failure', 'synthetic disk failure');
-        h.failNetwork = true;
-        await tester.runAsync(h.services.catalog.refresh);
-        final error = h.services.catalog.error;
-        expect(error, isNotNull);
+    testWidgets('Scanner keeps catalog errors reachable without recording', (
+      tester,
+    ) async {
+      final h = await pumpM1(
+        tester,
+        size: const Size(1660, 2400),
+        scanPorts: ScanFakePorts(),
+      );
+      await tester.runAsync(() async {
+        await h.services.scanner.setLiveScan(true);
+        await h.services.scanner.settled;
+      });
+      h.failNetwork = true;
+      await tester.runAsync(h.services.catalog.refresh);
+      final error = h.services.catalog.error;
+      expect(error, isNotNull);
+      await tester.pumpAndSettle();
+
+      await expandInspector(tester);
+      expect(find.byKey(const Key('recording-stop-note')), findsNothing);
+      expect(find.textContaining('Recording stopped'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('answer-strip')),
+          matching: find.text(error!),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('status-item-data')),
+          matching: find.text('Item data out of date'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const Key('status-item-data')));
         await tester.pumpAndSettle();
+      });
+      await pumpUntilComplete(tester, () => h.services.localProgress.settled);
+      await tester.pumpAndSettle();
 
-        await expandInspector(tester);
-        expect(find.byKey(const Key('recording-stop-note')), findsOneWidget);
-        expect(
-          find.textContaining('Recording stopped: synthetic disk failure'),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('answer-strip')),
-            matching: find.text(error!),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: find.byKey(const Key('status-item-data')),
-            matching: find.text('Item data out of date'),
-          ),
-          findsOneWidget,
-        );
-
-        await tester.runAsync(() async {
-          await tester.tap(find.byKey(const Key('status-item-data')));
-          await tester.pumpAndSettle();
-        });
-        await pumpUntilComplete(tester, () => h.services.localProgress.settled);
-        await tester.pumpAndSettle();
-
-        expect(find.byType(SettingsPage), findsOneWidget);
-        final section = find.byKey(const Key('settings-item-data'));
-        expect(section, findsOneWidget);
-        expect(
-          find.descendant(of: section, matching: find.text(error)),
-          findsOneWidget,
-        );
-      },
-    );
+      expect(find.byType(SettingsPage), findsOneWidget);
+      final section = find.byKey(const Key('settings-item-data'));
+      expect(section, findsOneWidget);
+      expect(
+        find.descendant(of: section, matching: find.text(error)),
+        findsOneWidget,
+      );
+    });
 
     testWidgets('the Scanner inspector shows no UTC time', (tester) async {
       tester.view.physicalSize = const Size(1660, 2400);

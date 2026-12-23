@@ -61,7 +61,7 @@ final class _WorkerInit {
     required this.replyTo,
     required this.runtimeDirectory,
     required this.opener,
-    required this.platformFactory,
+    required this.clockFactory,
     required this.registryFactory,
     required this.jobFactory,
     required this.templates,
@@ -70,7 +70,7 @@ final class _WorkerInit {
   final SendPort replyTo;
   final String runtimeDirectory;
   final VisionNativeOpener opener;
-  final CapturePlatformFactory platformFactory;
+  final VisionClockFactory clockFactory;
   final FrameRegistryFactory registryFactory;
 
   // Covariant on purpose: the service only sends parameters of its own `P`.
@@ -162,9 +162,9 @@ final class _FailureReply extends _Reply {
 void _visionWorkerMain(_WorkerInit init) {
   final int Function() qpcNow;
   try {
-    qpcNow = init.platformFactory().qpcNow;
+    qpcNow = init.clockFactory();
   } on Object catch (error) {
-    init.replyTo.send(_OpenFailed('Capture platform cannot open: $error'));
+    init.replyTo.send(_OpenFailed('Vision clock cannot open: $error'));
     return;
   }
 

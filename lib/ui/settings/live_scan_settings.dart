@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../application/scan_coordinator.dart';
-import '../../data/scan_frame_recorder.dart';
 import '../../data/scan_timing_log.dart';
 import '../../domain/settings.dart';
 import '../ember/ember_compact_controls.dart';
@@ -13,11 +12,10 @@ import '../live_scan_text.dart';
 import 'settings_row.dart';
 
 /// The rows of the Settings page's Live scan section: live scan on or off, the
-/// scan key, record scan frames, and the status and error lines under them.
+/// scan key, and the status and error lines under them.
 ///
 /// It listens to [scanner] and [timingLog] and holds no state of its own, so
-/// the switches always show the session's intent. Recording stays available
-/// only while live scan is ready (ADR-0015).
+/// the switch always shows the session's intent.
 class LiveScanSettings extends StatelessWidget {
   /// Creates the rows over [scanner] and [timingLog].
   const LiveScanSettings({
@@ -48,15 +46,9 @@ class LiveScanSettings extends StatelessWidget {
         scanner,
         scanner.settings,
         timingLog.status,
-        scanner.recordingStatus,
       ]),
       builder: (context, _) {
         final status = scanner.status;
-        final recording = scanner.recordingStatus.value;
-        final recordingText = LiveScanLines.recordingText(recording);
-        final recordingFailed =
-            recording.stopReason is ScanRecordingStartFailed ||
-            recording.stopReason is ScanRecordingWriteFailed;
         final canPickKey =
             (status.state == LiveScanState.off ||
                 status.state == LiveScanState.ready) &&
@@ -109,28 +101,6 @@ class LiveScanSettings extends StatelessWidget {
                     hotkeyError,
                     const Key('scan-hotkey-error'),
                     error: true,
-                  ),
-              ],
-            ),
-            SettingsRow.toggle(
-              key: const Key('record-frames-switch'),
-              name: 'Record scan frames',
-              explanation: 'Save the frames of each scan to a folder.',
-              // A starting session shows on and can be switched off; only a
-              // stopping one refuses the switch.
-              value:
-                  recording.state == ScanRecordingState.on ||
-                  recording.state == ScanRecordingState.starting,
-              enabled:
-                  status.state == LiveScanState.ready &&
-                  recording.state != ScanRecordingState.stopping,
-              onChanged: (on) => unawaited(scanner.setRecording(on)),
-              below: [
-                if (recordingText != null)
-                  note(
-                    recordingText,
-                    const Key('record-frames-status'),
-                    error: recordingFailed,
                   ),
               ],
             ),

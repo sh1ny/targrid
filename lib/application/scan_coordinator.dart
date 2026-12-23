@@ -20,7 +20,6 @@ import '../data/capture/capture_native.dart';
 import '../data/capture/capture_service.dart';
 import '../data/capture/capture_snapshot.dart';
 import '../data/capture/input_trigger_source.dart';
-import '../data/scan_frame_recorder.dart';
 import '../data/vision/inspection_recognition.dart';
 import '../data/vision/marker_template.dart';
 import '../data/vision/vision_image.dart';
@@ -803,7 +802,6 @@ final class ScanReport {
     required this.droppedTriggers,
     required this.supersededTriggers,
     this.trigger = TriggerSource.mouse,
-    this.recording = false,
     this.winningPass,
     this.targeted,
     this.fallback,
@@ -846,10 +844,6 @@ final class ScanReport {
 
   /// The input that started the scan.
   final TriggerSource trigger;
-
-  /// Whether frame recording touched the scan: it was on when the scan
-  /// started, or a frame of the scan was copied for recording.
-  final bool recording;
 
   /// Whether the scan was started by the scan hotkey rather than the mouse.
   ///
@@ -920,17 +914,16 @@ final class ScanReport {
     droppedTriggers: droppedTriggers,
     supersededTriggers: supersededTriggers,
     trigger: trigger,
-    recording: recording,
   );
 
   /// The version 3 timing log line (ADR-0013), without `droppedLines`, which
   /// the timing log adds.
   ///
   /// `trigger` names the input that started the scan, `mouse` or `hotkey`.
-  /// `recording` is [recording]. Under `ms`, each pass holds `started` and its
-  /// other stages, and `decided` is present only when [decided], the stamp of
-  /// the moment the scan's decision was applied, is given. Version 3 only
-  /// adds keys to version 2.
+  /// `recording` is always `false` for compatibility with v3 readers. Under
+  /// `ms`, each pass holds `started` and its other stages, and `decided` is
+  /// present only when [decided], the stamp of the moment the scan's decision
+  /// was applied, is given. Version 3 only adds keys to version 2.
   ///
   /// Every `ms` value is a double in milliseconds from the trigger, rounded to
   /// 0.1 ms, except `trigger`, which is the integer 0. A stage not reached, a
@@ -975,7 +968,7 @@ final class ScanReport {
       'v': 3,
       'utc': utc.toUtc().toIso8601String(),
       'trigger': trigger.name,
-      'recording': recording,
+      'recording': false,
       'end': end.logName,
       if (end case ScanAccepted(:final itemId)) 'item': itemId,
       if (switch (end) {
@@ -1482,9 +1475,6 @@ final class _Scan {
   /// being published.
   int? decided;
 
-  /// Whether recording touched the scan; once true it stays true.
-  bool recording = false;
-
   final Completer<void> _cancelled = Completer<void>();
 
   /// Completes when a newer trigger, a stop or a loss supersedes this scan,
@@ -1504,29 +1494,6 @@ final class _Scan {
   InspectionRecognition? fallbackRecognition;
   GameMode? catalogMode;
   String? catalogRevision;
-
-  /// The strip copied for the recorder, when recording was on at its pass.
-  RecordedFrame? recordedStrip;
-
-  /// The full-client frame copied for the recorder: the fallback pass's, or
-  /// the extra capture's after a targeted acceptance.
-  RecordedFrame? recordedFull;
-
-  /// Client size and cursor, read from the first frame copied for recording.
-  int? recordedClientWidth;
-  int? recordedClientHeight;
-  int? recordedCursorX;
-  int? recordedCursorY;
-
-  /// The folder of the recording session the scan's first frame was copied
-  /// for; a later session never takes the scan.
-  String? recordedSession;
-
-  /// Why the extra capture produced no frame, when one was attempted.
-  String? extraFailure;
-
-  /// Whether a pixel copy failed, so the scan is left out of the recording.
-  bool recordingLost = false;
 
   PassTimeline? timeline(ScanPass pass) => switch (pass) {
     ScanPass.targeted => targetedTimeline,
@@ -1639,7 +1606,6 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
     ScanWaiter? waiter,
     this.settleDelay = const Duration(milliseconds: 50),
     this.fallbackDelay = const Duration(milliseconds: 200),
-    this._recorder,
     ScanEpoch Function()? epoch,
   }) : _waiter = waiter ?? _timerWaiter,
        _epoch = epoch ?? _constantEpoch,
@@ -1685,7 +1651,6 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
   final ScanVisionFactory _visionFactory;
   final ScanPlatformFactory _platformFactory;
   final ScanWaiter _waiter;
-  final ScanFrameRecorder? _recorder;
   final ScanEpoch Function() _epoch;
 
   static ScanEpoch _constantEpoch() => const ScanEpoch(0, 0);
@@ -1901,35 +1866,6 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
     },
   );
 
-  static final ValueListenable<ScanRecordingStatus> _noRecording =
-      ValueNotifier<ScanRecordingStatus>(const ScanRecordingStatus());
-
-  /// The recording state, counts, folder and stop reason; constantly off when
-  /// the coordinator has no recorder.
-  ValueListenable<ScanRecordingStatus> get recordingStatus =>
-      _recorder?.status ?? _noRecording;
-
-  /// Turns frame recording on or off.
-  ///
-  /// Turning on is accepted only while live scan is `ready` and no earlier
-  /// session is running or still draining; otherwise it does nothing and the
-  /// switch stays off. Turning off stops the session, and the scans already
-  /// handed to the writer are still written. Recording is never saved in the
-  /// settings.
-  Future<void> setRecording(bool on) async {
-    final recorder = _recorder;
-    if (recorder == null || _disposed) return;
-    if (!on) {
-      recorder.stop();
-      return;
-    }
-    if (_state != LiveScanState.ready ||
-        recorder.status.value.state != ScanRecordingState.off) {
-      return;
-    }
-    await recorder.start();
-  }
-
   /// The QPC clock, once the UI-side platform has opened; else null.
   ScanClock? get clock => _platform?.clock;
 
@@ -2089,9 +2025,6 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
   void _set(LiveScanState state, [ScanFailure? reason]) {
     _state = state;
     _reason = reason;
-    // Recording lasts only while live scan is ready, including while it is
-    // still starting.
-    if (state != LiveScanState.ready) _recorder?.stop();
     _notify();
   }
 
@@ -2448,7 +2381,6 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
       epoch: epoch ?? _epoch(),
     );
     _active = scan;
-    scan.recording = _recordingOn;
     scan.stamp(ScanPass.targeted, (t) => t.copyWith(started: _now(a)));
     _setPhase(scan, ScanPhase.targeted);
     unawaited(_run(scan));
@@ -2509,7 +2441,7 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
       case _PassFailed(:final failure):
         s.targetedReport = PassReport(failure: failure);
         if (!_fallsBackAfterCapture(failure.code)) {
-          return _conclude(s, ScanFailed(failure));
+          return _finish(s, ScanFailed(failure));
         }
         targetedFailure = failure;
       case _PassRecognised(:final recognition):
@@ -2519,20 +2451,20 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
           case _MatchAbandoned():
             return _endSuperseded(s);
           case _NoIndex():
-            return _conclude(
+            return _finish(
               s,
               const ScanRejected(reason: ScanRejectReason.catalogUnavailable),
             );
           case _Matched(:final outcome):
             switch (outcome) {
               case OutcomeAccepted<InspectionEvidence>():
-                return _conclude(
+                return _finish(
                   s,
                   ScanAccepted(itemId: outcome.match.bestId!, outcome: outcome),
                 );
               case OutcomeRejected<InspectionEvidence>(:final reason):
                 if (!_fallsBackAfterRejection(reason)) {
-                  return _conclude(s, _rejection(outcome));
+                  return _finish(s, _rejection(outcome));
                 }
                 targetedRejection = outcome;
             }
@@ -2552,12 +2484,12 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
       case _PassFailed(:final failure):
         s.fallbackReport = PassReport(failure: failure);
         if (targetedRejection != null) {
-          return _conclude(
+          return _finish(
             s,
             _rejection(targetedRejection, fallbackFailure: failure),
           );
         }
-        return _conclude(
+        return _finish(
           s,
           ScanFailed(failure, targetedFailure: targetedFailure),
         );
@@ -2574,12 +2506,12 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
           case _MatchAbandoned():
             return _endSuperseded(s);
           case _NoIndex():
-            return _conclude(
+            return _finish(
               s,
               const ScanRejected(reason: ScanRejectReason.catalogUnavailable),
             );
           case _Matched(:final outcome):
-            return _conclude(s, switch (outcome) {
+            return _finish(s, switch (outcome) {
               OutcomeAccepted<InspectionEvidence>() => ScanAccepted(
                 itemId: outcome.match.bestId!,
                 outcome: outcome,
@@ -2686,7 +2618,6 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
           frame.release();
           return const _PassAbandoned();
         }
-        if (_recordingOn) _copyForRecording(s, pass, frame);
         s.stage = _Stage.vision;
         final VisionAnswer<InspectionRecognition> answer;
         try {
@@ -2826,13 +2757,12 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
   }
 
   /// Ends [s] with [end]: logs it and publishes it while it is current, else
-  /// logs it as superseded. Returns the published report, or null when the
-  /// scan was not published.
-  ScanReport? _finish(_Scan s, ScanEnd end) {
-    if (s.ended) return null;
+  /// logs it as superseded.
+  void _finish(_Scan s, ScanEnd end) {
+    if (s.ended) return;
     if (_dead(s) || !_liveOn) {
       _endSuperseded(s);
-      return null;
+      return;
     }
     s.ended = true;
     final a = s.activation;
@@ -2841,9 +2771,6 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
       ScanRejected(:final outcome) => outcome?.evidence,
       ScanFailed() || ScanSuperseded() => null,
     };
-    // _conclude hands a scan that ends with recording on to the recorder, and
-    // may copy an extra frame for it, after its line is written.
-    if (_recordingOn) s.recording = true;
     final report = _report(s, end, winner: winner, published: _now(a));
     // The notification is synchronous: the decision feed applies the scan and
     // calls markDecided before _publish returns. The line is logged after it.
@@ -2863,220 +2790,7 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
               f.code == ScanFailureCode.visionUnavailable,
         );
     if (lost.isNotEmpty) _enqueue(() => _fail(a, lost.last));
-    return report;
   }
-
-  // -------------------------------------------------------------------------
-  // Frame recording
-  // -------------------------------------------------------------------------
-
-  /// Whether a recording session takes scans right now.
-  bool get _recordingOn =>
-      _recorder?.status.value.state == ScanRecordingState.on;
-
-  /// Copies the pixels of [frame] for the recorder, once, on the UI isolate.
-  ///
-  /// A failed copy leaves the scan out of the recording, counted as dropped;
-  /// the caller still submits the frame.
-  RecordedFrame? _copyPixels(
-    _Scan s,
-    CaptureFrame frame, {
-    required bool full,
-  }) {
-    final m = frame.metadata;
-    s.recordedSession ??= _recorder?.status.value.folder;
-    try {
-      final pixels = frame.withPixels(
-        (bytes) => TransferableTypedData.fromList([bytes]),
-      );
-      // The window may have moved or resized between captures, so a
-      // full-client frame, the newest and the one the recorded image comes
-      // from, always replaces the geometry; a strip only fills a gap.
-      // The client origin lies at the desktop point
-      // `desktopLeft - captured.left`.
-      final cursorX = s.trigger.event.x - (m.desktopLeft - m.captured.left);
-      final cursorY = s.trigger.event.y - (m.desktopTop - m.captured.top);
-      if (full || s.recordedClientWidth == null) {
-        s.recordedClientWidth = m.clientWidth;
-        s.recordedClientHeight = m.clientHeight;
-        s.recordedCursorX = cursorX;
-        s.recordedCursorY = cursorY;
-      }
-      return RecordedFrame(
-        width: m.width,
-        height: m.height,
-        stride: m.stride,
-        pixels: pixels,
-        clipped: m.clipped,
-        capturedAtUtc: m.capturedAtUtc,
-        captured: (
-          left: m.captured.left,
-          top: m.captured.top,
-          width: m.captured.width,
-          height: m.captured.height,
-        ),
-      );
-    } on Object catch (error) {
-      debugPrint('Scan frame copy failed: $error');
-      s.recordingLost = true;
-      return null;
-    }
-  }
-
-  void _copyForRecording(_Scan s, ScanPass pass, CaptureFrame frame) {
-    s.recording = true;
-    final copy = _copyPixels(s, frame, full: pass == ScanPass.fallback);
-    if (copy == null) return;
-    switch (pass) {
-      case ScanPass.targeted:
-        s.recordedStrip = copy;
-      case ScanPass.fallback:
-        s.recordedFull = copy;
-    }
-  }
-
-  /// Finishes [s], then hands it to the recorder.
-  ///
-  /// A targeted acceptance first takes one more full-client capture, after it
-  /// is published and logged, so the recorded case has a whole-client image.
-  Future<void> _conclude(_Scan s, ScanEnd end) async {
-    final report = _finish(s, end);
-    final recorder = _recorder;
-    if (report == null || recorder == null || !_recordingOn) return;
-    if (end is ScanAccepted && report.fallback == null) {
-      // A scan the session cannot take is dropped now, at its end, without
-      // the extra capture a pending click would wait for.
-      if (!recorder.hasRoom) {
-        recorder.drop();
-        return;
-      }
-      // The scan belongs to the session it ended in; a session started
-      // during the capture never takes it.
-      final session = recorder.status.value.folder;
-      await _captureExtra(s);
-      if (!_extraStillCurrent(s)) return;
-      if (recorder.status.value.folder != session) return;
-    }
-    // Frames copied for an earlier session never go into a later one.
-    final copiedFor = s.recordedSession;
-    if (copiedFor != null && copiedFor != recorder.status.value.folder) return;
-    if (s.recordingLost) {
-      recorder.drop();
-      return;
-    }
-    final scan = _recordedScan(s, report, recorder);
-    if (scan != null) recorder.record(scan);
-  }
-
-  /// Whether [s] was not abandoned by a stop, a pipeline loss or a dispose.
-  ///
-  /// A newer trigger does not abandon it: the published scan is final and its
-  /// extra frame is still recorded.
-  bool _extraStillCurrent(_Scan s) =>
-      identical(_active, s) && !_stale(s.activation) && !_disposed;
-
-  /// Requests the extra full-client capture of the accepted scan [s] and
-  /// copies its pixels. The frame is released here, at once.
-  Future<void> _captureExtra(_Scan s) async {
-    final a = s.activation;
-    if (!_extraStillCurrent(s)) return;
-    s.stage = _Stage.capture;
-    final CaptureResult result;
-    try {
-      result = await a.capture!.capture(s.trigger.event, CaptureMode.fallback);
-    } on Object catch (error) {
-      debugPrint('Scan extra capture failed: $error');
-      s.extraFailure = ScanFailureCode.captureFailed.name;
-      return;
-    }
-    switch (result) {
-      case CaptureRejected(:final failure):
-        s.extraFailure = scanFailureFromCapture(failure).code.name;
-      case CaptureSuccess(:final frame):
-        try {
-          if (_extraStillCurrent(s) && _recordingOn) {
-            s.recordedFull = _copyPixels(s, frame, full: true);
-          }
-        } finally {
-          frame.release();
-        }
-    }
-  }
-
-  /// The case for [report], or null when [report] has no end to record.
-  RecordedScan? _recordedScan(
-    _Scan s,
-    ScanReport report,
-    ScanFrameRecorder recorder,
-  ) {
-    final folder = recorder.status.value.folder;
-    if (folder == null) return null;
-    final session = folder.split(RegExp(r'[\\/]')).last;
-    final fullClient =
-        s.targetedReport?.failure?.code == ScanFailureCode.roiOutsideClient;
-    final (
-      outcome,
-      acceptedId,
-      rejectReason,
-      failure,
-      text,
-    ) = switch (report.end) {
-      ScanAccepted(:final itemId, :final outcome) => (
-        RecordedOutcome.accepted,
-        itemId,
-        null,
-        null,
-        outcome.evidence.text,
-      ),
-      ScanRejected(:final reason, :final outcome) => (
-        RecordedOutcome.rejected,
-        null,
-        reason.name,
-        null,
-        outcome?.evidence?.text,
-      ),
-      ScanFailed(failure: final failed) => (
-        RecordedOutcome.failed,
-        null,
-        null,
-        failed.code.name,
-        null,
-      ),
-      ScanSuperseded() => (null, null, null, null, null),
-    };
-    if (outcome == null) return null;
-    return RecordedScan(
-      id: '$session-${report.id.toString().padLeft(4, '0')}',
-      clientWidth: s.recordedClientWidth,
-      clientHeight: s.recordedClientHeight,
-      kind: fullClient
-          ? RecordedScanKind.fullClient
-          : RecordedScanKind.targeted,
-      cursorX: fullClient ? null : s.recordedCursorX,
-      cursorY: fullClient ? null : s.recordedCursorY,
-      outcome: outcome,
-      acceptedId: acceptedId,
-      rejectReason: rejectReason,
-      failure: failure,
-      fullFailure:
-          s.extraFailure ??
-          (s.recordedFull == null
-              ? s.fallbackReport?.failure?.code.name
-              : null),
-      text: text,
-      targetedMarkerScore: _bestMarker(s.targetedRecognition),
-      fallbackMarkerScore: _bestMarker(s.fallbackRecognition),
-      full: s.recordedFull,
-      strip: s.recordedStrip,
-    );
-  }
-
-  static double? _bestMarker(InspectionRecognition? recognition) =>
-      switch (recognition) {
-        InspectionRecognised(:final bestMarkerScore) => bestMarkerScore,
-        InspectionRejected(:final bestMarkerScore) => bestMarkerScore,
-        null => null,
-      };
 
   void _endSuperseded(_Scan s) {
     if (s.ended) return;
@@ -3138,7 +2852,6 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
       droppedTriggers: s.trigger.droppedBefore,
       supersededTriggers: s.replacedTriggers + s.supersedingTriggers,
       trigger: s.trigger.event.source,
-      recording: s.recording,
     );
   }
 

@@ -118,6 +118,14 @@ Every answer that ran a job SHALL include the monotonic timestamps of submission
 - **WHEN** a request is answered `superseded`
 - **THEN** its answer reports its submission time and no job start or end
 
+#### Scenario: Owned images without capture installed
+- **WHEN** vision starts with a working runtime and no capture library and processes an owned image
+- **THEN** the job completes with positive, ordered submission, start and end stamps on the Windows performance counter, without opening the capture library or requesting a frame registry
+
+#### Scenario: Vision fails on an owned image
+- **WHEN** the job reports a failure for an owned image without capture installed
+- **THEN** the caller receives the job failure with ordered submission, start and end stamps rather than a capture startup error
+
 ### Requirement: Shutdown drains the worker before releasing handles
 Closing the service SHALL stop admission at once, advance the generation, answer the active and pending requests `closed`, and wait up to 2 s for an active native call to return. Only then SHALL it dispose the runtime and end the worker. If the call has not returned, close SHALL report `shutdownIncomplete` without disposing the runtime or ending the worker under the running call. Later submissions SHALL be answered `closed`.
 

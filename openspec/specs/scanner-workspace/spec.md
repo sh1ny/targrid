@@ -6,7 +6,7 @@ Defines what the Scanner's main column and inspector show and where, so the deta
 ## Requirements
 
 ### Requirement: Scanner main column sections
-The Scanner main column SHALL start with the answer block. Below it are the recording-stopped note when present, Why, Prices and Scan evidence. Those sections SHALL have sentence-case titles and subtitles and sit flat on the column. At a main-column width of 720 logical pixels or more, Why and Prices SHALL sit side by side with Scan evidence below; at narrower widths all three SHALL stack.
+The Scanner main column SHALL start with the answer block. Below it are Why, Prices and Scan evidence. Those sections SHALL have sentence-case titles and subtitles and sit flat on the column. At a main-column width of 720 logical pixels or more, Why and Prices SHALL sit side by side with Scan evidence below; at narrower widths all three SHALL stack.
 
 #### Scenario: Wide window places Why beside Prices
 - **GIVEN** an item is selected and the inspector is open
@@ -44,9 +44,8 @@ Why SHALL open with one summary line of the still-needed totals, found in raid a
 - **THEN** it shows the other warning and not "Found in raid unknown for this item"
 
 #### Scenario: Recording stopped
-- **GIVEN** frame recording stopped with a warning
-- **WHEN** Scanner is shown
-- **THEN** the recording-stopped note is below the answer block and above Why, and Why, Prices and Scan evidence follow in order
+- **WHEN** a player opens Scanner after a previous version stopped recording with a write error
+- **THEN** Why follows the answer without a recording warning or an empty row
 
 #### Scenario: Needs unknown
 - **GIVEN** a selected item whose needed totals are not known
