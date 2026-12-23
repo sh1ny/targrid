@@ -44,15 +44,21 @@ On 2026-12-22 the owner split the scan change into four independently mergeable 
 
 4. `fix-missed-screenshot-items` (S) - reproduce the misses since 1.3.5 on the owner's examples. Compare fonts, layout, scaling, title crops, OCR and catalog matching before changing any stage. Check the observed name ties against confirmed labels. Prove the fixes on real windows and the existing corpus without new false positives. Depends on 3 and must land before 5.
 
-5. `change-scan-input-to-screenshots` (L) - check every arrival from 2 under a read hold using 3 and 4. Scan the inspected item anywhere on the full frame. Retire the mouse hook, scan hotkey, window capture, targeted waits and opt-in frame recording, including packaging. Keep Map's raid panels on saved screenshots and move any remaining capture there. Audit the removals offline. Measure the 300 ms p95 target from file write to answer, not key press. One new ADR replaces ADR-0010, ADR-0014, ADR-0015, ADR-0016 and ADR-0019 and amends ADR-0012 and ADR-0013.
+5. The owner split step 3 of the scan into three pull requests on 2026-12-23. Merge 3a, 3b and 3c in order after changes 2, 3 and 4. Each leaves a working Scanner with one live input path. No release from 3a until 3c has merged. A dependency on 5 means all three.
 
-   Remove Live scan from the status bar and Settings without replacing it. The existing Screenshots status shows whether Targrid watches the folder. Leave old scan recordings on disk. Mention them only in the release notes and tell players where to find them. The owner confirmed these choices on 2026-12-22.
+   **3a. `prepare-screenshot-scan-switch` (M).** Remove frame recording, its extra capture, controls and notes. Leave old recordings on disk and mention them only in the release notes. Keep Live scan, mouse and scan key working. Offline, consume `ScreenshotIntakeArrival` on `intake.events`, not `intake.arrivals`, so a re-entrant folder change cannot publish old work. Test the read holds through completion or abandonment, measure pending encoded bytes in bursts and make vision timing independent of the capture DLL. Do not start a live screenshot queue.
 
-   Before enabling the live queue, measure or bound pending encoded bytes, and switch `IntakeScanInput` from `intake.arrivals` to `ScreenshotIntakeArrival` on `intake.events` so a re-entrant folder rebind cannot publish a late result from the old folder. Map `multipleWindows` and `incompleteName` to separate `ScanRejectReason` values, never `ambiguous`, and `imageDecodeFailed` to its own `ScanFailureCode`. Offer no candidate for these outcomes. Use the following messages and recovery text.
+   **3b. `change-scan-input-to-screenshots` (L).** After 3a merges, measure the switch again including deletions, planning and review input. Ask the owner again before proceeding if any plan-size limit is exceeded. Before enabling the queue, check 3a's hold, rebind, byte and clock evidence. Repeat both private comparisons on merged main and again on the switch before merge. The merged recognition baseline is 21 of 23 singles named in 34 provisional pictures, all four pairs and seven negatives refused, and 32 of 35 items named in 50 labelled captures, all 15 negatives refused, no wrong names. Compare individual identities and refusals, not only totals. Missing evidence, a lost correct result, a wrong name or a failed reader blocks the switch.
+
+   Check every arrival from 2 under a read hold using 3 and 4. Scan the inspected item anywhere on the full frame. Remove the Dart trigger source, key, controls and targeted waits at the same time. Keep Map's raid panels on saved screenshots and move any remaining capture there. Remove Live scan from the status bar and Settings without replacing it. The existing Screenshots status shows whether Targrid watches the folder. Apply the approved screenshot UI and report the 300 ms p95 target from file write to answer, not key press. One new ADR replaces ADR-0010, ADR-0014, ADR-0015, ADR-0016 and ADR-0019, amends ADR-0012 and ADR-0013 and reconciles the clock and timing changes with ADR-0011 and ADR-0020.
+
+   Map `multipleWindows` and `incompleteName` to separate `ScanRejectReason` values, never `ambiguous`, and `imageDecodeFailed` to its own `ScanFailureCode`. Offer no candidate for these outcomes. Use the following messages and recovery text.
 
    - "More than one inspect window is open". "Close the others, then take another screenshot."
    - "The item's name is covered or cut off". "Show the whole name, then take another screenshot."
    - "The latest screenshot couldn't be opened". "Take another screenshot."
+
+   **3c. `remove-obsolete-scan-capture` (M).** The capture DLL still ships unused after 3b. Delete the remaining capture and frame transport, native hook, hotkey and window capture targets, packaging entries and targeted replay. Prove with the final offline audit that no global input hook or window capture remains in the sources or bundle. Keep the screenshot-only Scanner working.
 
 6. `add-trader-standing-from-screenshots` (M) - read signed standing for each identified trader from trader screenshots. Show it instead of Unchecked in Progress. Keep loyalty thresholds separate. Reading standing does not change quest eligibility. Depends on 5.
 
@@ -64,7 +70,9 @@ On 2026-12-22 the owner split the scan change into four independently mergeable 
    | --- | --- | --- | --- | --- |
    | 3 | 11 / 3 | 1 / 1 | 100 / 125 / 0 / 65 | 85,000 |
    | 4 | 4 / 1 | 0 / 2 | 20 / 35 / 0 / 15 | 22,000 |
-   | 5 | 18 / 4 | 0 / 17 | 360 / 320 / 0 / 130 | 225,000 |
+   | 5, step 3a | 9 / 3 | 0 / 10 | 95 / 140 / 0 / 105 | 98,000 |
+   | 5, step 3b | 12 / 4 | Recount after 3a | About 565 total | 160,000 |
+   | 5, step 3c | 8 / 3 | Recount after 3b | About 465 total | 135,000 |
    | 6 | 7 / 2 | 1 / 3 | 70 / 80 / 0 / 40 | 55,000 |
 
 7. `redesign-scanner-workspace` (M) - a three-step strip (open the inspect window, take a screenshot, read the answer); verdict and reason first; four price cells; compact "Needed for" rows; the 7-day price line; a screenshot feed with reading, read, "Is it one of these?" and "No item in this screenshot" states. Depends on 1, 5 and M13.
