@@ -48,6 +48,10 @@ RecognitionResultInput<InspectionEvidence> recognitionInputFor(
             emptyTitleRegion:
                 e.titleStatus == InspectionTitleStatus.emptyTitleRegion,
             peakOrder: order,
+            crop: e.crop,
+            cropWidth: e.cropWidth,
+            cropHeight: e.cropHeight,
+            cropDownscaled: e.cropDownscaled,
           ),
       ],
     ),
@@ -72,6 +76,40 @@ Future<RecognitionOutcome<InspectionEvidence>> matchRecognitionOffUi(
   InspectionRecognition? fullClient,
   required GameMode mode,
   OffUiRunner runner = _isolateRun,
+}) => _matchRecognitionOffUi(
+  index,
+  targeted: targeted,
+  fullClient: fullClient,
+  mode: mode,
+  runner: runner,
+  screenshotRecovery: false,
+);
+
+/// Matches and ranks full-screenshot evidence for a caller in [mode], in one
+/// isolate, enabling the bounded screenshot recovery rules for a single read
+/// title.
+Future<RecognitionOutcome<InspectionEvidence>> matchScreenshotRecognitionOffUi(
+  TitleMatchIndex index, {
+  required InspectionRecognition? targeted,
+  InspectionRecognition? fullClient,
+  required GameMode mode,
+  OffUiRunner runner = _isolateRun,
+}) => _matchRecognitionOffUi(
+  index,
+  targeted: targeted,
+  fullClient: fullClient,
+  mode: mode,
+  runner: runner,
+  screenshotRecovery: true,
+);
+
+Future<RecognitionOutcome<InspectionEvidence>> _matchRecognitionOffUi(
+  TitleMatchIndex index, {
+  required InspectionRecognition? targeted,
+  InspectionRecognition? fullClient,
+  required GameMode mode,
+  required OffUiRunner runner,
+  required bool screenshotRecovery,
 }) async {
   final targetedInput = targeted == null
       ? RecognitionResultInput<InspectionEvidence>(
@@ -89,6 +127,7 @@ Future<RecognitionOutcome<InspectionEvidence>> matchRecognitionOffUi(
         targeted: targetedInput,
         fallback: fallbackInput,
         mode: mode,
+        screenshotRecovery: screenshotRecovery,
       ),
     );
   } on Object {

@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:targrid/application/recognition_matcher.dart';
 import 'package:targrid/application/scan_coordinator.dart';
 import 'package:targrid/application/scan_input.dart';
 import 'package:targrid/application/screenshot_intake.dart';
@@ -837,6 +838,256 @@ void main() {
         expect(retained, [file.path]);
         expect(released, [file.path]);
       }
+    });
+
+    test('only screenshot matching recovers supported titles', () async {
+      final fixedTime = DateTime.utc(2026, 12, 22, 12, 0, 0);
+      final catalog = CatalogSnapshot(
+        mode: GameMode.pvp,
+        revision: 'r1',
+        observedAt: fixedTime,
+        items: {
+          'zx1': CatalogItem(
+            id: 'zx1',
+            name: 'ZX1 Example combat stimulant injector',
+            normalizedName: 'zx1-example-combat-stimulant-injector',
+          ),
+          'zx12': CatalogItem(
+            id: 'zx12',
+            name: 'ZX12 Example combat stimulant injector',
+            normalizedName: 'zx12-example-combat-stimulant-injector',
+          ),
+          'zx9': CatalogItem(
+            id: 'zx9',
+            name: 'ZX9 Example combat stimulant injector',
+            normalizedName: 'zx9-example-combat-stimulant-injector',
+          ),
+          'xr-base': CatalogItem(
+            id: 'xr-base',
+            name: 'Arc XR-515 5.45x39 carbine',
+            shortName: 'XR-515',
+            normalizedName: 'arc-xr-515-545x39-carbine',
+          ),
+          'xr-def': CatalogItem(
+            id: 'xr-def',
+            name: 'Arc XR-515 5.45x39 carbine Default',
+            normalizedName: 'arc-xr-515-545x39-carbine-default',
+          ),
+        },
+        traders: const {},
+        requirements: const [],
+      );
+      final index = TitleMatchIndex.build(catalog);
+
+      // Build a valid V1 crop: 5 words, word 0 has letter ink + 2px gap + 7x16 '1'.
+      const height = 22;
+      const topY = 3;
+      const wordGap = 9;
+      const sideMargin = 2;
+      const w0Width = 10 + 2 + 7;
+      const otherWidth = 14;
+      const totalWidth =
+          sideMargin * 2 + w0Width + otherWidth * 4 + wordGap * 4;
+      final cropBytes = Uint8List(totalWidth * height)
+        ..fillRange(0, totalWidth * height, 255);
+      void fillRect(int x0, int y0, int w, int h) {
+        for (var y = y0; y < y0 + h; y++) {
+          for (var x = x0; x < x0 + w; x++) {
+            cropBytes[y * totalWidth + x] = 0;
+          }
+        }
+      }
+
+      var cx = sideMargin;
+      // Word 0: letter block + 2px gap + printed '1'.
+      fillRect(cx, topY, 10, 16);
+      final gx = cx + 12;
+      fillRect(gx + 2, topY, 2, 16); // solid 2-col stem
+      cropBytes[(topY + 1) * totalWidth + gx + 1] = 0;
+      fillRect(gx, topY + 14, 7, 2); // full foot spanning both sides
+      cx += w0Width + wordGap;
+      for (var w = 1; w < 5; w++) {
+        fillRect(cx, topY, otherWidth, 16);
+        cx += otherWidth + wordGap;
+      }
+
+      final v1Evidence = InspectionEvidence(
+        markerScore: 0.96,
+        markerX: 100,
+        markerY: 100,
+        titleRect: const TitleRegion(x: 120, y: 100, width: 300, height: 22),
+        titleStatus: InspectionTitleStatus.read,
+        fir: const InspectionFirReading(
+          reason: InspectionFirReason.iconFound,
+          score: 0.91,
+        ),
+        text: 'ZX1 Example combat stimulant injector',
+        crop: cropBytes,
+        cropWidth: totalWidth,
+        cropHeight: height,
+        cropDownscaled: false,
+        qpcMarker: 1,
+        qpcTitle: 2,
+        qpcPreprocess: 3,
+        qpcOcr: 4,
+      );
+      final v1Recognised = InspectionRecognised(
+        kind: InspectionFrameKind.fullClient,
+        scale: 1,
+        bestMarkerScore: 0.96,
+        evidence: [v1Evidence],
+      );
+
+      final vision = FakeScanVision(<String>[], name: 'v1');
+      await vision.start();
+      final frame = ScanImageFrame(
+        arrivalId: 42,
+        modifiedAtUtc: fixedTime,
+        image: _tinyImage(7),
+      );
+      final pending = processScreenshotFrame(
+        frame,
+        vision: vision,
+        index: index,
+        mode: GameMode.pvp,
+      );
+      final call = await vision.imageCalls.at(0);
+      call.deliver(v1Recognised);
+      final outcome = await pending;
+
+      expect(outcome, isA<ScreenshotScanAccepted>());
+      final acc = outcome as ScreenshotScanAccepted;
+      expect(acc.itemId, 'zx1');
+      expect(acc.arrivalId, 42);
+      expect(acc.modifiedAtUtc, fixedTime);
+      expect(acc.outcome.evidence.text, v1Evidence.text);
+      expect(acc.outcome.evidence.crop, orderedEquals(cropBytes));
+      expect(acc.outcome.evidence.fir, v1Evidence.fir);
+
+      // Live targeted and full-only calls via matchRecognitionOffUi stay ambiguous.
+      final liveTargeted = await matchRecognitionOffUi(
+        index,
+        targeted: v1Recognised,
+        mode: GameMode.pvp,
+      );
+      expect(
+        liveTargeted,
+        isA<OutcomeRejected<InspectionEvidence>>().having(
+          (o) => o.reason,
+          'reason',
+          OutcomeRejectReason.ambiguous,
+        ),
+      );
+      final liveFullOnly = await matchRecognitionOffUi(
+        index,
+        targeted: null,
+        fullClient: v1Recognised,
+        mode: GameMode.pvp,
+      );
+      expect(
+        liveFullOnly,
+        isA<OutcomeRejected<InspectionEvidence>>().having(
+          (o) => o.reason,
+          'reason',
+          OutcomeRejectReason.ambiguous,
+        ),
+      );
+
+      // V2: repeated model with added name recovers base on screenshot path.
+      final v2Evidence = InspectionEvidence(
+        markerScore: 0.95,
+        markerX: 110,
+        markerY: 110,
+        titleRect: const TitleRegion(x: 130, y: 110, width: 320, height: 22),
+        titleStatus: InspectionTitleStatus.read,
+        fir: const InspectionFirReading(
+          reason: InspectionFirReason.iconAbsent,
+          score: 0.12,
+        ),
+        text: 'Arc XR-S15 5.45x39 carbine XR-515 Pine',
+        crop: cropBytes,
+        cropWidth: totalWidth,
+        cropHeight: height,
+        cropDownscaled: false,
+        qpcMarker: 10,
+        qpcTitle: 20,
+        qpcPreprocess: 30,
+        qpcOcr: 40,
+      );
+      final v2Recognised = InspectionRecognised(
+        kind: InspectionFrameKind.fullClient,
+        scale: 1,
+        bestMarkerScore: 0.95,
+        evidence: [v2Evidence],
+      );
+      final v2Frame = ScanImageFrame(
+        arrivalId: 43,
+        modifiedAtUtc: fixedTime,
+        image: _tinyImage(8),
+      );
+      final v2Pending = processScreenshotFrame(
+        v2Frame,
+        vision: vision,
+        index: index,
+        mode: GameMode.pvp,
+      );
+      final v2Call = await vision.imageCalls.at(1);
+      v2Call.deliver(v2Recognised);
+      final v2Outcome = await v2Pending;
+
+      expect(v2Outcome, isA<ScreenshotScanAccepted>());
+      final v2Acc = v2Outcome as ScreenshotScanAccepted;
+      expect(v2Acc.itemId, 'xr-base');
+      expect(v2Acc.arrivalId, 43);
+      expect(v2Acc.modifiedAtUtc, fixedTime);
+      expect(v2Acc.outcome.evidence.text, v2Evidence.text);
+      expect(v2Acc.outcome.evidence.crop, orderedEquals(cropBytes));
+      expect(v2Acc.outcome.evidence.fir, v2Evidence.fir);
+
+      // Live targeted and full-only calls via matchRecognitionOffUi stay ambiguous for V2 too.
+      for (final liveOutcome in [
+        await matchRecognitionOffUi(
+          index,
+          targeted: v2Recognised,
+          mode: GameMode.pvp,
+        ),
+        await matchRecognitionOffUi(
+          index,
+          targeted: null,
+          fullClient: v2Recognised,
+          mode: GameMode.pvp,
+        ),
+      ]) {
+        expect(
+          liveOutcome,
+          isA<OutcomeRejected<InspectionEvidence>>().having(
+            (o) => o.reason,
+            'reason',
+            OutcomeRejectReason.ambiguous,
+          ),
+        );
+      }
+
+      // Wrong mode must reject catalogModeMismatch.
+      final wrongModePending = processScreenshotFrame(
+        frame,
+        vision: vision,
+        index: index,
+        mode: GameMode.pve,
+      );
+      final wrongCall = await vision.imageCalls.at(2);
+      wrongCall.deliver(v1Recognised);
+      final wrongOutcome = await wrongModePending;
+      expect(
+        wrongOutcome,
+        isA<ScreenshotScanMatchRejected>().having(
+          (o) => o.outcome.reason,
+          'reason',
+          OutcomeRejectReason.catalogModeMismatch,
+        ),
+      );
+
+      await vision.close();
     });
   });
 }

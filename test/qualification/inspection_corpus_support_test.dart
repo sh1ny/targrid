@@ -3,10 +3,12 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:targrid/application/recognition_matcher.dart';
+import 'package:targrid/application/scan_input.dart';
 import 'package:targrid/data/capture/capture_snapshot.dart';
 import 'package:targrid/data/vision/inspection_evidence.dart';
 import 'package:targrid/data/vision/inspection_geometry.dart';
 import 'package:targrid/domain/catalog.dart';
+import 'package:targrid/domain/title_matching.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/inspection_corpus.dart';
@@ -394,6 +396,192 @@ void main() {
         inputInsideOutput(r'C:\fake-corpus', ['$corpusOutputDir/shot.png']),
         '$corpusOutputDir/shot.png',
       );
+    });
+
+    test('matcher failure is not a negative', () {
+      const negCase = CorpusCase(
+        id: 'neg-matcher-fail',
+        image: 'neg.png',
+        clientWidth: 1920,
+        clientHeight: 1080,
+        kind: InspectionFrameKind.fullClient,
+        expected: rejectOutcome,
+      );
+      final fixedTime = DateTime.utc(2026, 12, 22);
+      final scanOutcome = ScreenshotScanMatchRejected(
+        arrivalId: 1,
+        modifiedAtUtc: fixedTime,
+        outcome: const OutcomeRejected<InspectionEvidence>(
+          OutcomeRejectReason.matcherFailed,
+        ),
+        recognition: const InspectionRecognised(
+          kind: InspectionFrameKind.fullClient,
+          scale: 1,
+          bestMarkerScore: 0.9,
+          evidence: [],
+        ),
+      );
+      final report = screenshotCaseReportFromOutcome(
+        negCase,
+        scanOutcome,
+        imageWidth: 1920,
+        imageHeight: 1080,
+      );
+      expect(report.failed, isTrue);
+      expect(report.outcome, failedOutcome);
+      expect(report.rejection, OutcomeRejectReason.matcherFailed.name);
+
+      final comparison = compareScreenshotWithBaseline([
+        report,
+      ], const Baseline({'neg-matcher-fail': rejectOutcome}));
+      expect(comparison.passed, isFalse);
+      expect(comparison.failedCases, ['neg-matcher-fail']);
+    });
+
+    test('provisional IDs cannot trade places', () {
+      // Matching IDs and exact refusal reasons pass.
+      final clean = compareProvisionalOutcomes(
+        const [
+          ProvisionalShapeCase(id: 's1', expected: 'item-a'),
+          ProvisionalShapeCase(id: 's2', expected: 'item-b'),
+          ProvisionalShapeCase(id: 't1', expected: 'ambiguous'),
+          ProvisionalShapeCase(id: 'p1', expected: 'multipleWindows'),
+          ProvisionalShapeCase(id: 'n1', expected: 'noMarker'),
+        ],
+        const [
+          ProvisionalShapeOutcome(
+            caseId: 's1',
+            outcome: 'item-a',
+            failed: false,
+          ),
+          ProvisionalShapeOutcome(
+            caseId: 's2',
+            outcome: 'item-b',
+            failed: false,
+          ),
+          ProvisionalShapeOutcome(
+            caseId: 't1',
+            outcome: 'ambiguous',
+            failed: false,
+          ),
+          ProvisionalShapeOutcome(
+            caseId: 'p1',
+            outcome: 'multipleWindows',
+            failed: false,
+          ),
+          ProvisionalShapeOutcome(
+            caseId: 'n1',
+            outcome: 'noMarker',
+            failed: false,
+          ),
+        ],
+      );
+      expect(clean.passed, isTrue);
+      expect(clean.matchedCount, 5);
+
+      // 1. Two singles exchanging IDs must fail both cases.
+      final exchanged = compareProvisionalOutcomes(
+        const [
+          ProvisionalShapeCase(id: 's1', expected: 'item-a'),
+          ProvisionalShapeCase(id: 's2', expected: 'item-b'),
+        ],
+        const [
+          ProvisionalShapeOutcome(
+            caseId: 's1',
+            outcome: 'item-b',
+            failed: false,
+          ),
+          ProvisionalShapeOutcome(
+            caseId: 's2',
+            outcome: 'item-a',
+            failed: false,
+          ),
+        ],
+      );
+      expect(exchanged.passed, isFalse);
+      expect(exchanged.mismatches, containsAll(['s1', 's2']));
+
+      // 2. Missing ID fails.
+      final missing = compareProvisionalOutcomes(
+        const [
+          ProvisionalShapeCase(id: 's1', expected: 'item-a'),
+          ProvisionalShapeCase(id: 's2', expected: 'item-b'),
+        ],
+        const [
+          ProvisionalShapeOutcome(
+            caseId: 's1',
+            outcome: 'item-a',
+            failed: false,
+          ),
+        ],
+      );
+      expect(missing.passed, isFalse);
+      expect(missing.missingCases, ['s2']);
+
+      // 3. Duplicate ID fails.
+      final duplicate = compareProvisionalOutcomes(
+        const [ProvisionalShapeCase(id: 's1', expected: 'item-a')],
+        const [
+          ProvisionalShapeOutcome(
+            caseId: 's1',
+            outcome: 'item-a',
+            failed: false,
+          ),
+          ProvisionalShapeOutcome(
+            caseId: 's1',
+            outcome: 'item-a',
+            failed: false,
+          ),
+        ],
+      );
+      expect(duplicate.passed, isFalse);
+      expect(duplicate.duplicateCases, ['s1']);
+
+      // 4. Tied case accepted and accepted case refused both fail.
+      final tieAndRefused = compareProvisionalOutcomes(
+        const [
+          ProvisionalShapeCase(id: 't1', expected: 'ambiguous'),
+          ProvisionalShapeCase(id: 's1', expected: 'item-a'),
+        ],
+        const [
+          ProvisionalShapeOutcome(
+            caseId: 't1',
+            outcome: 'item-x',
+            failed: false,
+          ),
+          ProvisionalShapeOutcome(
+            caseId: 's1',
+            outcome: 'ambiguous',
+            failed: false,
+          ),
+        ],
+      );
+      expect(tieAndRefused.passed, isFalse);
+      expect(tieAndRefused.mismatches, containsAll(['t1', 's1']));
+
+      // 5. Matcher failure on a negative is a failed case, not a pass.
+      final matcherFail = provisionalOutcomeFromScan(
+        'n1',
+        ScreenshotScanMatchRejected(
+          arrivalId: 1,
+          modifiedAtUtc: DateTime.utc(2026, 12, 22),
+          outcome: const OutcomeRejected<InspectionEvidence>(
+            OutcomeRejectReason.matcherFailed,
+          ),
+          recognition: const InspectionRecognised(
+            kind: InspectionFrameKind.fullClient,
+            scale: 1,
+            bestMarkerScore: 0.9,
+            evidence: [],
+          ),
+        ),
+      );
+      final withFailure = compareProvisionalOutcomes(
+        const [ProvisionalShapeCase(id: 'n1', expected: 'noMarker')],
+        [matcherFail],
+      );
+      expect(withFailure.passed, isFalse);
+      expect(withFailure.failedCases, ['n1']);
     });
   });
 

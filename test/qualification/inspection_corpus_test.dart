@@ -425,6 +425,7 @@ void main() {
       var pairsRefused = 0;
       var negativesNoWindow = 0;
       var falseFinds = 0;
+      final provisionalOutcomes = <ProvisionalShapeOutcome>[];
 
       try {
         final startFailure = await port.start().timeout(
@@ -464,6 +465,7 @@ void main() {
               index: index,
               mode: snapshot.mode,
             );
+            provisionalOutcomes.add(provisionalOutcomeFromScan(id, outcome));
             switch (shape) {
               case 'single':
                 switch (outcome) {
@@ -531,6 +533,45 @@ void main() {
       expect(pairsRefused, 4);
       expect(negativesNoWindow, 7);
       expect(falseFinds, 0);
+
+      final hasCompleteProvisionalLabels = rawCases.every(
+        (c) => c['expected'] is String && (c['expected'] as String).isNotEmpty,
+      );
+      if (hasCompleteProvisionalLabels) {
+        final provisionalExpected = [
+          for (final c in rawCases)
+            ProvisionalShapeCase(
+              id: c['id'] as String,
+              expected: c['expected'] as String,
+            ),
+        ];
+        final comparison = compareProvisionalOutcomes(
+          provisionalExpected,
+          provisionalOutcomes,
+        );
+        // ignore: avoid_print
+        print(
+          'provisional identity check: '
+          'matched=${comparison.matchedCount}/${provisionalExpected.length} '
+          '(unconfirmed provisional labels; separate from confirmed coverage)',
+        );
+        expect(
+          comparison.passed,
+          isTrue,
+          reason:
+              'provisional mismatches=${comparison.mismatches}, '
+              'missing=${comparison.missingCases}, '
+              'duplicate=${comparison.duplicateCases}, '
+              'unexpected=${comparison.unexpectedCases}, '
+              'failed=${comparison.failedCases}',
+        );
+      } else {
+        // ignore: avoid_print
+        print(
+          'provisional identity check: unverified '
+          '(manifest lacks complete provisional labels)',
+        );
+      }
     },
     skip: shapeSkip,
     timeout: Timeout.none,

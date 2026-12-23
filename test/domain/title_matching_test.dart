@@ -933,4 +933,510 @@ void main() {
       }
     });
   });
+
+  group('screenshot title recovery', () {
+    CatalogItem slugItem(
+      String id,
+      String name, {
+      String? shortName,
+      String? normalized,
+      bool? noFlea,
+    }) => CatalogItem(
+      id: id,
+      name: name,
+      shortName: shortName,
+      normalizedName:
+          normalized ??
+          name
+              .toLowerCase()
+              .replaceAll('5.45', '545')
+              .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+              .replaceAll(RegExp(r'^-+|-+$'), ''),
+      noFlea: noFlea,
+    );
+
+    ({Uint8List bytes, int width, int height}) drawCrop({
+      required List<void Function(List<List<bool>> grid, int x0, int y0)>
+      wordPainters,
+      int wordGap = 9,
+      int height = 22,
+      int topMargin = 3,
+      int sideMargin = 2,
+    }) {
+      // Paint each word into a temporary width of 60 columns, then pack.
+      final wordGrids = <({List<List<bool>> grid, int width})>[];
+      for (final paint in wordPainters) {
+        final buf = List.generate(height, (_) => List.filled(64, false));
+        paint(buf, 0, topMargin);
+        var maxX = -1;
+        for (var y = 0; y < height; y++) {
+          for (var x = 0; x < 64; x++) {
+            if (buf[y][x] && x > maxX) maxX = x;
+          }
+        }
+        wordGrids.add((grid: buf, width: maxX + 1));
+      }
+      final totalW =
+          sideMargin * 2 +
+          wordGrids.fold<int>(0, (s, w) => s + w.width) +
+          (wordGrids.length - 1) * wordGap;
+      final pixels = Uint8List(totalW * height)
+        ..fillRange(0, totalW * height, 255);
+      var cursorX = sideMargin;
+      for (final wg in wordGrids) {
+        for (var y = 0; y < height; y++) {
+          for (var x = 0; x < wg.width; x++) {
+            if (wg.grid[y][x]) {
+              pixels[y * totalW + (cursorX + x)] = 0;
+            }
+          }
+        }
+        cursorX += wg.width + wordGap;
+      }
+      return (bytes: pixels, width: totalW, height: height);
+    }
+
+    void paintBlock(List<List<bool>> g, int x0, int y0, int w, int h) {
+      for (var y = y0; y < y0 + h; y++) {
+        for (var x = x0; x < x0 + w; x++) {
+          g[y][x] = true;
+        }
+      }
+    }
+
+    void paintPrintedOne(
+      List<List<bool>> g,
+      int x0,
+      int y0, {
+      int width = 7,
+      int height = 16,
+      bool foot = true,
+    }) {
+      // Two-column solid middle stem from top to bottom.
+      final stemX = x0 + (width - 2) ~/ 2;
+      for (var y = y0; y < y0 + height; y++) {
+        g[y][stemX] = true;
+        g[y][stemX + 1] = true;
+      }
+      // Small top serif on the left of the stem.
+      g[y0 + 1][stemX - 1] = true;
+      g[y0 + 2][stemX - 1] = true;
+      // Full foot on the bottom row spanning both sides of the stem.
+      if (foot) {
+        for (var x = x0; x < x0 + width; x++) {
+          g[y0 + height - 1][x] = true;
+          g[y0 + height - 2][x] = true;
+        }
+      }
+    }
+
+    void paintWideRoundGlyph(List<List<bool>> g, int x0, int y0) {
+      // 12x16 hollow oval: fails height >= 2*width and solid columns.
+      for (var y = y0; y < y0 + 16; y++) {
+        for (var x = x0; x < x0 + 12; x++) {
+          final edgeY = y == y0 || y == y0 + 15;
+          final edgeX = x == x0 || x == x0 + 11;
+          if (edgeY || edgeX) g[y][x] = true;
+        }
+      }
+    }
+
+    void paintDigitTwo(List<List<bool>> g, int x0, int y0) {
+      // 10x16 '2': top bar, right upper, middle bar, left lower, bottom bar.
+      for (var x = x0; x < x0 + 10; x++) {
+        g[y0][x] = true;
+        g[y0 + 7][x] = true;
+        g[y0 + 15][x] = true;
+      }
+      for (var y = y0; y < y0 + 8; y++) {
+        g[y][x0 + 8] = true;
+        g[y][x0 + 9] = true;
+      }
+      for (var y = y0 + 7; y < y0 + 16; y++) {
+        g[y][x0] = true;
+        g[y][x0 + 1] = true;
+      }
+    }
+
+    ({Uint8List bytes, int width, int height}) buildCodeCrop({
+      required int wordCount,
+      required int codeWordIndex,
+      int letterWidth = 10,
+      int letterGap = 2,
+      bool foot = true,
+      bool wideRoundLast = false,
+      bool appendTwo = false,
+      int wordGap = 9,
+    }) {
+      return drawCrop(
+        wordGap: wordGap,
+        wordPainters: [
+          for (var w = 0; w < wordCount; w++)
+            (g, x0, y0) {
+              if (w != codeWordIndex) {
+                paintBlock(g, x0, y0, 14, 16);
+              } else {
+                paintBlock(g, x0, y0, letterWidth, 16);
+                final gx = x0 + letterWidth + letterGap;
+                if (wideRoundLast) {
+                  paintWideRoundGlyph(g, gx, y0);
+                } else {
+                  paintPrintedOne(g, gx, y0, foot: foot);
+                  if (appendTwo) {
+                    paintDigitTwo(g, gx + 7 + 2, y0);
+                  }
+                }
+              }
+            },
+        ],
+      );
+    }
+
+    TitleMatch matchShot(
+      TitleMatchIndex idx,
+      String text, {
+      ({Uint8List bytes, int width, int height})? crop,
+      bool downscaled = false,
+    }) => matchScreenshotTitle(
+      idx,
+      text,
+      GameMode.pvp,
+      crop: crop?.bytes,
+      cropWidth: crop?.width ?? 0,
+      cropHeight: crop?.height ?? 0,
+      cropDownscaled: downscaled,
+    );
+
+    test('printed one resolves only the exact code', () {
+      // V1: ZX1 vs ZX12 and ZX9.
+      final v1Index = TitleMatchIndex.build(
+        snapshot([
+          slugItem('zx1', 'ZX1 Example combat stimulant injector'),
+          slugItem('zx12', 'ZX12 Example combat stimulant injector'),
+          slugItem('zx9', 'ZX9 Example combat stimulant injector'),
+        ], revision: 'rev-v1'),
+      );
+      const v1Text = 'ZX1 Example combat stimulant injector';
+      final v1Crop = buildCodeCrop(wordCount: 5, codeWordIndex: 0);
+
+      final v1Ordinary = rejected(matchTitle(v1Index, v1Text, GameMode.pvp));
+      expect(v1Ordinary.reason, TitleRejectReason.ambiguous);
+      expect((v1Ordinary.bestId, v1Ordinary.runnerUpId), ('zx1', 'zx12'));
+
+      final v1Rec = accepted(matchShot(v1Index, v1Text, crop: v1Crop));
+      expect(v1Rec.bestId, 'zx1');
+      expect(v1Rec.runnerUpId, v1Ordinary.runnerUpId);
+      expect(v1Rec.bestScore, v1Ordinary.bestScore);
+      expect(v1Rec.runnerUpScore, v1Ordinary.runnerUpScore);
+      expect(v1Rec.margin, v1Ordinary.margin);
+      expect(v1Rec.confirmedBy?.id, v1Ordinary.confirmedBy?.id);
+      expect(v1Rec.confirmedBy?.confidence, v1Ordinary.confirmedBy?.confidence);
+      expect(v1Rec.revision, 'rev-v1');
+
+      // Middle-code case: Arc Tactical M1 plate carrier (Sea Green) vs M2.
+      final m1Index = TitleMatchIndex.build(
+        snapshot([
+          slugItem('m1', 'Arc Tactical M1 plate carrier (Sea Green)'),
+          slugItem('m2', 'Arc Tactical M2 plate carrier (Sea Green)'),
+        ], revision: 'rev-m1'),
+      );
+      const m1Text = 'Arc Tactical M1 plate carrier (Sea Green)';
+      final m1Crop = buildCodeCrop(wordCount: 7, codeWordIndex: 2);
+
+      final m1Ordinary = rejected(matchTitle(m1Index, m1Text, GameMode.pvp));
+      expect(m1Ordinary.reason, TitleRejectReason.ambiguous);
+      expect((m1Ordinary.bestId, m1Ordinary.runnerUpId), ('m1', 'm2'));
+
+      final m1Rec = accepted(matchShot(m1Index, m1Text, crop: m1Crop));
+      expect(m1Rec.bestId, 'm1');
+      expect(m1Rec.runnerUpId, m1Ordinary.runnerUpId);
+      expect(m1Rec.bestScore, m1Ordinary.bestScore);
+      expect(m1Rec.runnerUpScore, m1Ordinary.runnerUpScore);
+      expect(m1Rec.margin, m1Ordinary.margin);
+      expect(m1Rec.revision, 'rev-m1');
+    });
+
+    test('text cannot replace missing digit evidence', () {
+      final v1Items = [
+        slugItem('zx1', 'ZX1 Example combat stimulant injector'),
+        slugItem('zx12', 'ZX12 Example combat stimulant injector'),
+        slugItem('zx9', 'ZX9 Example combat stimulant injector'),
+      ];
+      final v1Index = TitleMatchIndex.build(
+        snapshot(v1Items, revision: 'rev-v1'),
+      );
+      const v1Text = 'ZX1 Example combat stimulant injector';
+      final ordinary = rejected(matchTitle(v1Index, v1Text, GameMode.pvp));
+
+      void expectSameRefusal(TitleMatch actual, TitleRejected expected) {
+        final r = rejected(actual);
+        expect(r.reason, expected.reason);
+        expect(r.bestId, expected.bestId);
+        expect(r.runnerUpId, expected.runnerUpId);
+        expect(r.candidates, expected.candidates);
+      }
+
+      final validCrop = buildCodeCrop(wordCount: 5, codeWordIndex: 0);
+      // Wide round glyph, appended 2, no gap, bare stem, missing, downscaled.
+      for (final badCrop in [
+        buildCodeCrop(wordCount: 5, codeWordIndex: 0, wideRoundLast: true),
+        buildCodeCrop(wordCount: 5, codeWordIndex: 0, appendTwo: true),
+        buildCodeCrop(wordCount: 5, codeWordIndex: 0, letterGap: 0),
+        buildCodeCrop(wordCount: 5, codeWordIndex: 0, foot: false),
+      ]) {
+        expectSameRefusal(matchShot(v1Index, v1Text, crop: badCrop), ordinary);
+      }
+      expectSameRefusal(matchShot(v1Index, v1Text), ordinary);
+      expectSameRefusal(
+        matchShot(v1Index, v1Text, crop: validCrop, downscaled: true),
+        ordinary,
+      );
+
+      // Another close title differing outside the model token.
+      final extraIndex = TitleMatchIndex.build(
+        snapshot([
+          ...v1Items,
+          slugItem('zx1-alt', 'ZX1 Example combat stimulant injecter'),
+        ]),
+      );
+      expectSameRefusal(
+        matchShot(extraIndex, v1Text, crop: validCrop),
+        rejected(matchTitle(extraIndex, v1Text, GameMode.pvp)),
+      );
+
+      // Raw punctuation change that preserves slug score.
+      const punctText = 'ZX1 Example, combat stimulant injector';
+      expectSameRefusal(
+        matchShot(v1Index, punctText, crop: validCrop),
+        rejected(matchTitle(v1Index, punctText, GameMode.pvp)),
+      );
+    });
+
+    test('shared names never identify a variant', () {
+      final validCrop = buildCodeCrop(wordCount: 5, codeWordIndex: 0);
+
+      void expectSharedAmbiguous(
+        List<CatalogItem> items,
+        String text,
+        List<String> sharedIds,
+      ) {
+        final idx = TitleMatchIndex.build(snapshot(items));
+        final r = rejected(matchShot(idx, text, crop: validCrop));
+        expect(r.reason, TitleRejectReason.ambiguous);
+        expect(r.candidates.map((c) => c.id), containsAll(sharedIds));
+      }
+
+      // Mixed flea status and equal flea status pairs with different slugs.
+      expectSharedAmbiguous(
+        [
+          slugItem(
+            'case-a',
+            'Sample gear case',
+            normalized: 'sample-gear-case',
+            noFlea: false,
+          ),
+          slugItem(
+            'case-b',
+            'Sample gear case',
+            normalized: 'sample-gear-case-marked',
+            noFlea: true,
+          ),
+        ],
+        'Sample gear case',
+        ['case-a', 'case-b'],
+      );
+      expectSharedAmbiguous(
+        [
+          slugItem(
+            'med-a',
+            'Sample supply case',
+            normalized: 'sample-supply-case',
+            noFlea: true,
+          ),
+          slugItem(
+            'med-b',
+            'Sample supply case',
+            normalized: 'sample-supply-case-marked',
+            noFlea: true,
+          ),
+        ],
+        'Sample supply case',
+        ['med-a', 'med-b'],
+      );
+
+      // Duplicate V1 winner and duplicate V2 base.
+      expectSharedAmbiguous(
+        [
+          slugItem(
+            'zx1-a',
+            'ZX1 Example combat stimulant injector',
+            normalized: 'zx1-example-combat-stimulant-injector',
+          ),
+          slugItem(
+            'zx1-b',
+            'ZX1 Example combat stimulant injector',
+            normalized: 'zx1-example-combat-stimulant-injector-2',
+          ),
+          slugItem('zx12', 'ZX12 Example combat stimulant injector'),
+        ],
+        'ZX1 Example combat stimulant injector',
+        ['zx1-a', 'zx1-b'],
+      );
+      expectSharedAmbiguous(
+        [
+          slugItem(
+            'base-a',
+            'Arc XR-515 5.45x39 carbine',
+            shortName: 'XR-515',
+            normalized: 'arc-xr-515-545x39-carbine',
+          ),
+          slugItem(
+            'base-b',
+            'Arc XR-515 5.45x39 carbine',
+            shortName: 'XR-515',
+            normalized: 'arc-xr-515-545x39-carbine-2',
+          ),
+          slugItem(
+            'def',
+            'Arc XR-515 5.45x39 carbine Default',
+            normalized: 'arc-xr-515-545x39-carbine-default',
+          ),
+        ],
+        'Arc XR-S15 5.45x39 carbine XR-515 Pine',
+        ['base-a', 'base-b'],
+      );
+    });
+
+    test('repeated model leaves a clear base', () {
+      final intactCrop = buildCodeCrop(wordCount: 6, codeWordIndex: 1);
+      for (final (baseId, defaultId) in [
+        ('a-base', 'b-default'),
+        ('z-base', 'a-default'),
+      ]) {
+        final index = TitleMatchIndex.build(
+          snapshot([
+            slugItem(baseId, 'Arc XR-515 5.45x39 carbine', shortName: 'XR-515'),
+            slugItem(defaultId, 'Arc XR-515 5.45x39 carbine Default'),
+          ], revision: 'rev-v2'),
+        );
+
+        for (final (fullText, prefixText) in [
+          (
+            'Arc XR-S15 5.45x39 carbine XR-515 Pine',
+            'Arc XR-S15 5.45x39 carbine',
+          ),
+          (
+            'Arc XR-515 5.45x39 carbine XR-515 Pine',
+            'Arc XR-515 5.45x39 carbine',
+          ),
+        ]) {
+          final ordinary = rejected(matchTitle(index, fullText, GameMode.pvp));
+          expect(ordinary.reason, TitleRejectReason.ambiguous);
+          expect(ordinary.margin, 0.0);
+
+          final expectedPrefix = accepted(
+            matchTitle(index, prefixText, GameMode.pvp),
+          );
+          final rec = accepted(matchShot(index, fullText, crop: intactCrop));
+          expect(rec.bestId, baseId);
+          expect(rec.bestScore, expectedPrefix.bestScore);
+          expect(rec.runnerUpId, expectedPrefix.runnerUpId);
+          expect(rec.runnerUpScore, expectedPrefix.runnerUpScore);
+          expect(rec.margin, expectedPrefix.margin);
+          expect(rec.confirmedBy?.id, expectedPrefix.confirmedBy?.id);
+          expect(
+            rec.confirmedBy?.confidence,
+            expectedPrefix.confirmedBy?.confidence,
+          );
+          expect(rec.revision, 'rev-v2');
+        }
+      }
+    });
+
+    test('keeps variants and refuses unsupported tails', () {
+      final intactCrop = buildCodeCrop(wordCount: 6, codeWordIndex: 1);
+      final baseItems = [
+        slugItem('a-base', 'Arc XR-515 5.45x39 carbine', shortName: 'XR-515'),
+        slugItem('b-default', 'Arc XR-515 5.45x39 carbine Default'),
+      ];
+      final baseIndex = TitleMatchIndex.build(snapshot(baseItems));
+
+      void expectUnchangedRefusal(TitleMatchIndex idx, String text) {
+        final ordinary = rejected(matchTitle(idx, text, GameMode.pvp));
+        final shot = rejected(matchShot(idx, text, crop: intactCrop));
+        expect(shot.reason, ordinary.reason);
+        expect(shot.bestId, ordinary.bestId);
+        expect(shot.runnerUpId, ordinary.runnerUpId);
+        expect(shot.candidates, ordinary.candidates);
+      }
+
+      // Mismatched repeated model and second slip.
+      expectUnchangedRefusal(
+        baseIndex,
+        'Arc XR-S15 5.45x39 carbine XR-516 Pine',
+      );
+      expectUnchangedRefusal(
+        baseIndex,
+        'Arc XR-S1S 5.45x39 carbine XR-515 Pine',
+      );
+
+      // Missing short-name metadata.
+      expectUnchangedRefusal(
+        TitleMatchIndex.build(
+          snapshot([
+            slugItem('a-base', 'Arc XR-515 5.45x39 carbine'),
+            slugItem('b-default', 'Arc XR-515 5.45x39 carbine Default'),
+          ]),
+        ),
+        'Arc XR-S15 5.45x39 carbine XR-515 Pine',
+      );
+
+      // Competing raw base variant and third tied ID.
+      final variantIndex = TitleMatchIndex.build(
+        snapshot([
+          ...baseItems,
+          slugItem('c-variant', 'Arc XR-515 5.45x39 carbine Tactical'),
+        ]),
+      );
+      expectUnchangedRefusal(
+        variantIndex,
+        'Arc XR-S15 5.45x39 carbine XR-515 Pine',
+      );
+      expectUnchangedRefusal(
+        TitleMatchIndex.build(
+          snapshot([
+            ...baseItems,
+            slugItem(
+              'c-third',
+              'Arc XR-515 5.45x39 carbine-Z',
+              normalized: 'arc-xr-515-545x39-carbine-zzzzzzz',
+            ),
+          ]),
+        ),
+        'Arc XR-S15 5.45x39 carbine XR-515 Pine',
+      );
+
+      // Exact Default and exact longer variant keep ordinary accepted IDs.
+      expect(
+        accepted(
+          matchShot(
+            baseIndex,
+            'Arc XR-515 5.45x39 carbine Default',
+            crop: intactCrop,
+          ),
+        ).bestId,
+        'b-default',
+      );
+      expect(
+        accepted(
+          matchShot(
+            variantIndex,
+            'Arc XR-515 5.45x39 carbine Tactical',
+            crop: intactCrop,
+          ),
+        ).bestId,
+        'c-variant',
+      );
+    });
+  });
 }
