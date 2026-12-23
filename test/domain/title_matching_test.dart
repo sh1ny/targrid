@@ -1194,6 +1194,18 @@ void main() {
         expectSameRefusal(matchShot(v1Index, v1Text, crop: badCrop), ordinary);
       }
 
+      // Repeated-11 competitor (ZX11) must refuse even with a valid printed 1.
+      final zx11Index = TitleMatchIndex.build(
+        snapshot([
+          ...v1Items,
+          slugItem('zx11', 'ZX11 Example combat stimulant injector'),
+        ]),
+      );
+      expectSameRefusal(
+        matchShot(zx11Index, v1Text, crop: validCrop),
+        rejected(matchTitle(zx11Index, v1Text, GameMode.pvp)),
+      );
+
       // Last-word code flush with right edge (< 8 trailing white columns).
       final endIndex = TitleMatchIndex.build(
         snapshot([
@@ -1455,6 +1467,18 @@ void main() {
         'Arc XR-S15 5.45x39 carbine XR-515 Pine',
       );
 
+      // Close competing base leaves the base margin below .05.
+      final closeBaseIndex = TitleMatchIndex.build(
+        snapshot([
+          ...baseItems,
+          slugItem('c-close', 'Arc XR-516 5.45x39 carbine'),
+        ]),
+      );
+      expectUnchangedRefusal(
+        closeBaseIndex,
+        'Arc XR-S15 5.45x39 carbine XR-515 Pine',
+      );
+
       // Exact Default and exact longer variant keep ordinary accepted IDs.
       expect(
         accepted(
@@ -1475,6 +1499,54 @@ void main() {
           ),
         ).bestId,
         'c-variant',
+      );
+
+      // Two fallback entries disable screenshot recovery in rankOutcome.
+      final v1Idx = TitleMatchIndex.build(
+        snapshot([
+          slugItem('zx1', 'ZX1 Example combat stimulant injector'),
+          slugItem('zx12', 'ZX12 Example combat stimulant injector'),
+        ]),
+      );
+      final v1Crop = buildCodeCrop(wordCount: 5, codeWordIndex: 0);
+      final twoFallback = rankOutcome<String>(
+        v1Idx,
+        targeted: const RecognitionResultInput(
+          entries: [],
+          bestMarkerScore: null,
+        ),
+        fallback: RecognitionResultInput(
+          bestMarkerScore: 0.95,
+          entries: [
+            RankableEvidence(
+              evidence: 'first',
+              markerScore: 0.95,
+              text: 'ZX1 Example combat stimulant injector',
+              emptyTitleRegion: false,
+              peakOrder: 0,
+              crop: v1Crop.bytes,
+              cropWidth: v1Crop.width,
+              cropHeight: v1Crop.height,
+            ),
+            const RankableEvidence(
+              evidence: 'second',
+              markerScore: 0.90,
+              text: 'qqqqqqqq',
+              emptyTitleRegion: false,
+              peakOrder: 1,
+            ),
+          ],
+        ),
+        mode: GameMode.pvp,
+        screenshotRecovery: true,
+      );
+      expect(
+        twoFallback,
+        isA<OutcomeRejected<String>>().having(
+          (o) => o.reason,
+          'reason',
+          OutcomeRejectReason.ambiguous,
+        ),
       );
     });
   });

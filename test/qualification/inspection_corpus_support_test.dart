@@ -439,127 +439,66 @@ void main() {
     });
 
     test('provisional IDs cannot trade places', () {
+      ProvisionalShapeCase pc(String id, String exp) =>
+          ProvisionalShapeCase(id: id, expected: exp);
+      ProvisionalShapeOutcome po(
+        String id,
+        String out, {
+        bool failed = false,
+      }) => ProvisionalShapeOutcome(caseId: id, outcome: out, failed: failed);
+
       // Matching IDs and exact refusal reasons pass.
       final clean = compareProvisionalOutcomes(
-        const [
-          ProvisionalShapeCase(id: 's1', expected: 'item-a'),
-          ProvisionalShapeCase(id: 's2', expected: 'item-b'),
-          ProvisionalShapeCase(id: 't1', expected: 'ambiguous'),
-          ProvisionalShapeCase(id: 'p1', expected: 'multipleWindows'),
-          ProvisionalShapeCase(id: 'n1', expected: 'noMarker'),
+        [
+          pc('s1', 'item-a'),
+          pc('s2', 'item-b'),
+          pc('t1', 'ambiguous'),
+          pc('p1', 'multipleWindows'),
+          pc('n1', 'noMarker'),
         ],
-        const [
-          ProvisionalShapeOutcome(
-            caseId: 's1',
-            outcome: 'item-a',
-            failed: false,
-          ),
-          ProvisionalShapeOutcome(
-            caseId: 's2',
-            outcome: 'item-b',
-            failed: false,
-          ),
-          ProvisionalShapeOutcome(
-            caseId: 't1',
-            outcome: 'ambiguous',
-            failed: false,
-          ),
-          ProvisionalShapeOutcome(
-            caseId: 'p1',
-            outcome: 'multipleWindows',
-            failed: false,
-          ),
-          ProvisionalShapeOutcome(
-            caseId: 'n1',
-            outcome: 'noMarker',
-            failed: false,
-          ),
+        [
+          po('s1', 'item-a'),
+          po('s2', 'item-b'),
+          po('t1', 'ambiguous'),
+          po('p1', 'multipleWindows'),
+          po('n1', 'noMarker'),
         ],
       );
       expect(clean.passed, isTrue);
       expect(clean.matchedCount, 5);
 
-      // 1. Two singles exchanging IDs must fail both cases.
+      // Two singles exchanging IDs must fail both cases.
       final exchanged = compareProvisionalOutcomes(
-        const [
-          ProvisionalShapeCase(id: 's1', expected: 'item-a'),
-          ProvisionalShapeCase(id: 's2', expected: 'item-b'),
-        ],
-        const [
-          ProvisionalShapeOutcome(
-            caseId: 's1',
-            outcome: 'item-b',
-            failed: false,
-          ),
-          ProvisionalShapeOutcome(
-            caseId: 's2',
-            outcome: 'item-a',
-            failed: false,
-          ),
-        ],
+        [pc('s1', 'item-a'), pc('s2', 'item-b')],
+        [po('s1', 'item-b'), po('s2', 'item-a')],
       );
       expect(exchanged.passed, isFalse);
       expect(exchanged.mismatches, containsAll(['s1', 's2']));
 
-      // 2. Missing ID fails.
+      // Missing ID and duplicate ID both fail.
       final missing = compareProvisionalOutcomes(
-        const [
-          ProvisionalShapeCase(id: 's1', expected: 'item-a'),
-          ProvisionalShapeCase(id: 's2', expected: 'item-b'),
-        ],
-        const [
-          ProvisionalShapeOutcome(
-            caseId: 's1',
-            outcome: 'item-a',
-            failed: false,
-          ),
-        ],
+        [pc('s1', 'item-a'), pc('s2', 'item-b')],
+        [po('s1', 'item-a')],
       );
       expect(missing.passed, isFalse);
       expect(missing.missingCases, ['s2']);
 
-      // 3. Duplicate ID fails.
       final duplicate = compareProvisionalOutcomes(
-        const [ProvisionalShapeCase(id: 's1', expected: 'item-a')],
-        const [
-          ProvisionalShapeOutcome(
-            caseId: 's1',
-            outcome: 'item-a',
-            failed: false,
-          ),
-          ProvisionalShapeOutcome(
-            caseId: 's1',
-            outcome: 'item-a',
-            failed: false,
-          ),
-        ],
+        [pc('s1', 'item-a')],
+        [po('s1', 'item-a'), po('s1', 'item-a')],
       );
       expect(duplicate.passed, isFalse);
       expect(duplicate.duplicateCases, ['s1']);
 
-      // 4. Tied case accepted and accepted case refused both fail.
+      // Tied case accepted and accepted case refused both fail.
       final tieAndRefused = compareProvisionalOutcomes(
-        const [
-          ProvisionalShapeCase(id: 't1', expected: 'ambiguous'),
-          ProvisionalShapeCase(id: 's1', expected: 'item-a'),
-        ],
-        const [
-          ProvisionalShapeOutcome(
-            caseId: 't1',
-            outcome: 'item-x',
-            failed: false,
-          ),
-          ProvisionalShapeOutcome(
-            caseId: 's1',
-            outcome: 'ambiguous',
-            failed: false,
-          ),
-        ],
+        [pc('t1', 'ambiguous'), pc('s1', 'item-a')],
+        [po('t1', 'item-x'), po('s1', 'ambiguous')],
       );
       expect(tieAndRefused.passed, isFalse);
       expect(tieAndRefused.mismatches, containsAll(['t1', 's1']));
 
-      // 5. Matcher failure on a negative is a failed case, not a pass.
+      // Matcher failure on a negative is a failed case, not a pass.
       final matcherFail = provisionalOutcomeFromScan(
         'n1',
         ScreenshotScanMatchRejected(
@@ -577,7 +516,7 @@ void main() {
         ),
       );
       final withFailure = compareProvisionalOutcomes(
-        const [ProvisionalShapeCase(id: 'n1', expected: 'noMarker')],
+        [pc('n1', 'noMarker')],
         [matcherFail],
       );
       expect(withFailure.passed, isFalse);
