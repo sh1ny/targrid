@@ -115,26 +115,6 @@ The app footer SHALL show the live scan pipeline state: `off`, `starting`, `read
 - **WHEN** live scan is `unavailable` because a bundled vision file is missing
 - **THEN** the footer says live scan is unavailable
 
-### Requirement: Scanner shows the record switch and its status
-The Live scan section of Settings SHALL show a "Record scan frames" switch next to the live scan switch, enabled only while live scan is `ready`. While a session exists it SHALL show:
-- the number of scans written;
-- the number dropped;
-- the session folder path.
-
-The counters and folder path SHALL appear in Settings beside the switch. When recording turns itself off, Scanner SHALL retain a visible note saying why (cap reached or write error), including after Settings closes. The failed session folder path SHALL remain reachable by reopening Settings.
-
-#### Scenario: Recording runs
-- **WHEN** Settings' Live scan section is open, recording is on and 12 scans were written and 1 dropped
-- **THEN** Settings shows 12 written, 1 dropped and the session folder path
-
-#### Scenario: Live scan not ready
-- **WHEN** live scan is `off`, `starting` or `unavailable`
-- **THEN** the record switch shows off and cannot be turned on
-
-#### Scenario: Write failure
-- **WHEN** recording turned itself off because a write failed
-- **THEN** the Settings switch shows off with the error and folder path; closing Settings leaves the error note visible on Scanner, and reopening Settings still shows the failed session folder path
-
 ### Requirement: Unaccepted scan evidence never produces a recommendation
 Publishing a scan that is not accepted, whether rejected or failed, SHALL NOT change the current selection, the Scanner answer block, the Why and Prices sections, or the history. Only an accepted scan reaches keep/sell advice, through the scan-decisions rules; the evidence panel itself never shows a recommendation.
 
