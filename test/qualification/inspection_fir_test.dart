@@ -6,7 +6,6 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:targrid/data/capture/capture_frame.dart';
-import 'package:targrid/data/capture/capture_native.dart';
 import 'package:targrid/data/vision/inspection_geometry.dart';
 import 'package:targrid/data/vision/inspection_recognition.dart';
 import 'package:targrid/data/vision/marker_template.dart';
@@ -26,19 +25,6 @@ const _privateSkip =
     'Requires the twelve private found-in-raid JPGs and their expected hashes.';
 const _limit = Duration(seconds: 60);
 
-// Owned images never use capture or a frame registry. This platform exposes
-// only the clock required by the vision worker.
-final class _ClockOnly implements CapturePlatform {
-  @override
-  int qpcNow() => DateTime.now().microsecondsSinceEpoch;
-  @override
-  int qpcFrequency() => 1000000;
-  @override
-  dynamic noSuchMethod(Invocation invocation) =>
-      throw UnsupportedError('Offline qualification has no capture API');
-}
-
-CapturePlatform _clockPlatform() => _ClockOnly();
 FrameRegistry _noFrames() => throw UnsupportedError('No captured frames');
 
 bool _gameNotRunningConfirmed() {
@@ -430,7 +416,6 @@ void main() {
         runtimeDirectory: bundle,
         jobFactory: inspectionRecognitionJobFactory,
         templates: loaded.templates,
-        platformFactory: _clockPlatform,
         registryFactory: _noFrames,
         deadline: _limit,
       );
@@ -438,7 +423,6 @@ void main() {
         runtimeDirectory: bundle,
         jobFactory: _probeFactory,
         templates: loaded.templates,
-        platformFactory: _clockPlatform,
         registryFactory: _noFrames,
         deadline: _limit,
       );

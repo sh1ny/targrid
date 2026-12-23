@@ -8,6 +8,8 @@ import 'package:targrid/data/vision/vision_native.dart';
 import 'package:targrid/data/vision/vision_primitives.dart';
 import 'package:targrid/data/vision/vision_runtime.dart'
     show visionCoreFiles, visionExpectedAbi;
+import 'package:targrid/data/vision/vision_service.dart'
+    show VisionClockFactory;
 import 'package:crypto/crypto.dart';
 import 'package:ffi/ffi.dart';
 import 'package:flutter_test/flutter_test.dart' show fail;
@@ -511,6 +513,10 @@ final class HoldableVisionPrimitives implements VisionPrimitives {
     src.channels,
   ], (call) => _lastOrAt(_script.findRowResults, call));
 }
+
+/// Top-level so the closure captures only one int and can cross isolates.
+VisionClockFactory fakeVisionClockFactory(int controlAddress) =>
+    () => FakeVisionClock.fromAddress(controlAddress).now;
 
 /// A runtime directory that passes `VisionRuntime.open` verification with
 /// [holdableVisionOpener]: placeholder files plus a matching manifest.

@@ -6,8 +6,6 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:targrid/data/capture/capture_frame.dart';
-import 'package:targrid/data/capture/capture_native.dart';
 import 'package:targrid/data/vision/inspection_geometry.dart';
 import 'package:targrid/data/vision/inspection_recognition.dart';
 import 'package:targrid/data/vision/marker_template.dart';
@@ -43,18 +41,6 @@ const _inkColumnInRegion = 6;
 
 /// Dark background and light text, as in the game's inspection panel.
 const _background = 20;
-
-/// The bundle's capture DLL. The factories are top-level so they are always
-/// sendable: a closure in the test body would share a context with the
-/// service itself.
-String _bundleCaptureDll() =>
-    '${Directory(Platform.environment['BLACKGRID_RELEASE_BUNDLE']!).resolveSymbolicLinksSync()}'
-    '${Platform.pathSeparator}$captureLibraryName';
-
-CapturePlatform _bundleCapture() =>
-    NativeCapturePlatform.open(_bundleCaptureDll());
-
-FrameRegistry _bundleFrames() => _bundleCapture().frames;
 
 /// Resizes the marker in a worker isolate with the runtime's own `bgv_resize`,
 /// exactly as the job scales it, so the pasted copy matches the job's template
@@ -152,8 +138,6 @@ Future<InspectionRecognition> _recognise(String bundle) async {
     runtimeDirectory: bundle,
     jobFactory: inspectionRecognitionJobFactory,
     templates: loaded.templates,
-    platformFactory: _bundleCapture,
-    registryFactory: _bundleFrames,
   );
   try {
     final failure = await service.start().timeout(

@@ -55,7 +55,8 @@ final class VisionJobContext {
   /// Templates by name.
   final Map<String, VisionTemplate> templates;
 
-  /// The capture DLL's monotonic QPC tick counter (`CapturePlatform.qpcNow`).
+  /// Monotonic Windows performance counter tick reader (`QueryPerformanceCounter`),
+  /// on the same time base as capture and trigger timestamps.
   final int Function() qpcNow;
 
   /// See [VisionRuntime.recognise].

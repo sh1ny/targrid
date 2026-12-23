@@ -51,8 +51,8 @@
 | settings-page → Every setting stays reachable | Disabled rule kept | `test/ui/settings_page_test.dart` | live scan off keeps key without recorder | green |
 | vision-worker → Answers carry monotonic stage timestamps | Timestamps of a completed request | `test/data/vision/vision_service_test.dart` | completed answer reports ordered submit, start and end timestamps | green |
 | vision-worker → Answers carry monotonic stage timestamps | Request answered without running | `test/data/vision/vision_service_test.dart` | superseded answer reports submission only | green |
-| vision-worker → Answers carry monotonic stage timestamps | Owned images without capture installed | `test/data/vision/vision_service_test.dart` | owned images complete without capture | red |
-| vision-worker → Answers carry monotonic stage timestamps | Vision fails on an owned image | `test/data/vision/vision_service_test.dart` | failed owned jobs retain clock stamps | red |
+| vision-worker → Answers carry monotonic stage timestamps | Owned images without capture installed | `test/data/vision/vision_service_test.dart` | owned images complete without capture | green |
+| vision-worker → Answers carry monotonic stage timestamps | Vision fails on an owned image | `test/data/vision/vision_service_test.dart` | failed owned jobs retain clock stamps | green |
 | workspace-shell → Answer precedes the workspace | Answer first in both areas | `test/ui/shell_test.dart` | workspace-shell: Area-local inspection | green |
 | workspace-shell → Answer precedes the workspace | No answer in other areas | `test/ui/shell_test.dart` | workspace-shell: Area-local inspection | green |
 | workspace-shell → Answer precedes the workspace | Missing item and long reason | `test/ui/shell_test.dart` | workspace-shell: Missing item and long reason | green |
@@ -80,9 +80,9 @@ Use test-map.md for layers, inputs, supporting cases and expected failures. A gr
 
 ## 3. Remove capture from vision timing
 
-- [ ] 3.1 Write V1 over the real worker and fake runtime with the capture DLL absent. Verify the base fails at the clock dependency rather than a missing vision fixture. Keep completed, superseded, frame handoff and worker recovery checks. Cover a clock open failure. No game, hook, live window or wall-time threshold.
-- [ ] 3.2 Implement D3 and migrate all service, worker, test clock and qualification callers in the removal list. Keep the registry lazy for actual tickets. Update clock comments and the architecture index, and carry C5 to Answers carry monotonic stage timestamps in its delta. Verify all vision-worker rows, V1 and V2 including failure stamps, fake tick order across isolates, ticket release and the still-live mouse and key paths. Mark the rows green.
-- [ ] 3.3 Verify V3 headlessly with the prescribed bundle and fixtures. Check R4's remaining searches and the integration boundary: key and mouse still work through fakes, held screenshots stay offline and owned vision needs no capture bundle. Format changed Dart files, run `mise run analyze` and `mise run test` serially, then `openspec validate prepare-screenshot-scan-switch --strict`. Check every mapped row is green and all required evidence is available. Report missing qualifications as unverified, never passed. No version bump, release or change to packaging.
+- [x] 3.1 Write V1 over the real worker and fake runtime with the capture DLL absent. Verify the base fails at the clock dependency rather than a missing vision fixture. Keep completed, superseded, frame handoff and worker recovery checks. Cover a clock open failure. No game, hook, live window or wall-time threshold.
+- [x] 3.2 Implement D3 and migrate all service, worker, test clock and qualification callers in the removal list. Keep the registry lazy for actual tickets. Update clock comments and the architecture index, and carry C5 to Answers carry monotonic stage timestamps in its delta. Verify all vision-worker rows, V1 and V2 including failure stamps, fake tick order across isolates, ticket release and the still-live mouse and key paths. Mark the rows green.
+- [x] 3.3 Verify V3 headlessly with the prescribed bundle and fixtures. Check R4's remaining searches and the integration boundary: key and mouse still work through fakes, held screenshots stay offline and owned vision needs no capture bundle. Format changed Dart files, run `mise run analyze` and `mise run test` serially, then `openspec validate prepare-screenshot-scan-switch --strict`. Check every mapped row is green and all required evidence is available. Report missing qualifications as unverified, never passed. No version bump, release or change to packaging.
 
 ## Workflow follow-up
 

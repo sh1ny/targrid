@@ -6,7 +6,6 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:targrid/data/capture/capture_frame.dart';
 import 'package:targrid/data/capture/capture_native.dart';
 import 'package:targrid/data/vision/vision_job.dart';
 import 'package:targrid/data/vision/vision_runtime.dart';
@@ -41,18 +40,6 @@ T _ok<T>(VisionResult<T> result) => switch (result) {
   VisionOk<T>(:final value) => value,
   VisionFailed<T>(:final failure) => throw VisionJobAbort(failure),
 };
-
-/// The bundle's capture DLL. The factories are top-level so they are always
-/// sendable: a closure in the test body would share a context with the
-/// service itself.
-String _bundleCaptureDll() =>
-    '${Directory(Platform.environment['BLACKGRID_RELEASE_BUNDLE']!).resolveSymbolicLinksSync()}'
-    '${Platform.pathSeparator}$captureLibraryName';
-
-CapturePlatform _bundleCapture() =>
-    NativeCapturePlatform.open(_bundleCaptureDll());
-
-FrameRegistry _bundleFrames() => _bundleCapture().frames;
 
 /// Starts the warm vision worker against the real Release bundle in the test
 /// process; no app is launched. The capture DLL comes from the bundle too,
@@ -125,8 +112,6 @@ void main() {
           VisionImage(crop, width: w, height: h, stride: w, channels: 1),
         ),
       ],
-      platformFactory: _bundleCapture,
-      registryFactory: _bundleFrames,
     );
     var closed = false;
     try {

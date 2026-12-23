@@ -6,8 +6,6 @@ import 'dart:io';
 
 import 'package:targrid/application/output_path_guard.dart';
 import 'package:targrid/application/recognition_matcher.dart';
-import 'package:targrid/data/capture/capture_frame.dart';
-import 'package:targrid/data/capture/capture_native.dart';
 import 'package:targrid/data/vision/inspection_recognition.dart';
 import 'package:targrid/data/vision/marker_template.dart';
 import 'package:targrid/data/vision/vision_job.dart';
@@ -25,18 +23,6 @@ const _scanFramesFileName = 'frames.jsonl';
 
 /// How long one job may take before the run reports where it stuck.
 const _jobLimit = Duration(seconds: 60);
-
-/// The bundle's capture DLL. The factories are top-level so they are always
-/// sendable: a closure in the test body would share a context with the
-/// service itself.
-String _bundleCaptureDll() =>
-    '${Directory(Platform.environment['BLACKGRID_RELEASE_BUNDLE']!).resolveSymbolicLinksSync()}'
-    '${Platform.pathSeparator}$captureLibraryName';
-
-CapturePlatform _bundleCapture() =>
-    NativeCapturePlatform.open(_bundleCaptureDll());
-
-FrameRegistry _bundleFrames() => _bundleCapture().frames;
 
 /// The targeted-region replay (design D5), over recorded scan frames.
 ///
@@ -114,8 +100,6 @@ void main() {
         runtimeDirectory: bundle,
         jobFactory: inspectionRecognitionJobFactory,
         templates: loaded.templates,
-        platformFactory: _bundleCapture,
-        registryFactory: _bundleFrames,
       );
       final results = <ReplayFrameResult>[];
       try {

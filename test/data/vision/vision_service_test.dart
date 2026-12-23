@@ -13,7 +13,6 @@ import 'package:targrid/data/vision/vision_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../capture/support/fake_capture_platform.dart';
-import 'support/clock_capture_platform.dart';
 import 'support/holdable_vision_native.dart';
 import 'support/shared_frame_registry.dart';
 
@@ -49,6 +48,16 @@ final class _ProbeJob implements VisionJob<int, Probe> {
 
 /// Top-level so it can be sent to the worker at spawn.
 VisionJob<int, Probe> probeJob() => const _ProbeJob();
+
+/// Top-level registry factory that throws if called, proving owned-image jobs
+/// never resolve a frame registry.
+FrameRegistry _forbidRegistry() =>
+    throw StateError('owned-image job must not open a frame registry');
+
+/// Top-level clock factory that fails on open, proving unavailable clock
+/// startup fails without running jobs or falling back to capture.
+int Function() _failingClock() =>
+    throw StateError('synthetic clock unavailable');
 
 /// Modes of [_ScriptedJob], chosen by the request parameter.
 const scriptOk = 1;
@@ -213,9 +222,8 @@ final class Rig {
     jobFactory: _jobFactory,
     templates: _templates,
     opener: holdableVisionOpener(control.address),
-    platformFactory: clockPlatformFactory(control.address),
+    clockFactory: fakeVisionClockFactory(control.address),
     registryFactory: sharedFrameRegistryFactory(frames.address),
-    qpcNow: control.clock.now,
     deadline: _deadline,
     closeDrain: _closeDrain,
   );
@@ -808,9 +816,8 @@ void main() {
         runtimeDirectory: rig.directory.path,
         jobFactory: probeJob,
         opener: holdableVisionOpener(rig.control.address),
-        platformFactory: clockPlatformFactory(rig.control.address),
+        clockFactory: fakeVisionClockFactory(rig.control.address),
         registryFactory: workerFailingRegistryFactory(rig.frames.address),
-        qpcNow: rig.control.clock.now,
       );
       addTearDown(service.close);
       expect(await service.start(), isNull);
@@ -833,9 +840,8 @@ void main() {
         runtimeDirectory: rig.directory.path,
         jobFactory: echoJob,
         opener: holdableVisionOpener(rig.control.address),
-        platformFactory: clockPlatformFactory(rig.control.address),
+        clockFactory: fakeVisionClockFactory(rig.control.address),
         registryFactory: sharedFrameRegistryFactory(rig.frames.address),
-        qpcNow: rig.control.clock.now,
       );
       addTearDown(service.close);
       final unsendable = RawReceivePort()..close();
@@ -991,9 +997,8 @@ void main() {
         runtimeDirectory: rig.directory.path,
         jobFactory: unsendableJob,
         opener: holdableVisionOpener(rig.control.address),
-        platformFactory: clockPlatformFactory(rig.control.address),
+        clockFactory: fakeVisionClockFactory(rig.control.address),
         registryFactory: sharedFrameRegistryFactory(rig.frames.address),
-        qpcNow: rig.control.clock.now,
       );
       addTearDown(service.close);
       expect(await service.start(), isNull);
@@ -1015,6 +1020,76 @@ void main() {
       final next = await service.submit(sample(), scriptThrow);
       expect(next, isA<VisionDelivered<Object?>>());
       expect((next as VisionDelivered<Object?>).result, 'sendable');
+    });
+
+    test('owned images complete without capture', () async {
+      final service = VisionService<int, Probe>(
+        runtimeDirectory: rig.directory.path,
+        jobFactory: probeJob,
+        opener: holdableVisionOpener(rig.control.address),
+        registryFactory: _forbidRegistry,
+      );
+      addTearDown(service.close);
+
+      expect(await service.start(), isNull);
+      expect(service.state, VisionServiceState.ready);
+
+      final answer = await service.submit(sample(), scriptOk);
+      expect(answer, isA<VisionDelivered<Probe>>());
+      final delivered = answer as VisionDelivered<Probe>;
+      expect(delivered.result.text, 'hello');
+      expect(delivered.submittedQpc, greaterThan(0));
+      expect(delivered.submittedQpc, lessThanOrEqualTo(delivered.startedQpc));
+      expect(delivered.startedQpc, lessThanOrEqualTo(delivered.finishedQpc));
+      expect(await service.close(), VisionCloseResult.closed);
+    });
+
+    test('failed owned jobs retain clock stamps', () async {
+      final service = VisionService<int, Probe>(
+        runtimeDirectory: rig.directory.path,
+        jobFactory: scriptedJob,
+        opener: holdableVisionOpener(rig.control.address),
+        registryFactory: _forbidRegistry,
+      );
+      addTearDown(service.close);
+
+      expect(await service.start(), isNull);
+      rig.control.nativeStatus = -3;
+
+      final answer = await service.submit(sample(), scriptAbortOnFailure);
+      expect(answer, isA<VisionFailureAnswer<Probe>>());
+      final failed = answer as VisionFailureAnswer<Probe>;
+      expect(failed.submittedQpc, greaterThan(0));
+      expect(failed.submittedQpc, lessThanOrEqualTo(failed.startedQpc));
+      expect(failed.startedQpc, lessThanOrEqualTo(failed.finishedQpc));
+      expect(await service.close(), VisionCloseResult.closed);
+    });
+
+    test('unavailable clock fails start without running jobs', () async {
+      final service = VisionService<int, Probe>(
+        runtimeDirectory: rig.directory.path,
+        jobFactory: probeJob,
+        opener: holdableVisionOpener(rig.control.address),
+        clockFactory: _failingClock,
+        registryFactory: _forbidRegistry,
+      );
+      addTearDown(service.close);
+
+      final failure = await service.start();
+      expect(
+        failure,
+        isA<VisionWorkerStartFailure>().having(
+          (f) => f.message,
+          'message',
+          contains('synthetic clock unavailable'),
+        ),
+      );
+      expect(service.state, VisionServiceState.unavailable);
+      expect(rig.control.operationCount, 0);
+
+      final answer = await service.submit(sample(), scriptOk);
+      expect(answer, isA<VisionUnavailableAnswer<Probe>>());
+      expect(rig.control.operationCount, 0);
     });
   });
 

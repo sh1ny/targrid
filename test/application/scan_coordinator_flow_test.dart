@@ -28,7 +28,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import '../data/vision/support/clock_capture_platform.dart';
 import '../data/vision/support/holdable_vision_native.dart';
 import '../support/m1_harness.dart';
 import 'support/fake_scan_ports.dart';
@@ -1583,8 +1582,7 @@ void main() {
         runtimeDirectory: runtimeDir.path,
         jobFactory: _pixelEchoJobFactory,
         opener: holdableVisionOpener(visionControl.address),
-        platformFactory: clockPlatformFactory(visionControl.address),
-        qpcNow: () => 42,
+        clockFactory: fakeVisionClockFactory(visionControl.address),
       );
       final port = scanVisionPort(service);
       final captureEvents = <String>[];

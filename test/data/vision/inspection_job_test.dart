@@ -17,7 +17,6 @@ import 'package:targrid/domain/inspection_context.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../capture/support/fake_capture_platform.dart';
-import 'support/clock_capture_platform.dart';
 import 'support/holdable_vision_native.dart';
 import 'support/shared_frame_registry.dart';
 
@@ -142,9 +141,8 @@ final class Rig {
           (firFake
               ? firVisionOpener(control.address, script, constantFirResize)
               : holdableVisionOpener(control.address, script)),
-      platformFactory: clockPlatformFactory(control.address),
+      clockFactory: fakeVisionClockFactory(control.address),
       registryFactory: sharedFrameRegistryFactory(frames.address),
-      qpcNow: control.clock.now,
     );
   }
 
