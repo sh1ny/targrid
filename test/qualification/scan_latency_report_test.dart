@@ -360,4 +360,228 @@ void main() {
     expect(text, isNot(contains('candidates')));
     expect(text, isNot(contains('"text"')));
   });
+
+  group('v4 screenshot timing lines', () {
+    String v4Line({
+      Object? v = 4,
+      Object? utc = _inWindow,
+      Object? end = 'accepted',
+      Object? futureSave = false,
+      Object? ms,
+    }) => jsonEncode({
+      'v': v,
+      'utc': utc,
+      'end': end,
+      'futureSave': futureSave,
+      'ms':
+          ms ??
+          {
+            'received': 20,
+            if (end != 'failed') 'vision': 60,
+            if (end == 'accepted') 'matching': 80,
+            'total': 100,
+          },
+    });
+
+    test('screenshot window is half open', () {
+      final asDouble = v4Line().replaceFirst('"v":4', '"v":4.0');
+      final r = summarise(
+        [
+          v4Line(utc: '2026-10-21T18:00:00.000Z'),
+          v4Line(utc: '2026-10-22T00:00:00.000Z'),
+          v4Line(utc: 'not-a-utc'),
+          asDouble,
+        ],
+        since: _since,
+        until: DateTime.utc(2026, 10, 22),
+      );
+      final json = r.toJson();
+      final counts = json['counts']! as Map<String, Object?>;
+      expect(counts['inWindow'], 1);
+      expect(counts['outsideWindow'], 1);
+      expect(counts['v4Lines'], 1);
+      expect(counts['skipped'], {
+        'malformed': 0,
+        'unsupportedVersion': 1,
+        'noValidUtc': 1,
+      });
+    });
+
+    test('v4 never enters either trigger stratum', () {
+      final legacyLines = [
+        ...series(25, (i) => targetedAccept(100)),
+        ...series(5, (i) => line(recording: true, decided: 800)),
+        ...series(4, (i) => line(v: 2, published: 150, targetedLast: 90)),
+      ];
+      final withoutV4 = report(legacyLines).toJson();
+      final withV4 = report([
+        ...legacyLines,
+        ...series(
+          20,
+          (i) => v4Line(
+            ms: {'received': 10, 'vision': 50, 'matching': 70, 'total': 90},
+          ),
+        ),
+      ]).toJson();
+
+      expect(withV4['strata'], equals(withoutV4['strata']));
+      expect(withV4['v2Proxy'], equals(withoutV4['v2Proxy']));
+      final countsWith = withV4['counts']! as Map<String, Object?>;
+      final countsWithout = withoutV4['counts']! as Map<String, Object?>;
+      expect(
+        countsWith['excludedRecording'],
+        countsWithout['excludedRecording'],
+      );
+      expect(countsWith['v2Lines'], countsWithout['v2Lines']);
+      expect(countsWith['v3Lines'], countsWithout['v3Lines']);
+      expect(countsWith['v4Lines'], 20);
+      expect(countsWith['skipped'], {
+        'malformed': 0,
+        'unsupportedVersion': 0,
+        'noValidUtc': 0,
+      });
+      expect(withoutV4.containsKey('screenshots'), isFalse);
+      final screenshots = withV4['screenshots']! as Map<String, Object?>;
+      expect((screenshots['total']! as Map<String, Object?>)['n'], 20);
+    });
+
+    test('future and unapplied count without samples', () {
+      final r = report([
+        v4Line(
+          end: 'accepted',
+          futureSave: true,
+          ms: const <String, Object?>{},
+        ),
+        v4Line(
+          end: 'accepted',
+          futureSave: false,
+          ms: const {'received': 10, 'vision': 50, 'matching': 70},
+        ),
+      ]);
+      final json = r.toJson();
+      final screenshots = json['screenshots']! as Map<String, Object?>;
+      expect(screenshots['lines'], 2);
+      expect(screenshots['byEnd'], {'accepted': 2});
+      expect(screenshots['futureSaves'], 1);
+      // Future accepted line counts only as future, not also missing a decision.
+      expect(screenshots['acceptedWithoutDecision'], 1);
+      final total = screenshots['total']! as Map<String, Object?>;
+      expect(total['n'], 0);
+      expect(total['verdict'], 'indeterminate');
+    });
+
+    test('impossible stages never become fast answers', () {
+      const marker = 'SECRET_MALFORMED_MARKER_99';
+      final badLines = [
+        // Future save with any times.
+        v4Line(futureSave: true, ms: {'received': 1}),
+        // Normal save lacking received.
+        v4Line(end: 'failed', ms: {'total': 50}),
+        // Negative stage.
+        v4Line(end: 'failed', ms: {'received': -1, 'total': 50}),
+        // Reversed stages.
+        v4Line(
+          end: 'accepted',
+          ms: {'received': 50, 'vision': 40, 'matching': 60, 'total': 70},
+        ),
+        v4Line(
+          end: 'accepted',
+          ms: {'received': 10, 'vision': 60, 'matching': 50, 'total': 70},
+        ),
+        v4Line(
+          end: 'accepted',
+          ms: {'received': 10, 'vision': 20, 'matching': 80, 'total': 70},
+        ),
+        // Matching without vision.
+        v4Line(
+          end: 'rejected',
+          ms: {'received': 10, 'matching': 20, 'total': 30},
+        ),
+        // Timed acceptance missing vision or matching.
+        v4Line(end: 'accepted', ms: {'received': 10, 'total': 30}),
+        v4Line(
+          end: 'accepted',
+          ms: {'received': 10, 'vision': 20, 'total': 30},
+        ),
+        // Timed rejection or failure missing total.
+        v4Line(end: 'rejected', ms: {'received': 10, 'vision': 20}),
+        v4Line(end: 'failed', ms: {'received': 10}),
+        // Missing futureSave or wrong type.
+        jsonEncode({
+          'v': 4,
+          'utc': _inWindow,
+          'end': 'failed',
+          'ms': {'received': 1, 'total': 2},
+        }),
+        v4Line(
+          end: 'failed',
+          futureSave: 'no',
+          ms: {'received': 1, 'total': 2},
+        ),
+        // Wrong ms value type (string).
+        v4Line(end: 'failed', ms: {'received': '1', 'total': 2}),
+        // Non-finite 1e999.
+        '{"v":4,"utc":"$_inWindow","end":"failed","futureSave":false,'
+            '"ms":{"received":1,"total":1e999},"note":"$marker"}',
+        // Unknown end.
+        v4Line(end: 'superseded', ms: {'received': 1, 'total': 2}),
+        // Extra stage name.
+        v4Line(end: 'failed', ms: {'received': 1, 'decode': 2, 'total': 3}),
+      ];
+
+      final r = report(badLines);
+      final json = r.toJson();
+      final counts = json['counts']! as Map<String, Object?>;
+      expect(counts['inWindow'], 0);
+      expect(counts['skipped'], {
+        'malformed': badLines.length,
+        'unsupportedVersion': 0,
+        'noValidUtc': 0,
+      });
+      expect(json.containsKey('screenshots'), isFalse);
+      expect(jsonEncode(json), isNot(contains(marker)));
+      expect(r.toTable(), isNot(contains(marker)));
+    });
+
+    test('screenshot p95 needs twenty answers', () {
+      String timed(num total, {String end = 'accepted'}) => v4Line(
+        end: end,
+        ms: {
+          'received': 0,
+          if (end != 'failed') 'vision': 0,
+          if (end == 'accepted') 'matching': 0,
+          'total': total,
+        },
+      );
+
+      // 19th value (rank 19 of 20) at 301 ms fails.
+      final overTarget = report([
+        ...List.generate(18, (_) => timed(100)),
+        timed(301, end: 'rejected'),
+        timed(600, end: 'failed'),
+      ]);
+      final overTotal =
+          (overTarget.toJson()['screenshots']!
+                  as Map<String, Object?>)['total']!
+              as Map<String, Object?>;
+      expect(overTotal['n'], 20);
+      expect(overTotal['p95'], 301);
+      expect(overTotal['target'], 300);
+      expect(overTotal['verdict'], 'fail');
+
+      // 19 samples is indeterminate with actual N and measured percentiles.
+      final shortSet = report([
+        ...List.generate(18, (_) => timed(100)),
+        timed(250, end: 'rejected'),
+      ]);
+      final shortTotal =
+          (shortSet.toJson()['screenshots']! as Map<String, Object?>)['total']!
+              as Map<String, Object?>;
+      expect(shortTotal['n'], 19);
+      expect(shortTotal['p50'], 100);
+      expect(shortTotal['p95'], 250);
+      expect(shortTotal['max'], 250);
+      expect(shortTotal['verdict'], 'indeterminate');
+    });
+  });
 }

@@ -126,4 +126,57 @@ void main() {
     expect(err.toString(), contains('UTC'));
     expect(await run(['--until', '2026-10-21T20:00:00+02:00', input.path]), 0);
   });
+
+  test('screenshot table and JSON share the inclusive target', () async {
+    String v4Line(String end, num total) => jsonEncode({
+      'v': 4,
+      'utc': '2026-10-21T18:30:00.000Z',
+      'end': end,
+      'futureSave': false,
+      'ms': {
+        'received': 20,
+        if (end != 'failed') 'vision': 60,
+        if (end == 'accepted') 'matching': 80,
+        'total': total,
+      },
+    });
+
+    final input = File('${directory.path}/v4-timings.jsonl');
+    await input.writeAsString(
+      '${[...List.generate(18, (_) => v4Line('accepted', 100)), v4Line('rejected', 300), v4Line('failed', 600)].join('\n')}\n',
+    );
+    final report = File('${directory.path}/report-v4.json');
+
+    final code = await run([
+      '--since',
+      '2026-10-21T18:00:00Z',
+      '--until',
+      '2026-10-22T00:00:00Z',
+      '--out',
+      report.path,
+      input.path,
+    ]);
+
+    expect(code, 0, reason: err.toString());
+    final json =
+        jsonDecode(await report.readAsString()) as Map<String, Object?>;
+    final screenshots = json['screenshots'] as Map<String, Object?>?;
+    expect(screenshots, isNotNull);
+    final total = screenshots!['total']! as Map<String, Object?>;
+    expect(total['n'], 20);
+    expect(total['p50'], 100);
+    expect(total['p95'], 300);
+    expect(total['max'], 600);
+    expect(total['target'], 300);
+    expect(total['verdict'], 'pass');
+
+    final table = out.toString();
+    expect(table, contains('screenshots'));
+    expect(table, contains('n=20'));
+    expect(table, contains('p50=100'));
+    expect(table, contains('p95=300'));
+    expect(table, contains('max=600'));
+    expect(table, contains('<=300 ms'));
+    expect(table, contains('pass'));
+  });
 }

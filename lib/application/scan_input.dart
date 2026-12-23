@@ -386,15 +386,50 @@ final class IntakeScanInput implements ScanInput {
   }
 }
 
+/// Monotonic stage timestamps captured during [processScreenshotFrame] on the
+/// run's single elapsed-microsecond clock.
+///
+/// Any stage that was not reached is `null`.
+final class ScreenshotStageStamps {
+  /// Creates stage stamps.
+  const ScreenshotStageStamps({
+    this.visionElapsedMicros,
+    this.matchingElapsedMicros,
+  });
+
+  /// Elapsed microseconds when the vision reply arrived (delivered or failed
+  /// after submission), or `null` when vision was not called.
+  final int? visionElapsedMicros;
+
+  /// Elapsed microseconds when matching completed (including a returned
+  /// `matcherFailed` outcome), or `null` when matching was not called.
+  final int? matchingElapsedMicros;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ScreenshotStageStamps &&
+      other.visionElapsedMicros == visionElapsedMicros &&
+      other.matchingElapsedMicros == matchingElapsedMicros;
+
+  @override
+  int get hashCode => Object.hash(visionElapsedMicros, matchingElapsedMicros);
+}
+
 /// Offline recognition outcome for one [ScanFrame] delivery.
 ///
-/// Every variant carries the delivery's [receipt]. Only
+/// Every variant carries the delivery's [receipt] and [stageStamps]. Only
 /// [ScreenshotScanAccepted] carries an accepted catalog item ID.
 sealed class ScreenshotScanOutcome {
-  const ScreenshotScanOutcome({required this.receipt});
+  const ScreenshotScanOutcome({
+    required this.receipt,
+    this.stageStamps = const ScreenshotStageStamps(),
+  });
 
   /// Immutable admission receipt from the producing [ScanInput].
   final ScanReceipt receipt;
+
+  /// Monotonic stage timestamps captured during processing.
+  final ScreenshotStageStamps stageStamps;
 
   /// Monotonically assigned delivery identifier from the [ScanInput].
   int get arrivalId => receipt.arrivalId;
@@ -408,6 +443,7 @@ final class ScreenshotScanAccepted extends ScreenshotScanOutcome {
   /// Creates an accepted outcome.
   const ScreenshotScanAccepted({
     required super.receipt,
+    super.stageStamps,
     required this.itemId,
     required this.outcome,
     required this.recognition,
@@ -437,6 +473,7 @@ final class ScreenshotScanMatchRejected extends ScreenshotScanOutcome {
   /// Creates a matcher-rejected outcome.
   const ScreenshotScanMatchRejected({
     required super.receipt,
+    super.stageStamps,
     required this.outcome,
     required this.recognition,
     this.catalogMode,
@@ -464,6 +501,7 @@ final class ScreenshotScanCatalogUnavailable extends ScreenshotScanOutcome {
   /// Creates a missing-catalog outcome.
   const ScreenshotScanCatalogUnavailable({
     required super.receipt,
+    super.stageStamps,
     required this.recognition,
   });
 
@@ -477,6 +515,7 @@ final class ScreenshotScanJobRejected extends ScreenshotScanOutcome {
   /// Creates a job-rejected outcome.
   const ScreenshotScanJobRejected({
     required super.receipt,
+    super.stageStamps,
     required this.reason,
     required this.recognition,
   });
@@ -493,6 +532,7 @@ final class ScreenshotScanDecodeFailed extends ScreenshotScanOutcome {
   /// Creates a decode-failure outcome.
   const ScreenshotScanDecodeFailed({
     required super.receipt,
+    super.stageStamps,
     required this.reason,
     this.code = ScanFailureCode.imageDecodeFailed,
   });
@@ -509,6 +549,7 @@ final class ScreenshotScanWorkerFailed extends ScreenshotScanOutcome {
   /// Creates a typed worker-failure outcome.
   const ScreenshotScanWorkerFailed({
     required super.receipt,
+    super.stageStamps,
     required this.failure,
     this.answer,
   });
@@ -536,7 +577,10 @@ typedef ScreenshotRecognitionMatcher =
 /// Decode failure takes precedence over [startupFailure] and reader state.
 /// When [index] is `null`, recognised empty evidence returns `noMarker`, while
 /// non-empty evidence returns [ScreenshotScanCatalogUnavailable] without
-/// calling [match].
+/// calling [match]. When [elapsedMicros] is supplied, it stamps the vision
+/// reply immediately on return (including submitted failures) and stamps
+/// matching on completion of a matcher attempt (including a returned
+/// `matcherFailed` outcome).
 Future<ScreenshotScanOutcome> processScreenshotFrame(
   ScanFrame frame, {
   required ScanImageReader? vision,
@@ -544,6 +588,7 @@ Future<ScreenshotScanOutcome> processScreenshotFrame(
   required TitleMatchIndex? index,
   required GameMode mode,
   ScreenshotRecognitionMatcher match = matchScreenshotRecognitionOffUi,
+  int Function()? elapsedMicros,
 }) async {
   switch (frame) {
     case ScanDecodeFailedFrame(:final reason, :final code):
@@ -588,20 +633,28 @@ Future<ScreenshotScanOutcome> processScreenshotFrame(
           screenshotPolicy: true,
         ),
       );
+      final visionStamp = elapsedMicros?.call();
       switch (answer) {
         case VisionDelivered(:final result):
           switch (result) {
             case InspectionRejected(:final reason):
               return ScreenshotScanJobRejected(
                 receipt: frame.receipt,
+                stageStamps: ScreenshotStageStamps(
+                  visionElapsedMicros: visionStamp,
+                ),
                 reason: reason,
                 recognition: result,
               );
             case InspectionRecognised():
               if (index == null) {
+                final stamps = ScreenshotStageStamps(
+                  visionElapsedMicros: visionStamp,
+                );
                 if (result.evidence.isEmpty) {
                   return ScreenshotScanMatchRejected(
                     receipt: frame.receipt,
+                    stageStamps: stamps,
                     outcome: const OutcomeRejected<InspectionEvidence>(
                       OutcomeRejectReason.noMarker,
                     ),
@@ -610,6 +663,7 @@ Future<ScreenshotScanOutcome> processScreenshotFrame(
                 }
                 return ScreenshotScanCatalogUnavailable(
                   receipt: frame.receipt,
+                  stageStamps: stamps,
                   recognition: result,
                 );
               }
@@ -621,9 +675,15 @@ Future<ScreenshotScanOutcome> processScreenshotFrame(
                 fullClient: result,
                 mode: mode,
               );
+              final matchStamp = elapsedMicros?.call();
+              final stamps = ScreenshotStageStamps(
+                visionElapsedMicros: visionStamp,
+                matchingElapsedMicros: matchStamp,
+              );
               return switch (outcome) {
                 OutcomeAccepted(:final match) => ScreenshotScanAccepted(
                   receipt: frame.receipt,
+                  stageStamps: stamps,
                   itemId: match.bestId!,
                   outcome: outcome,
                   recognition: result,
@@ -632,6 +692,7 @@ Future<ScreenshotScanOutcome> processScreenshotFrame(
                 ),
                 OutcomeRejected() => ScreenshotScanMatchRejected(
                   receipt: frame.receipt,
+                  stageStamps: stamps,
                   outcome: outcome,
                   recognition: result,
                   catalogMode: catalogMode,
@@ -642,6 +703,9 @@ Future<ScreenshotScanOutcome> processScreenshotFrame(
         default:
           return ScreenshotScanWorkerFailed(
             receipt: frame.receipt,
+            stageStamps: ScreenshotStageStamps(
+              visionElapsedMicros: visionStamp,
+            ),
             failure: scanFailureFromVision(answer)!,
             answer: answer,
           );
