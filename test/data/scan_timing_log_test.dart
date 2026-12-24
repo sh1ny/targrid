@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:targrid/data/scan_timing_log.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../tool/qualification/scan_latency_report.dart';
+
 /// In-memory sink whose operations can be held or failed by the test.
 class _FakeSink implements ScanTimingFileSink {
   final List<String> written = <String>[];
@@ -279,6 +281,49 @@ void main() {
         expect(sink.written.map((l) => _decode(l)['n']), [1]);
       },
     );
+
+    test('v4 overflow never decorates the next line', () async {
+      Map<String, Object?> v4Entry(int totalMs) => {
+        'v': 4,
+        'utc': '2026-12-24T10:00:00.000Z',
+        'end': 'accepted',
+        'futureSave': false,
+        'ms': {'received': 10, 'vision': 40, 'matching': 50, 'total': totalMs},
+      };
+
+      final sink = _FakeSink()..hold = Completer<void>();
+      final log = ScanTimingLog(Directory.systemTemp, sink: sink);
+
+      log.append(v4Entry(100));
+      await sink.appendStarted.future;
+      for (var i = 0; i < 40; i++) {
+        log.append(v4Entry(101 + i));
+      }
+
+      sink.hold!.complete();
+      sink.hold = null;
+      await _settle(log);
+
+      // Append one more after recovery.
+      log.append(v4Entry(200));
+      await log.close();
+
+      // 1 held + 32 queued + 1 after recovery = 34 written, 8 dropped.
+      expect(sink.written, hasLength(34));
+      for (final raw in sink.written) {
+        final decoded = _decode(raw);
+        expect(decoded.keys.toSet(), const {
+          'v',
+          'utc',
+          'end',
+          'futureSave',
+          'ms',
+        }, reason: 'v4 line must never carry droppedLines or extra keys');
+        expect(parseLine(raw), isA<ScreenshotScanLine>());
+      }
+      expect(log.droppedCount, 8);
+      expect(log.status.value, isA<ScanTimingAvailable>());
+    });
   });
 }
 

@@ -1,0 +1,567 @@
+@Timeout(Duration(seconds: 20))
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:targrid/application/recognition_matcher.dart';
+import 'package:targrid/application/scan_epoch.dart';
+import 'package:targrid/application/scan_result.dart';
+import 'package:targrid/application/screenshot_intake.dart';
+import 'package:targrid/application/screenshot_report.dart';
+import 'package:targrid/application/screenshot_scanner.dart';
+import 'package:targrid/application/settings_controller.dart';
+import 'package:targrid/data/scan_timing_log.dart';
+import 'package:targrid/data/screenshot_directory_watcher.dart';
+import 'package:targrid/data/vision/marker_template.dart';
+import 'package:targrid/data/vision/scan_image.dart';
+import 'package:targrid/domain/catalog.dart';
+import 'package:targrid/domain/settings.dart';
+import 'package:targrid/domain/title_matching.dart';
+
+import 'support/fake_scan_ports.dart';
+import 'support/screenshot_report_driver.dart';
+
+class _FakeSettings extends ChangeNotifier implements SettingsController {
+  _FakeSettings(this._screenshotDirectory);
+
+  final String _screenshotDirectory;
+
+  @override
+  AppSettings get settings =>
+      AppSettings(screenshotDirectory: _screenshotDirectory);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _MemoryTimingSink implements ScanTimingFileSink {
+  final List<String> lines = <String>[];
+
+  @override
+  Future<int> length() async => 0;
+
+  @override
+  Future<void> append(List<int> bytes) async {
+    lines.add(utf8.decode(bytes));
+  }
+
+  @override
+  Future<void> rotate() async {}
+}
+
+CatalogSnapshot _snapshot(
+  String revision,
+  Map<String, String> items, {
+  GameMode mode = GameMode.pvp,
+}) => CatalogSnapshot(
+  mode: mode,
+  revision: revision,
+  observedAt: DateTime.utc(2026, 12, 24),
+  items: {
+    for (final MapEntry(:key, :value) in items.entries)
+      key: CatalogItem(
+        id: key,
+        name: value,
+        shortName: value,
+        normalizedName: value.toLowerCase(),
+      ),
+  },
+  traders: const {},
+  requirements: const [],
+);
+
+Future<void> _dropFile(
+  Directory stage,
+  Directory folder,
+  String name,
+  List<int> bytes,
+  DateTime modified,
+) async {
+  final tmp = File('${stage.path}${Platform.pathSeparator}.st_$name');
+  await tmp.writeAsBytes(bytes, flush: true);
+  await tmp.setLastModified(modified);
+  tmp.renameSync('${folder.path}${Platform.pathSeparator}$name');
+}
+
+void main() {
+  group('ScreenshotScanner', () {
+    late Directory tempRoot;
+    late Directory stageDir;
+
+    setUp(() async {
+      tempRoot = await Directory.systemTemp.createTemp('targrid_scanner_');
+      stageDir = await Directory(
+        '${tempRoot.path}${Platform.pathSeparator}stage',
+      ).create();
+    });
+
+    tearDown(() async {
+      if (await tempRoot.exists()) {
+        await tempRoot.delete(recursive: true);
+      }
+    });
+
+    test(
+      'matching takes one current index and keeps missing-index evidence',
+      () async {
+        final folder = await Directory(
+          '${tempRoot.path}${Platform.pathSeparator}r1',
+        ).create();
+        final settings = _FakeSettings(folder.path);
+        final clock = ControlledScanClock(
+          utc: DateTime.utc(2026, 12, 24, 11, 0, 0),
+          elapsedMicros: 1000,
+          epoch: const ScanEpoch(1, 1),
+        );
+        final watcher = ScreenshotDirectoryWatcher(
+          stabilityDelay: Duration.zero,
+          pollInterval: const Duration(hours: 1),
+          clock: clock.readUtc,
+        );
+        final intake = ScreenshotIntake(
+          settings: settings,
+          watcher: watcher,
+          clock: clock.readUtc,
+        );
+
+        CatalogSnapshot? currentSnapshot = _snapshot('rev-old', {
+          'item-old': 'Alpha Medkit',
+        });
+        final vision = FakeScanVision(<String>[], name: 'r1');
+        final reports = <ScreenshotReport>[];
+        Completer<void>? reportArrived;
+        Future<void> waitForReports(int count) async {
+          while (reports.length < count) {
+            reportArrived = Completer<void>();
+            await reportArrived!.future;
+          }
+        }
+
+        var indexBuilds = 0;
+        var failNextBuild = false;
+        Completer<void>? buildEntered;
+        Completer<void>? buildGate;
+        var throwMatcher = false;
+
+        final scanner = ScreenshotScanner(
+          intake: intake,
+          runContext: clock.runContext,
+          readCatalogSnapshot: () => currentSnapshot,
+          readGameMode: () => currentSnapshot?.mode ?? GameMode.pvp,
+          templateLoader: () async => const InspectionTemplatesLoaded([]),
+          visionFactory: (_) => vision,
+          decode: (bytes) async =>
+              ScanImageDecoded(tinyVisionImage(bytes.first)),
+          indexBuilder: (snap) async {
+            indexBuilds++;
+            final entered = buildEntered;
+            if (entered != null && !entered.isCompleted) entered.complete();
+            final gate = buildGate;
+            if (gate != null) {
+              await gate.future;
+            }
+            if (failNextBuild) {
+              throw StateError('index build boom');
+            }
+            return TitleMatchIndex.build(snap);
+          },
+          match: (idx, {targeted, fullClient, required mode}) async {
+            if (throwMatcher) {
+              throw StateError('matcher boom');
+            }
+            return matchScreenshotRecognitionOffUi(
+              idx,
+              targeted: targeted,
+              fullClient: fullClient,
+              mode: mode,
+            );
+          },
+          onReport: (r) {
+            reports.add(r);
+            final waiter = reportArrived;
+            if (waiter != null && !waiter.isCompleted) waiter.complete();
+            return r.end is ScanAccepted;
+          },
+        );
+        scanner.start();
+        await intake.initialize();
+
+        final crop = Uint8List.fromList([7, 8, 9, 10]);
+
+        // 1. Hold vision reply while snapshot replaces rev-old -> rev-new.
+        // Matching entry must use rev-new, never rev-old.
+        await _dropFile(stageDir, folder, 's1.png', [
+          1,
+        ], clock.utc.subtract(const Duration(milliseconds: 20)));
+        final scan1 = intake.rescan();
+        final c1 = await vision.imageCalls.at(0);
+        final revNew = _snapshot('rev-new', {'item-new': 'Alpha Medkit'});
+        currentSnapshot = revNew;
+        buildEntered = Completer<void>();
+        buildGate = Completer<void>();
+        c1.deliver(
+          syntheticRecognised(
+            evidence: [syntheticEvidence(text: 'Alpha Medkit', crop: crop)],
+          ),
+        );
+        await buildEntered.future;
+        // Replace snapshot again while rev-new's index build is blocked;
+        // s1 must still finish with rev-new (never mix revisions).
+        final revThird = _snapshot('rev-third', {'item-3': 'Beta Medkit'});
+        currentSnapshot = revThird;
+        buildGate.complete();
+        buildGate = null;
+        buildEntered = null;
+        await scan1;
+        await waitForReports(1);
+
+        expect(reports, hasLength(1));
+        expect(reports[0].catalogRevision, 'rev-new');
+        expect(reports[0].end, isA<ScanAccepted>());
+        expect((reports[0].end as ScanAccepted).itemId, 'item-new');
+        expect(indexBuilds, 1);
+
+        // 2. Index build fails on rev-third: report is catalogUnavailable and
+        // retains single-entry OCR/crop evidence with no accepted ID.
+        failNextBuild = true;
+        await _dropFile(stageDir, folder, 's2.png', [
+          2,
+        ], clock.utc.subtract(const Duration(milliseconds: 10)));
+        final scan2 = intake.rescan();
+        final c2 = await vision.imageCalls.at(1);
+        c2.deliver(
+          syntheticRecognised(
+            evidence: [syntheticEvidence(text: 'Beta Medkit', crop: crop)],
+          ),
+        );
+        await scan2;
+        await waitForReports(2);
+
+        expect(reports, hasLength(2));
+        expect(reports[1].end, isA<ScanRejected>());
+        final r2End = reports[1].end as ScanRejected;
+        expect(r2End.reason, ScanRejectReason.catalogUnavailable);
+        expect(r2End.outcome, isNull);
+        expect(r2End.displayEvidence, isNotNull);
+        expect(r2End.displayEvidence!.text, 'Beta Medkit');
+        expect(r2End.displayEvidence!.crop, orderedEquals(crop));
+
+        // 3. No catalog snapshot at all: also catalogUnavailable with evidence.
+        currentSnapshot = null;
+        await _dropFile(stageDir, folder, 's3.png', [
+          3,
+        ], clock.utc.subtract(const Duration(milliseconds: 5)));
+        final scan3 = intake.rescan();
+        final c3 = await vision.imageCalls.at(2);
+        c3.deliver(
+          syntheticRecognised(
+            evidence: [syntheticEvidence(text: 'Gamma Medkit', crop: crop)],
+          ),
+        );
+        await scan3;
+        await waitForReports(3);
+
+        expect(reports, hasLength(3));
+        final r3End = reports[2].end as ScanRejected;
+        expect(r3End.reason, ScanRejectReason.catalogUnavailable);
+        expect(r3End.displayEvidence?.text, 'Gamma Medkit');
+
+        // 4. New snapshot succeeds and matcher throw yields matcherFailed
+        // (distinct from catalogUnavailable).
+        failNextBuild = false;
+        throwMatcher = true;
+        currentSnapshot = _snapshot('rev-fourth', {'item-4': 'Delta Medkit'});
+        await _dropFile(stageDir, folder, 's4.png', [4], clock.utc);
+        final scan4 = intake.rescan();
+        final c4 = await vision.imageCalls.at(3);
+        c4.deliver(
+          syntheticRecognised(
+            evidence: [syntheticEvidence(text: 'Delta Medkit', crop: crop)],
+          ),
+        );
+        await scan4;
+        await waitForReports(4);
+
+        expect(reports, hasLength(4));
+        final r4End = reports[3].end as ScanRejected;
+        expect(r4End.reason, ScanRejectReason.matcherFailed);
+        expect(r4End.outcome?.evidence?.text, 'Delta Medkit');
+
+        await scanner.close();
+        await intake.close();
+      },
+    );
+
+    test('serial startup loss and close settle once without replay', () async {
+      // 1. Decode failure first never starts templates or vision; then healthy
+      // A starts vision once, logs strict v4 lines, and worker exit makes
+      // subsequent files unavailable without respawning.
+      {
+        final folder = await Directory(
+          '${tempRoot.path}${Platform.pathSeparator}a3_flow',
+        ).create();
+        final settings = _FakeSettings(folder.path);
+        final clock = ControlledScanClock(
+          utc: DateTime.utc(2026, 12, 24, 12, 0, 0),
+          elapsedMicros: 5000,
+          epoch: const ScanEpoch(2, 3),
+        );
+        final watcher = ScreenshotDirectoryWatcher(
+          stabilityDelay: Duration.zero,
+          pollInterval: const Duration(hours: 1),
+          clock: clock.readUtc,
+        );
+        final intake = ScreenshotIntake(
+          settings: settings,
+          watcher: watcher,
+          clock: clock.readUtc,
+        );
+
+        final timingSink = _MemoryTimingSink();
+        final timingLog = ScanTimingLog(tempRoot, sink: timingSink);
+        final snap = _snapshot('rev-a3', {'kit': 'Field Medkit'});
+        var templateLoads = 0;
+        var visionCreations = 0;
+        final visionReady = Completer<FakeScanVision>();
+        var publishedCount = 0;
+        Completer<void>? nextPublish;
+        Future<void> waitPublished(int target) async {
+          while (publishedCount < target) {
+            nextPublish = Completer<void>();
+            await nextPublish!.future;
+          }
+        }
+
+        final scanner = ScreenshotScanner(
+          intake: intake,
+          runContext: clock.runContext,
+          readCatalogSnapshot: () => snap,
+          readGameMode: () => GameMode.pvp,
+          timingLog: timingLog,
+          templateLoader: () async {
+            templateLoads++;
+            return const InspectionTemplatesLoaded([]);
+          },
+          visionFactory: (_) {
+            visionCreations++;
+            final created = FakeScanVision(<String>[], name: 'a3');
+            if (!visionReady.isCompleted) visionReady.complete(created);
+            return created;
+          },
+          decode: (bytes) async => bytes.first == 0
+              ? const ScanImageDecodeFailed('corrupt')
+              : ScanImageDecoded(tinyVisionImage(bytes.first)),
+          onReport: (r) {
+            publishedCount++;
+            final w = nextPublish;
+            if (w != null && !w.isCompleted) w.complete();
+            return r.end is ScanAccepted;
+          },
+          resolveItemName: (id) => snap.items[id]?.name,
+        );
+        scanner.start();
+        await intake.initialize();
+
+        // Decode failure does not start templates or vision.
+        await _dropFile(stageDir, folder, '00_bad.png', [
+          0,
+        ], clock.utc.subtract(const Duration(milliseconds: 50)));
+        await intake.rescan();
+        await waitPublished(1);
+        expect(templateLoads, 0);
+        expect(visionCreations, 0);
+        expect(scanner.latestReport?.end, isA<ScanFailed>());
+        expect(
+          (scanner.latestReport!.end as ScanFailed).failure.code,
+          ScanFailureCode.imageDecodeFailed,
+        );
+
+        // Healthy A starts vision once.
+        await _dropFile(stageDir, folder, '01_a.png', [
+          1,
+        ], clock.utc.subtract(const Duration(milliseconds: 40)));
+        final sA = intake.rescan();
+        final vision = await visionReady.future;
+        final cA = await vision.imageCalls.at(0);
+        cA.deliver(
+          syntheticRecognised(
+            evidence: [syntheticEvidence(text: 'Field Medkit')],
+          ),
+        );
+        await sA;
+        await waitPublished(2);
+        expect(templateLoads, 1);
+        expect(visionCreations, 1);
+        expect(scanner.lastAcceptedReport?.end, isA<ScanAccepted>());
+
+        // Worker exits -> next file reports visionUnavailable without respawn.
+        vision.crash(
+          const ScanFailure(ScanFailureCode.visionUnavailable, 'worker exited'),
+        );
+        await _dropFile(stageDir, folder, '02_b.png', [
+          2,
+        ], clock.utc.subtract(const Duration(milliseconds: 30)));
+        await intake.rescan();
+        await waitPublished(3);
+        expect(templateLoads, 1);
+        expect(visionCreations, 1);
+        expect(scanner.latestReport?.end, isA<ScanFailed>());
+        expect(
+          (scanner.latestReport!.end as ScanFailed).failure.code,
+          ScanFailureCode.visionUnavailable,
+        );
+
+        await scanner.close();
+        await timingLog.close();
+        await intake.close();
+
+        // Exactly 3 strict v4 lines logged.
+        expect(timingSink.lines, hasLength(3));
+        for (final line in timingSink.lines) {
+          final map = jsonDecode(line) as Map<String, Object?>;
+          expect(map.keys.toSet(), {'v', 'utc', 'end', 'futureSave', 'ms'});
+          expect(map['v'], 4);
+        }
+      }
+
+      // 2. Template failure preserves specific code and never retries.
+      {
+        final folder = await Directory(
+          '${tempRoot.path}${Platform.pathSeparator}a3_tpl',
+        ).create();
+        final settings = _FakeSettings(folder.path);
+        final clock = ControlledScanClock(
+          utc: DateTime.utc(2026, 12, 24, 12, 10, 0),
+          elapsedMicros: 1000,
+        );
+        final watcher = ScreenshotDirectoryWatcher(
+          stabilityDelay: Duration.zero,
+          pollInterval: const Duration(hours: 1),
+          clock: clock.readUtc,
+        );
+        final intake = ScreenshotIntake(
+          settings: settings,
+          watcher: watcher,
+          clock: clock.readUtc,
+        );
+        var templateLoads = 0;
+        var tplReports = 0;
+        Completer<void>? tplWait;
+        Future<void> waitTpl(int target) async {
+          while (tplReports < target) {
+            tplWait = Completer<void>();
+            await tplWait!.future;
+          }
+        }
+
+        final scanner = ScreenshotScanner(
+          intake: intake,
+          runContext: clock.runContext,
+          readCatalogSnapshot: () => null,
+          readGameMode: () => GameMode.pvp,
+          templateLoader: () async {
+            templateLoads++;
+            return const InspectionTemplatesInvalid('marker', 'bad hash');
+          },
+          decode: (bytes) async =>
+              ScanImageDecoded(tinyVisionImage(bytes.first)),
+          onReport: (_) {
+            tplReports++;
+            final w = tplWait;
+            if (w != null && !w.isCompleted) w.complete();
+            return false;
+          },
+        );
+        scanner.start();
+        await intake.initialize();
+
+        await _dropFile(stageDir, folder, 't1.png', [1], clock.utc);
+        await intake.rescan();
+        await waitTpl(1);
+        expect(
+          (scanner.latestReport?.end as ScanFailed).failure.code,
+          ScanFailureCode.markerTemplateInvalid,
+        );
+        await _dropFile(stageDir, folder, 't2.png', [
+          2,
+        ], clock.utc.add(const Duration(seconds: 1)));
+        await intake.rescan();
+        await waitTpl(2);
+        expect(templateLoads, 1);
+
+        await scanner.close();
+        await intake.close();
+      }
+
+      // 3. Close during template load publishes no late result and releases hold.
+      {
+        final folder = await Directory(
+          '${tempRoot.path}${Platform.pathSeparator}a3_close',
+        ).create();
+        final settings = _FakeSettings(folder.path);
+        final clock = ControlledScanClock(
+          utc: DateTime.utc(2026, 12, 24, 12, 20, 0),
+          elapsedMicros: 1000,
+        );
+        final watcher = ScreenshotDirectoryWatcher(
+          stabilityDelay: Duration.zero,
+          pollInterval: const Duration(hours: 1),
+          clock: clock.readUtc,
+        );
+        final intake = ScreenshotIntake(
+          settings: settings,
+          watcher: watcher,
+          clock: clock.readUtc,
+        );
+        final loadEntered = Completer<void>();
+        final releaseLoad = Completer<InspectionTemplatesResult>();
+        var published = 0;
+        var visionCreated = false;
+        final scanner = ScreenshotScanner(
+          intake: intake,
+          runContext: clock.runContext,
+          readCatalogSnapshot: () => null,
+          readGameMode: () => GameMode.pvp,
+          templateLoader: () {
+            loadEntered.complete();
+            return releaseLoad.future;
+          },
+          visionFactory: (_) {
+            visionCreated = true;
+            return FakeScanVision(<String>[], name: 'never');
+          },
+          decode: (bytes) async =>
+              ScanImageDecoded(tinyVisionImage(bytes.first)),
+          onReport: (_) {
+            published++;
+            return false;
+          },
+        );
+        scanner.start();
+        await intake.initialize();
+
+        await _dropFile(stageDir, folder, 'c1.png', [1], clock.utc);
+        final scanFuture = intake.rescan();
+        await loadEntered.future;
+
+        final closeFuture = scanner.close();
+        releaseLoad.complete(const InspectionTemplatesLoaded([]));
+        await closeFuture;
+        await scanFuture;
+
+        expect(published, 0);
+        expect(visionCreated, isFalse);
+        expect(scanner.latestReport, isNull);
+        final cleanup = intake.beginCleanupBatch(['c1.png']);
+        expect(cleanup.submit, ['c1.png']);
+        cleanup.release();
+
+        await intake.close();
+      }
+    });
+  });
+}

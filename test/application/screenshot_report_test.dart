@@ -68,6 +68,16 @@ Future<File> _writeStaged(
   return staged.rename('${targetDir.path}${Platform.pathSeparator}$name');
 }
 
+ScanRunContext _testRunContext({
+  DateTime Function()? utcNow,
+  int Function()? elapsedMicros,
+  ScanEpoch Function()? readEpoch,
+}) => ScanRunContext(
+  utcNow: utcNow ?? () => DateTime.utc(2026, 12, 23, 14, 0, 0),
+  elapsedMicros: elapsedMicros ?? () => 0,
+  readEpoch: readEpoch ?? () => const ScanEpoch(0, 0),
+);
+
 void main() {
   group('ScreenshotReport', () {
     late Directory tempRoot;
@@ -114,7 +124,6 @@ void main() {
       final settings = _FakeSettings(intakeDir.path);
       final clock = ControlledScanClock(
         utc: DateTime.utc(2026, 12, 23, 14, 0, 2),
-        elapsedMicros: 5000,
         epoch: const ScanEpoch(1, 2),
       );
       final watcher = ScreenshotDirectoryWatcher(
@@ -164,9 +173,7 @@ void main() {
           FixtureScanEntry(path: fixturePng.path, modifiedAtUtc: savePng),
           FixtureScanEntry(path: fixtureJpg.path, modifiedAtUtc: saveJpg),
         ],
-        utcClock: clock.readUtc,
-        elapsedMicros: clock.readElapsedMicros,
-        readEpoch: clock.readEpoch,
+        runContext: clock.runContext,
       );
       final fixtureRun = fixture.start<ScreenshotReport>(
         consume: (frame) async {
@@ -174,8 +181,7 @@ void main() {
           final outcome = await processScreenshotFrame(
             frame,
             vision: fixtureVision,
-            index: snapIndex,
-            mode: GameMode.pvp,
+            resolveCatalog: () => (index: snapIndex, mode: GameMode.pvp),
             match: (idx, {targeted, fullClient, required mode}) async {
               if (!matchEntered.isCompleted) {
                 matchEntered.complete();
@@ -220,17 +226,14 @@ void main() {
 
       final intakeInput = IntakeScanInput(
         intake: intake,
-        utcClock: clock.readUtc,
-        elapsedMicros: clock.readElapsedMicros,
-        readEpoch: clock.readEpoch,
+        runContext: clock.runContext,
       );
       await intakeInput.start<ScreenshotReport>(
         consume: (frame) async {
           final outcome = await processScreenshotFrame(
             frame,
             vision: intakeVision,
-            index: originalIndex,
-            mode: GameMode.pvp,
+            resolveCatalog: () => (index: originalIndex, mode: GameMode.pvp),
           );
           return screenshotReportFromOutcome(outcome);
         },
@@ -355,6 +358,7 @@ void main() {
         final released = <String>[];
         final reports = <ScreenshotReport>[];
         final input = FixtureScanInput(
+          runContext: _testRunContext(),
           entries: [FixtureScanEntry(path: f1.path, modifiedAtUtc: saveTime)],
           onRelease: released.add,
         );
@@ -364,8 +368,7 @@ void main() {
               frame,
               vision: null,
               startupFailure: fault,
-              index: index,
-              mode: GameMode.pvp,
+              resolveCatalog: () => (index: index, mode: GameMode.pvp),
               match: guardedMatch,
             ),
           ),
@@ -388,6 +391,7 @@ void main() {
       final unavailReleased = <String>[];
       final unavailReports = <ScreenshotReport>[];
       final unavailInput = FixtureScanInput(
+        runContext: _testRunContext(),
         entries: [FixtureScanEntry(path: f1.path, modifiedAtUtc: saveTime)],
         onRelease: unavailReleased.add,
       );
@@ -396,8 +400,7 @@ void main() {
           await processScreenshotFrame(
             frame,
             vision: unavailableVision,
-            index: index,
-            mode: GameMode.pvp,
+            resolveCatalog: () => (index: index, mode: GameMode.pvp),
             match: guardedMatch,
           ),
         ),
@@ -421,6 +424,7 @@ void main() {
       final released = <String>[];
       final reports = <ScreenshotReport>[];
       final input = FixtureScanInput(
+        runContext: _testRunContext(),
         entries: [
           FixtureScanEntry(path: f1.path, modifiedAtUtc: saveTime),
           FixtureScanEntry(path: f2.path, modifiedAtUtc: saveTime),
@@ -432,8 +436,7 @@ void main() {
           await processScreenshotFrame(
             frame,
             vision: vision,
-            index: index,
-            mode: GameMode.pvp,
+            resolveCatalog: () => (index: index, mode: GameMode.pvp),
             match: guardedMatch,
           ),
         ),
@@ -473,7 +476,11 @@ void main() {
         receivedElapsedMicros: 1000,
         epoch: const ScanEpoch(0, 1),
       );
-      final frame = ScanImageFrame(receipt: receipt, image: tinyVisionImage(1));
+      final frame = ScanImageFrame(
+        runContext: _testRunContext(),
+        receipt: receipt,
+        image: tinyVisionImage(1),
+      );
 
       final vision = FakeScanVision(<String>[], name: 'r3');
       await vision.start();
@@ -483,8 +490,7 @@ void main() {
       final p1 = processScreenshotFrame(
         frame,
         vision: vision,
-        index: null,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: null, mode: GameMode.pvp),
         match: (idx, {targeted, fullClient, required mode}) async {
           matchCalls++;
           return const OutcomeRejected<InspectionEvidence>(
@@ -514,8 +520,7 @@ void main() {
       final p2 = processScreenshotFrame(
         frame,
         vision: vision,
-        index: null,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: null, mode: GameMode.pvp),
         match: (idx, {targeted, fullClient, required mode}) async {
           matchCalls++;
           return const OutcomeRejected<InspectionEvidence>(
@@ -548,8 +553,7 @@ void main() {
       final p3 = processScreenshotFrame(
         frame,
         vision: vision,
-        index: pveIndex,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: pveIndex, mode: GameMode.pvp),
       );
       (await vision.imageCalls.at(2)).deliver(
         syntheticRecognised(
@@ -577,8 +581,7 @@ void main() {
       final p4 = processScreenshotFrame(
         frame,
         vision: vision,
-        index: pvpIndex,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: pvpIndex, mode: GameMode.pvp),
         match: (idx, {targeted, fullClient, required mode}) async =>
             const OutcomeRejected<InspectionEvidence>(
               OutcomeRejectReason.matcherFailed,
@@ -610,7 +613,11 @@ void main() {
         receivedElapsedMicros: 2000,
         epoch: const ScanEpoch(0, 0),
       );
-      final frame = ScanImageFrame(receipt: receipt, image: tinyVisionImage(2));
+      final frame = ScanImageFrame(
+        runContext: _testRunContext(),
+        receipt: receipt,
+        image: tinyVisionImage(2),
+      );
       final index = syntheticTitleIndex({'kit': 'Field Medkit'});
       final vision = FakeScanVision(<String>[], name: 'r4');
       await vision.start();
@@ -628,8 +635,7 @@ void main() {
         final pending = processScreenshotFrame(
           frame,
           vision: vision,
-          index: index,
-          mode: GameMode.pvp,
+          resolveCatalog: () => (index: index, mode: GameMode.pvp),
           match: (idx, {targeted, fullClient, required mode}) async {
             matchCalls++;
             return const OutcomeRejected<InspectionEvidence>(
@@ -673,6 +679,7 @@ void main() {
         epoch: const ScanEpoch(1, 1),
       );
       final imageFrame = ScanImageFrame(
+        runContext: _testRunContext(),
         receipt: receipt,
         image: tinyVisionImage(3),
       );
@@ -687,8 +694,7 @@ void main() {
       final tiePending = processScreenshotFrame(
         imageFrame,
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
       );
       (await vision.imageCalls.at(0)).deliver(
         syntheticRecognised(
@@ -712,8 +718,7 @@ void main() {
       final p1Pending = processScreenshotFrame(
         imageFrame,
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
       );
       (await vision.imageCalls.at(1))
           .deliver(syntheticRecognised(evidence: const []));
@@ -728,8 +733,7 @@ void main() {
       final p2Pending = processScreenshotFrame(
         imageFrame,
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
       );
       (await vision.imageCalls.at(2)).deliver(
         const InspectionRejected(
@@ -749,8 +753,7 @@ void main() {
       final p3Pending = processScreenshotFrame(
         imageFrame,
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
       );
       (await vision.imageCalls.at(3)).deliver(
         const InspectionRejected(
@@ -769,10 +772,13 @@ void main() {
       // P4: imageDecodeFailed => ScanFailed, no candidate.
       final p4Report = screenshotReportFromOutcome(
         await processScreenshotFrame(
-          ScanDecodeFailedFrame(receipt: receipt, reason: 'bad header'),
+          ScanDecodeFailedFrame(
+            runContext: _testRunContext(),
+            receipt: receipt,
+            reason: 'bad header',
+          ),
           vision: vision,
-          index: index,
-          mode: GameMode.pvp,
+          resolveCatalog: () => (index: index, mode: GameMode.pvp),
         ),
       );
       expect(p4Report.end, isA<ScanFailed>());
@@ -795,7 +801,6 @@ void main() {
       final settings = _FakeSettings(folder1.path);
       final clock = ControlledScanClock(
         utc: DateTime.utc(2026, 12, 23, 16, 0, 1),
-        elapsedMicros: 1000,
       );
       final watcher = ScreenshotDirectoryWatcher(
         stabilityDelay: Duration.zero,
@@ -820,9 +825,7 @@ void main() {
 
       final input = IntakeScanInput(
         intake: intake,
-        utcClock: clock.readUtc,
-        elapsedMicros: clock.readElapsedMicros,
-        readEpoch: clock.readEpoch,
+        runContext: clock.runContext,
         decode: (bytes) async => ScanImageDecoded(tinyVisionImage(bytes.first)),
       );
       await input.start<ScreenshotReport>(
@@ -830,9 +833,7 @@ void main() {
           final outcome = await processScreenshotFrame(
             frame,
             vision: vision,
-            index: index,
-            mode: GameMode.pvp,
-            elapsedMicros: clock.readElapsedMicros,
+            resolveCatalog: () => (index: index, mode: GameMode.pvp),
           );
           if (throwOnNextConsume) {
             throwOnNextConsume = false;
@@ -974,9 +975,7 @@ void main() {
 
       final input = IntakeScanInput(
         intake: intake,
-        utcClock: clock.readUtc,
-        elapsedMicros: clock.readElapsedMicros,
-        readEpoch: clock.readEpoch,
+        runContext: clock.runContext,
         decode: (bytes) async => ScanImageDecoded(tinyVisionImage(bytes.first)),
       );
       await input.start<ScreenshotReport>(
@@ -984,9 +983,7 @@ void main() {
           final outcome = await processScreenshotFrame(
             frame,
             vision: vision,
-            index: index,
-            mode: GameMode.pvp,
-            elapsedMicros: clock.readElapsedMicros,
+            resolveCatalog: () => (index: index, mode: GameMode.pvp),
             match: (idx, {targeted, fullClient, required mode}) async {
               final res = await matchScreenshotRecognitionOffUi(
                 idx,
@@ -1074,23 +1071,27 @@ void main() {
         receivedElapsedMicros: 1000,
         epoch: const ScanEpoch(0, 0),
       );
+      var elapsed = 1000;
+      final runContext = _testRunContext(elapsedMicros: () => elapsed);
       final imageFrame = ScanImageFrame(
         receipt: receipt,
+        runContext: runContext,
         image: tinyVisionImage(1),
       );
       final index = syntheticTitleIndex({'kit': 'Field Medkit'});
       final vision = FakeScanVision(<String>[], name: 't2');
       await vision.start();
-      var elapsed = 1000;
 
       // 1. Decode failure: only received and total.
       final decodeReport = screenshotReportFromOutcome(
         await processScreenshotFrame(
-          ScanDecodeFailedFrame(receipt: receipt, reason: 'bad bytes'),
+          ScanDecodeFailedFrame(
+            receipt: receipt,
+            runContext: runContext,
+            reason: 'bad bytes',
+          ),
           vision: vision,
-          index: index,
-          mode: GameMode.pvp,
-          elapsedMicros: () => elapsed,
+          resolveCatalog: () => (index: index, mode: GameMode.pvp),
         ),
       ).finaliseTiming(publishedElapsedMicros: 1000 + 5000);
       expect(decodeReport.timing!.receivedMs, 10);
@@ -1107,9 +1108,7 @@ void main() {
             ScanFailureCode.visionStartFailed,
             'no start',
           ),
-          index: index,
-          mode: GameMode.pvp,
-          elapsedMicros: () => elapsed,
+          resolveCatalog: () => (index: index, mode: GameMode.pvp),
         ),
       ).finaliseTiming(publishedElapsedMicros: 1000 + 6000);
       expect(noSubReport.timing!.receivedMs, 10);
@@ -1121,9 +1120,7 @@ void main() {
       final timeoutPending = processScreenshotFrame(
         imageFrame,
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
-        elapsedMicros: () => elapsed,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
       );
       elapsed = 1000 + 50000;
       (await vision.imageCalls.at(0)).answer(const VisionDeadlineExceeded(0));
@@ -1138,9 +1135,7 @@ void main() {
       final jobPending = processScreenshotFrame(
         imageFrame,
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
-        elapsedMicros: () => elapsed,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
       );
       elapsed = 1000 + 30000;
       (await vision.imageCalls.at(1)).deliver(
@@ -1161,9 +1156,7 @@ void main() {
       final matchFailPending = processScreenshotFrame(
         imageFrame,
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
-        elapsedMicros: () => elapsed,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
         match: (idx, {targeted, fullClient, required mode}) async {
           elapsed = 1000 + 45000;
           return const OutcomeRejected<InspectionEvidence>(
@@ -1189,9 +1182,7 @@ void main() {
       final acceptPending = processScreenshotFrame(
         imageFrame,
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
-        elapsedMicros: () => elapsed,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
         match: (idx, {targeted, fullClient, required mode}) async {
           final res = await matchScreenshotRecognitionOffUi(
             idx,
@@ -1236,11 +1227,13 @@ void main() {
         epoch: const ScanEpoch(0, 0),
       );
       final pFuture = processScreenshotFrame(
-        ScanImageFrame(receipt: futureReceipt, image: tinyVisionImage(1)),
+        ScanImageFrame(
+          receipt: futureReceipt,
+          runContext: _testRunContext(elapsedMicros: () => 5100),
+          image: tinyVisionImage(1),
+        ),
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
-        elapsedMicros: () => 5100,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
       );
       (await vision.imageCalls.at(0)).deliver(
         syntheticRecognised(
@@ -1272,11 +1265,13 @@ void main() {
         epoch: const ScanEpoch(0, 0),
       );
       final pEqual = processScreenshotFrame(
-        ScanImageFrame(receipt: equalReceipt, image: tinyVisionImage(2)),
+        ScanImageFrame(
+          receipt: equalReceipt,
+          runContext: _testRunContext(elapsedMicros: () => 100),
+          image: tinyVisionImage(2),
+        ),
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
-        elapsedMicros: () => 100,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
       );
       (await vision.imageCalls.at(1)).deliver(
         syntheticRecognised(
@@ -1313,12 +1308,15 @@ void main() {
       await vision.start();
 
       var elapsed = 1000;
+      final runContext = _testRunContext(elapsedMicros: () => elapsed);
       final pending = processScreenshotFrame(
-        ScanImageFrame(receipt: receipt, image: tinyVisionImage(1)),
+        ScanImageFrame(
+          receipt: receipt,
+          runContext: runContext,
+          image: tinyVisionImage(1),
+        ),
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
-        elapsedMicros: () => elapsed,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
         match: (idx, {targeted, fullClient, required mode}) async {
           final res = await matchScreenshotRecognitionOffUi(
             idx,
@@ -1375,10 +1373,13 @@ void main() {
       // Private markers in evidence, item ID, or error detail never leak.
       final failed = screenshotReportFromOutcome(
         await processScreenshotFrame(
-          ScanDecodeFailedFrame(receipt: receipt, reason: privateError),
+          ScanDecodeFailedFrame(
+            receipt: receipt,
+            runContext: runContext,
+            reason: privateError,
+          ),
           vision: vision,
-          index: index,
-          mode: GameMode.pvp,
+          resolveCatalog: () => (index: index, mode: GameMode.pvp),
         ),
       ).finaliseTiming(publishedElapsedMicros: 1000 + 5000);
       final failedLine = failed.toTimingLogLine(completedAtUtc: completedUtc)!;

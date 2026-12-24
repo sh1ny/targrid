@@ -71,7 +71,7 @@ final class _WorkerInit {
   final String runtimeDirectory;
   final VisionNativeOpener opener;
   final VisionClockFactory clockFactory;
-  final FrameRegistryFactory registryFactory;
+  final FrameRegistryFactory? registryFactory;
 
   // Covariant on purpose: the service only sends parameters of its own `P`.
   final VisionJob<Object?, Object?> Function() jobFactory;
@@ -213,7 +213,10 @@ void _visionWorkerMain(_WorkerInit init) {
         try {
           frame = ticket == null
               ? null
-              : CaptureFrame.adopt(ticket, registry ??= init.registryFactory());
+              : CaptureFrame.adopt(
+                  ticket,
+                  registry ??= init.registryFactory!(),
+                );
           started = qpcNow();
         } on Object {
           // Fatal: the error ends the worker. Release what it holds first; the

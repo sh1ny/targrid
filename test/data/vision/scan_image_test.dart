@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:targrid/application/scan_epoch.dart';
 import 'package:targrid/application/scan_input.dart';
 import 'package:targrid/application/scan_result.dart';
 import 'package:targrid/data/vision/inspection_evidence.dart';
@@ -169,6 +170,11 @@ void main() {
             FixtureScanEntry(path: badFile.path, modifiedAtUtc: fixedTime),
             FixtureScanEntry(path: goodFile.path, modifiedAtUtc: fixedTime),
           ],
+          runContext: ScanRunContext(
+            utcNow: () => fixedTime,
+            elapsedMicros: () => 0,
+            readEpoch: () => const ScanEpoch(0, 0),
+          ),
           onRetain: retained.add,
           onRelease: released.add,
         );
@@ -176,8 +182,7 @@ void main() {
           consume: (frame) => processScreenshotFrame(
             frame,
             vision: vision,
-            index: index,
-            mode: GameMode.pvp,
+            resolveCatalog: () => (index: index, mode: GameMode.pvp),
           ),
           onResult: (_, outcome) => outcomes.add(outcome),
           onError: (_, error, st) => Error.throwWithStackTrace(error, st),

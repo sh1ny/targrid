@@ -4,6 +4,7 @@ library;
 import 'dart:typed_data';
 
 import 'package:targrid/application/scan_epoch.dart';
+import 'package:targrid/application/scan_input.dart';
 import 'package:targrid/data/vision/inspection_evidence.dart';
 import 'package:targrid/data/vision/inspection_geometry.dart';
 import 'package:targrid/data/vision/vision_image.dart';
@@ -106,4 +107,11 @@ final class ControlledScanClock {
   int readElapsedMicros() => elapsedMicros;
 
   ScanEpoch readEpoch() => epoch;
+
+  /// The [ScanRunContext] wired to this controlled clock.
+  ScanRunContext get runContext => ScanRunContext(
+    utcNow: readUtc,
+    elapsedMicros: readElapsedMicros,
+    readEpoch: readEpoch,
+  );
 }

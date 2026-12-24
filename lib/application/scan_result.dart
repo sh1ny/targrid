@@ -270,6 +270,7 @@ final class ScanRejected extends ScanEnd {
   const ScanRejected({
     required this.reason,
     this.outcome,
+    this.evidence,
     this.fallbackFailure,
   });
 
@@ -280,6 +281,13 @@ final class ScanRejected extends ScanEnd {
   /// (`catalogUnavailable`, `multipleWindows`, `incompleteName`, or
   /// job-level refusals).
   final OutcomeRejected<InspectionEvidence>? outcome;
+
+  /// Bounded recognition evidence retained when matching could not run (for
+  /// example `catalogUnavailable` on a single readable inspection).
+  final InspectionEvidence? evidence;
+
+  /// The bounded recognition evidence from [outcome] or [evidence].
+  InspectionEvidence? get displayEvidence => outcome?.evidence ?? evidence;
 
   /// The fallback pass's failure when the fallback could not run to a result
   /// after a targeted rejection.
@@ -358,4 +366,19 @@ abstract interface class ScanImageReader {
 
   /// Why the worker cannot run, or null.
   ScanFailure? get unavailableReason;
+}
+
+/// Lifecycle-managed owned-image vision port for screenshot scanning.
+abstract interface class ScreenshotVisionPort implements ScanImageReader {
+  /// Starts the worker; returns null on success or the typed failure.
+  Future<ScanFailure?> start();
+
+  /// Invalidates any in-flight or pending request.
+  void invalidate();
+
+  /// Closes the worker; returns null or [ScanFailureCode.shutdownIncomplete].
+  Future<ScanFailure?> close();
+
+  /// Completes when the worker exits.
+  Future<void> get workerExit;
 }

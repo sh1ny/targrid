@@ -44,21 +44,23 @@ On 2026-12-22 the owner split the scan change into four independently mergeable 
 
 4. `fix-missed-screenshot-items` (S) - reproduce the misses since 1.3.5 on the owner's examples. Compare fonts, layout, scaling, title crops, OCR and catalog matching before changing any stage. Check the observed name ties against confirmed labels. Prove the fixes on real windows and the existing corpus without new false positives. Depends on 3 and must land before 5.
 
-5. Changes 2, 3, 4 and 3a have merged. On 2026-12-24 the owner split the rest of change 5 into four pull requests (item 208). Merge them in the order below, each from the previous merge on main, each with a separate owner OK. Keep exactly one working Scanner input path on main. No switch flag, dual listener or temporary UI. No release from 3a until part 4 merges. A dependency on 5 means all of it.
+5. Changes 2, 3, 4 and 3a have merged. On 2026-12-24 the owner split the rest of change 5 into five pull requests (item 208). Merge them in the order below, each from the previous merge on main, each with a separate owner OK. Keep exactly one working Scanner input path on main. No switch flag, dual listener or temporary UI. No release from 3a until part 4 merges. A dependency on 5 means all of it.
 
    **3a. `prepare-screenshot-scan-switch` (M).** Remove frame recording, its extra capture, controls and notes. Leave old recordings on disk and mention them only in the release notes. Keep Live scan, mouse and scan key working. Offline, consume `ScreenshotIntakeArrival` on `intake.events`, not `intake.arrivals`, so a re-entrant folder change cannot publish old work. Test the read holds through completion or abandonment, measure pending encoded bytes in bursts and make vision timing independent of the capture DLL. Do not start a live screenshot queue.
 
-   Recount the remaining parts (2 to 4) after each merge, before drafting the next plan. Include deletions, plans, review, archive and synced specs. At `9f527f0` the unsplit switch alone came to 958 KB and about 278,000 review tokens. Ask the owner to split again if a plan exceeds a size limit. During each build stop at 50% growth or a projected limit, whichever comes first.
+   Recount the remaining parts (2a, 2b, 3 and 4) after each merge, before drafting the next plan. Include deletions, plans, review, archive and synced specs. At `9f527f0` the unsplit switch alone came to 958 KB and about 278,000 review tokens. Ask the owner to split again if a plan exceeds a size limit. During each build stop at 50% growth or a projected limit, whichever comes first.
 
    **Part 1. `prepare-screenshot-scan-reports` (M).** After 3a, prepare single-image reports offline. Stamp receipt and the scan epoch before queueing. Carry the item, evidence or exact refusal, reader failures and save-to-answer times. Prepare the wording below and a synthetic test driver. Teach the existing latency reader v4 without losing v2 or v3. No live screenshot scanning, new app log format or visible change. The mouse and scan key remain the only live input.
 
-   **Part 2 (3b). `change-scan-input-to-screenshots` (L).** After part 1, check 3a's hold, rebind, pending-byte and clock evidence and part 1's receipt and report tests. Decide waiting memory before enabling. The 118 private sample files measured 4.24 MB at median and 8.16 MB at most. Nine waiting at that maximum cost 70 MiB, 99 cost 771 MiB, excluding the active read. Keep every arrival. Ask the owner before any policy that drops or skips one.
+   **Part 2a. `prepare-screenshot-scan-reader` (M).** Prepare the reader offline. Wait before reading the next file, use one run clock and epoch source and enforce strict v4 timing. Keep Live scan, mouse, scan key and v3 logging unchanged in the app. After part 1, check 3a's hold, rebind, pending-byte and clock evidence and part 1's receipt and report tests. Decide waiting memory before enabling. The 118 private sample files measured 4.24 MB at median and 8.16 MB at most. Nine waiting at that maximum cost 70 MiB, 99 cost 771 MiB, excluding the active read. Keep every arrival. Ask the owner before any policy that drops or skips one.
 
-   Run both private comparisons on unchanged main before enabling anything. Repeat both on the switch before merge. Compare the item ID or exact refusal of each case, not just totals. Of 34 provisional pictures, name 21 of 23 singles and refuse all four pairs and seven negatives. Of 50 labelled captures, name 32 of 35 items and refuse all 15 negatives, with no wrong names. A lost correct result, wrong name, changed refusal without explanation, missing evidence or failed reader blocks the switch.
+   Use both private comparisons frozen on unchanged main at `9a576e7`. Repeat both on the final reader before merge. Record the staged decision in ADR-0073.
+
+   **Part 2b (3b). `change-scan-input-to-screenshots` (L).** Merge main after part 2a. Repeat both comparisons on the final switch against the same frozen files before merge. Both parts have the same gate. Compare the item ID or exact refusal of each case, not just totals. Of 34 provisional pictures, name 21 of 23 singles and refuse all four pairs and seven negatives. Of 50 labelled captures, name 32 of 35 items and refuse all 15 negatives, with no wrong names. A lost correct result, wrong name, changed refusal without explanation, missing evidence or failed reader blocks the switch.
 
    Connect the reports to the decision feed. Check every arrival from 2 under a read hold using 3 and 4, anywhere on the full frame. Keep Map's raid panels on saved screenshots and move any remaining capture there. Disconnect mouse, scan key and targeted waits in the same change. Remove their startup, factory defaults, preference reads and writes, Map key reservations, controls and associated tests. Prove no app entry point can reach the old coordinator or start a hook or window capture, even with old settings. Only isolated tests may drive that coordinator. The capture DLL still ships unused.
 
-   Apply sections 1 to 8 of `designs/targrid-m15-scan-ui/decisions.md` and `mockup.html` in Mastermind at `d6b168e830d8c8ff6e809bf0b642186f257d1c2f`. Remove Live scan from the status bar and Settings without replacing it. Keep the existing Screenshots status. Check headless side-by-sides. Report the 300 ms p95 target from file write to answer, not key press. The owner alone checks scans in play. One new ADR replaces ADR-0010, ADR-0014, ADR-0015, ADR-0016 and ADR-0019, amends ADR-0012 and ADR-0013 and reconciles the clock and timing changes with ADR-0011 and ADR-0020.
+   Apply sections 1 to 8 of `designs/targrid-m15-scan-ui/decisions.md` and `mockup.html` in Mastermind at `d6b168e830d8c8ff6e809bf0b642186f257d1c2f`. Remove Live scan from the status bar and Settings without replacing it. Keep the existing Screenshots status. Check headless side-by-sides. Report the 300 ms p95 target from file write to answer, not key press. The owner alone checks scans in play. At cutover ADR-0073 replaces ADR-0010, ADR-0014, ADR-0015, ADR-0016 and ADR-0019, amends ADR-0012 and ADR-0013 and reconciles the clock and timing changes with ADR-0011 and ADR-0020.
 
    Map `multipleWindows` and `incompleteName` to separate `ScanRejectReason` values, never `ambiguous`, and `imageDecodeFailed` to its own `ScanFailureCode`. Offer no candidate for these outcomes. Use the following messages and recovery text.
 
@@ -66,7 +68,7 @@ On 2026-12-22 the owner split the scan change into four independently mergeable 
    - "The item's name is covered or cut off". "Show the whole name, then take another screenshot."
    - "The latest screenshot couldn't be opened". "Take another screenshot."
 
-   **Part 3. `remove-retired-scan-coordinator` (M).** Once part 2 proves the old path cannot start, delete the disconnected Dart coordinator, waits, trigger source, residual key types, trigger-only report paths, fakes and their tests. Keep the screenshot-only Scanner working. Preserve historical timing reads.
+   **Part 3. `remove-retired-scan-coordinator` (M).** Once part 2b proves the old path cannot start, delete the disconnected Dart coordinator, waits, trigger source, residual key types, trigger-only report paths, fakes and their tests. Keep the screenshot-only Scanner working. Preserve historical timing reads.
 
    **Part 4 (3c). `remove-obsolete-scan-capture` (M).** After part 3, delete the remaining capture and frame transport, native hook, hotkey and window capture targets, packaging entries and targeted replay. Prove with the final offline audit that no global input hook or window capture remains in the sources or bundle. Keep the screenshot-only Scanner working.
 
@@ -82,8 +84,9 @@ On 2026-12-22 the owner split the scan change into four independently mergeable 
    | 4 | 4 / 1 | 0 / 2 | 20 / 35 / 0 / 15 | 22,000 |
    | 5, step 3a | 9 / 3 | 0 / 10 | 95 / 140 / 0 / 105 | 98,000 |
    | 5, part 1 | 9 / 3 | 0 / 2 | 89 / 135 / 0 / 137 | 108,000 |
-   | 5, part 2 (3b) | 10 / 4 | Recount after part 1 | About 555 total | 164,000 |
-   | 5, part 3 | 6 / 2 | Recount after part 2 | About 322 total | 97,000 |
+   | 5, part 2a | 7 / 3 | 0 / 4 | 65 / 115 / 0 / 120 | 90,215 |
+   | 5, part 2b (3b) | 5 / 2 | 0 / 17 | 115 / 220 / 0 / 365 | 204,500 |
+   | 5, part 3 | 6 / 2 | Recount after part 2b | About 322 total | 97,000 |
    | 5, part 4 (3c) | 8 / 3 | Recount after part 3 | About 500 total | 148,000 |
    | 6 | 7 / 2 | 1 / 3 | 70 / 80 / 0 / 40 | 55,000 |
 
