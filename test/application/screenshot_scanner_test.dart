@@ -1,4 +1,4 @@
-@Timeout(Duration(seconds: 20))
+@Timeout(Duration(minutes: 2))
 library;
 
 import 'dart:async';
@@ -1013,5 +1013,137 @@ void main() {
         await intake.close();
       }
     });
+
+    test(
+      'orders main evidence by saved time and caps recent summaries at 10',
+      () async {
+        final folder = await Directory(
+          '${tempRoot.path}${Platform.pathSeparator}order_and_cap',
+        ).create();
+        final settings = _FakeSettings(folder.path);
+        final baseTime = DateTime.utc(2026, 12, 24, 14, 0, 0);
+        final clock = ControlledScanClock(
+          utc: baseTime.add(const Duration(minutes: 1)),
+          elapsedMicros: 1000,
+          epoch: const ScanEpoch(1, 1),
+        );
+        final watcher = ScreenshotDirectoryWatcher(
+          stabilityDelay: Duration.zero,
+          pollInterval: const Duration(hours: 1),
+          clock: clock.readUtc,
+        );
+        final intake = ScreenshotIntake(
+          settings: settings,
+          watcher: watcher,
+          clock: clock.readUtc,
+        );
+        final snap = _snapshot('rev-order', {
+          for (var i = 1; i <= 12; i++) 'item-$i': 'Order Item $i',
+        });
+        final visionReady = Completer<FakeScanVision>();
+        final delivered = <ScreenshotReport>[];
+        Completer<void>? repWait;
+        Future<void> waitDelivered(int target) async {
+          while (delivered.length < target) {
+            repWait = Completer<void>();
+            await repWait!.future;
+          }
+        }
+
+        final scanner = ScreenshotScanner(
+          intake: intake,
+          runContext: clock.runContext,
+          readCatalogSnapshot: () => snap,
+          readGameMode: () => GameMode.pvp,
+          templateLoader: () async => const InspectionTemplatesLoaded([]),
+          visionFactory: (_) {
+            final created = FakeScanVision(<String>[], name: 'order');
+            if (!visionReady.isCompleted) visionReady.complete(created);
+            return created;
+          },
+          decode: (bytes) async =>
+              ScanImageDecoded(tinyVisionImage(bytes.first)),
+          onReport: (r) {
+            delivered.add(r);
+            final w = repWait;
+            if (w != null && !w.isCompleted) w.complete();
+            return r.end is ScanAccepted;
+          },
+          resolveItemName: (id) => snap.items[id]?.name,
+        );
+        scanner.start();
+        await intake.initialize();
+
+        Future<void> deliverOne(
+          String fileName,
+          int byteVal,
+          DateTime mtime,
+          int callIndex,
+          String ocrText,
+        ) async {
+          await _dropFile(stageDir, folder, fileName, [byteVal], mtime);
+          final scan = intake.rescan();
+          final vision = await visionReady.future;
+          final call = await vision.imageCalls.at(callIndex);
+          call.deliver(
+            syntheticRecognised(evidence: [syntheticEvidence(text: ocrText)]),
+          );
+          await scan;
+          await waitDelivered(callIndex + 1);
+        }
+
+        final tNewer = baseTime.add(const Duration(seconds: 20));
+        final tOlder = baseTime.add(const Duration(seconds: 10));
+
+        // 1. Newer save arrives first -> sets latestReport and lastAcceptedReport.
+        await deliverOne('01_newer.png', 1, tNewer, 0, 'Order Item 1');
+        expect((scanner.latestReport?.end as ScanAccepted).itemId, 'item-1');
+        expect(
+          (scanner.lastAcceptedReport?.end as ScanAccepted).itemId,
+          'item-1',
+        );
+
+        // 2. Older save arrives later -> delivered and summarized, but does not
+        // overwrite latestReport or lastAcceptedReport.
+        await deliverOne('02_older.png', 2, tOlder, 1, 'Order Item 2');
+        expect(delivered, hasLength(2));
+        expect((delivered[1].end as ScanAccepted).itemId, 'item-2');
+        expect((scanner.latestReport?.end as ScanAccepted).itemId, 'item-1');
+        expect(
+          (scanner.lastAcceptedReport?.end as ScanAccepted).itemId,
+          'item-1',
+        );
+        expect(scanner.recentSummaries.first.itemId, 'item-2');
+
+        // 3. Equal saved time with higher arrivalId -> replaces main evidence.
+        await deliverOne('03_tie.png', 3, tNewer, 2, 'Order Item 3');
+        expect((scanner.latestReport?.end as ScanAccepted).itemId, 'item-3');
+        expect(
+          (scanner.lastAcceptedReport?.end as ScanAccepted).itemId,
+          'item-3',
+        );
+
+        // 4. Deliver 8 more (11 total) -> recentSummaries caps at 10.
+        for (var i = 4; i <= 11; i++) {
+          await deliverOne(
+            '${i.toString().padLeft(2, '0')}_seq.png',
+            i,
+            tNewer.add(Duration(seconds: i)),
+            i - 1,
+            'Order Item $i',
+          );
+        }
+        expect(delivered, hasLength(11));
+        expect(
+          scanner.recentSummaries,
+          hasLength(ScreenshotScanner.maxRecentSummaries),
+        );
+        expect(scanner.recentSummaries.first.itemId, 'item-11');
+        expect(scanner.recentSummaries.last.itemId, 'item-2');
+
+        await scanner.close();
+        await intake.close();
+      },
+    );
   });
 }

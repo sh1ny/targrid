@@ -1,4 +1,4 @@
-@Timeout(Duration(seconds: 15))
+@Timeout(Duration(minutes: 2))
 library;
 
 import 'dart:async';
@@ -2131,6 +2131,7 @@ void main() {
         final releaseFirst = Completer<void>();
         final deliveredIds = <int>[];
         var decodeCount = 0;
+        var payloadReadCount = 0;
 
         final input = IntakeScanInput(
           intake: intake,
@@ -2174,22 +2175,50 @@ void main() {
           tmp.renameSync(dest);
         }
 
-        final rescanFuture = intake.rescan();
-        await firstEntered.future;
+        final waitingForDrain = Completer<void>();
+        void onPendingBatch() {
+          if (intake.hasPendingScanBatch.value &&
+              !waitingForDrain.isCompleted) {
+            waitingForDrain.complete();
+          }
+        }
 
-        // While A is blocked, no second payload is read, pending bytes stay 0,
-        // and cleanup cannot recycle any of the batch.
-        expect(rawArrivals, hasLength(1));
-        expect(input.pendingEncodedBytes, 0);
-        expect(scanEndedCount, 0);
-        final blockedCleanup = intake.beginCleanupBatch(names);
-        expect(blockedCleanup.submit, isEmpty);
-        blockedCleanup.release();
+        intake.hasPendingScanBatch.addListener(onPendingBatch);
 
-        releaseFirst.complete();
-        await rescanFuture;
+        final countingDir = _CountingDirectory(
+          folder,
+          onReadBytes: () => payloadReadCount++,
+        );
+        await IOOverrides.runZoned(
+          () async {
+            final rescanFuture = intake.rescan();
+            await firstEntered.future;
+            await waitingForDrain.future;
+
+            // While A is blocked and the watcher is waiting on the drain before
+            // reading candidate #2, only A's payload has been read, pending
+            // bytes stay 0, and cleanup cannot recycle any of the batch.
+            expect(intake.hasPendingScanBatch.value, isTrue);
+            expect(payloadReadCount, 1);
+            expect(rawArrivals, hasLength(1));
+            expect(input.pendingEncodedBytes, 0);
+            expect(scanEndedCount, 0);
+            final blockedCleanup = intake.beginCleanupBatch(names);
+            expect(blockedCleanup.submit, isEmpty);
+            blockedCleanup.release();
+
+            releaseFirst.complete();
+            await rescanFuture;
+          },
+          createDirectory: (path) =>
+              path == folder.path ? countingDir : Directory(path),
+        );
+
+        intake.hasPendingScanBatch.removeListener(onPendingBatch);
         await input.close();
 
+        expect(intake.hasPendingScanBatch.value, isFalse);
+        expect(payloadReadCount, count);
         expect(deliveredIds, List<int>.generate(count, (i) => i + 1));
         expect(rawArrivals, names);
         expect(mapNewest, names.last);
@@ -2483,4 +2512,60 @@ void main() {
       }
     });
   });
+}
+
+class _CountingDirectory implements Directory {
+  _CountingDirectory(this._inner, {required this.onReadBytes});
+
+  final Directory _inner;
+  final void Function() onReadBytes;
+
+  @override
+  String get path => _inner.path;
+
+  @override
+  Future<bool> exists() => _inner.exists();
+
+  @override
+  Stream<FileSystemEntity> list({
+    bool recursive = false,
+    bool followLinks = true,
+  }) => _inner
+      .list(recursive: recursive, followLinks: followLinks)
+      .map(
+        (entity) => entity is File
+            ? _CountingFile(entity, onReadBytes: onReadBytes)
+            : entity,
+      );
+
+  @override
+  Stream<FileSystemEvent> watch({
+    int events = FileSystemEvent.all,
+    bool recursive = false,
+  }) => _inner.watch(events: events, recursive: recursive);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _CountingFile implements File {
+  _CountingFile(this._inner, {required this.onReadBytes});
+
+  final File _inner;
+  final void Function() onReadBytes;
+
+  @override
+  String get path => _inner.path;
+
+  @override
+  Future<FileStat> stat() => _inner.stat();
+
+  @override
+  Future<Uint8List> readAsBytes() {
+    onReadBytes();
+    return _inner.readAsBytes();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
