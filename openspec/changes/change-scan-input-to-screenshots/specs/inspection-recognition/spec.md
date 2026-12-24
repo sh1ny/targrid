@@ -1,9 +1,5 @@
 # Spec Delta
 
-## Purpose
-
-Find and read inspections in owned screenshots inside the vision worker. Retain targeted and full-client fixture coverage during retirement.
-
 ## MODIFIED Requirements
 
 ### Requirement: Recognition runs only as a vision-worker job

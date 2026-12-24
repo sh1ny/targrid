@@ -2,7 +2,7 @@
 
 ## Why
 
-An inspect window need not be near the pointer. The player can save a picture of it without giving Targrid a global shortcut or a view of the desktop. Map already receives stable files. M15's intake, full-picture reader, matching and offline reports are on main. This is change 5, part 2: switch the application once, before deleting the retired machinery in parts 3 and 4. No release between these parts. The owner judges scans in play and the 300 ms save-to-answer p95 at milestone close.
+An inspect window need not be near the pointer. The player can save a picture of it without giving Targrid a global shortcut or a view of the desktop. Map already receives stable files. M15's intake, full-picture reader, matching and offline reports are on main. The offline reader in `prepare-screenshot-scan-reader` must merge first. This is change 5, part 2b: switch the application once, before deleting the retired machinery in parts 3 and 4. No release between these parts. The owner judges scans in play and the 300 ms save-to-answer p95 at milestone close.
 
 ## What Changes
 
@@ -19,13 +19,11 @@ None.
 
 ### Modified Capabilities
 
-- `screenshot-intake`: Pace stable reads without losing arrivals or changing Map selection.
 - `screenshot-scan-input`: Use held reports, a shared clock and epoch in the app.
-- `scan-pipeline`: Replace capture activation, passes, trigger replacement and waits with one screenshot reader and bounded logging.
+- `scan-pipeline`: Replace capture activation, passes, trigger replacement and waits with the prepared screenshot reader and bounded logging.
 - `scan-decisions`: Apply each eligible answer once, by saved time.
 - `latest-accepted-scan`: Exclude late or fenced answers from return history.
 - `scan-correction`: Order offers with evidence and identify them without claiming they are latest.
-- `scan-latency-report`: Reject extra v4 fields. Keep historical figures separate.
 - `scan-frame-recording`: Keep the no-recording guarantee for screenshots.
 - `scanner-evidence`: Show one phase and explain the latest screenshot, not a capture attempt.
 - `scanner-workspace`: Give Recent items the whole inspector.
@@ -41,7 +39,7 @@ None.
 
 ## Impact
 
-Changes the path from the directory watcher through AppServices, vision, selection and Settings to the two workspaces and the local latency tool. Old preferences are ignored and disappear on a normal settings write. No database migration, new dependency, native interface, distribution change or recording deletion. One ADR records the switch. See design.md for the retirement inventory and test-map.md for the gates.
+Changes the path from the directory watcher through AppServices, vision, selection and Settings to the two workspaces and the existing local latency tool. Old preferences are ignored and disappear on a normal settings write. No database migration, new dependency, native interface, distribution change or recording deletion. ADR 0073 takes effect for the application at this switch. See design.md for the retirement inventory and test-map.md for the gates.
 
 ## Decision Making
 

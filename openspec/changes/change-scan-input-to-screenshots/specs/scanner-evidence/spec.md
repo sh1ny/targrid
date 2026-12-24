@@ -1,9 +1,5 @@
 # Spec Delta
 
-## Purpose
-
-Show what the latest screenshot contained and distinguish an earlier accepted item from a new miss.
-
 ## MODIFIED Requirements
 
 ### Requirement: Scanner shows the latest scan's evidence
