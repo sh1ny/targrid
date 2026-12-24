@@ -583,5 +583,55 @@ void main() {
       expect(shortTotal['max'], 250);
       expect(shortTotal['verdict'], 'indeterminate');
     });
+
+    test('v4 rejects every undeclared field even null', () {
+      const sentinel = 'PRIVATE_SENTINEL_V4_EXTRA';
+      String withExtra(Map<String, Object?> base, String key, Object? value) =>
+          jsonEncode({...base, key: value});
+
+      final normalBase = <String, Object?>{
+        'v': 4,
+        'utc': _inWindow,
+        'end': 'accepted',
+        'futureSave': false,
+        'ms': {'received': 20, 'vision': 60, 'matching': 80, 'total': 100},
+      };
+      final futureBase = <String, Object?>{
+        'v': 4,
+        'utc': _inWindow,
+        'end': 'rejected',
+        'futureSave': true,
+        'ms': const <String, Object?>{},
+      };
+
+      final bad = <String>[
+        withExtra(normalBase, 'path', 'C:/$sentinel.png'),
+        withExtra(normalBase, 'extraNull', null),
+        withExtra(normalBase, 'error', sentinel),
+        withExtra(normalBase, 'droppedLines', 3),
+        withExtra(futureBase, 'path', 'C:/$sentinel.png'),
+        withExtra(futureBase, 'extraNull', null),
+        withExtra(futureBase, 'error', sentinel),
+        withExtra(futureBase, 'droppedLines', 1),
+      ];
+
+      final r = report([
+        targetedAccept(100),
+        line(v: 2, published: 120, targetedLast: 90, decided: null),
+        jsonEncode(normalBase),
+        ...bad,
+      ]);
+      final json = r.toJson();
+      final counts = json['counts']! as Map<String, Object?>;
+      expect(counts['v3Lines'], 1);
+      expect(counts['v2Lines'], 1);
+      expect(counts['v4Lines'], 1);
+      expect(
+        (counts['skipped']! as Map<String, Object?>)['malformed'],
+        bad.length,
+      );
+      expect(jsonEncode(json), isNot(contains(sentinel)));
+      expect(r.toTable(), isNot(contains(sentinel)));
+    });
   });
 }

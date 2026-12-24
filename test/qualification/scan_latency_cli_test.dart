@@ -179,4 +179,57 @@ void main() {
     expect(table, contains('<=300 ms'));
     expect(table, contains('pass'));
   });
+
+  test('extra v4 fields count without echo', () async {
+    const sentinel = 'CLI_SECRET_SENTINEL_42';
+    final validV4 = jsonEncode({
+      'v': 4,
+      'utc': '2026-10-21T18:30:00.000Z',
+      'end': 'accepted',
+      'futureSave': false,
+      'ms': {'received': 10, 'vision': 40, 'matching': 60, 'total': 90},
+    });
+    final extraV4 = jsonEncode({
+      'v': 4,
+      'utc': '2026-10-21T18:30:01.000Z',
+      'end': 'accepted',
+      'futureSave': false,
+      'ms': {'received': 10, 'vision': 40, 'matching': 60, 'total': 90},
+      'path': sentinel,
+    });
+    final nullExtraV4 = jsonEncode({
+      'v': 4,
+      'utc': '2026-10-21T18:30:02.000Z',
+      'end': 'rejected',
+      'futureSave': true,
+      'ms': const <String, Object?>{},
+      'droppedLines': null,
+    });
+
+    final input = File('${directory.path}/mixed.jsonl');
+    await input.writeAsString(
+      '${[_accept(100), validV4, extraV4, nullExtraV4].join('\n')}\n',
+    );
+    final report = File('${directory.path}/mixed-report.json');
+
+    final code = await run([
+      '--since',
+      '2026-10-21T18:00:00Z',
+      '--until',
+      '2026-10-22T00:00:00Z',
+      '--out',
+      report.path,
+      input.path,
+    ]);
+
+    expect(code, 0, reason: err.toString());
+    final rawReport = await report.readAsString();
+    expect(rawReport, isNot(contains(sentinel)));
+    expect(out.toString(), isNot(contains(sentinel)));
+    final json = jsonDecode(rawReport) as Map<String, Object?>;
+    final counts = json['counts']! as Map<String, Object?>;
+    expect(counts['v3Lines'], 1);
+    expect(counts['v4Lines'], 1);
+    expect((counts['skipped']! as Map<String, Object?>)['malformed'], 2);
+  });
 }

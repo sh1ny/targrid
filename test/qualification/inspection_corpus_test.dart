@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:targrid/application/output_path_guard.dart';
 import 'package:targrid/application/recognition_matcher.dart';
 import 'package:targrid/application/scan_coordinator.dart';
+import 'package:targrid/application/scan_epoch.dart';
 import 'package:targrid/application/scan_input.dart';
 import 'package:targrid/data/vision/inspection_recognition.dart';
 import 'package:targrid/data/vision/marker_template.dart';
@@ -297,6 +298,9 @@ void main() {
                 modifiedAtUtc: fixedTime,
               ),
           ],
+          runContext: ScanRunContext.live(
+            readEpoch: () => const ScanEpoch(0, 0),
+          ),
         );
         var caseIndex = 0;
         await input.start<ScreenshotScanOutcome>(
@@ -423,6 +427,9 @@ void main() {
                 modifiedAtUtc: fixedTime,
               ),
           ],
+          runContext: ScanRunContext.live(
+            readEpoch: () => const ScanEpoch(0, 0),
+          ),
         );
         var idx = 0;
         await input.start<ScreenshotScanOutcome>(

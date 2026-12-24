@@ -69,6 +69,16 @@ Future<File> _writeFile(
   return staged.rename('${dir.path}${Platform.pathSeparator}$name');
 }
 
+ScanRunContext _testRunContext({
+  DateTime Function()? utcNow,
+  int Function()? elapsedMicros,
+  ScanEpoch Function()? readEpoch,
+}) => ScanRunContext(
+  utcNow: utcNow ?? () => DateTime.utc(2026, 12, 22, 10, 0, 0),
+  elapsedMicros: elapsedMicros ?? () => 0,
+  readEpoch: readEpoch ?? () => const ScanEpoch(0, 0),
+);
+
 void main() {
   group('IntakeScanInput', () {
     late Directory tempRoot;
@@ -108,6 +118,7 @@ void main() {
       final allDone = Completer<void>();
 
       final input = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async {
           decodeCount++;
@@ -200,6 +211,7 @@ void main() {
       // Resubscription must not replay prior arrivals.
       final replayed = <ScanFrame>[];
       final secondInput = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async => ScanImageDecoded(_tinyImage(99)),
       );
@@ -242,6 +254,7 @@ void main() {
       final results = <int>[];
 
       final input = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async => ScanImageDecoded(_tinyImage(1)),
       );
@@ -316,6 +329,7 @@ void main() {
       final allFinished = Completer<void>();
 
       final input = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async => ScanImageDecoded(_tinyImage(1)),
       );
@@ -404,6 +418,7 @@ void main() {
       final errors = <Object>[];
 
       final input = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async {
           decodeCount++;
@@ -459,6 +474,7 @@ void main() {
       var secondDecodes = 0;
 
       final input2 = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async {
           secondDecodes++;
@@ -562,6 +578,7 @@ void main() {
       await fixtureVision.start();
       final fixtureOutcomes = <ScreenshotScanOutcome>[];
       final fixtureInput = FixtureScanInput(
+        runContext: _testRunContext(),
         entries: [
           FixtureScanEntry(path: fixtureFile.path, modifiedAtUtc: fixedTime),
         ],
@@ -609,7 +626,10 @@ void main() {
       await intakeVision.start();
       final intakeOutcomes = <ScreenshotScanOutcome>[];
       final intakeGotResult = Completer<void>();
-      final intakeInput = IntakeScanInput(intake: intake);
+      final intakeInput = IntakeScanInput(
+        intake: intake,
+        runContext: _testRunContext(),
+      );
       await intakeInput.start<ScreenshotScanOutcome>(
         consume: (frame) => processScreenshotFrame(
           frame,
@@ -725,6 +745,7 @@ void main() {
       final exitOutcomes = <ScreenshotScanOutcome>[];
       final exitAllDone = Completer<void>();
       final exitInput = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: exitIntake,
         decode: (bytes) async => ScanImageDecoded(_tinyImage(1)),
       );
@@ -803,6 +824,7 @@ void main() {
         await vision.start();
         final outcomes = <ScreenshotScanOutcome>[];
         final input = FixtureScanInput(
+          runContext: _testRunContext(),
           entries: [
             FixtureScanEntry(path: file.path, modifiedAtUtc: fixedTime),
           ],
@@ -942,6 +964,7 @@ void main() {
       final vision = FakeScanVision(<String>[], name: 'v1');
       await vision.start();
       final frame = ScanImageFrame(
+        runContext: _testRunContext(),
         receipt: ScanReceipt(
           arrivalId: 42,
           modifiedAtUtc: fixedTime,
@@ -1027,6 +1050,7 @@ void main() {
         evidence: [v2Evidence],
       );
       final v2Frame = ScanImageFrame(
+        runContext: _testRunContext(),
         receipt: ScanReceipt(
           arrivalId: 43,
           modifiedAtUtc: fixedTime,
@@ -1144,6 +1168,7 @@ void main() {
       final bDone = Completer<void>();
 
       final input = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async {
           decodedTags.add(bytes.first);
@@ -1215,6 +1240,7 @@ void main() {
       final errors = <Object>[];
 
       final input = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async {
           decodeCount++;
@@ -1263,6 +1289,7 @@ void main() {
       var consumedCount = 0;
 
       final input2 = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async {
           if (!decodeEntered.isCompleted) decodeEntered.complete();
@@ -1317,6 +1344,7 @@ void main() {
       final deliveredIds = <int>[];
 
       final input = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async => ScanImageDecoded(_tinyImage(bytes.length)),
       );
@@ -1374,6 +1402,7 @@ void main() {
         final burstDone = Completer<void>();
         final ids = <int>[];
         final burstInput = IntakeScanInput(
+          runContext: _testRunContext(),
           intake: intake,
           decode: (bytes) async => ScanImageDecoded(_tinyImage(1)),
         );
@@ -1442,6 +1471,7 @@ void main() {
       final headEntered = Completer<void>();
       final releaseHead = Completer<void>();
       final input = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async => ScanImageDecoded(_tinyImage(bytes.length)),
       );
@@ -1518,9 +1548,11 @@ void main() {
 
       final input = IntakeScanInput(
         intake: intake,
-        utcClock: () => currentUtc,
-        elapsedMicros: () => currentElapsedUs,
-        readEpoch: () => currentEpoch,
+        runContext: ScanRunContext(
+          utcNow: () => currentUtc,
+          elapsedMicros: () => currentElapsedUs,
+          readEpoch: () => currentEpoch,
+        ),
         decode: (bytes) async {
           if (bytes.length == 1 && bytes[0] == 0xFF) {
             return const ScanImageDecodeFailed('corrupt test bytes');
@@ -1633,9 +1665,11 @@ void main() {
           FixtureScanEntry(path: fixtureB.path, modifiedAtUtc: saveB),
           FixtureScanEntry(path: fixtureC.path, modifiedAtUtc: saveC),
         ],
-        utcClock: () => fixtureUtc,
-        elapsedMicros: () => fixtureElapsed,
-        readEpoch: () => fixtureEpoch,
+        runContext: ScanRunContext(
+          utcNow: () => fixtureUtc,
+          elapsedMicros: () => fixtureElapsed,
+          readEpoch: () => fixtureEpoch,
+        ),
         decode: (bytes) async {
           if (bytes.first == 5) {
             decodeBEntered.complete();
@@ -1719,9 +1753,11 @@ void main() {
       final allDone = Completer<void>();
 
       final input = IntakeScanInput(
+        runContext: _testRunContext(
+          utcNow: () => receiptQueue[receiptIndex],
+          elapsedMicros: () => elapsedQueue[receiptIndex++],
+        ),
         intake: intake,
-        utcClock: () => receiptQueue[receiptIndex],
-        elapsedMicros: () => elapsedQueue[receiptIndex++],
         decode: (bytes) async => ScanImageDecoded(_tinyImage(bytes.first)),
       );
       await input.start<int>(
@@ -1800,6 +1836,7 @@ void main() {
       );
       final fixtureDelivered = <ScanFrame>[];
       final fixtureInput = FixtureScanInput(
+        runContext: _testRunContext(),
         entries: [
           FixtureScanEntry(
             path: f1.path,
@@ -1851,6 +1888,218 @@ void main() {
         fixtureDelivered.map((f) => f.receipt.receivedElapsedMicros).toList(),
         [1000, 2000, 5000],
       );
+    });
+
+    test('held input and fixture submit only owned pixels', () async {
+      final tinyImg = img.Image(width: 6, height: 4, numChannels: 3);
+      tinyImg.setPixelRgb(0, 0, 120, 80, 40);
+      final pngBytes = Uint8List.fromList(img.encodePng(tinyImg));
+      final saveTime = DateTime.utc(2026, 12, 24, 9, 0, 0);
+
+      final folder = await Directory(
+        '${tempRoot.path}${Platform.pathSeparator}i3_held',
+      ).create();
+      final fixtureValid = await _writeFile(
+        tempRoot,
+        tempRoot,
+        'i3_valid.png',
+        pngBytes,
+        saveTime,
+      );
+      final fixtureBad = await _writeFile(
+        tempRoot,
+        tempRoot,
+        'i3_bad.png',
+        const [0, 1, 2, 3],
+        saveTime,
+      );
+
+      final nowUtc = DateTime.utc(2026, 12, 24, 9, 0, 0, 50);
+      var elapsedUs = 10000;
+      const fixedEpoch = ScanEpoch(4, 9);
+
+      final index = TitleMatchIndex.build(
+        CatalogSnapshot(
+          mode: GameMode.pvp,
+          revision: 'rev-i3',
+          observedAt: DateTime.utc(2026, 12, 24),
+          items: {
+            'item-i3': CatalogItem(
+              id: 'item-i3',
+              name: 'I3 Test Medkit',
+              shortName: 'I3',
+              normalizedName: 'i3 test medkit',
+            ),
+          },
+          traders: const {},
+          requirements: const [],
+        ),
+      );
+      final evidence = InspectionEvidence(
+        markerScore: 0.95,
+        markerX: 10,
+        markerY: 12,
+        titleRect: const TitleRegion(x: 20, y: 12, width: 100, height: 18),
+        titleStatus: InspectionTitleStatus.read,
+        fir: const InspectionFirReading(
+          reason: InspectionFirReason.iconAbsent,
+          score: 0.1,
+        ),
+        text: 'I3 Test Medkit',
+        crop: Uint8List.fromList([1, 2, 3, 4]),
+        cropWidth: 2,
+        cropHeight: 2,
+        cropDownscaled: false,
+        qpcMarker: 1,
+        qpcTitle: 2,
+        qpcPreprocess: 3,
+        qpcOcr: 4,
+      );
+
+      final fixtureVision = FakeScanVision(<String>[], name: 'i3-fix');
+      await fixtureVision.start();
+      final fixtureOutcomes = <ScreenshotScanOutcome>[];
+      final fixtureInput = FixtureScanInput(
+        entries: [
+          FixtureScanEntry(path: fixtureBad.path, modifiedAtUtc: saveTime),
+          FixtureScanEntry(path: fixtureValid.path, modifiedAtUtc: saveTime),
+        ],
+        runContext: ScanRunContext(
+          utcNow: () => nowUtc,
+          elapsedMicros: () => elapsedUs,
+          readEpoch: () => fixedEpoch,
+        ),
+      );
+      final fixtureRun = fixtureInput.start<ScreenshotScanOutcome>(
+        consume: (frame) {
+          elapsedUs += 5000;
+          return processScreenshotFrame(
+            frame,
+            vision: fixtureVision,
+            index: index,
+            mode: GameMode.pvp,
+            match: (idx, {targeted, fullClient, required mode}) async {
+              elapsedUs += 7000;
+              return matchScreenshotRecognitionOffUi(
+                idx,
+                targeted: targeted,
+                fullClient: fullClient,
+                mode: mode,
+              );
+            },
+          );
+        },
+        onResult: (_, o) => fixtureOutcomes.add(o),
+      );
+
+      final fixCall = await fixtureVision.imageCalls.at(0);
+      elapsedUs += 40000;
+      fixCall.deliver(
+        InspectionRecognised(
+          kind: InspectionFrameKind.fullClient,
+          scale: 1,
+          bestMarkerScore: 0.95,
+          evidence: [evidence],
+        ),
+      );
+      await fixtureRun;
+      await fixtureInput.close();
+      await fixtureVision.close();
+
+      expect(fixtureVision.imageCalls.length, 1);
+      expect(fixtureOutcomes[0], isA<ScreenshotScanDecodeFailed>());
+      expect(fixtureOutcomes[1], isA<ScreenshotScanAccepted>());
+      expect(fixtureOutcomes[1].receipt.epoch, fixedEpoch);
+      expect(fixtureOutcomes[1].stageStamps.visionElapsedMicros, isNotNull);
+      expect(fixtureOutcomes[1].stageStamps.matchingElapsedMicros, isNotNull);
+      expect(
+        fixtureOutcomes[1].stageStamps.matchingElapsedMicros!,
+        greaterThan(fixtureOutcomes[1].stageStamps.visionElapsedMicros!),
+      );
+
+      // Held intake path with identical bytes and stepped clock.
+      final settings = _FakeSettings(folder.path);
+      final watcher = ScreenshotDirectoryWatcher(
+        stabilityDelay: Duration.zero,
+        pollInterval: const Duration(hours: 1),
+        clock: () => nowUtc,
+      );
+      final intake = ScreenshotIntake(
+        settings: settings,
+        watcher: watcher,
+        clock: () => nowUtc,
+      );
+      final intakeVision = FakeScanVision(<String>[], name: 'i3-in');
+      await intakeVision.start();
+      final intakeOutcomes = <ScreenshotScanOutcome>[];
+      final intakeDone = Completer<void>();
+      final intakeInput = IntakeScanInput(
+        intake: intake,
+        runContext: ScanRunContext(
+          utcNow: () => nowUtc,
+          elapsedMicros: () => elapsedUs,
+          readEpoch: () => fixedEpoch,
+        ),
+      );
+      await intakeInput.start<ScreenshotScanOutcome>(
+        consume: (frame) {
+          elapsedUs += 5000;
+          return processScreenshotFrame(
+            frame,
+            vision: intakeVision,
+            index: index,
+            mode: GameMode.pvp,
+            match: (idx, {targeted, fullClient, required mode}) async {
+              elapsedUs += 7000;
+              return matchScreenshotRecognitionOffUi(
+                idx,
+                targeted: targeted,
+                fullClient: fullClient,
+                mode: mode,
+              );
+            },
+          );
+        },
+        onResult: (_, o) {
+          intakeOutcomes.add(o);
+          if (intakeOutcomes.length == 2 && !intakeDone.isCompleted) {
+            intakeDone.complete();
+          }
+        },
+      );
+      await intake.initialize();
+      await _writeFile(tempRoot, folder, 'a_bad.png', const [
+        0,
+        1,
+        2,
+      ], saveTime);
+      await _writeFile(tempRoot, folder, 'b_valid.png', pngBytes, saveTime);
+      await intake.rescan();
+
+      final inCall = await intakeVision.imageCalls.at(0);
+      elapsedUs += 40000;
+      inCall.deliver(
+        InspectionRecognised(
+          kind: InspectionFrameKind.fullClient,
+          scale: 1,
+          bestMarkerScore: 0.95,
+          evidence: [evidence],
+        ),
+      );
+      await intakeDone.future;
+      await intakeInput.close();
+      await intakeVision.close();
+      await intake.close();
+
+      expect(intakeVision.imageCalls.length, 1);
+      expect(inCall.image.width, fixCall.image.width);
+      expect(inCall.image.height, fixCall.image.height);
+      expect(inCall.image.bytes, orderedEquals(fixCall.image.bytes));
+      expect(intakeOutcomes[0], isA<ScreenshotScanDecodeFailed>());
+      expect(intakeOutcomes[1], isA<ScreenshotScanAccepted>());
+      expect(intakeOutcomes[1].receipt.epoch, fixedEpoch);
+      expect(intakeOutcomes[1].stageStamps.visionElapsedMicros, isNotNull);
+      expect(intakeOutcomes[1].stageStamps.matchingElapsedMicros, isNotNull);
     });
   });
 }

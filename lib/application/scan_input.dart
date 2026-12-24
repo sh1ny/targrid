@@ -19,6 +19,46 @@ import 'scan_epoch.dart';
 import 'scan_result.dart';
 import 'screenshot_intake.dart';
 
+/// Shared clock and epoch context for one screenshot scan run.
+///
+/// Admission, stage timing, decision, and publication all read from the same
+/// [utcNow], [elapsedMicros], and [readEpoch] callbacks so save-delay and
+/// stage durations share one origin.
+final class ScanRunContext {
+  /// Creates a run context with explicit wall-clock, monotonic, and epoch
+  /// readers.
+  const ScanRunContext({
+    required this.utcNow,
+    required this.elapsedMicros,
+    required this.readEpoch,
+  });
+
+  /// Creates a live run context backed by UTC wall time, one running
+  /// [Stopwatch], and [readEpoch].
+  factory ScanRunContext.live({
+    required ScanEpoch Function() readEpoch,
+    DateTime Function()? utcNow,
+  }) {
+    final stopwatch = Stopwatch()..start();
+    return ScanRunContext(
+      utcNow: utcNow ?? _defaultUtcNow,
+      elapsedMicros: () => stopwatch.elapsedMicroseconds,
+      readEpoch: readEpoch,
+    );
+  }
+
+  static DateTime _defaultUtcNow() => DateTime.now().toUtc();
+
+  /// Returns the current UTC wall-clock time.
+  final DateTime Function() utcNow;
+
+  /// Returns monotonically increasing microseconds since this run started.
+  final int Function() elapsedMicros;
+
+  /// Returns the current scan epoch (mode transition and map session).
+  final ScanEpoch Function() readEpoch;
+}
+
 /// Immutable admission stamp captured when a screenshot enters a [ScanInput].
 ///
 /// Receipt precedes queueing and survives a change of [ScanEpoch]: a queued or
@@ -83,10 +123,15 @@ final class ScanReceipt {
 /// The producing [ScanInput] owns the underlying read hold and releases it
 /// once in `finally` after the consumer finishes or is abandoned.
 sealed class ScanFrame {
-  const ScanFrame({required this.receipt});
+  const ScanFrame({required this.receipt, required this.runContext});
 
   /// Immutable admission receipt captured before queueing or decoding.
   final ScanReceipt receipt;
+
+  /// Shared clock and epoch context for this delivery's run.
+  ///
+  /// Stays on the application side and is never sent to the vision worker.
+  final ScanRunContext runContext;
 
   /// Monotonically assigned delivery identifier within this input.
   int get arrivalId => receipt.arrivalId;
@@ -98,7 +143,11 @@ sealed class ScanFrame {
 /// A decoded full-resolution screenshot ready for recognition.
 final class ScanImageFrame extends ScanFrame {
   /// Creates a decoded frame carrying an owned [image].
-  const ScanImageFrame({required super.receipt, required this.image});
+  const ScanImageFrame({
+    required super.receipt,
+    required super.runContext,
+    required this.image,
+  });
 
   /// The decoded, caller-owned BGRX image at native resolution.
   final VisionImage image;
@@ -109,6 +158,7 @@ final class ScanDecodeFailedFrame extends ScanFrame {
   /// Creates a decode-failure frame.
   const ScanDecodeFailedFrame({
     required super.receipt,
+    required super.runContext,
     required this.reason,
     this.code = ScanFailureCode.imageDecodeFailed,
   });
@@ -180,34 +230,17 @@ final class _QueuedArrival {
 /// is independent of [ScanEpoch]: a mode or map-session change does not
 /// invalidate or relabel queued work.
 final class IntakeScanInput implements ScanInput {
-  /// Creates an adapter over [intake] using [decode] for off-isolate decoding.
-  ///
-  /// When [elapsedMicros] is omitted, a single running [Stopwatch] provides
-  /// monotonic readings for this adapter's lifetime.
+  /// Creates an adapter over [intake] using [runContext] for all admission and
+  /// stage clock readings and [decode] for off-isolate decoding.
   IntakeScanInput({
     required this._intake,
+    required this._runContext,
     this._decode = decodeScanImageOffUi,
-    DateTime Function()? utcClock,
-    int Function()? elapsedMicros,
-    ScanEpoch Function()? readEpoch,
-  }) : _utcClock = utcClock ?? _defaultUtcClock,
-       _elapsedMicros = elapsedMicros ?? _startStopwatchReader(),
-       _readEpoch = readEpoch ?? _defaultEpoch;
-
-  static DateTime _defaultUtcClock() => DateTime.now().toUtc();
-
-  static ScanEpoch _defaultEpoch() => const ScanEpoch(0, 0);
-
-  static int Function() _startStopwatchReader() {
-    final stopwatch = Stopwatch()..start();
-    return () => stopwatch.elapsedMicroseconds;
-  }
+  });
 
   final ScreenshotIntake _intake;
+  final ScanRunContext _runContext;
   final ScanImageDecoder _decode;
-  final DateTime Function() _utcClock;
-  final int Function() _elapsedMicros;
-  final ScanEpoch Function() _readEpoch;
   final Queue<_QueuedArrival> _queue = Queue<_QueuedArrival>();
 
   StreamSubscription<ScreenshotIntakeEvent>? _eventsSub;
@@ -290,9 +323,9 @@ final class IntakeScanInput implements ScanInput {
       final receipt = ScanReceipt(
         arrivalId: ++_nextArrivalId,
         modifiedAtUtc: arrival.modifiedAt,
-        receivedAtUtc: _utcClock(),
-        receivedElapsedMicros: _elapsedMicros(),
-        epoch: _readEpoch(),
+        receivedAtUtc: _runContext.utcNow(),
+        receivedElapsedMicros: _runContext.elapsedMicros(),
+        epoch: _runContext.readEpoch(),
       );
       _queue.addLast(
         _QueuedArrival(
@@ -346,10 +379,12 @@ final class IntakeScanInput implements ScanInput {
           final frame = switch (decoded) {
             ScanImageDecoded(:final image) => ScanImageFrame(
               receipt: entry.receipt,
+              runContext: _runContext,
               image: image,
             ),
             ScanImageDecodeFailed(:final reason) => ScanDecodeFailedFrame(
               receipt: entry.receipt,
+              runContext: _runContext,
               reason: reason,
             ),
           };
@@ -577,9 +612,9 @@ typedef ScreenshotRecognitionMatcher =
 /// Decode failure takes precedence over [startupFailure] and reader state.
 /// When [index] is `null`, recognised empty evidence returns `noMarker`, while
 /// non-empty evidence returns [ScreenshotScanCatalogUnavailable] without
-/// calling [match]. When [elapsedMicros] is supplied, it stamps the vision
-/// reply immediately on return (including submitted failures) and stamps
-/// matching on completion of a matcher attempt (including a returned
+/// calling [match]. Reads [ScanRunContext.elapsedMicros] from
+/// `frame.runContext` immediately when the vision reply returns (including
+/// submitted failures) and when matching completes (including a returned
 /// `matcherFailed` outcome).
 Future<ScreenshotScanOutcome> processScreenshotFrame(
   ScanFrame frame, {
@@ -588,8 +623,8 @@ Future<ScreenshotScanOutcome> processScreenshotFrame(
   required TitleMatchIndex? index,
   required GameMode mode,
   ScreenshotRecognitionMatcher match = matchScreenshotRecognitionOffUi,
-  int Function()? elapsedMicros,
 }) async {
+  final elapsedMicros = frame.runContext.elapsedMicros;
   switch (frame) {
     case ScanDecodeFailedFrame(:final reason, :final code):
       return ScreenshotScanDecodeFailed(
@@ -633,7 +668,7 @@ Future<ScreenshotScanOutcome> processScreenshotFrame(
           screenshotPolicy: true,
         ),
       );
-      final visionStamp = elapsedMicros?.call();
+      final visionStamp = elapsedMicros();
       switch (answer) {
         case VisionDelivered(:final result):
           switch (result) {
@@ -675,7 +710,7 @@ Future<ScreenshotScanOutcome> processScreenshotFrame(
                 fullClient: result,
                 mode: mode,
               );
-              final matchStamp = elapsedMicros?.call();
+              final matchStamp = elapsedMicros();
               final stamps = ScreenshotStageStamps(
                 visionElapsedMicros: visionStamp,
                 matchingElapsedMicros: matchStamp,
