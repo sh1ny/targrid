@@ -182,8 +182,7 @@ void main() {
           consume: (frame) => processScreenshotFrame(
             frame,
             vision: vision,
-            index: index,
-            mode: GameMode.pvp,
+            resolveCatalog: () => (index: index, mode: GameMode.pvp),
           ),
           onResult: (_, outcome) => outcomes.add(outcome),
           onError: (_, error, st) => Error.throwWithStackTrace(error, st),

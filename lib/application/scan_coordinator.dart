@@ -10,7 +10,6 @@ library;
 import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
-import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 
@@ -32,7 +31,14 @@ import 'catalog_controller.dart';
 import 'recognition_matcher.dart';
 import 'scan_epoch.dart';
 import 'scan_result.dart';
+import 'screenshot_scanner.dart';
 import 'settings_controller.dart';
+
+export 'screenshot_scanner.dart'
+    show
+        loadInspectionTemplatesOffUi,
+        scanFailureFromInspectionTemplates,
+        scanFailureFromVisionStart;
 
 /// Where live scanning is in its activation life.
 enum LiveScanState {
@@ -231,31 +237,6 @@ ScanFailure scanFailureFromTrigger(TriggerFailure failure) {
   };
   return ScanFailure(code, failure.message);
 }
-
-/// Maps a vision start failure to its [ScanFailure].
-ScanFailure scanFailureFromVisionStart(VisionStartFailure failure) {
-  final code = switch (failure) {
-    VisionRuntimeStartFailure() => ScanFailureCode.visionRuntimeUnavailable,
-    VisionInvalidTemplateStart() => ScanFailureCode.visionInvalidTemplate,
-    VisionWorkerStartFailure() => ScanFailureCode.visionStartFailed,
-  };
-  return ScanFailure(code, failure.message);
-}
-
-/// Maps an inspection asset load to its failure, or null when it loaded.
-ScanFailure? scanFailureFromInspectionTemplates(
-  InspectionTemplatesResult result,
-) => switch (result) {
-  InspectionTemplatesLoaded() => null,
-  InspectionTemplatesUnavailable(:final failure) => ScanFailure(
-    ScanFailureCode.markerTemplateUnavailable,
-    failure.message,
-  ),
-  InspectionTemplatesInvalid(:final message) => ScanFailure(
-    ScanFailureCode.markerTemplateInvalid,
-    message,
-  ),
-};
 
 /// QPC stamps of one pass, on the trigger and capture clock. A stage the pass
 /// did not reach is null, never zero.
@@ -800,25 +781,12 @@ abstract interface class ScanCapturePort {
 }
 
 /// The vision service as the coordinator uses it.
-abstract interface class ScanVisionPort implements ScanImageReader {
-  /// Spawns the worker and completes null when it is ready, else with why it
-  /// could not be.
-  Future<ScanFailure?> start();
-
+abstract interface class ScanVisionPort implements ScreenshotVisionPort {
   /// Submits [frame] for recognition. The port takes ownership of the frame.
   Future<VisionAnswer<InspectionRecognition>> submitFrame(
     CaptureFrame frame,
     InspectionRequest request,
   );
-
-  /// Answers every waiting request invalidated at once.
-  void invalidate();
-
-  /// Stops admission and drains the worker. Null means it closed cleanly.
-  Future<ScanFailure?> close();
-
-  /// Completes when the vision worker isolate has exited.
-  Future<void> get workerExit;
 }
 
 /// The input hook (mouse release and scan hotkey) as the coordinator uses it.
@@ -887,11 +855,6 @@ typedef ScanMatcher = Future<RecognitionOutcome<InspectionEvidence>> Function(
   required GameMode mode,
 });
 
-/// Loads the inspection templates in one `Isolate.run`.
-Future<InspectionTemplatesResult> loadInspectionTemplatesOffUi(
-  String runtimeDirectory,
-) => Isolate.run(() => loadInspectionTemplates(runtimeDirectory));
-
 /// The default [ScanIndexBuilder].
 Future<TitleMatchIndex> buildScanIndex(CatalogSnapshot snapshot) =>
     buildTitleMatchIndexOffUi(snapshot);
@@ -931,6 +894,7 @@ ScanVisionPort openDefaultScanVision(
     runtimeDirectory: runtimeDirectory,
     jobFactory: inspectionRecognitionJobFactory,
     templates: templates,
+    registryFactory: openDefaultFrameRegistry,
   ),
 );
 

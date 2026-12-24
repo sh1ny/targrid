@@ -159,8 +159,10 @@ void main() {
           image: tinyVisionImage(1),
         ),
         vision: vision,
-        index: syntheticTitleIndex({'kit': 'Field Medkit'}),
-        mode: GameMode.pvp,
+        resolveCatalog: () => (
+          index: syntheticTitleIndex({'kit': 'Field Medkit'}),
+          mode: GameMode.pvp,
+        ),
       );
       (await vision.imageCalls.at(0))
           .deliver(syntheticRecognised(evidence: const []));
@@ -212,8 +214,10 @@ void main() {
           image: tinyVisionImage(2),
         ),
         vision: vision,
-        index: syntheticTitleIndex({'kit': 'Field Medkit'}),
-        mode: GameMode.pvp,
+        resolveCatalog: () => (
+          index: syntheticTitleIndex({'kit': 'Field Medkit'}),
+          mode: GameMode.pvp,
+        ),
       );
       (await vision.imageCalls.at(0)).deliver(
         const InspectionRejected(
@@ -252,8 +256,10 @@ void main() {
           image: tinyVisionImage(3),
         ),
         vision: vision,
-        index: syntheticTitleIndex({'kit': 'Field Medkit'}),
-        mode: GameMode.pvp,
+        resolveCatalog: () => (
+          index: syntheticTitleIndex({'kit': 'Field Medkit'}),
+          mode: GameMode.pvp,
+        ),
         match: (idx, {targeted, fullClient, required mode}) async {
           matchCalls++;
           return matchScreenshotRecognitionOffUi(
@@ -333,8 +339,7 @@ void main() {
           await processScreenshotFrame(
             frame,
             vision: vision,
-            index: index,
-            mode: GameMode.pvp,
+            resolveCatalog: () => (index: index, mode: GameMode.pvp),
           ),
         ),
         onResult: (_, report) => reports.add(report),

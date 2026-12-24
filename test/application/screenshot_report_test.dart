@@ -181,8 +181,7 @@ void main() {
           final outcome = await processScreenshotFrame(
             frame,
             vision: fixtureVision,
-            index: snapIndex,
-            mode: GameMode.pvp,
+            resolveCatalog: () => (index: snapIndex, mode: GameMode.pvp),
             match: (idx, {targeted, fullClient, required mode}) async {
               if (!matchEntered.isCompleted) {
                 matchEntered.complete();
@@ -234,8 +233,7 @@ void main() {
           final outcome = await processScreenshotFrame(
             frame,
             vision: intakeVision,
-            index: originalIndex,
-            mode: GameMode.pvp,
+            resolveCatalog: () => (index: originalIndex, mode: GameMode.pvp),
           );
           return screenshotReportFromOutcome(outcome);
         },
@@ -370,8 +368,7 @@ void main() {
               frame,
               vision: null,
               startupFailure: fault,
-              index: index,
-              mode: GameMode.pvp,
+              resolveCatalog: () => (index: index, mode: GameMode.pvp),
               match: guardedMatch,
             ),
           ),
@@ -403,8 +400,7 @@ void main() {
           await processScreenshotFrame(
             frame,
             vision: unavailableVision,
-            index: index,
-            mode: GameMode.pvp,
+            resolveCatalog: () => (index: index, mode: GameMode.pvp),
             match: guardedMatch,
           ),
         ),
@@ -440,8 +436,7 @@ void main() {
           await processScreenshotFrame(
             frame,
             vision: vision,
-            index: index,
-            mode: GameMode.pvp,
+            resolveCatalog: () => (index: index, mode: GameMode.pvp),
             match: guardedMatch,
           ),
         ),
@@ -495,8 +490,7 @@ void main() {
       final p1 = processScreenshotFrame(
         frame,
         vision: vision,
-        index: null,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: null, mode: GameMode.pvp),
         match: (idx, {targeted, fullClient, required mode}) async {
           matchCalls++;
           return const OutcomeRejected<InspectionEvidence>(
@@ -526,8 +520,7 @@ void main() {
       final p2 = processScreenshotFrame(
         frame,
         vision: vision,
-        index: null,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: null, mode: GameMode.pvp),
         match: (idx, {targeted, fullClient, required mode}) async {
           matchCalls++;
           return const OutcomeRejected<InspectionEvidence>(
@@ -560,8 +553,7 @@ void main() {
       final p3 = processScreenshotFrame(
         frame,
         vision: vision,
-        index: pveIndex,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: pveIndex, mode: GameMode.pvp),
       );
       (await vision.imageCalls.at(2)).deliver(
         syntheticRecognised(
@@ -589,8 +581,7 @@ void main() {
       final p4 = processScreenshotFrame(
         frame,
         vision: vision,
-        index: pvpIndex,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: pvpIndex, mode: GameMode.pvp),
         match: (idx, {targeted, fullClient, required mode}) async =>
             const OutcomeRejected<InspectionEvidence>(
               OutcomeRejectReason.matcherFailed,
@@ -644,8 +635,7 @@ void main() {
         final pending = processScreenshotFrame(
           frame,
           vision: vision,
-          index: index,
-          mode: GameMode.pvp,
+          resolveCatalog: () => (index: index, mode: GameMode.pvp),
           match: (idx, {targeted, fullClient, required mode}) async {
             matchCalls++;
             return const OutcomeRejected<InspectionEvidence>(
@@ -704,8 +694,7 @@ void main() {
       final tiePending = processScreenshotFrame(
         imageFrame,
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
       );
       (await vision.imageCalls.at(0)).deliver(
         syntheticRecognised(
@@ -729,8 +718,7 @@ void main() {
       final p1Pending = processScreenshotFrame(
         imageFrame,
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
       );
       (await vision.imageCalls.at(1))
           .deliver(syntheticRecognised(evidence: const []));
@@ -745,8 +733,7 @@ void main() {
       final p2Pending = processScreenshotFrame(
         imageFrame,
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
       );
       (await vision.imageCalls.at(2)).deliver(
         const InspectionRejected(
@@ -766,8 +753,7 @@ void main() {
       final p3Pending = processScreenshotFrame(
         imageFrame,
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
       );
       (await vision.imageCalls.at(3)).deliver(
         const InspectionRejected(
@@ -792,8 +778,7 @@ void main() {
             reason: 'bad header',
           ),
           vision: vision,
-          index: index,
-          mode: GameMode.pvp,
+          resolveCatalog: () => (index: index, mode: GameMode.pvp),
         ),
       );
       expect(p4Report.end, isA<ScanFailed>());
@@ -848,8 +833,7 @@ void main() {
           final outcome = await processScreenshotFrame(
             frame,
             vision: vision,
-            index: index,
-            mode: GameMode.pvp,
+            resolveCatalog: () => (index: index, mode: GameMode.pvp),
           );
           if (throwOnNextConsume) {
             throwOnNextConsume = false;
@@ -999,8 +983,7 @@ void main() {
           final outcome = await processScreenshotFrame(
             frame,
             vision: vision,
-            index: index,
-            mode: GameMode.pvp,
+            resolveCatalog: () => (index: index, mode: GameMode.pvp),
             match: (idx, {targeted, fullClient, required mode}) async {
               final res = await matchScreenshotRecognitionOffUi(
                 idx,
@@ -1108,8 +1091,7 @@ void main() {
             reason: 'bad bytes',
           ),
           vision: vision,
-          index: index,
-          mode: GameMode.pvp,
+          resolveCatalog: () => (index: index, mode: GameMode.pvp),
         ),
       ).finaliseTiming(publishedElapsedMicros: 1000 + 5000);
       expect(decodeReport.timing!.receivedMs, 10);
@@ -1126,8 +1108,7 @@ void main() {
             ScanFailureCode.visionStartFailed,
             'no start',
           ),
-          index: index,
-          mode: GameMode.pvp,
+          resolveCatalog: () => (index: index, mode: GameMode.pvp),
         ),
       ).finaliseTiming(publishedElapsedMicros: 1000 + 6000);
       expect(noSubReport.timing!.receivedMs, 10);
@@ -1139,8 +1120,7 @@ void main() {
       final timeoutPending = processScreenshotFrame(
         imageFrame,
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
       );
       elapsed = 1000 + 50000;
       (await vision.imageCalls.at(0)).answer(const VisionDeadlineExceeded(0));
@@ -1155,8 +1135,7 @@ void main() {
       final jobPending = processScreenshotFrame(
         imageFrame,
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
       );
       elapsed = 1000 + 30000;
       (await vision.imageCalls.at(1)).deliver(
@@ -1177,8 +1156,7 @@ void main() {
       final matchFailPending = processScreenshotFrame(
         imageFrame,
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
         match: (idx, {targeted, fullClient, required mode}) async {
           elapsed = 1000 + 45000;
           return const OutcomeRejected<InspectionEvidence>(
@@ -1204,8 +1182,7 @@ void main() {
       final acceptPending = processScreenshotFrame(
         imageFrame,
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
         match: (idx, {targeted, fullClient, required mode}) async {
           final res = await matchScreenshotRecognitionOffUi(
             idx,
@@ -1256,8 +1233,7 @@ void main() {
           image: tinyVisionImage(1),
         ),
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
       );
       (await vision.imageCalls.at(0)).deliver(
         syntheticRecognised(
@@ -1295,8 +1271,7 @@ void main() {
           image: tinyVisionImage(2),
         ),
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
       );
       (await vision.imageCalls.at(1)).deliver(
         syntheticRecognised(
@@ -1341,8 +1316,7 @@ void main() {
           image: tinyVisionImage(1),
         ),
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
         match: (idx, {targeted, fullClient, required mode}) async {
           final res = await matchScreenshotRecognitionOffUi(
             idx,
@@ -1405,8 +1379,7 @@ void main() {
             reason: privateError,
           ),
           vision: vision,
-          index: index,
-          mode: GameMode.pvp,
+          resolveCatalog: () => (index: index, mode: GameMode.pvp),
         ),
       ).finaliseTiming(publishedElapsedMicros: 1000 + 5000);
       final failedLine = failed.toTimingLogLine(completedAtUtc: completedUtc)!;

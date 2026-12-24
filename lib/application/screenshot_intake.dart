@@ -180,6 +180,18 @@ class ScreenshotIntake extends ChangeNotifier {
   /// Directory and stable-read status updates.
   Stream<ScreenshotInputReport> get statuses => _statuses.stream;
 
+  /// Whether a paced watch batch is waiting for the scan consumer to finish
+  /// its active delivery before reading the next candidate.
+  ValueListenable<bool> get hasPendingScanBatch => _watcher.waitingForConsumer;
+
+  /// Attaches or clears one-way producer pacing for automatic watch scans.
+  ///
+  /// Must be called before [initialize] when pacing a scan consumer. The wait
+  /// is strictly one-way: the consumer never awaits the watcher.
+  void attachScanConsumerPacing(Future<void>? Function()? activeConsumerDrain) {
+    _watcher.attachConsumerPacing(activeConsumerDrain);
+  }
+
   /// Starts observing settings and binds the initial screenshot folder.
   Future<void> initialize() => _initializing ??= _initialize();
 

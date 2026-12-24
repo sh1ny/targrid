@@ -6,7 +6,8 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, ValueNotifier, visibleForTesting;
 
 import '../data/vision/inspection_evidence.dart';
 import '../data/vision/scan_image.dart';
@@ -248,6 +249,7 @@ final class IntakeScanInput implements ScanInput {
   Future<void> Function(ScanFrame frame, int bindingGeneration)? _dispatchFrame;
   Future<void>? _drainFuture;
   Future<void>? _closing;
+  final ValueNotifier<bool> _isBusy = ValueNotifier<bool>(false);
 
   int _nextArrivalId = 0;
 
@@ -256,6 +258,20 @@ final class IntakeScanInput implements ScanInput {
   int _bindingGeneration = 0;
   bool _started = false;
   bool _closed = false;
+
+  /// The active consumer drain future, or `null` when idle.
+  ///
+  /// Passed to [ScreenshotIntake.attachScanConsumerPacing] so the watcher waits
+  /// before reading the next eligible file while this consumer is busy.
+  Future<void>? get activeDrain => _drainFuture;
+
+  /// Whether this adapter has an active or queued screenshot delivery.
+  ValueListenable<bool> get isBusy => _isBusy;
+
+  void _updateBusy() {
+    final next = !_closed && (_drainFuture != null || _queue.isNotEmpty);
+    if (_isBusy.value != next) _isBusy.value = next;
+  }
 
   /// Encoded payload bytes currently waiting in the queue behind the active
   /// head, summed on demand for offline qualification measurement.
@@ -354,8 +370,12 @@ final class IntakeScanInput implements ScanInput {
   }
 
   void _ensureDraining() {
-    if (_drainFuture != null || _closed || _queue.isEmpty) return;
+    if (_drainFuture != null || _closed || _queue.isEmpty) {
+      _updateBusy();
+      return;
+    }
     _drainFuture = _runDrain();
+    _updateBusy();
   }
 
   Future<void> _runDrain() async {
@@ -400,6 +420,8 @@ final class IntakeScanInput implements ScanInput {
       _drainFuture = null;
       if (!_closed && _queue.isNotEmpty) {
         _ensureDraining();
+      } else {
+        _updateBusy();
       }
     }
   }
@@ -410,6 +432,7 @@ final class IntakeScanInput implements ScanInput {
   Future<void> _close() async {
     _closed = true;
     _bindingGeneration++;
+    _updateBusy();
     await _eventsSub?.cancel();
     _eventsSub = null;
     _discardQueued();
@@ -605,23 +628,30 @@ typedef ScreenshotRecognitionMatcher =
       required GameMode mode,
     });
 
-/// Processes one [ScanFrame] through [vision] and [index] under screenshot
-/// policy, forwarding job refusals and worker failures without calling the
-/// matcher.
+/// Catalog index and game mode resolved at matching entry.
+typedef ScreenshotCatalogEntry = ({TitleMatchIndex? index, GameMode mode});
+
+/// Resolves the current catalog index and mode when matching begins.
+typedef ScreenshotCatalogResolver = FutureOr<ScreenshotCatalogEntry> Function();
+
+/// Processes one [ScanFrame] through [vision] and [resolveCatalog] under
+/// screenshot policy, forwarding job refusals and worker failures without
+/// calling the matcher.
 ///
 /// Decode failure takes precedence over [startupFailure] and reader state.
-/// When [index] is `null`, recognised empty evidence returns `noMarker`, while
-/// non-empty evidence returns [ScreenshotScanCatalogUnavailable] without
-/// calling [match]. Reads [ScanRunContext.elapsedMicros] from
-/// `frame.runContext` immediately when the vision reply returns (including
-/// submitted failures) and when matching completes (including a returned
-/// `matcherFailed` outcome).
+/// [resolveCatalog] runs only after recognition returns non-empty evidence.
+/// When the resolved index is `null`, recognised empty evidence returns
+/// `noMarker`, while non-empty evidence returns
+/// [ScreenshotScanCatalogUnavailable] without calling [match]. Unexpected
+/// matcher throws return `matcherFailed` with single-entry evidence retained.
+/// Reads [ScanRunContext.elapsedMicros] from `frame.runContext` immediately
+/// when the vision reply returns (including submitted failures) and when
+/// matching completes (including a returned or thrown `matcherFailed`).
 Future<ScreenshotScanOutcome> processScreenshotFrame(
   ScanFrame frame, {
   required ScanImageReader? vision,
   ScanFailure? startupFailure,
-  required TitleMatchIndex? index,
-  required GameMode mode,
+  required ScreenshotCatalogResolver resolveCatalog,
   ScreenshotRecognitionMatcher match = matchScreenshotRecognitionOffUi,
 }) async {
   final elapsedMicros = frame.runContext.elapsedMicros;
@@ -682,34 +712,47 @@ Future<ScreenshotScanOutcome> processScreenshotFrame(
                 recognition: result,
               );
             case InspectionRecognised():
-              if (index == null) {
-                final stamps = ScreenshotStageStamps(
-                  visionElapsedMicros: visionStamp,
+              if (result.evidence.isEmpty) {
+                return ScreenshotScanMatchRejected(
+                  receipt: frame.receipt,
+                  stageStamps: ScreenshotStageStamps(
+                    visionElapsedMicros: visionStamp,
+                  ),
+                  outcome: const OutcomeRejected<InspectionEvidence>(
+                    OutcomeRejectReason.noMarker,
+                  ),
+                  recognition: result,
                 );
-                if (result.evidence.isEmpty) {
-                  return ScreenshotScanMatchRejected(
-                    receipt: frame.receipt,
-                    stageStamps: stamps,
-                    outcome: const OutcomeRejected<InspectionEvidence>(
-                      OutcomeRejectReason.noMarker,
-                    ),
-                    recognition: result,
-                  );
-                }
+              }
+              final catalog = await resolveCatalog();
+              final index = catalog.index;
+              if (index == null) {
                 return ScreenshotScanCatalogUnavailable(
                   receipt: frame.receipt,
-                  stageStamps: stamps,
+                  stageStamps: ScreenshotStageStamps(
+                    visionElapsedMicros: visionStamp,
+                  ),
                   recognition: result,
                 );
               }
               final catalogMode = index.mode;
               final catalogRevision = index.revision;
-              final outcome = await match(
-                index,
-                targeted: null,
-                fullClient: result,
-                mode: mode,
-              );
+              RecognitionOutcome<InspectionEvidence> outcome;
+              try {
+                outcome = await match(
+                  index,
+                  targeted: null,
+                  fullClient: result,
+                  mode: catalog.mode,
+                );
+              } on Object {
+                outcome = OutcomeRejected<InspectionEvidence>(
+                  OutcomeRejectReason.matcherFailed,
+                  evidence: result.evidence.length == 1
+                      ? result.evidence.single
+                      : null,
+                );
+              }
               final matchStamp = elapsedMicros();
               final stamps = ScreenshotStageStamps(
                 visionElapsedMicros: visionStamp,

@@ -279,7 +279,12 @@ ScreenshotReport screenshotReportFromOutcome(
   ) =>
     ScreenshotReport(
       receipt: receipt,
-      end: const ScanRejected(reason: ScanRejectReason.catalogUnavailable),
+      end: ScanRejected(
+        reason: ScanRejectReason.catalogUnavailable,
+        evidence: recognition.evidence.length == 1
+            ? recognition.evidence.single
+            : null,
+      ),
       bestMarkerScore: recognition.bestMarkerScore,
       stageStamps: stageStamps,
     ),

@@ -766,6 +766,124 @@ void main() {
       },
     );
   });
+
+  group('waiting candidates are busy until read or invalidated', () {
+    test('paces next read, keeps holds on failed read, reentrant rebind, and explicit readLatest', () async {
+      final holds = <String, int>{};
+      Completer<void>? drainGate;
+      var waitingSnapshots = <bool>[];
+      watcher.waitingForConsumer.addListener(() {
+        waitingSnapshots.add(watcher.waitingForConsumer.value);
+      });
+      watcher.attachReadGate(
+        tryEnter: (path) {
+          final base = path.split(Platform.pathSeparator).last.toLowerCase();
+          holds[base] = (holds[base] ?? 0) + 1;
+          return true;
+        },
+        exit: (path) {
+          final base = path.split(Platform.pathSeparator).last.toLowerCase();
+          final next = (holds[base] ?? 0) - 1;
+          if (next <= 0) {
+            holds.remove(base);
+          } else {
+            holds[base] = next;
+          }
+        },
+        activeConsumerDrain: () => drainGate?.future,
+      );
+
+      await watcher.bind(directory.path);
+      final stage = await Directory.systemTemp.createTemp('targrid_wstage_');
+      addTearDown(() => stage.delete(recursive: true));
+      final t0 = DateTime.utc(2026, 12, 24, 12, 0, 0);
+      final stA = File('${stage.path}${Platform.pathSeparator}a.png');
+      final stB = File('${stage.path}${Platform.pathSeparator}b.png');
+      final stC = File('${stage.path}${Platform.pathSeparator}c.png');
+      await stA.writeAsBytes([1, 2], flush: true);
+      await stA.setLastModified(t0);
+      await stB.writeAsBytes([3, 4], flush: true);
+      await stB.setLastModified(t0.add(const Duration(seconds: 1)));
+      await stC.writeAsBytes([5, 6], flush: true);
+      await stC.setLastModified(t0.add(const Duration(seconds: 2)));
+      stA.renameSync('${directory.path}${Platform.pathSeparator}a.png');
+      final b = stB.renameSync(
+        '${directory.path}${Platform.pathSeparator}b.png',
+      );
+      final c = stC.renameSync(
+        '${directory.path}${Platform.pathSeparator}c.png',
+      );
+
+      final arrivedA = Completer<void>();
+      final seen = <String>[];
+      final sub = watcher.screenshots.listen((shot) {
+        final base = shot.path.split(Platform.pathSeparator).last;
+        seen.add(base);
+        if (base == 'a.png') {
+          drainGate = Completer<void>();
+          arrivedA.complete();
+        }
+      });
+
+      final scanFuture = watcher.rescan();
+      await arrivedA.future;
+
+      // While waiting for A's consumer, B and C remain held in the suffix.
+      expect(holds.containsKey('b.png'), isTrue);
+      expect(holds.containsKey('c.png'), isTrue);
+      expect(seen, ['a.png']);
+
+      // Delete B so its read fails; queue explicit readLatest alongside watch.
+      await b.delete();
+      final explicitFuture = watcher.readLatest();
+
+      drainGate!.complete();
+      drainGate = null;
+      await scanFuture;
+      final explicitRead = await explicitFuture;
+
+      expect(seen, ['a.png', 'c.png']);
+      expect(explicitRead, isA<ScreenshotFound>());
+      expect(_found(explicitRead).path, c.path);
+      expect(holds, isEmpty);
+      expect(watcher.waitingForConsumer.value, isFalse);
+
+      // Reentrant raw listener rebind releases unread suffix immediately.
+      final dir2 = await Directory.systemTemp.createTemp('targrid_watch_f2_');
+      addTearDown(() => dir2.delete(recursive: true));
+      final stD = File('${stage.path}${Platform.pathSeparator}d.png');
+      final stE = File('${stage.path}${Platform.pathSeparator}e.png');
+      await stD.writeAsBytes([7, 8], flush: true);
+      await stD.setLastModified(t0.add(const Duration(seconds: 3)));
+      await stE.writeAsBytes([9, 10], flush: true);
+      await stE.setLastModified(t0.add(const Duration(seconds: 4)));
+      stD.renameSync('${directory.path}${Platform.pathSeparator}d.png');
+      stE.renameSync('${directory.path}${Platform.pathSeparator}e.png');
+
+      final rebound = Completer<void>();
+      final sub2 = watcher.screenshots.listen((shot) {
+        if (shot.path.endsWith('d.png') && !rebound.isCompleted) {
+          unawaited(watcher.bind(dir2.path).then((_) => rebound.complete()));
+        }
+      });
+      await watcher.rescan();
+      await rebound.future;
+
+      expect(seen, isNot(contains('e.png')));
+      expect(holds, isEmpty);
+
+      // Same basename in replacement folder works cleanly.
+      final e2 = File('${dir2.path}${Platform.pathSeparator}e.png');
+      await e2.writeAsBytes([11, 12], flush: true);
+      await e2.setLastModified(t0.add(const Duration(seconds: 5)));
+      await watcher.rescan();
+      expect(seen.last, 'e.png');
+      expect(holds, isEmpty);
+
+      await sub.cancel();
+      await sub2.cancel();
+    });
+  });
 }
 
 class _FakeDirectory implements Directory {

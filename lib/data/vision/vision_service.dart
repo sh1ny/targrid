@@ -6,8 +6,6 @@ import 'dart:isolate';
 import 'package:ffi/ffi.dart';
 
 import '../capture/capture_frame.dart';
-import '../capture/capture_service.dart'
-    show FrameRegistryFactory, openDefaultFrameRegistry;
 import 'vision_job.dart';
 import 'vision_native.dart' show openVisionNative;
 import 'vision_runtime.dart';
@@ -162,7 +160,7 @@ final class VisionService<P, R> {
     List<VisionTemplate> templates = const [],
     this.opener = openVisionNative,
     this.clockFactory = openDefaultVisionClock,
-    this.registryFactory = openDefaultFrameRegistry,
+    this.registryFactory,
     this.deadline = const Duration(milliseconds: 1500),
     this.closeDrain = const Duration(seconds: 2),
   }) : _templates = [for (final t in templates) _TemplateInit.copy(t)];
@@ -182,9 +180,11 @@ final class VisionService<P, R> {
   /// Builds the frame registry inside the worker, which adopts each frame
   /// ticket with it. Called on the first frame request.
   ///
-  /// Must be a top-level function or a closure over sendable values. Tests
-  /// pass a factory over shared state so both isolates see the same frames.
-  final FrameRegistryFactory registryFactory;
+  /// Omit (`null`) for owned-image-only services; [submitFrame] refuses capture
+  /// frames when this is absent. Must be a top-level function or a closure over
+  /// sendable values. Tests pass a factory over shared state so both isolates
+  /// see the same frames.
+  final FrameRegistryFactory? registryFactory;
 
   /// How long a request may take, measured from its submission.
   final Duration deadline;
@@ -281,6 +281,15 @@ final class VisionService<P, R> {
     if (frame.isReleased) {
       return Future.value(
         VisionInvalidInput<R>(submitted, 'frame is already released'),
+      );
+    }
+    if (registryFactory == null) {
+      frame.release();
+      return Future.value(
+        VisionInvalidInput<R>(
+          submitted,
+          'frame registry factory is required for capture frames',
+        ),
       );
     }
     return _admit(submitted, params, frame: frame);
@@ -702,8 +711,10 @@ final class VisionService<P, R> {
     final id = _sentFrameId;
     if (id == null) return;
     _sentFrameId = null;
+    final factory = registryFactory;
+    if (factory == null) return;
     try {
-      (_registry ??= registryFactory()).release(id);
+      (_registry ??= factory()).release(id);
     } on Object {
       // No registry, no live slot to release.
     }

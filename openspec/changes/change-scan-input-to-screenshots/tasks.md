@@ -4,9 +4,9 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| screenshot-intake → Wait before reading another picture | Burst during a slow answer | test/application/scan_input_test.dart | watcher waits before the next payload and protects the batch | red |
-| screenshot-intake → Wait before reading another picture | Invalidation during a wait | test/application/scan_input_test.dart | folder replacement or removal releases unread names | red |
-| screenshot-intake → Wait before reading another picture | File disappears while waiting | test/application/scan_input_test.dart | folder replacement or removal releases unread names | red |
+| screenshot-intake → Wait before reading another picture | Burst during a slow answer | test/application/scan_input_test.dart | watcher waits before the next payload and protects the batch | green |
+| screenshot-intake → Wait before reading another picture | Invalidation during a wait | test/application/scan_input_test.dart | folder replacement or removal releases unread names | green |
+| screenshot-intake → Wait before reading another picture | File disappears while waiting | test/application/scan_input_test.dart | folder replacement or removal releases unread names | green |
 | screenshot-scan-input → Shared owned image path | Matching sources | test/application/scan_input_test.dart | held input and fixture submit only owned pixels | green |
 | screenshot-scan-input → Shared owned image path | Invalid image | test/application/scan_input_test.dart | held input and fixture submit only owned pixels | green |
 | screenshot-scan-input → Single inspect window | Intact header away from center | test/data/vision/inspection_job_test.dart | searches beyond the center band | green |
@@ -32,7 +32,7 @@
 | screenshot-scan-input → Distinct screenshot explanations | Genuine catalog tie | test/application/screenshot_report_test.dart | a real tie keeps its own candidates | green |
 | screenshot-scan-input → One report per current screenshot | Correct item and evidence | test/application/screenshot_report_test.dart | fixture and intake report the same winner | green |
 | screenshot-scan-input → One report per current screenshot | Reader cannot start or finish | test/application/screenshot_report_test.dart | reader faults survive conversion and release | green |
-| screenshot-scan-input → One report per current screenshot | Missing catalog or failed matching | test/application/screenshot_scanner_test.dart | matching takes one current index and keeps missing-index evidence | red |
+| screenshot-scan-input → One report per current screenshot | Missing catalog or failed matching | test/application/screenshot_scanner_test.dart | matching takes one current index and keeps missing-index evidence | green |
 | screenshot-scan-input → One report per current screenshot | Other recognition refusals | test/application/screenshot_report_test.dart | preserves raw refusals without matching | green |
 | screenshot-scan-input → One report per current screenshot | Current delivery in the application | test/application/app_services_scan_test.dart | saved-on and saved-off both start one file reader and no capture | red |
 | scan-pipeline → Timing log is bounded and never blocks scanning | Rotation | test/data/scan_timing_log_test.dart | rotates before passing maxBytes | green |
@@ -40,13 +40,13 @@
 | scan-pipeline → Timing log is bounded and never blocks scanning | Log folder not writable | test/data/scan_timing_log_test.dart | open failure sets unavailable and later appends retry | green |
 | scan-pipeline → Screenshots are the only application input for automatic scans | Upgrade and repeated initialization | test/application/app_services_scan_test.dart | saved-on and saved-off both start one file reader and no capture | red |
 | scan-pipeline → Screenshots are the only application input for automatic scans | Other launch paths | test/data/capture/capture_source_audit_test.dart | every app route excludes trigger and capture activation | red |
-| scan-pipeline → Serial delivery and publication | Healthy burst | test/application/screenshot_scanner_test.dart | serial startup loss and close settle once without replay | red |
-| scan-pipeline → Serial delivery and publication | Worker lost in a burst | test/application/screenshot_scanner_test.dart | serial startup loss and close settle once without replay | red |
-| scan-pipeline → Serial delivery and publication | Shutdown during startup | test/application/screenshot_scanner_test.dart | serial startup loss and close settle once without replay | red |
-| scan-pipeline → Matching uses the current catalog index | Catalog loaded | test/application/screenshot_scanner_test.dart | matching takes one current index and keeps missing-index evidence | red |
-| scan-pipeline → Matching uses the current catalog index | Catalog replaced mid-scan | test/application/screenshot_scanner_test.dart | matching takes one current index and keeps missing-index evidence | red |
-| scan-pipeline → Matching uses the current catalog index | No catalog | test/application/screenshot_scanner_test.dart | matching takes one current index and keeps missing-index evidence | red |
-| scan-pipeline → Matching uses the current catalog index | Index build fails | test/application/screenshot_scanner_test.dart | matching takes one current index and keeps missing-index evidence | red |
+| scan-pipeline → Serial delivery and publication | Healthy burst | test/application/screenshot_scanner_test.dart | serial startup loss and close settle once without replay | green |
+| scan-pipeline → Serial delivery and publication | Worker lost in a burst | test/application/screenshot_scanner_test.dart | serial startup loss and close settle once without replay | green |
+| scan-pipeline → Serial delivery and publication | Shutdown during startup | test/application/screenshot_scanner_test.dart | serial startup loss and close settle once without replay | green |
+| scan-pipeline → Matching uses the current catalog index | Catalog loaded | test/application/screenshot_scanner_test.dart | matching takes one current index and keeps missing-index evidence | green |
+| scan-pipeline → Matching uses the current catalog index | Catalog replaced mid-scan | test/application/screenshot_scanner_test.dart | matching takes one current index and keeps missing-index evidence | green |
+| scan-pipeline → Matching uses the current catalog index | No catalog | test/application/screenshot_scanner_test.dart | matching takes one current index and keeps missing-index evidence | green |
+| scan-pipeline → Matching uses the current catalog index | Index build fails | test/application/screenshot_scanner_test.dart | matching takes one current index and keeps missing-index evidence | green |
 | scan-decisions → An accepted scan becomes the current selection | Accepted scan replaces a manual selection | test/ui/latest_scan_card_test.dart | latest-accepted-scan: Scan accepted with Map open | green |
 | scan-decisions → An accepted scan becomes the current selection | Manual selection after a scan | test/application/selection_controller_test.dart | manual selection after a scan stays after refresh | green |
 | scan-decisions → An accepted scan becomes the current selection | Accepted scan while a history row is open | test/application/selection_controller_test.dart | accepted scan closes an open history row into the live mode | green |
@@ -221,10 +221,10 @@
 | vision-worker → The first decodable screenshot starts the vision worker | No startup path starts the worker | test/data/capture/capture_source_audit_test.dart | every app route excludes trigger and capture activation | red |
 | vision-worker → The first decodable screenshot starts the vision worker | Normal launch loads no vision library | test/application/app_services_scan_test.dart | saved-on and saved-off both start one file reader and no capture | red |
 | vision-worker → The first decodable screenshot starts the vision worker | First usable picture | test/application/app_services_scan_test.dart | saved-on and saved-off both start one file reader and no capture | red |
-| vision-worker → The first decodable screenshot starts the vision worker | Decode fails | test/application/screenshot_scanner_test.dart | serial startup loss and close settle once without replay | red |
+| vision-worker → The first decodable screenshot starts the vision worker | Decode fails | test/application/screenshot_scanner_test.dart | serial startup loss and close settle once without replay | green |
 | inspection-recognition → Recognition runs only as a vision-worker job | Job runs against a fake runtime | test/data/vision/inspection_job_test.dart | job runs through VisionService over a fake native without loading a library | green |
 | inspection-recognition → Recognition runs only as a vision-worker job | Normal launch | test/data/capture/capture_source_audit_test.dart | every app route excludes trigger and capture activation | red |
-| inspection-recognition → Recognition runs only as a vision-worker job | Unreadable image | test/application/screenshot_scanner_test.dart | serial startup loss and close settle once without replay | red |
+| inspection-recognition → Recognition runs only as a vision-worker job | Unreadable image | test/application/screenshot_scanner_test.dart | serial startup loss and close settle once without replay | green |
 | inspection-recognition → The check template is bound and reproducible | Intact reproducible template | test/tool/vision/make_fir_template_test.dart + test/data/vision/inspection_templates_test.dart | same screenshot recipe reproduces bytes + both verified templates reach ready | green |
 | inspection-recognition → The check template is bound and reproducible | Invalid template bundle | test/data/vision/inspection_templates_test.dart | missing altered and invalid check assets block activation | green |
 | scanner-evidence → Scanner workspace omits configuration rail | No folder selected | test/ui/scan_evidence_panel_test.dart | folder instructions react and checking replaces empty text | red |
@@ -243,8 +243,8 @@ Use the project Dart skills and pinned mise toolchain, format edited Dart files 
 
 ## 2. Prepare the bounded reader without switching the application
 
-- [ ] 2.1 Demonstrate I1/I2 red at actual watcher admission, then implement D1 with the existing read gate, capacity wait, suffix invalidation and hold release. Keep automatic pacing attachable before binding, with no Scanner wired into production yet. Prove C2 in the intake delta and pass the 10/100 bursts, missing file, close, rebind, cleanup, equal bytes, explicit read and Map scan-end cases. Preserve the separate offline pending-byte and receipt tests. Document the producer/consumer wait direction.
-- [ ] 2.2 Start with R1, A3 and the owned-only registry case red. Build D3’s offline owner, move only the image binding and shared conversions, separate ticket registration, preserve specific failures and catalog evidence and resolve the catalog at matching entry. Inject the registry explicitly on the still-active prior path. Keep the audits narrow as the owner moves. Verify the remaining I3 cases, R1, A3, ticket ownership, templates, job, index, retirement-independent recognition and current-input startup tests. No production subscription or visible change.
+- [x] 2.1 Demonstrate I1/I2 red at actual watcher admission, then implement D1 with the existing read gate, capacity wait, suffix invalidation and hold release. Keep automatic pacing attachable before binding, with no Scanner wired into production yet. Prove C2 in the intake delta and pass the 10/100 bursts, missing file, close, rebind, cleanup, equal bytes, explicit read and Map scan-end cases. Preserve the separate offline pending-byte and receipt tests. Document the producer/consumer wait direction.
+- [x] 2.2 Start with R1, A3 and the owned-only registry case red. Build D3’s offline owner, move only the image binding and shared conversions, separate ticket registration, preserve specific failures and catalog evidence and resolve the catalog at matching entry. Inject the registry explicitly on the still-active prior path. Keep the audits narrow as the owner moves. Verify the remaining I3 cases, R1, A3, ticket ownership, templates, job, index, retirement-independent recognition and current-input startup tests. No production subscription or visible change.
 
 ## 3. Change the application input in one commit
 

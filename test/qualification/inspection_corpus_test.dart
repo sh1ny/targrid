@@ -309,8 +309,7 @@ void main() {
             final outcome = await processScreenshotFrame(
               frame,
               vision: port,
-              index: index,
-              mode: snapshot.mode,
+              resolveCatalog: () => (index: index, mode: snapshot.mode),
             );
             final (w, h) = switch (frame) {
               ScanImageFrame(:final image) => (image.width, image.height),
@@ -449,8 +448,7 @@ void main() {
             final outcome = await processScreenshotFrame(
               frame,
               vision: port,
-              index: index,
-              mode: snapshot.mode,
+              resolveCatalog: () => (index: index, mode: snapshot.mode),
             );
             provisionalOutcomes.add(provisionalOutcomeFromScan(id, outcome));
             switch (shape) {

@@ -7,10 +7,7 @@ import 'capture_native.dart';
 import 'capture_policy.dart';
 import 'capture_snapshot.dart';
 
-/// Frame registry used by the caller isolate to adopt tickets. Production
-/// frames are process-wide, so any isolate's view of the registry can release
-/// a frame by id.
-typedef FrameRegistryFactory = FrameRegistry Function();
+export 'capture_frame.dart' show FrameRegistryFactory;
 
 /// The default caller-side registry: the native one.
 FrameRegistry openDefaultFrameRegistry() =>

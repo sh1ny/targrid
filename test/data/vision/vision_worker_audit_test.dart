@@ -19,48 +19,53 @@ final _serviceReference = RegExp('VisionService|InspectionRecognitionJob');
 bool startsVisionService(String source) =>
     _serviceImport.hasMatch(source) || _serviceReference.hasMatch(source);
 
-/// The one file under `lib/application`, `lib/ui` and `lib/main.dart` that may
-/// reference the vision service or the recognition job (ADR-0013).
-const allowedVisionReferencer = 'lib/application/scan_coordinator.dart';
+/// The files under `lib/application`, `lib/ui` and `lib/main.dart` that may
+/// reference the vision service or the recognition job during staged switch.
+const allowedVisionReferencers = <String>{
+  'lib/application/scan_coordinator.dart',
+  'lib/application/screenshot_scanner.dart',
+};
 
-/// Whether the file at [path] (any separator) is [allowedVisionReferencer].
+/// Whether the file at [path] (any separator) is in [allowedVisionReferencers].
 bool mayReferenceVisionService(String path) =>
-    path.replaceAll('\\', '/') == allowedVisionReferencer;
+    allowedVisionReferencers.contains(path.replaceAll('\\', '/'));
 
 void main() {
   group('vision worker audit', () {
-    test('only the scan coordinator references the service or recognition job', () {
-      final roots = <FileSystemEntity>[
-        Directory('lib/application'),
-        Directory('lib/ui'),
-        File('lib/main.dart'),
-      ];
-      final files = <File>[];
-      for (final root in roots) {
-        if (root is File && root.existsSync()) files.add(root);
-        if (root is Directory && root.existsSync()) {
-          files.addAll(
-            root
-                .listSync(recursive: true)
-                .whereType<File>()
-                .where((f) => f.path.endsWith('.dart')),
-          );
+    test(
+      'only the scan coordinator references the service or recognition job',
+      () {
+        final roots = <FileSystemEntity>[
+          Directory('lib/application'),
+          Directory('lib/ui'),
+          File('lib/main.dart'),
+        ];
+        final files = <File>[];
+        for (final root in roots) {
+          if (root is File && root.existsSync()) files.add(root);
+          if (root is Directory && root.existsSync()) {
+            files.addAll(
+              root
+                  .listSync(recursive: true)
+                  .whereType<File>()
+                  .where((f) => f.path.endsWith('.dart')),
+            );
+          }
         }
-      }
-      expect(files, isNotEmpty, reason: 'audit would be vacuous');
-      final offenders = [
-        for (final file in files)
-          if (!mayReferenceVisionService(file.path) &&
-              startsVisionService(file.readAsStringSync()))
-            file.path,
-      ];
-      expect(offenders, isEmpty);
-      // The allowance is not vacuous: the coordinator really uses the service.
-      expect(
-        startsVisionService(File(allowedVisionReferencer).readAsStringSync()),
-        isTrue,
-      );
-    });
+        expect(files, isNotEmpty, reason: 'audit would be vacuous');
+        final offenders = [
+          for (final file in files)
+            if (!mayReferenceVisionService(file.path) &&
+                startsVisionService(file.readAsStringSync()))
+              file.path,
+        ];
+        expect(offenders, isEmpty);
+        // The allowance is not vacuous: every allowed file really uses the service.
+        for (final path in allowedVisionReferencers) {
+          expect(startsVisionService(File(path).readAsStringSync()), isTrue);
+        }
+      },
+    );
 
     test(
       'any other file is still flagged and only the coordinator is allowed',
@@ -79,7 +84,14 @@ void main() {
             reason: path,
           );
         }
-        expect(mayReferenceVisionService(allowedVisionReferencer), isTrue);
+        expect(
+          mayReferenceVisionService('lib/application/scan_coordinator.dart'),
+          isTrue,
+        );
+        expect(
+          mayReferenceVisionService('lib/application/screenshot_scanner.dart'),
+          isTrue,
+        );
         expect(
           mayReferenceVisionService('lib\\application\\scan_coordinator.dart'),
           isTrue,
