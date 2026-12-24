@@ -57,7 +57,9 @@ The 352 logical pixel inspector SHALL start open above 1,080 logical pixels and 
 - **WHEN** an open menu or search results cover an overlay inspector and the player presses Escape, then presses it again with focus in the sheet
 - **THEN** the first press closes only the higher layer, the second closes only the inspector, and neither acts on Map or Scanner underneath
 
-### Requirement: Status actions lead to their controls
+## ADDED Requirements
+
+### Requirement: Five status actions lead to Settings
 The status bar SHALL group Screenshots and Logs on the left and Item data, Map data and Progress on the right. There SHALL be no sixth action, switch error strip or replacement. Each status action's destination SHALL remain on the Settings page. Item data SHALL use the catalog's own status and last successful download, not a quote. Each item SHALL expose full words to assistive technology even if space shortens them.
 
 #### Scenario: Settings targets
@@ -96,8 +98,6 @@ The status bar SHALL group Screenshots and Logs on the left and Item data, Map d
 - **WHEN** current catalog data was downloaded 14 minutes ago and the selected item has a newer Flea quote, then data becomes stale
 - **THEN** the item reads "Item data 14 min old", then "Item data out of date"; the quote time does not affect it
 
-## ADDED Requirements
-
 ### Requirement: Screenshots is the readiness display
 
 The binding reference for changed regions is Mastermind `designs/targrid-m15-scan-ui/mockup.html` and `decisions.md` §§1–8 at `d6b168e830d8c8ff6e809bf0b642186f257d1c2f`. Use existing theme roles in both rooms. The bar SHALL preserve existing Screenshots wording, hints, dot roles and Game files action in every state, including polling, reading, oversized and unreadable files. At 1240 and 560 px use a 28 px normal bar (minimum, allow scaling), canvas #0c0c0e, 1 px #ffffff12 top rule, 10 px side insets, 6 px gaps and item side padding, 6 px dots, Geist 11.5 weight 500 quiet #87837c, ink #e8e6e1 and warning #f0b49a in dark mode. Space separates the two groups before Item data.
@@ -117,3 +117,10 @@ The binding reference for changed regions is Mastermind `designs/targrid-m15-sca
 #### Scenario: Compact folder failure
 - **WHEN** a missing folder is represented by a dot
 - **THEN** the warning dot still has the full tooltip, button semantics and full accessible words followed by the existing hint; activation opens Game files
+
+## REMOVED Requirements
+
+### Requirement: Status actions lead to their controls
+
+**Reason**: The Live scan toggle and its save error are removed.
+**Migration**: Keep Screenshots and Logs on the left and Item data, Map data and Progress on the right.

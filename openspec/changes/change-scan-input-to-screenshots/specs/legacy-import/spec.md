@@ -1,8 +1,8 @@
 # Spec Delta
 
-## MODIFIED Requirements
+## ADDED Requirements
 
-### Requirement: An import never changes this computer's own inputs
+### Requirement: Imports preserve local folders and log preferences
 An import SHALL NOT change the game log folder, screenshot folder or follow-game-logs switch, whether or not "Replace" is chosen. When no settings were stored before the import, those fields SHALL take their defaults. Stored and imported `liveScan` and `scanHotkey` SHALL be ignored silently and omitted from writes. Keep the existing import dialog’s historical list including “hotkey”.
 
 #### Scenario: Replace ignores obsolete keys
@@ -24,3 +24,10 @@ An import SHALL NOT change the game log folder, screenshot folder or follow-game
 #### Scenario: Malformed old fields
 - **WHEN** saved switch and scan key have unexpected types and another preference is edited
 - **THEN** the save omits both obsolete fields, preserves unrelated values and creates no reservation or warning
+
+## REMOVED Requirements
+
+### Requirement: An import never changes this computer's own inputs
+
+**Reason**: The live scan switch and key are obsolete.
+**Migration**: Ignore both values and retain local folders and the follow-logs choice.

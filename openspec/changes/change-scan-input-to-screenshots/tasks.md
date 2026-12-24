@@ -140,19 +140,19 @@
 | settings-page → Settings sections and their order | Jump to Shortcuts | test/ui/settings_page_test.dart | Shortcuts sidebar link focuses the section | green |
 | settings-page → Settings sections and their order | Jump to Diagnostics | test/ui/settings_page_test.dart | settings-page: Jump to Diagnostics | green |
 | settings-page → Settings sections and their order | Old preference present | test/ui/settings_page_test.dart | nine sections and Game files while screenshots continue | red |
-| settings-page → Settings rows | Toggle by row | test/ui/settings_page_test.dart | settings-page: Toggle by row | green |
-| settings-page → Settings rows | Wide window | test/ui/settings_page_test.dart | settings-page: Wide window | green |
-| settings-page → Settings rows | Second switch while saving | test/ui/settings_page_test.dart | Second switch while saving | green |
-| settings-page → Every setting stays reachable | All controls present | test/ui/settings_page_test.dart | nine sections and Game files while screenshots continue | red |
-| settings-page → Every setting stays reachable | Unavailable folder | test/ui/settings_page_test.dart | nine sections and Game files while screenshots continue | red |
-| settings-page → Shortcuts saves six map bindings without key conflicts | Existing preferences retain today's keys | test/domain/settings_test.dart | Old preferences restore six shortcut defaults and keep other settings | green |
-| settings-page → Shortcuts saves six map bindings without key conflicts | Future keys are reserved without acting | test/ui/shortcut_settings_test.dart | T and 6 name their future actions but do not run them | green |
-| settings-page → Shortcuts saves six map bindings without key conflicts | A binding takes effect only after a successful save | test/ui/shortcut_settings_test.dart | Only the edited control previews a pending key; commit and restart use the new key | green |
-| settings-page → Shortcuts saves six map bindings without key conflicts | A failed shortcut write keeps the committed key | test/ui/shortcut_settings_test.dart | Failed shortcut save keeps the old binding and its row error | green |
-| settings-page → Shortcuts saves six map bindings without key conflicts | Conflicts name the action on Map | test/ui/shortcut_settings_test.dart | released F9 keeps real conflicts and queued edit order | red |
-| settings-page → Shortcuts saves six map bindings without key conflicts | Two queued edits cannot claim a single key | test/ui/shortcut_settings_test.dart | released F9 keeps real conflicts and queued edit order | red |
-| settings-page → Shortcuts saves six map bindings without key conflicts | Corrupt shortcut data does not corrupt other preferences | test/domain/settings_test.dart | obsolete keys never reserve actions or survive saves | red |
-| settings-page → Shortcuts saves six map bindings without key conflicts | Old reservation released | test/ui/shortcut_settings_test.dart | released F9 keeps real conflicts and queued edit order | red |
+| settings-page → Settings row layout and controls | Toggle by row | test/ui/settings_page_test.dart | settings-page: Toggle by row | green |
+| settings-page → Settings row layout and controls | Wide window | test/ui/settings_page_test.dart | settings-page: Wide window | green |
+| settings-page → Settings row layout and controls | Second switch while saving | test/ui/settings_page_test.dart | Second switch while saving | green |
+| settings-page → Settings keeps all current controls reachable | All controls present | test/ui/settings_page_test.dart | nine sections and Game files while screenshots continue | red |
+| settings-page → Settings keeps all current controls reachable | Unavailable folder | test/ui/settings_page_test.dart | nine sections and Game files while screenshots continue | red |
+| settings-page → Shortcuts saves six Map bindings without a scan key reservation | Existing preferences retain today's keys | test/domain/settings_test.dart | Old preferences restore six shortcut defaults and keep other settings | green |
+| settings-page → Shortcuts saves six Map bindings without a scan key reservation | Future keys are reserved without acting | test/ui/shortcut_settings_test.dart | T and 6 name their future actions but do not run them | green |
+| settings-page → Shortcuts saves six Map bindings without a scan key reservation | A binding takes effect only after a successful save | test/ui/shortcut_settings_test.dart | Only the edited control previews a pending key; commit and restart use the new key | green |
+| settings-page → Shortcuts saves six Map bindings without a scan key reservation | A failed shortcut write keeps the committed key | test/ui/shortcut_settings_test.dart | Failed shortcut save keeps the old binding and its row error | green |
+| settings-page → Shortcuts saves six Map bindings without a scan key reservation | Conflicts name the action on Map | test/ui/shortcut_settings_test.dart | released F9 keeps real conflicts and queued edit order | red |
+| settings-page → Shortcuts saves six Map bindings without a scan key reservation | Two queued edits cannot claim a single key | test/ui/shortcut_settings_test.dart | released F9 keeps real conflicts and queued edit order | red |
+| settings-page → Shortcuts saves six Map bindings without a scan key reservation | Corrupt shortcut data does not corrupt other preferences | test/domain/settings_test.dart | obsolete keys never reserve actions or survive saves | red |
+| settings-page → Shortcuts saves six Map bindings without a scan key reservation | Old reservation released | test/ui/shortcut_settings_test.dart | released F9 keeps real conflicts and queued edit order | red |
 | settings-page → General and Maps sections | Game mode | test/ui/settings_page_test.dart | settings-page: Game mode | green |
 | settings-page → General and Maps sections | General shows version and update consent | test/ui/settings_page_test.dart | General shows the stamped version and update consent off by default | green |
 | settings-page → General and Maps sections | Saving update consent fails | test/ui/settings_page_test.dart | A failed update preference save keeps the committed choice | green |
@@ -166,13 +166,13 @@
 | settings-diagnostics → Diagnostics shows the latest scans' evidence | No scan yet | test/ui/scan_diagnostics_test.dart | one timing set for newest save and ten completion summaries | red |
 | settings-diagnostics → Diagnostics shows the latest scans' evidence | A scan arrives while open | test/ui/scan_diagnostics_test.dart | one timing set for newest save and ten completion summaries | red |
 | settings-diagnostics → Diagnostics shows the latest scans' evidence | Log unavailable | test/ui/scan_diagnostics_test.dart | one timing set for newest save and ten completion summaries | red |
-| settings-diagnostics → Diagnostics shows stage timings | Applied answer | test/ui/scan_diagnostics_test.dart | one timing set for newest save and ten completion summaries | red |
-| settings-diagnostics → Diagnostics shows stage timings | Future file | test/ui/scan_diagnostics_test.dart | one timing set for newest save and ten completion summaries | red |
-| settings-diagnostics → Diagnostics shows stage timings | Newer failed decode | test/ui/scan_diagnostics_test.dart | one timing set for newest save and ten completion summaries | red |
-| settings-diagnostics → Diagnostics lists the recent scans | Recent list bound | test/ui/scan_diagnostics_test.dart | one timing set for newest save and ten completion summaries | red |
-| settings-diagnostics → Diagnostics lists the recent scans | Unapplied acceptance | test/ui/scan_diagnostics_test.dart | one timing set for newest save and ten completion summaries | red |
-| settings-diagnostics → Diagnostics lists the recent scans | Rejected entry | test/ui/scan_diagnostics_test.dart | one timing set for newest save and ten completion summaries | red |
-| settings-diagnostics → Diagnostics lists the recent scans | No scans | test/ui/scan_diagnostics_test.dart | one timing set for newest save and ten completion summaries | red |
+| settings-diagnostics → Diagnostics shows screenshot timings from file save | Applied answer | test/ui/scan_diagnostics_test.dart | one timing set for newest save and ten completion summaries | red |
+| settings-diagnostics → Diagnostics shows screenshot timings from file save | Future file | test/ui/scan_diagnostics_test.dart | one timing set for newest save and ten completion summaries | red |
+| settings-diagnostics → Diagnostics shows screenshot timings from file save | Newer failed decode | test/ui/scan_diagnostics_test.dart | one timing set for newest save and ten completion summaries | red |
+| settings-diagnostics → Diagnostics lists recent screenshot results | Recent list bound | test/ui/scan_diagnostics_test.dart | one timing set for newest save and ten completion summaries | red |
+| settings-diagnostics → Diagnostics lists recent screenshot results | Unapplied acceptance | test/ui/scan_diagnostics_test.dart | one timing set for newest save and ten completion summaries | red |
+| settings-diagnostics → Diagnostics lists recent screenshot results | Rejected entry | test/ui/scan_diagnostics_test.dart | one timing set for newest save and ten completion summaries | red |
+| settings-diagnostics → Diagnostics lists recent screenshot results | No scans | test/ui/scan_diagnostics_test.dart | one timing set for newest save and ten completion summaries | red |
 | settings-diagnostics → Problems the player must act on stay reachable from the main windows | Rejected scan still explains itself | test/ui/scan_evidence_panel_test.dart | screenshot outcomes identify only the retained earlier item | red |
 | settings-diagnostics → Problems the player must act on stay reachable from the main windows | Errors the player must act on stay visible | test/ui/shell_test.dart | Scanner keeps catalog errors reachable without recording | green |
 | settings-diagnostics → Problems the player must act on stay reachable from the main windows | Local progress error stays reachable | test/ui/settings_page_shell_test.dart | settings-diagnostics: Local progress error stays reachable | green |
@@ -189,15 +189,15 @@
 | workspace-shell → Inspector preserves the workspace | Quests without quest data | test/ui/shell_test.dart | workspace-shell: Quests without quest data | green |
 | workspace-shell → Inspector preserves the workspace | Quests inspector follows the selection | test/ui/shell_quests_test.dart | workspace-shell: Quests inspector follows the selection | green |
 | workspace-shell → Inspector preserves the workspace | Focus goes to the top layer | test/ui/app_frame_test.dart | Escape only closes the top layer and records no item, even on repeat | green |
-| workspace-shell → Status actions lead to their controls | Settings targets | test/ui/shell_status_bar_test.dart | five actions shrink in order and keep the screenshot hint | red |
-| workspace-shell → Status actions lead to their controls | Log and map data labels follow their authorities | test/ui/shell_status_bar_test.dart | Logs follows its own folder state; Map data names its source without raw failures | green |
-| workspace-shell → Status actions lead to their controls | Settings target while the page is open | test/ui/shell_test.dart | workspace-shell: Settings target while the page is open | green |
-| workspace-shell → Status actions lead to their controls | Progress status words | test/ui/shell_test.dart | workspace-shell: Progress status words | green |
-| workspace-shell → Status actions lead to their controls | Loading after a mode switch | test/application/progress_authority_test.dart | workspace-shell: Loading after a mode switch | green |
-| workspace-shell → Status actions lead to their controls | Edit keeps the label | test/application/progress_authority_test.dart | workspace-shell: Edit keeps the label | green |
-| workspace-shell → Status actions lead to their controls | Progress unavailable | test/ui/shell_test.dart | workspace-shell: Progress unavailable | green |
-| workspace-shell → Status actions lead to their controls | Status actions do not disappear at enlarged text | test/ui/shell_status_bar_test.dart | five actions shrink in order and keep the screenshot hint | red |
-| workspace-shell → Status actions lead to their controls | Item data age is download age | test/ui/shell_status_bar_test.dart | workspace-shell: Item data age is download age | green |
+| workspace-shell → Five status actions lead to Settings | Settings targets | test/ui/shell_status_bar_test.dart | five actions shrink in order and keep the screenshot hint | red |
+| workspace-shell → Five status actions lead to Settings | Log and map data labels follow their authorities | test/ui/shell_status_bar_test.dart | Logs follows its own folder state; Map data names its source without raw failures | green |
+| workspace-shell → Five status actions lead to Settings | Settings target while the page is open | test/ui/shell_test.dart | workspace-shell: Settings target while the page is open | green |
+| workspace-shell → Five status actions lead to Settings | Progress status words | test/ui/shell_test.dart | workspace-shell: Progress status words | green |
+| workspace-shell → Five status actions lead to Settings | Loading after a mode switch | test/application/progress_authority_test.dart | workspace-shell: Loading after a mode switch | green |
+| workspace-shell → Five status actions lead to Settings | Edit keeps the label | test/application/progress_authority_test.dart | workspace-shell: Edit keeps the label | green |
+| workspace-shell → Five status actions lead to Settings | Progress unavailable | test/ui/shell_test.dart | workspace-shell: Progress unavailable | green |
+| workspace-shell → Five status actions lead to Settings | Status actions do not disappear at enlarged text | test/ui/shell_status_bar_test.dart | five actions shrink in order and keep the screenshot hint | red |
+| workspace-shell → Five status actions lead to Settings | Item data age is download age | test/ui/shell_status_bar_test.dart | workspace-shell: Item data age is download age | green |
 | workspace-shell → Screenshots is the readiness display | Wide and compact | test/ui/shell_status_bar_test.dart | five actions shrink in order and keep the screenshot hint | red |
 | workspace-shell → Screenshots is the readiness display | Compact folder failure | test/ui/shell_status_bar_test.dart | five actions shrink in order and keep the screenshot hint | red |
 | interface-theme → Ember surfaces and labels | A docked panel has no shadow | test/ui/ember_surfaces_test.dart | docked panels use panel colour, hairline and no elevation in both rooms | green |
@@ -210,18 +210,18 @@
 | player-facing-text → Shown states use plain-language labels | Unknown found-in-raid state | test/ui/decision_card_text_test.dart | unknown found in raid is said in words | green |
 | player-facing-text → Shown states use plain-language labels | Reader failures | test/ui/labels_test.dart | screenshot labels prefer specific job refusals | red |
 | player-facing-text → Shown states use plain-language labels | Specific job refusals | test/ui/labels_test.dart | screenshot labels prefer specific job refusals | red |
-| legacy-import → An import never changes this computer's own inputs | Replace ignores obsolete keys | test/data/legacy_import_test.dart | replace skips old scan values and preserves local inputs | red |
-| legacy-import → An import never changes this computer's own inputs | Replace keeps input folders | test/data/legacy_import_test.dart | a Replace import keeps both input folders and the follow switch | green |
-| legacy-import → An import never changes this computer's own inputs | Import with no stored settings | test/data/legacy_import_test.dart | replace skips old scan values and preserves local inputs | red |
-| legacy-import → An import never changes this computer's own inputs | Imported Tracker switch is ignored | test/data/legacy_import_test.dart | legacy-import: Imported Tracker switch is ignored | green |
-| legacy-import → An import never changes this computer's own inputs | Malformed old fields | test/domain/settings_test.dart | obsolete keys never reserve actions or survive saves | red |
-| vision-runtime → Normal app launch does not load the vision runtime | Normal launch | test/data/capture/capture_source_audit_test.dart | every app route excludes trigger and capture activation | red |
-| vision-runtime → Normal app launch does not load the vision runtime | Unknown argument | test/app/launch_mode_test.dart | unknown argument selects UI mode and never constructs runtime | green |
-| vision-runtime → Normal app launch does not load the vision runtime | Old preference ignored | test/application/app_services_scan_test.dart | saved-on and saved-off both start one file reader and no capture | red |
-| vision-worker → Normal launch does not start the vision worker | No startup path starts the worker | test/data/capture/capture_source_audit_test.dart | every app route excludes trigger and capture activation | red |
-| vision-worker → Normal launch does not start the vision worker | Normal launch loads no vision library | test/application/app_services_scan_test.dart | saved-on and saved-off both start one file reader and no capture | red |
-| vision-worker → Normal launch does not start the vision worker | First usable picture | test/application/app_services_scan_test.dart | saved-on and saved-off both start one file reader and no capture | red |
-| vision-worker → Normal launch does not start the vision worker | Decode fails | test/application/screenshot_scanner_test.dart | serial startup loss and close settle once without replay | red |
+| legacy-import → Imports preserve local folders and log preferences | Replace ignores obsolete keys | test/data/legacy_import_test.dart | replace skips old scan values and preserves local inputs | red |
+| legacy-import → Imports preserve local folders and log preferences | Replace keeps input folders | test/data/legacy_import_test.dart | a Replace import keeps both input folders and the follow switch | green |
+| legacy-import → Imports preserve local folders and log preferences | Import with no stored settings | test/data/legacy_import_test.dart | replace skips old scan values and preserves local inputs | red |
+| legacy-import → Imports preserve local folders and log preferences | Imported Tracker switch is ignored | test/data/legacy_import_test.dart | legacy-import: Imported Tracker switch is ignored | green |
+| legacy-import → Imports preserve local folders and log preferences | Malformed old fields | test/domain/settings_test.dart | obsolete keys never reserve actions or survive saves | red |
+| vision-runtime → The vision runtime loads on demand for screenshots | Normal launch | test/data/capture/capture_source_audit_test.dart | every app route excludes trigger and capture activation | red |
+| vision-runtime → The vision runtime loads on demand for screenshots | Unknown argument | test/app/launch_mode_test.dart | unknown argument selects UI mode and never constructs runtime | green |
+| vision-runtime → The vision runtime loads on demand for screenshots | Old preference ignored | test/application/app_services_scan_test.dart | saved-on and saved-off both start one file reader and no capture | red |
+| vision-worker → The first decodable screenshot starts the vision worker | No startup path starts the worker | test/data/capture/capture_source_audit_test.dart | every app route excludes trigger and capture activation | red |
+| vision-worker → The first decodable screenshot starts the vision worker | Normal launch loads no vision library | test/application/app_services_scan_test.dart | saved-on and saved-off both start one file reader and no capture | red |
+| vision-worker → The first decodable screenshot starts the vision worker | First usable picture | test/application/app_services_scan_test.dart | saved-on and saved-off both start one file reader and no capture | red |
+| vision-worker → The first decodable screenshot starts the vision worker | Decode fails | test/application/screenshot_scanner_test.dart | serial startup loss and close settle once without replay | red |
 | inspection-recognition → Recognition runs only as a vision-worker job | Job runs against a fake runtime | test/data/vision/inspection_job_test.dart | job runs through VisionService over a fake native without loading a library | green |
 | inspection-recognition → Recognition runs only as a vision-worker job | Normal launch | test/data/capture/capture_source_audit_test.dart | every app route excludes trigger and capture activation | red |
 | inspection-recognition → Recognition runs only as a vision-worker job | Unreadable image | test/application/screenshot_scanner_test.dart | serial startup loss and close settle once without replay | red |
@@ -262,3 +262,4 @@ Use the project Dart skills and pinned mise toolchain, format edited Dart files 
 - Sync the 19 deltas on archive, including purposes. Verify changed and retired requirements against the inventory. No release through part 4. Recount before planning part 3.
 - Only the owner performs the in-play checks in design.md at M15 close, when the retired native pieces have gone. They remain unverified until the owner reports them.
 - Review receipt: rounds 1 and 2 through Specwright 0.39.1, Claude CLI 2.1.358. Both receipts report actual_model claude-opus-5-6 (process-scoped ANTHROPIC_MODEL, requested model and thinking default, actual thinking unknown), route claude, omp skipped as current runtime, tools Read/Grep/Glob, no feature disables, extra arguments or overlay, Windows job. Round 1 prompt SHA-256 82b82e6588459c466158d9acba49823fed4eb709f30b3e79c6ff8e9a13860a95 included all four owner rule texts and decisions §§1–8. Round 2 confirmed all four corrections, no open findings. The reviewer did not verify external package or SDK claims, Git tracking or the full text of every ADR. See review.md for non-blocking limits.
+- 2026-12-24: The owner approved this one form-only exception, compared by Ormy against dd343d8153, with no third design review. Ordinary validation passes. Strict validation still exits 1 on six length warnings, five present before this fix.

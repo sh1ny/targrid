@@ -44,7 +44,24 @@ Expanded, Diagnostics SHALL show the evidence of the scan the Scanner shows: its
 - **WHEN** timing output fails during a successful scan
 - **THEN** the error appears before evidence, only in expanded Diagnostics, and the decision still appears
 
-### Requirement: Diagnostics shows stage timings
+### Requirement: Problems the player must act on stay reachable from the main windows
+Moving diagnostic detail SHALL NOT hide a problem the player must act on. In plain words, Scanner SHALL show rejection and failure reasons and both areas SHALL keep the Screenshots status. File read and size errors stay there; admitted image and reader problems belong in Scan evidence. Catalog and local progress errors SHALL stay reachable from them: the status bar SHALL show the item data and progress status words, which lead to the Settings sections that show the error text (Item and map data, Local progress).
+
+#### Scenario: Rejected scan still explains itself
+- **WHEN** a scan ends rejected `belowSimilarity` with best candidate X
+- **THEN** the Scanner says the name did not match any item closely enough and shows X labelled not accepted, and no text on it contains `belowSimilarity`
+
+#### Scenario: Errors the player must act on stay visible
+- **WHEN** the catalog has an error and the Scanner is shown
+- **THEN** the status bar says item data is out of date, and following that status opens Settings at Item and map data, which shows the catalog error text
+
+#### Scenario: Local progress error stays reachable
+- **WHEN** local progress failed to load with an error and the Scanner is shown
+- **THEN** the status bar says "Progress unavailable", and following it opens Settings at Local progress, which shows the load error text
+
+## ADDED Requirements
+
+### Requirement: Diagnostics shows screenshot timings from file save
 
 Expanded Diagnostics SHALL show one set for the newest saved screenshot under `Timings • Scan #{id}`. Use `{stage} absent` for any missing stage including an unapplied acceptance’s Total. Received includes watcher delay, Vision includes waiting and decode. No Capture, pass headings, pass names or wider failure rows.
 
@@ -60,7 +77,7 @@ Expanded Diagnostics SHALL show one set for the newest saved screenshot under `T
 - **WHEN** a failed decode follows an acceptance
 - **THEN** show the failed screenshot number and its Received and Total with Vision and Matching absent
 
-### Requirement: Diagnostics lists the recent scans
+### Requirement: Diagnostics lists recent screenshot results
 Expanded, Diagnostics SHALL list the 10 most recent published scans, most recently completed first. Each entry SHALL show its scan number, its item's name or a plain-language reason, then `#{id} {end} · {total}` using `no total` if absent. Keep `Recent scans` and `No scans yet`.
 
 #### Scenario: Recent list bound
@@ -79,17 +96,14 @@ Expanded, Diagnostics SHALL list the 10 most recent published scans, most recent
 - **WHEN** no scan has been published and Diagnostics is expanded
 - **THEN** the list says there are no scans yet
 
-### Requirement: Problems the player must act on stay reachable from the main windows
-Moving diagnostic detail SHALL NOT hide a problem the player must act on. In plain words, Scanner SHALL show rejection and failure reasons and both areas SHALL keep the Screenshots status. File read and size errors stay there; admitted image and reader problems belong in Scan evidence. Catalog and local progress errors SHALL stay reachable from them: the status bar SHALL show the item data and progress status words, which lead to the Settings sections that show the error text (Item and map data, Local progress).
+## REMOVED Requirements
 
-#### Scenario: Rejected scan still explains itself
-- **WHEN** a scan ends rejected `belowSimilarity` with best candidate X
-- **THEN** the Scanner says the name did not match any item closely enough and shows X labelled not accepted, and no text on it contains `belowSimilarity`
+### Requirement: Diagnostics shows stage timings
 
-#### Scenario: Errors the player must act on stay visible
-- **WHEN** the catalog has an error and the Scanner is shown
-- **THEN** the status bar says item data is out of date, and following that status opens Settings at Item and map data, which shows the catalog error text
+**Reason**: Screenshot timing replaces trigger and pass timing.
+**Migration**: Show one set of stages for the newest saved screenshot.
 
-#### Scenario: Local progress error stays reachable
-- **WHEN** local progress failed to load with an error and the Scanner is shown
-- **THEN** the status bar says "Progress unavailable", and following it opens Settings at Local progress, which shows the load error text
+### Requirement: Diagnostics lists the recent scans
+
+**Reason**: Screenshot scans have no trigger source to display.
+**Migration**: List the ten most recent completions without a hotkey suffix.

@@ -1,8 +1,8 @@
 # Spec Delta
 
-## MODIFIED Requirements
+## ADDED Requirements
 
-### Requirement: Normal launch does not start the vision worker
+### Requirement: The first decodable screenshot starts the vision worker
 Starting the application SHALL NOT start the vision service or its worker at startup. Only the scan pipeline SHALL start it in the application, and only on the first decodable screenshot; tests, explicit test harnesses and the self-check may also start it. No other startup or UI source SHALL import or start the vision service.
 
 #### Scenario: No startup path starts the worker
@@ -20,3 +20,10 @@ Starting the application SHALL NOT start the vision service or its worker at sta
 #### Scenario: Decode fails
 - **WHEN** the first arrival cannot be decoded
 - **THEN** no job, worker or runtime is opened for it
+
+## REMOVED Requirements
+
+### Requirement: Normal launch does not start the vision worker
+
+**Reason**: Worker startup no longer follows the live scan switch.
+**Migration**: Start one vision service on the first decodable screenshot, not at launch.

@@ -82,7 +82,9 @@ The page SHALL list, in its sidebar and in its scrolling column, the sections Ge
 - **WHEN** the saved switch is on or the saved key is invalid
 - **THEN** neither sidebar nor page has a Live scan entry, replacement section, message or link
 
-### Requirement: Settings rows
+## ADDED Requirements
+
+### Requirement: Settings row layout and controls
 Each setting SHALL be one row: its name, a one-line explanation, and its control on the right. On/off settings SHALL use the toggle switch of DESIGN.md X13, and the whole row SHALL toggle it. The column SHALL be at most 720px wide, with the page title in the Literata Display role and section titles in the Literata Title role.
 
 #### Scenario: Toggle by row
@@ -98,7 +100,7 @@ Each setting SHALL be one row: its name, a one-line explanation, and its control
 - **WHEN** the player toggles Save marker filters and the first save finishes
 - **THEN** both new values are saved without another click
 
-### Requirement: Every setting stays reachable
+### Requirement: Settings keeps all current controls reachable
 Each of the following controls SHALL have a row on the page, with the same effect and the same enabled and disabled rules except that saving another preference SHALL NOT disable an otherwise enabled preference edit: theme, game mode, refresh item data, refresh map data, game log folder, screenshot folder, follow logs, save marker filters, every raid timer setting, and Diagnostics. No other screen SHALL open the Settings dialog.
 
 #### Scenario: All controls present
@@ -109,7 +111,7 @@ Each of the following controls SHALL have a row on the page, with the same effec
 - **WHEN** the screenshot folder is missing or inaccessible
 - **THEN** Game files and the Screenshots slot still explain the problem with their existing words; no key, recording or switch row appears
 
-### Requirement: Shortcuts saves six map bindings without key conflicts
+### Requirement: Shortcuts saves six Map bindings without a scan key reservation
 The Shortcuts section SHALL use six X12 rows with Geist key dropdowns. The Settings writer SHALL save one action per edit and publish only after success. Map edits SHALL refuse conflicts with a key already assigned or reserved, name the action that holds it, and keep the previous binding. Keep `Single keys work when no text field has focus. Press ? to see the shortcuts.` No mention of a freed key or screenshot key SHALL appear. Invalid stored shortcut values SHALL fall back without losing unrelated preferences.
 
 #### Scenario: Existing preferences retain today's keys
@@ -144,8 +146,6 @@ The Shortcuts section SHALL use six X12 rows with Geist key dropdowns. The Setti
 - **WHEN** the old key was F9 and it is otherwise available
 - **THEN** a Map action can keep or acquire F9 without conflict or changes to other saved actions
 
-## ADDED Requirements
-
 ### Requirement: General and Maps sections
 General SHALL hold the theme choice, the game mode (PvP, PvE, Seasonal), the stamped app version and a separate Check for updates switch beside it. Maps SHALL hold Save marker filters and keep its existing effect.
 
@@ -171,3 +171,18 @@ General SHALL hold the theme choice, the game mode (PvP, PvE, Seasonal), the sta
 
 **Reason**: The middle section has no remaining controls.
 **Migration**: Keep General and Maps. Use Game files for folders and Diagnostics for timing log errors.
+
+### Requirement: Settings rows
+
+**Reason**: There is no scan key picker to disable during a save.
+**Migration**: Keep the existing row layout and toggle behavior for the remaining settings.
+
+### Requirement: Every setting stays reachable
+
+**Reason**: Live scan and scan key controls are removed.
+**Migration**: Use Game files for the screenshot folder and Diagnostics for timing log errors.
+
+### Requirement: Shortcuts saves six map bindings without key conflicts
+
+**Reason**: The application no longer registers a scan key.
+**Migration**: Keep Map shortcut conflict checks without reserving the former scan key.
