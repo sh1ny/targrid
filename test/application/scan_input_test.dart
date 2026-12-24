@@ -2132,6 +2132,7 @@ void main() {
         final deliveredIds = <int>[];
         var decodeCount = 0;
         var payloadReadCount = 0;
+        final readPaths = <String>{};
 
         final input = IntakeScanInput(
           intake: intake,
@@ -2187,7 +2188,10 @@ void main() {
 
         final countingDir = _CountingDirectory(
           folder,
-          onReadBytes: () => payloadReadCount++,
+          onReadBytes: (path) {
+            payloadReadCount++;
+            readPaths.add(path);
+          },
         );
         await IOOverrides.runZoned(
           () async {
@@ -2218,7 +2222,7 @@ void main() {
         await input.close();
 
         expect(intake.hasPendingScanBatch.value, isFalse);
-        expect(payloadReadCount, count);
+        expect(readPaths, hasLength(count));
         expect(deliveredIds, List<int>.generate(count, (i) => i + 1));
         expect(rawArrivals, names);
         expect(mapNewest, names.last);
@@ -2518,7 +2522,7 @@ class _CountingDirectory implements Directory {
   _CountingDirectory(this._inner, {required this.onReadBytes});
 
   final Directory _inner;
-  final void Function() onReadBytes;
+  final void Function(String path) onReadBytes;
 
   @override
   String get path => _inner.path;
@@ -2552,7 +2556,7 @@ class _CountingFile implements File {
   _CountingFile(this._inner, {required this.onReadBytes});
 
   final File _inner;
-  final void Function() onReadBytes;
+  final void Function(String path) onReadBytes;
 
   @override
   String get path => _inner.path;
@@ -2562,7 +2566,7 @@ class _CountingFile implements File {
 
   @override
   Future<Uint8List> readAsBytes() {
-    onReadBytes();
+    onReadBytes(_inner.path);
     return _inner.readAsBytes();
   }
 

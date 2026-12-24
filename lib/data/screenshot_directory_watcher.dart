@@ -675,14 +675,18 @@ class ScreenshotDirectoryWatcher {
           final drain = _activeConsumerDrain?.call();
           if (drain == null) break;
           _setWaitingForConsumer(true);
-          final cancel = _waitCancel ??= Completer<void>();
-          await Future.any<void>([
-            drain.then<void>((_) {}, onError: (Object _) {}),
-            cancel.future,
-          ]);
+          final cancel = Completer<void>();
+          _waitCancel = cancel;
+          try {
+            await Future.any<void>([
+              drain.then<void>((_) {}, onError: (Object _) {}),
+              cancel.future,
+            ]);
+          } finally {
+            if (identical(_waitCancel, cancel)) _waitCancel = null;
+          }
           if (!_current(generation)) return;
         }
-        _setWaitingForConsumer(false);
         if (!_current(generation)) return;
 
         final entry = candidate.entry;

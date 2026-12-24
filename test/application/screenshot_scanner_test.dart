@@ -133,6 +133,7 @@ void main() {
         CatalogSnapshot? currentSnapshot = _snapshot('rev-old', {
           'item-old': 'Alpha Medkit',
         });
+        GameMode? overrideMode;
         final vision = FakeScanVision(<String>[], name: 'r1');
         final reports = <ScreenshotReport>[];
         Completer<void>? reportArrived;
@@ -153,7 +154,8 @@ void main() {
           intake: intake,
           runContext: clock.runContext,
           readCatalogSnapshot: () => currentSnapshot,
-          readGameMode: () => currentSnapshot?.mode ?? GameMode.pvp,
+          readGameMode: () =>
+              overrideMode ?? currentSnapshot?.mode ?? GameMode.pvp,
           templateLoader: () async => const InspectionTemplatesLoaded([]),
           visionFactory: (_) => vision,
           decode: (bytes) async =>
@@ -292,6 +294,28 @@ void main() {
         final r4End = reports[3].end as ScanRejected;
         expect(r4End.reason, ScanRejectReason.matcherFailed);
         expect(r4End.outcome?.evidence?.text, 'Delta Medkit');
+
+        // 5. Captured readGameMode differing from snapshot.mode rejects with
+        // catalogModeMismatch while preserving the index's mode as provenance.
+        throwMatcher = false;
+        overrideMode = GameMode.pve;
+        await _dropFile(stageDir, folder, 's5.png', [
+          5,
+        ], clock.utc.add(const Duration(seconds: 1)));
+        final scan5 = intake.rescan();
+        final c5 = await vision.imageCalls.at(4);
+        c5.deliver(
+          syntheticRecognised(
+            evidence: [syntheticEvidence(text: 'Delta Medkit', crop: crop)],
+          ),
+        );
+        await scan5;
+        await waitForReports(5);
+
+        expect(reports, hasLength(5));
+        expect(reports[4].catalogMode, GameMode.pvp);
+        final r5End = reports[4].end as ScanRejected;
+        expect(r5End.reason, ScanRejectReason.catalogModeMismatch);
 
         await scanner.close();
         await intake.close();
@@ -632,6 +656,14 @@ void main() {
           },
           resolveItemName: (id) => snap.items[id]?.name,
         );
+        final checkingChanges = <bool>[];
+        var lastChecking = scanner.isChecking;
+        scanner.addListener(() {
+          if (scanner.isChecking != lastChecking) {
+            lastChecking = scanner.isChecking;
+            checkingChanges.add(lastChecking);
+          }
+        });
         scanner.start();
         await intake.initialize();
 
@@ -685,6 +717,7 @@ void main() {
           'item-b',
           'item-a',
         ]);
+        expect(checkingChanges, [true, false]);
 
         await scanner.close();
         await timingLog.close();
