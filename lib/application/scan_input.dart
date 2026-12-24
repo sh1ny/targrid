@@ -15,16 +15,67 @@ import '../data/vision/vision_job.dart';
 import '../domain/catalog.dart';
 import '../domain/title_matching.dart';
 import 'recognition_matcher.dart';
-import 'scan_coordinator.dart';
+import 'scan_epoch.dart';
+import 'scan_result.dart';
 import 'screenshot_intake.dart';
 
-/// Failure code carried by [ScanDecodeFailedFrame].
+/// Immutable admission stamp captured when a screenshot enters a [ScanInput].
 ///
-/// Kept separate from `ScanFailureCode` so live scanner failure labels remain
-/// unchanged.
-enum ScanInputFailureCode {
-  /// The encoded screenshot could not be decoded into a valid [VisionImage].
-  imageDecodeFailed,
+/// Receipt precedes queueing and survives a change of [ScanEpoch]: a queued or
+/// active delivery keeps its original [epoch], [receivedAtUtc], and
+/// [receivedElapsedMicros] even if the mode or map session advances before
+/// decoding or matching finishes.
+final class ScanReceipt {
+  /// Creates an admission receipt.
+  ///
+  /// Both [modifiedAtUtc] and [receivedAtUtc] are normalized to UTC.
+  ScanReceipt({
+    required this.arrivalId,
+    required DateTime modifiedAtUtc,
+    required DateTime receivedAtUtc,
+    required this.receivedElapsedMicros,
+    required this.epoch,
+  }) : modifiedAtUtc = modifiedAtUtc.toUtc(),
+       receivedAtUtc = receivedAtUtc.toUtc();
+
+  /// Monotonically assigned delivery identifier within this input.
+  final int arrivalId;
+
+  /// Original file modification time normalized to UTC.
+  final DateTime modifiedAtUtc;
+
+  /// Wall-clock UTC time when the arrival was admitted.
+  final DateTime receivedAtUtc;
+
+  /// Monotonic elapsed microseconds on the run's clock when the arrival was
+  /// admitted.
+  final int receivedElapsedMicros;
+
+  /// Scan epoch active when the arrival was admitted.
+  final ScanEpoch epoch;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ScanReceipt &&
+      other.arrivalId == arrivalId &&
+      other.modifiedAtUtc == modifiedAtUtc &&
+      other.receivedAtUtc == receivedAtUtc &&
+      other.receivedElapsedMicros == receivedElapsedMicros &&
+      other.epoch == epoch;
+
+  @override
+  int get hashCode => Object.hash(
+    arrivalId,
+    modifiedAtUtc,
+    receivedAtUtc,
+    receivedElapsedMicros,
+    epoch,
+  );
+
+  @override
+  String toString() =>
+      'ScanReceipt(#$arrivalId, saved=$modifiedAtUtc, '
+      'received=$receivedAtUtc, elapsedUs=$receivedElapsedMicros, $epoch)';
 }
 
 /// One ordered screenshot delivery scoped to a single asynchronous consumer.
@@ -32,23 +83,22 @@ enum ScanInputFailureCode {
 /// The producing [ScanInput] owns the underlying read hold and releases it
 /// once in `finally` after the consumer finishes or is abandoned.
 sealed class ScanFrame {
-  const ScanFrame({required this.arrivalId, required this.modifiedAtUtc});
+  const ScanFrame({required this.receipt});
+
+  /// Immutable admission receipt captured before queueing or decoding.
+  final ScanReceipt receipt;
 
   /// Monotonically assigned delivery identifier within this input.
-  final int arrivalId;
+  int get arrivalId => receipt.arrivalId;
 
   /// Original file modification time normalized to UTC.
-  final DateTime modifiedAtUtc;
+  DateTime get modifiedAtUtc => receipt.modifiedAtUtc;
 }
 
 /// A decoded full-resolution screenshot ready for recognition.
 final class ScanImageFrame extends ScanFrame {
   /// Creates a decoded frame carrying an owned [image].
-  const ScanImageFrame({
-    required super.arrivalId,
-    required super.modifiedAtUtc,
-    required this.image,
-  });
+  const ScanImageFrame({required super.receipt, required this.image});
 
   /// The decoded, caller-owned BGRX image at native resolution.
   final VisionImage image;
@@ -58,14 +108,13 @@ final class ScanImageFrame extends ScanFrame {
 final class ScanDecodeFailedFrame extends ScanFrame {
   /// Creates a decode-failure frame.
   const ScanDecodeFailedFrame({
-    required super.arrivalId,
-    required super.modifiedAtUtc,
+    required super.receipt,
     required this.reason,
-    this.code = ScanInputFailureCode.imageDecodeFailed,
+    this.code = ScanFailureCode.imageDecodeFailed,
   });
 
   /// The failure classification for this frame.
-  final ScanInputFailureCode code;
+  final ScanFailureCode code;
 
   /// Diagnostic reason why decoding failed.
   final String reason;
@@ -94,18 +143,18 @@ abstract interface class ScanInput {
 
 final class _QueuedArrival {
   _QueuedArrival({
-    required this.id,
-    required this.modifiedAtUtc,
+    required this.receipt,
     required this.bytes,
     required this.hold,
-    required this.epoch,
+    required this.bindingGeneration,
   });
 
-  final int id;
-  final DateTime modifiedAtUtc;
+  final ScanReceipt receipt;
   final Uint8List bytes;
   final ScreenshotReadHold hold;
-  final int epoch;
+
+  /// Folder-binding generation at admission, independent of [ScanReceipt.epoch].
+  final int bindingGeneration;
   bool _released = false;
 
   void releaseOnce() {
@@ -118,30 +167,60 @@ final class _QueuedArrival {
 /// Adapts [ScreenshotIntake] arrivals into serial, held [ScanFrame] deliveries.
 ///
 /// Subscribes synchronously once to [ScreenshotIntake.events] in [start]
-/// before the folder binds, retains each arrival's read hold during the
-/// synchronous event callback, decodes only the queued head, and releases
-/// every hold once in `finally` on completion, failure, rebind abandonment, or
-/// close. Only ordered events survive the raw listener rebind check: an
-/// earlier raw arrival listener can synchronously switch folders before
-/// intake checks the folder revision, so subscribing only to the ordered event
-/// stream ensures stale arrivals are never retained or stamped with a newer
-/// epoch.
+/// before the folder binds, retains each arrival's read hold and stamps its
+/// [ScanReceipt] during the synchronous event callback, decodes only the queued
+/// head, and releases every hold once in `finally` on completion, failure,
+/// rebind abandonment, or close. Only ordered events survive the raw listener
+/// rebind check: an earlier raw arrival listener can synchronously switch
+/// folders before intake checks the folder revision, so subscribing only to
+/// the ordered event stream ensures stale arrivals are never retained or
+/// stamped with a newer binding generation.
+///
+/// The internal folder-binding generation tracks folder rebinds and close, and
+/// is independent of [ScanEpoch]: a mode or map-session change does not
+/// invalidate or relabel queued work.
 final class IntakeScanInput implements ScanInput {
   /// Creates an adapter over [intake] using [decode] for off-isolate decoding.
-  IntakeScanInput({required this._intake, this._decode = decodeScanImageOffUi});
+  ///
+  /// When [elapsedMicros] is omitted, a single running [Stopwatch] provides
+  /// monotonic readings for this adapter's lifetime.
+  IntakeScanInput({
+    required this._intake,
+    this._decode = decodeScanImageOffUi,
+    DateTime Function()? utcClock,
+    int Function()? elapsedMicros,
+    ScanEpoch Function()? readEpoch,
+  }) : _utcClock = utcClock ?? _defaultUtcClock,
+       _elapsedMicros = elapsedMicros ?? _startStopwatchReader(),
+       _readEpoch = readEpoch ?? _defaultEpoch;
+
+  static DateTime _defaultUtcClock() => DateTime.now().toUtc();
+
+  static ScanEpoch _defaultEpoch() => const ScanEpoch(0, 0);
+
+  static int Function() _startStopwatchReader() {
+    final stopwatch = Stopwatch()..start();
+    return () => stopwatch.elapsedMicroseconds;
+  }
 
   final ScreenshotIntake _intake;
   final ScanImageDecoder _decode;
+  final DateTime Function() _utcClock;
+  final int Function() _elapsedMicros;
+  final ScanEpoch Function() _readEpoch;
   final Queue<_QueuedArrival> _queue = Queue<_QueuedArrival>();
 
   StreamSubscription<ScreenshotIntakeEvent>? _eventsSub;
 
-  Future<void> Function(ScanFrame frame, int epoch)? _dispatchFrame;
+  Future<void> Function(ScanFrame frame, int bindingGeneration)? _dispatchFrame;
   Future<void>? _drainFuture;
   Future<void>? _closing;
 
   int _nextArrivalId = 0;
-  int _epoch = 0;
+
+  /// Folder-binding generation incremented on rebind and close, distinct from
+  /// [ScanEpoch].
+  int _bindingGeneration = 0;
   bool _started = false;
   bool _closed = false;
 
@@ -173,14 +252,14 @@ final class IntakeScanInput implements ScanInput {
       throw StateError('IntakeScanInput has already started.');
     }
     _started = true;
-    _dispatchFrame = (frame, epoch) async {
+    _dispatchFrame = (frame, bindingGeneration) async {
       try {
         final result = await consume(frame);
-        if (epoch == _epoch && !_closed) {
+        if (bindingGeneration == _bindingGeneration && !_closed) {
           onResult?.call(frame, result);
         }
       } on Object catch (error, stackTrace) {
-        if (epoch == _epoch && !_closed) {
+        if (bindingGeneration == _bindingGeneration && !_closed) {
           onError?.call(frame, error, stackTrace);
         }
       }
@@ -208,13 +287,19 @@ final class IntakeScanInput implements ScanInput {
     if (_closed) return;
     final hold = arrival.retain();
     try {
+      final receipt = ScanReceipt(
+        arrivalId: ++_nextArrivalId,
+        modifiedAtUtc: arrival.modifiedAt,
+        receivedAtUtc: _utcClock(),
+        receivedElapsedMicros: _elapsedMicros(),
+        epoch: _readEpoch(),
+      );
       _queue.addLast(
         _QueuedArrival(
-          id: ++_nextArrivalId,
-          modifiedAtUtc: arrival.modifiedAt.toUtc(),
+          receipt: receipt,
           bytes: arrival.bytes,
           hold: hold,
-          epoch: _epoch,
+          bindingGeneration: _bindingGeneration,
         ),
       );
     } on Object {
@@ -225,7 +310,7 @@ final class IntakeScanInput implements ScanInput {
   }
 
   void _invalidateBinding() {
-    _epoch++;
+    _bindingGeneration++;
     _discardQueued();
   }
 
@@ -244,7 +329,7 @@ final class IntakeScanInput implements ScanInput {
     try {
       while (_queue.isNotEmpty && !_closed) {
         final entry = _queue.removeFirst();
-        if (entry.epoch != _epoch || _closed) {
+        if (entry.bindingGeneration != _bindingGeneration || _closed) {
           entry.releaseOnce();
           continue;
         }
@@ -255,24 +340,22 @@ final class IntakeScanInput implements ScanInput {
           } on Object catch (error) {
             decoded = ScanImageDecodeFailed(error.toString());
           }
-          if (entry.epoch != _epoch || _closed) {
+          if (entry.bindingGeneration != _bindingGeneration || _closed) {
             continue;
           }
           final frame = switch (decoded) {
             ScanImageDecoded(:final image) => ScanImageFrame(
-              arrivalId: entry.id,
-              modifiedAtUtc: entry.modifiedAtUtc,
+              receipt: entry.receipt,
               image: image,
             ),
             ScanImageDecodeFailed(:final reason) => ScanDecodeFailedFrame(
-              arrivalId: entry.id,
-              modifiedAtUtc: entry.modifiedAtUtc,
+              receipt: entry.receipt,
               reason: reason,
             ),
           };
           final dispatch = _dispatchFrame;
           if (dispatch != null) {
-            await dispatch(frame, entry.epoch);
+            await dispatch(frame, entry.bindingGeneration);
           }
         } finally {
           entry.releaseOnce();
@@ -291,7 +374,7 @@ final class IntakeScanInput implements ScanInput {
 
   Future<void> _close() async {
     _closed = true;
-    _epoch++;
+    _bindingGeneration++;
     await _eventsSub?.cancel();
     _eventsSub = null;
     _discardQueued();
@@ -303,32 +386,69 @@ final class IntakeScanInput implements ScanInput {
   }
 }
 
+/// Monotonic stage timestamps captured during [processScreenshotFrame] on the
+/// run's single elapsed-microsecond clock.
+///
+/// Any stage that was not reached is `null`.
+final class ScreenshotStageStamps {
+  /// Creates stage stamps.
+  const ScreenshotStageStamps({
+    this.visionElapsedMicros,
+    this.matchingElapsedMicros,
+  });
+
+  /// Elapsed microseconds when the vision reply arrived (delivered or failed
+  /// after submission), or `null` when vision was not called.
+  final int? visionElapsedMicros;
+
+  /// Elapsed microseconds when matching completed (including a returned
+  /// `matcherFailed` outcome), or `null` when matching was not called.
+  final int? matchingElapsedMicros;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ScreenshotStageStamps &&
+      other.visionElapsedMicros == visionElapsedMicros &&
+      other.matchingElapsedMicros == matchingElapsedMicros;
+
+  @override
+  int get hashCode => Object.hash(visionElapsedMicros, matchingElapsedMicros);
+}
+
 /// Offline recognition outcome for one [ScanFrame] delivery.
 ///
-/// Every variant carries the delivery's [arrivalId] and [modifiedAtUtc]. Only
+/// Every variant carries the delivery's [receipt] and [stageStamps]. Only
 /// [ScreenshotScanAccepted] carries an accepted catalog item ID.
 sealed class ScreenshotScanOutcome {
   const ScreenshotScanOutcome({
-    required this.arrivalId,
-    required this.modifiedAtUtc,
+    required this.receipt,
+    this.stageStamps = const ScreenshotStageStamps(),
   });
 
+  /// Immutable admission receipt from the producing [ScanInput].
+  final ScanReceipt receipt;
+
+  /// Monotonic stage timestamps captured during processing.
+  final ScreenshotStageStamps stageStamps;
+
   /// Monotonically assigned delivery identifier from the [ScanInput].
-  final int arrivalId;
+  int get arrivalId => receipt.arrivalId;
 
   /// Source file modification time in UTC.
-  final DateTime modifiedAtUtc;
+  DateTime get modifiedAtUtc => receipt.modifiedAtUtc;
 }
 
 /// One intact inspect window matched a single catalog item.
 final class ScreenshotScanAccepted extends ScreenshotScanOutcome {
   /// Creates an accepted outcome.
   const ScreenshotScanAccepted({
-    required super.arrivalId,
-    required super.modifiedAtUtc,
+    required super.receipt,
+    super.stageStamps,
     required this.itemId,
     required this.outcome,
     required this.recognition,
+    this.catalogMode,
+    this.catalogRevision,
   });
 
   /// The accepted catalog item ID.
@@ -339,6 +459,12 @@ final class ScreenshotScanAccepted extends ScreenshotScanOutcome {
 
   /// The full-frame recognition result that produced the winning evidence.
   final InspectionRecognised recognition;
+
+  /// Game mode of the catalog index used during matching.
+  final GameMode? catalogMode;
+
+  /// Revision of the catalog index used during matching.
+  final String? catalogRevision;
 }
 
 /// Recognition ran on the frame, and the matcher rejected it (for example no
@@ -346,16 +472,40 @@ final class ScreenshotScanAccepted extends ScreenshotScanOutcome {
 final class ScreenshotScanMatchRejected extends ScreenshotScanOutcome {
   /// Creates a matcher-rejected outcome.
   const ScreenshotScanMatchRejected({
-    required super.arrivalId,
-    required super.modifiedAtUtc,
+    required super.receipt,
+    super.stageStamps,
     required this.outcome,
     required this.recognition,
+    this.catalogMode,
+    this.catalogRevision,
   });
 
   /// The matcher rejection reason and supporting details.
   final OutcomeRejected<InspectionEvidence> outcome;
 
   /// The full-frame recognition result handed to the matcher.
+  final InspectionRecognised recognition;
+
+  /// Game mode of the catalog index used during matching, or `null` when
+  /// matching did not use an index.
+  final GameMode? catalogMode;
+
+  /// Revision of the catalog index used during matching, or `null` when
+  /// matching did not use an index.
+  final String? catalogRevision;
+}
+
+/// Recognition found inspect-window evidence, but no catalog index was
+/// available to match against.
+final class ScreenshotScanCatalogUnavailable extends ScreenshotScanOutcome {
+  /// Creates a missing-catalog outcome.
+  const ScreenshotScanCatalogUnavailable({
+    required super.receipt,
+    super.stageStamps,
+    required this.recognition,
+  });
+
+  /// The full-frame recognition result with non-empty evidence.
   final InspectionRecognised recognition;
 }
 
@@ -364,8 +514,8 @@ final class ScreenshotScanMatchRejected extends ScreenshotScanOutcome {
 final class ScreenshotScanJobRejected extends ScreenshotScanOutcome {
   /// Creates a job-rejected outcome.
   const ScreenshotScanJobRejected({
-    required super.arrivalId,
-    required super.modifiedAtUtc,
+    required super.receipt,
+    super.stageStamps,
     required this.reason,
     required this.recognition,
   });
@@ -381,14 +531,14 @@ final class ScreenshotScanJobRejected extends ScreenshotScanOutcome {
 final class ScreenshotScanDecodeFailed extends ScreenshotScanOutcome {
   /// Creates a decode-failure outcome.
   const ScreenshotScanDecodeFailed({
-    required super.arrivalId,
-    required super.modifiedAtUtc,
+    required super.receipt,
+    super.stageStamps,
     required this.reason,
-    this.code = ScanInputFailureCode.imageDecodeFailed,
+    this.code = ScanFailureCode.imageDecodeFailed,
   });
 
-  /// The scan-input failure code.
-  final ScanInputFailureCode code;
+  /// The scan failure code.
+  final ScanFailureCode code;
 
   /// Diagnostic reason why decoding failed.
   final String reason;
@@ -398,8 +548,8 @@ final class ScreenshotScanDecodeFailed extends ScreenshotScanOutcome {
 final class ScreenshotScanWorkerFailed extends ScreenshotScanOutcome {
   /// Creates a typed worker-failure outcome.
   const ScreenshotScanWorkerFailed({
-    required super.arrivalId,
-    required super.modifiedAtUtc,
+    required super.receipt,
+    super.stageStamps,
     required this.failure,
     this.answer,
   });
@@ -423,26 +573,49 @@ typedef ScreenshotRecognitionMatcher =
 /// Processes one [ScanFrame] through [vision] and [index] under screenshot
 /// policy, forwarding job refusals and worker failures without calling the
 /// matcher.
+///
+/// Decode failure takes precedence over [startupFailure] and reader state.
+/// When [index] is `null`, recognised empty evidence returns `noMarker`, while
+/// non-empty evidence returns [ScreenshotScanCatalogUnavailable] without
+/// calling [match]. When [elapsedMicros] is supplied, it stamps the vision
+/// reply immediately on return (including submitted failures) and stamps
+/// matching on completion of a matcher attempt (including a returned
+/// `matcherFailed` outcome).
 Future<ScreenshotScanOutcome> processScreenshotFrame(
   ScanFrame frame, {
-  required ScanVisionPort vision,
-  required TitleMatchIndex index,
+  required ScanImageReader? vision,
+  ScanFailure? startupFailure,
+  required TitleMatchIndex? index,
   required GameMode mode,
   ScreenshotRecognitionMatcher match = matchScreenshotRecognitionOffUi,
+  int Function()? elapsedMicros,
 }) async {
   switch (frame) {
     case ScanDecodeFailedFrame(:final reason, :final code):
       return ScreenshotScanDecodeFailed(
-        arrivalId: frame.arrivalId,
-        modifiedAtUtc: frame.modifiedAtUtc,
+        receipt: frame.receipt,
         code: code,
         reason: reason,
       );
     case ScanImageFrame(:final image):
+      if (startupFailure != null) {
+        return ScreenshotScanWorkerFailed(
+          receipt: frame.receipt,
+          failure: startupFailure,
+        );
+      }
+      if (vision == null) {
+        return ScreenshotScanWorkerFailed(
+          receipt: frame.receipt,
+          failure: const ScanFailure(
+            ScanFailureCode.visionUnavailable,
+            'Vision worker is unavailable.',
+          ),
+        );
+      }
       if (vision.state == ScanWorkerState.unavailable) {
         return ScreenshotScanWorkerFailed(
-          arrivalId: frame.arrivalId,
-          modifiedAtUtc: frame.modifiedAtUtc,
+          receipt: frame.receipt,
           failure:
               vision.unavailableReason ??
               const ScanFailure(
@@ -460,43 +633,79 @@ Future<ScreenshotScanOutcome> processScreenshotFrame(
           screenshotPolicy: true,
         ),
       );
+      final visionStamp = elapsedMicros?.call();
       switch (answer) {
         case VisionDelivered(:final result):
           switch (result) {
             case InspectionRejected(:final reason):
               return ScreenshotScanJobRejected(
-                arrivalId: frame.arrivalId,
-                modifiedAtUtc: frame.modifiedAtUtc,
+                receipt: frame.receipt,
+                stageStamps: ScreenshotStageStamps(
+                  visionElapsedMicros: visionStamp,
+                ),
                 reason: reason,
                 recognition: result,
               );
             case InspectionRecognised():
+              if (index == null) {
+                final stamps = ScreenshotStageStamps(
+                  visionElapsedMicros: visionStamp,
+                );
+                if (result.evidence.isEmpty) {
+                  return ScreenshotScanMatchRejected(
+                    receipt: frame.receipt,
+                    stageStamps: stamps,
+                    outcome: const OutcomeRejected<InspectionEvidence>(
+                      OutcomeRejectReason.noMarker,
+                    ),
+                    recognition: result,
+                  );
+                }
+                return ScreenshotScanCatalogUnavailable(
+                  receipt: frame.receipt,
+                  stageStamps: stamps,
+                  recognition: result,
+                );
+              }
+              final catalogMode = index.mode;
+              final catalogRevision = index.revision;
               final outcome = await match(
                 index,
                 targeted: null,
                 fullClient: result,
                 mode: mode,
               );
+              final matchStamp = elapsedMicros?.call();
+              final stamps = ScreenshotStageStamps(
+                visionElapsedMicros: visionStamp,
+                matchingElapsedMicros: matchStamp,
+              );
               return switch (outcome) {
                 OutcomeAccepted(:final match) => ScreenshotScanAccepted(
-                  arrivalId: frame.arrivalId,
-                  modifiedAtUtc: frame.modifiedAtUtc,
+                  receipt: frame.receipt,
+                  stageStamps: stamps,
                   itemId: match.bestId!,
                   outcome: outcome,
                   recognition: result,
+                  catalogMode: catalogMode,
+                  catalogRevision: catalogRevision,
                 ),
                 OutcomeRejected() => ScreenshotScanMatchRejected(
-                  arrivalId: frame.arrivalId,
-                  modifiedAtUtc: frame.modifiedAtUtc,
+                  receipt: frame.receipt,
+                  stageStamps: stamps,
                   outcome: outcome,
                   recognition: result,
+                  catalogMode: catalogMode,
+                  catalogRevision: catalogRevision,
                 ),
               };
           }
         default:
           return ScreenshotScanWorkerFailed(
-            arrivalId: frame.arrivalId,
-            modifiedAtUtc: frame.modifiedAtUtc,
+            receipt: frame.receipt,
+            stageStamps: ScreenshotStageStamps(
+              visionElapsedMicros: visionStamp,
+            ),
             failure: scanFailureFromVision(answer)!,
             answer: answer,
           );

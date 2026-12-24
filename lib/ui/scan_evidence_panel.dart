@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../application/catalog_controller.dart';
 import '../application/scan_coordinator.dart';
+import '../application/scan_result.dart';
 import '../data/vision/inspection_evidence.dart';
 import '../domain/title_matching.dart';
 import 'labels.dart';

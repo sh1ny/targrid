@@ -1,12 +1,28 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:targrid/application/catalog_controller.dart';
 import 'package:targrid/application/progress_reader.dart';
+import 'package:targrid/application/recognition_matcher.dart';
 import 'package:targrid/application/scan_coordinator.dart';
+import 'package:targrid/application/scan_epoch.dart';
+import 'package:targrid/application/scan_input.dart';
+import 'package:targrid/application/scan_result.dart';
+import 'package:targrid/application/screenshot_report.dart';
+import 'package:targrid/data/vision/inspection_evidence.dart';
+import 'package:targrid/data/vision/scan_image.dart';
+import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/inspection_context.dart';
 import 'package:targrid/domain/map_session.dart';
 import 'package:targrid/domain/raid_panel_text_parser.dart';
 import 'package:targrid/domain/settings.dart';
 import 'package:targrid/ui/labels.dart';
-import 'package:flutter_test/flutter_test.dart';
+
+import '../application/support/fake_scan_ports.dart';
+import '../application/support/screenshot_report_driver.dart';
+import '../qualification/support/scan_input.dart';
 
 void _expectPlain<T extends Enum>(List<T> values, String Function(T) label) {
   for (final value in values) {
@@ -109,6 +125,236 @@ void main() {
 
     test('localTimeLabel gives unknown for null', () {
       expect(localTimeLabel(null, now: now), 'unknown');
+    });
+  });
+
+  group('screenshot explanations', () {
+    ScanReceipt sampleReceipt([int id = 1]) => ScanReceipt(
+      arrivalId: id,
+      modifiedAtUtc: DateTime.utc(2026, 12, 23, 16, 0, 0),
+      receivedAtUtc: DateTime.utc(2026, 12, 23, 16, 0, 1),
+      receivedElapsedMicros: 1000,
+      epoch: const ScanEpoch(0, 0),
+    );
+
+    test('empty inspection has screenshot wording only offline', () async {
+      // Live label stays unchanged.
+      expect(
+        scanRejectReasonLabel(ScanRejectReason.noMarker),
+        'no item name found on screen',
+      );
+
+      final vision = FakeScanVision(<String>[], name: 'p1');
+      await vision.start();
+      final pending = processScreenshotFrame(
+        ScanImageFrame(receipt: sampleReceipt(), image: tinyVisionImage(1)),
+        vision: vision,
+        index: syntheticTitleIndex({'kit': 'Field Medkit'}),
+        mode: GameMode.pvp,
+      );
+      (await vision.imageCalls.at(0))
+          .deliver(syntheticRecognised(evidence: const []));
+      final report = screenshotReportFromOutcome(await pending);
+      await vision.close();
+
+      expect(
+        report.end,
+        isA<ScanRejected>().having(
+          (e) => e.reason,
+          'reason',
+          ScanRejectReason.noMarker,
+        ),
+      );
+      expect(
+        screenshotExplanation(report),
+        const ScreenshotExplanation(
+          headline: 'No item in the latest screenshot',
+          nextStep: "Open an item's inspect window, then take a screenshot.",
+          shortLabel: 'no item in the screenshot',
+        ),
+      );
+
+      // scaleOutOfRange and markerPeaksOverflow have no approved wording.
+      for (final refusal in const [
+        InspectionRejection.scaleOutOfRange,
+        InspectionRejection.markerPeaksOverflow,
+      ]) {
+        final raw = ScreenshotScanJobRejected(
+          receipt: sampleReceipt(),
+          reason: refusal,
+          recognition: InspectionRejected(
+            kind: InspectionFrameKind.fullClient,
+            scale: 1,
+            reason: refusal,
+          ),
+        );
+        expect(screenshotExplanation(screenshotReportFromOutcome(raw)), isNull);
+      }
+    });
+
+    test('two windows name neither item', () async {
+      final vision = FakeScanVision(<String>[], name: 'p2');
+      await vision.start();
+      final pending = processScreenshotFrame(
+        ScanImageFrame(receipt: sampleReceipt(), image: tinyVisionImage(2)),
+        vision: vision,
+        index: syntheticTitleIndex({'kit': 'Field Medkit'}),
+        mode: GameMode.pvp,
+      );
+      (await vision.imageCalls.at(0)).deliver(
+        const InspectionRejected(
+          kind: InspectionFrameKind.fullClient,
+          scale: 1,
+          reason: InspectionRejection.multipleWindows,
+        ),
+      );
+      final report = screenshotReportFromOutcome(await pending);
+      await vision.close();
+
+      expect(
+        report.end,
+        isA<ScanRejected>()
+            .having((e) => e.reason, 'reason', ScanRejectReason.multipleWindows)
+            .having((e) => e.outcome, 'outcome', isNull),
+      );
+      expect(
+        screenshotExplanation(report),
+        const ScreenshotExplanation(
+          headline: 'More than one inspect window is open',
+          nextStep: 'Close the others, then take another screenshot.',
+          shortLabel: 'more than one inspect window',
+        ),
+      );
+    });
+
+    test('covered title is not a catalog tie', () async {
+      final vision = FakeScanVision(<String>[], name: 'p3');
+      await vision.start();
+      var matchCalls = 0;
+      final pending = processScreenshotFrame(
+        ScanImageFrame(receipt: sampleReceipt(), image: tinyVisionImage(3)),
+        vision: vision,
+        index: syntheticTitleIndex({'kit': 'Field Medkit'}),
+        mode: GameMode.pvp,
+        match: (idx, {targeted, fullClient, required mode}) async {
+          matchCalls++;
+          return matchScreenshotRecognitionOffUi(
+            idx,
+            targeted: targeted,
+            fullClient: fullClient,
+            mode: mode,
+          );
+        },
+      );
+      (await vision.imageCalls.at(0)).deliver(
+        const InspectionRejected(
+          kind: InspectionFrameKind.fullClient,
+          scale: 1,
+          reason: InspectionRejection.incompleteName,
+        ),
+      );
+      final report = screenshotReportFromOutcome(await pending);
+      await vision.close();
+
+      expect(matchCalls, 0);
+      expect(
+        report.end,
+        isA<ScanRejected>()
+            .having((e) => e.reason, 'reason', ScanRejectReason.incompleteName)
+            .having((e) => e.outcome, 'outcome', isNull),
+      );
+      expect(
+        screenshotExplanation(report),
+        const ScreenshotExplanation(
+          headline: "The item's name is covered or cut off",
+          nextStep: 'Show the whole name, then take another screenshot.',
+          shortLabel: 'item name covered or cut off',
+        ),
+      );
+    });
+
+    test('unreadable image hides decoder details', () async {
+      final tempDir = await Directory.systemTemp.createTemp('targrid_p4_');
+      addTearDown(() async {
+        if (await tempDir.exists()) {
+          await tempDir.delete(recursive: true);
+        }
+      });
+
+      final badFile = File('${tempDir.path}${Platform.pathSeparator}bad.png');
+      await badFile.writeAsBytes([0xFF, 0x00, 0x01], flush: true);
+      final goodFile = File('${tempDir.path}${Platform.pathSeparator}good.png');
+      await goodFile.writeAsBytes(
+        Uint8List.fromList(img.encodePng(img.Image(width: 4, height: 4))),
+        flush: true,
+      );
+
+      const secretDetail = 'DECODER_SECRET_DIAGNOSTIC_42';
+      final vision = FakeScanVision(<String>[], name: 'p4');
+      await vision.start();
+      final index = syntheticTitleIndex({'kit': 'Field Medkit'});
+      final reports = <ScreenshotReport>[];
+      final saveTime = DateTime.utc(2026, 12, 23, 16, 5, 0);
+
+      final input = FixtureScanInput(
+        entries: [
+          FixtureScanEntry(path: badFile.path, modifiedAtUtc: saveTime),
+          FixtureScanEntry(path: goodFile.path, modifiedAtUtc: saveTime),
+        ],
+        decode: (bytes) async {
+          if (bytes.length == 3) {
+            return const ScanImageDecodeFailed(secretDetail);
+          }
+          return decodeScanImageOffUi(bytes);
+        },
+      );
+
+      final run = input.start<ScreenshotReport>(
+        consume: (frame) async => screenshotReportFromOutcome(
+          await processScreenshotFrame(
+            frame,
+            vision: vision,
+            index: index,
+            mode: GameMode.pvp,
+          ),
+        ),
+        onResult: (_, report) => reports.add(report),
+      );
+      final call = await vision.imageCalls.at(0);
+      call.deliver(
+        syntheticRecognised(
+          evidence: [syntheticEvidence(text: 'Field Medkit')],
+        ),
+      );
+      await run;
+      await input.close();
+      await vision.close();
+
+      expect(vision.imageCalls.length, 1);
+      expect(reports, hasLength(2));
+      expect(
+        reports[0].end,
+        isA<ScanFailed>().having(
+          (e) => e.failure.code,
+          'code',
+          ScanFailureCode.imageDecodeFailed,
+        ),
+      );
+      final explanation = screenshotExplanation(reports[0]);
+      expect(
+        explanation,
+        const ScreenshotExplanation(
+          headline: "The latest screenshot couldn't be opened",
+          nextStep: 'Take another screenshot.',
+          shortLabel: "screenshot couldn't be opened",
+        ),
+      );
+      expect(explanation!.headline, isNot(contains(secretDetail)));
+      expect(explanation.nextStep, isNot(contains(secretDetail)));
+      expect(explanation.shortLabel, isNot(contains(secretDetail)));
+
+      expect(reports[1].end, isA<ScanAccepted>());
+      expect((reports[1].end as ScanAccepted).itemId, 'kit');
     });
   });
 }

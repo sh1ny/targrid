@@ -21,6 +21,10 @@ const fallbackStartedTargetMs = 300;
 /// that ran the fallback pass must not exceed this.
 const totalTargetMs = 1500;
 
+/// The p95 of file save to answer of screenshot scans (v4) must not exceed
+/// this.
+const screenshotTotalTargetMs = 300;
+
 /// A verdict needs at least this many samples.
 const minimumSamples = 20;
 
@@ -47,7 +51,7 @@ enum SkipReason {
   /// Not a JSON object, or missing a trigger or end state.
   malformed,
 
-  /// `v` is neither 2 nor 3.
+  /// `v` is not 2, 3, or 4.
   unsupportedVersion,
 
   /// `utc` is missing or not a timestamp.
@@ -124,6 +128,92 @@ final class ScanLine extends ParsedLine {
   bool get isPublished => end != 'superseded';
 }
 
+/// The numeric content of one valid v4 screenshot timing log line.
+///
+/// Retains only the completion timestamp, end classification, future-save
+/// flag, and optional save-to-answer total milliseconds.
+final class ScreenshotScanLine extends ParsedLine {
+  /// Creates a validated v4 screenshot timing line.
+  const ScreenshotScanLine({
+    required this.utc,
+    required this.end,
+    required this.futureSave,
+    required this.total,
+  });
+
+  /// When screenshot answer processing completed.
+  final DateTime utc;
+
+  /// `accepted`, `rejected`, or `failed`.
+  final String end;
+
+  /// Whether the file save timestamp was ahead of receipt.
+  final bool futureSave;
+
+  /// Milliseconds from file save to answer, or `null` for a future save or
+  /// unapplied acceptance.
+  final double? total;
+}
+
+const _v4StageKeys = {'received', 'vision', 'matching', 'total'};
+const _v4AllowedEnds = {'accepted', 'rejected', 'failed'};
+
+ParsedLine _parseScreenshotLine(Map<Object?, Object?> decoded, DateTime utc) {
+  const malformed = SkippedLine(SkipReason.malformed);
+  final end = decoded['end'];
+  if (end is! String || !_v4AllowedEnds.contains(end)) return malformed;
+  final futureSave = decoded['futureSave'];
+  if (futureSave is! bool) return malformed;
+  final ms = decoded['ms'];
+  if (ms is! Map) return malformed;
+
+  final values = <String, double>{};
+  for (final MapEntry(:key, :value) in ms.entries) {
+    if (key is! String || !_v4StageKeys.contains(key)) return malformed;
+    if (value is! num || !value.isFinite || value < 0) return malformed;
+    values[key] = value.toDouble();
+  }
+
+  if (futureSave) {
+    if (values.isNotEmpty) return malformed;
+    return ScreenshotScanLine(
+      utc: utc,
+      end: end,
+      futureSave: true,
+      total: null,
+    );
+  }
+
+  final received = values['received'];
+  final vision = values['vision'];
+  final matching = values['matching'];
+  final total = values['total'];
+
+  if (received == null) return malformed;
+  if (matching != null && vision == null) return malformed;
+  if (end == 'accepted' && (vision == null || matching == null)) {
+    return malformed;
+  }
+  if ((end == 'rejected' || end == 'failed') && total == null) {
+    return malformed;
+  }
+
+  var previous = received;
+  for (final stage in [vision, matching, total]) {
+    if (stage != null) {
+      if (stage < previous) return malformed;
+      previous = stage;
+    }
+  }
+
+  return ScreenshotScanLine(
+    utc: utc,
+    end: end,
+    futureSave: false,
+    total: total,
+  );
+}
+
 Map<String, double>? _stages(Object? value) => value is Map
     ? {
         for (final MapEntry(:key, value: stamp) in value.entries)
@@ -147,13 +237,16 @@ ParsedLine parseLine(String line) {
   }
   if (decoded is! Map) return malformed;
   final version = decoded['v'];
-  // A JSON 3.0 equals 3 but is a double, so check the type too.
-  if (version is! int || (version != 2 && version != 3)) {
+  // A JSON 3.0 or 4.0 equals 3 or 4 but is a double, so check the type too.
+  if (version is! int || (version != 2 && version != 3 && version != 4)) {
     return const SkippedLine(SkipReason.unsupportedVersion);
   }
   final utcText = decoded['utc'];
   final utc = utcText is String ? DateTime.tryParse(utcText) : null;
   if (utc == null) return const SkippedLine(SkipReason.noValidUtc);
+  if (version == 4) {
+    return _parseScreenshotLine(decoded, utc.toUtc());
+  }
   final trigger = decoded['trigger'];
   final end = decoded['end'];
   if ((trigger != 'mouse' && trigger != 'hotkey') || end is! String) {
@@ -201,6 +294,14 @@ class _ProxyStratum {
   final total = <num>[];
 }
 
+class _ScreenshotStratum {
+  int lines = 0;
+  int futureSaves = 0;
+  int acceptedWithoutDecision = 0;
+  final byEnd = <String, int>{};
+  final total = <num>[];
+}
+
 /// Reads lines one at a time and builds a [LatencyReport].
 class LatencyAccumulator {
   /// Creates an accumulator for the window [since] (inclusive) to [until]
@@ -219,11 +320,17 @@ class LatencyAccumulator {
   final _skipped = {for (final r in SkipReason.values) r: 0};
   final _strata = {'mouse': _Stratum(), 'hotkey': _Stratum()};
   final _proxies = {'mouse': _ProxyStratum(), 'hotkey': _ProxyStratum()};
+  final _screenshots = _ScreenshotStratum();
   int _inWindow = 0;
   int _outside = 0;
   int _excludedRecording = 0;
   int _v2 = 0;
   int _v3 = 0;
+  int _v4 = 0;
+
+  bool _inRequestedWindow(DateTime utc) =>
+      (since == null || !utc.isBefore(since!.toUtc())) &&
+      (until == null || utc.isBefore(until!.toUtc()));
 
   /// Adds one line. Blank lines are ignored.
   void addLine(String raw) {
@@ -231,9 +338,16 @@ class LatencyAccumulator {
     switch (parseLine(raw)) {
       case SkippedLine(:final reason):
         _skipped[reason] = _skipped[reason]! + 1;
+      case final ScreenshotScanLine line:
+        if (!_inRequestedWindow(line.utc)) {
+          _outside++;
+          return;
+        }
+        _inWindow++;
+        _v4++;
+        _addScreenshot(line);
       case final ScanLine line:
-        if ((since != null && line.utc.isBefore(since!.toUtc())) ||
-            (until != null && !line.utc.isBefore(until!.toUtc()))) {
+        if (!_inRequestedWindow(line.utc)) {
           _outside++;
           return;
         }
@@ -247,6 +361,20 @@ class LatencyAccumulator {
           _v3++;
           _addMeasured(line);
         }
+    }
+  }
+
+  void _addScreenshot(ScreenshotScanLine line) {
+    _screenshots.lines++;
+    _screenshots.byEnd.update(line.end, (n) => n + 1, ifAbsent: () => 1);
+    if (line.futureSave) {
+      _screenshots.futureSaves++;
+      return;
+    }
+    if (line.total case final double total) {
+      _screenshots.total.add(total);
+    } else if (line.end == 'accepted') {
+      _screenshots.acceptedWithoutDecision++;
     }
   }
 
@@ -321,6 +449,7 @@ class LatencyAccumulator {
       'excludedRecording': _excludedRecording,
       'v3Lines': _v3,
       'v2Lines': _v2,
+      if (_v4 > 0) 'v4Lines': _v4,
     },
     'targets': {
       'targetedSharePercent': targetedShareTarget * 100,
@@ -346,7 +475,20 @@ class LatencyAccumulator {
           'total': _proxyFigure(value.total),
         },
     },
+    if (_v4 > 0) 'screenshots': _screenshotsJson(),
   });
+
+  Map<String, Object?> _screenshotsJson() => {
+    'lines': _screenshots.lines,
+    'byEnd': _screenshots.byEnd,
+    'futureSaves': _screenshots.futureSaves,
+    'acceptedWithoutDecision': _screenshots.acceptedWithoutDecision,
+    'total': _figure(
+      _screenshots.total,
+      target: screenshotTotalTargetMs,
+      noV3: false,
+    ),
+  };
 
   Map<String, Object?> _stratumJson(_Stratum s) {
     final noV3 = _v3 == 0;
@@ -452,6 +594,23 @@ class LatencyReport {
           '${_statsText(p[name]! as Map<String, Object?>)} (proxy)',
         );
       }
+    }
+    if (_json['screenshots'] case final Map<String, Object?> sc) {
+      final total = sc['total']! as Map<String, Object?>;
+      out
+        ..writeln()
+        ..writeln(
+          '[screenshots] lines=${sc['lines']} byEnd=${sc['byEnd']} '
+          '(file save to answer)',
+        )
+        ..writeln(
+          '  future saves: ${sc['futureSaves']}, '
+          'accepted without decision: ${sc['acceptedWithoutDecision']}',
+        )
+        ..writeln(
+          '  ${'total'.padRight(22)} ${_statsText(total)} '
+          '(target <=${total['target']} ms) ${_verdictText(total)}',
+        );
     }
     return out.toString();
   }

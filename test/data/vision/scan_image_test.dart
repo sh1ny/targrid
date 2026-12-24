@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:targrid/application/scan_input.dart';
+import 'package:targrid/application/scan_result.dart';
 import 'package:targrid/data/vision/inspection_evidence.dart';
 import 'package:targrid/data/vision/inspection_geometry.dart';
 import 'package:targrid/data/vision/scan_image.dart';
@@ -221,7 +222,7 @@ void main() {
           isA<ScreenshotScanDecodeFailed>().having(
             (o) => o.code,
             'code',
-            ScanInputFailureCode.imageDecodeFailed,
+            ScanFailureCode.imageDecodeFailed,
           ),
         );
         expect(

@@ -1,6 +1,7 @@
 import '../domain/catalog.dart';
 import '../domain/title_matching.dart';
 import 'scan_coordinator.dart';
+import 'scan_result.dart';
 import 'scan_epoch.dart';
 
 /// The lowest similarity at which a candidate is offered (.40).

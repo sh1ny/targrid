@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:targrid/application/scan_coordinator.dart';
+import 'package:targrid/application/scan_result.dart';
 import 'package:targrid/data/capture/capture_snapshot.dart';
 import 'package:targrid/data/vision/inspection_evidence.dart';
 import 'package:targrid/data/vision/inspection_geometry.dart';

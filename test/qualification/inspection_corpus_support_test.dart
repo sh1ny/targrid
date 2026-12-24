@@ -3,7 +3,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:targrid/application/recognition_matcher.dart';
+import 'package:targrid/application/scan_epoch.dart';
 import 'package:targrid/application/scan_input.dart';
+import 'package:targrid/application/scan_result.dart';
 import 'package:targrid/data/capture/capture_snapshot.dart';
 import 'package:targrid/data/vision/inspection_evidence.dart';
 import 'package:targrid/data/vision/inspection_geometry.dart';
@@ -409,8 +411,13 @@ void main() {
       );
       final fixedTime = DateTime.utc(2026, 12, 22);
       final scanOutcome = ScreenshotScanMatchRejected(
-        arrivalId: 1,
-        modifiedAtUtc: fixedTime,
+        receipt: ScanReceipt(
+          arrivalId: 1,
+          modifiedAtUtc: fixedTime,
+          receivedAtUtc: fixedTime,
+          receivedElapsedMicros: 0,
+          epoch: const ScanEpoch(0, 0),
+        ),
         outcome: const OutcomeRejected<InspectionEvidence>(
           OutcomeRejectReason.matcherFailed,
         ),
@@ -499,11 +506,17 @@ void main() {
       expect(tieAndRefused.mismatches, containsAll(['t1', 's1']));
 
       // Matcher failure on a negative is a failed case, not a pass.
+      final negTime = DateTime.utc(2026, 12, 22);
       final matcherFail = provisionalOutcomeFromScan(
         'n1',
         ScreenshotScanMatchRejected(
-          arrivalId: 1,
-          modifiedAtUtc: DateTime.utc(2026, 12, 22),
+          receipt: ScanReceipt(
+            arrivalId: 1,
+            modifiedAtUtc: negTime,
+            receivedAtUtc: negTime,
+            receivedElapsedMicros: 0,
+            epoch: const ScanEpoch(0, 0),
+          ),
           outcome: const OutcomeRejected<InspectionEvidence>(
             OutcomeRejectReason.matcherFailed,
           ),
@@ -708,6 +721,70 @@ void main() {
       // Dart creates a junction or a symbolic link; either is rejected.
       Link('${corpus.path}/frames').createSync(out.path);
       expect(inputInsideOutput(corpus.path, ['frames/a.png']), 'frames/a.png');
+    });
+  });
+
+  group('missing catalog index', () {
+    test('missing index fails both comparisons', () {
+      final fixedTime = DateTime.utc(2026, 12, 23);
+      final missingOutcome = ScreenshotScanCatalogUnavailable(
+        receipt: ScanReceipt(
+          arrivalId: 1,
+          modifiedAtUtc: fixedTime,
+          receivedAtUtc: fixedTime,
+          receivedElapsedMicros: 0,
+          epoch: const ScanEpoch(0, 0),
+        ),
+        recognition: const InspectionRecognised(
+          kind: InspectionFrameKind.fullClient,
+          scale: 1,
+          bestMarkerScore: 0.9,
+          evidence: [],
+        ),
+      );
+
+      final negCase = const CorpusCase(
+        id: 'neg-no-catalog',
+        image: 'frames/neg.png',
+        clientWidth: 1920,
+        clientHeight: 1080,
+        kind: InspectionFrameKind.fullClient,
+        expected: rejectOutcome,
+      );
+      final caseReport = screenshotCaseReportFromOutcome(
+        negCase,
+        missingOutcome,
+        imageWidth: 1920,
+        imageHeight: 1080,
+      );
+      expect(caseReport.failed, isTrue);
+      expect(caseReport.outcome, failedOutcome);
+      expect(caseReport.rejection, ScanRejectReason.catalogUnavailable.name);
+
+      final baselineComparison = compareScreenshotWithBaseline([
+        caseReport,
+      ], const Baseline({'neg-no-catalog': rejectOutcome}));
+      expect(baselineComparison.passed, isFalse);
+      expect(baselineComparison.failedCases, ['neg-no-catalog']);
+
+      final provisional = provisionalOutcomeFromScan(
+        'neg-no-catalog',
+        missingOutcome,
+      );
+      expect(provisional.failed, isTrue);
+      expect(provisional.outcome, failedOutcome);
+
+      final provisionalComparison = compareProvisionalOutcomes(
+        [
+          const ProvisionalShapeCase(
+            id: 'neg-no-catalog',
+            expected: 'noMarker',
+          ),
+        ],
+        [provisional],
+      );
+      expect(provisionalComparison.passed, isFalse);
+      expect(provisionalComparison.failedCases, ['neg-no-catalog']);
     });
   });
 }

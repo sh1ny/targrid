@@ -1,4 +1,5 @@
 import 'package:targrid/application/scan_coordinator.dart';
+import 'package:targrid/application/scan_result.dart';
 import 'package:targrid/data/capture/capture_failure.dart';
 import 'package:targrid/data/capture/capture_snapshot.dart';
 import 'package:targrid/data/vision/inspection_evidence.dart';

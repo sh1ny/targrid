@@ -1,4 +1,4 @@
-import 'package:targrid/application/scan_coordinator.dart';
+import 'package:targrid/application/scan_result.dart';
 import 'package:targrid/application/scan_epoch.dart';
 import 'package:targrid/data/vision/inspection_fir.dart';
 import 'package:targrid/domain/catalog.dart';

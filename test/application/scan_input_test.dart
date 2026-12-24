@@ -8,8 +8,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:targrid/application/recognition_matcher.dart';
-import 'package:targrid/application/scan_coordinator.dart';
+import 'package:targrid/application/scan_epoch.dart';
 import 'package:targrid/application/scan_input.dart';
+import 'package:targrid/application/scan_result.dart';
 import 'package:targrid/application/screenshot_intake.dart';
 import 'package:targrid/application/settings_controller.dart';
 import 'package:targrid/data/screenshot_directory_watcher.dart';
@@ -941,8 +942,13 @@ void main() {
       final vision = FakeScanVision(<String>[], name: 'v1');
       await vision.start();
       final frame = ScanImageFrame(
-        arrivalId: 42,
-        modifiedAtUtc: fixedTime,
+        receipt: ScanReceipt(
+          arrivalId: 42,
+          modifiedAtUtc: fixedTime,
+          receivedAtUtc: fixedTime,
+          receivedElapsedMicros: 0,
+          epoch: const ScanEpoch(0, 0),
+        ),
         image: _tinyImage(7),
       );
       final pending = processScreenshotFrame(
@@ -1021,8 +1027,13 @@ void main() {
         evidence: [v2Evidence],
       );
       final v2Frame = ScanImageFrame(
-        arrivalId: 43,
-        modifiedAtUtc: fixedTime,
+        receipt: ScanReceipt(
+          arrivalId: 43,
+          modifiedAtUtc: fixedTime,
+          receivedAtUtc: fixedTime,
+          receivedElapsedMicros: 0,
+          epoch: const ScanEpoch(0, 0),
+        ),
         image: _tinyImage(8),
       );
       final v2Pending = processScreenshotFrame(
@@ -1477,6 +1488,369 @@ void main() {
       afterClose.release();
 
       await intake.close();
+    });
+
+    test('queued receipts survive mode and session changes', () async {
+      // Intake case: hold A, admit valid B and corrupt C at epoch (2, 7),
+      // advance both counters before dequeue.
+      final folder = await Directory(
+        '${tempRoot.path}${Platform.pathSeparator}receipt_epoch',
+      ).create();
+      final settings = _FakeSettings(folder.path);
+      var currentUtc = DateTime(2026, 12, 23, 12, 0, 0);
+      var currentElapsedUs = 0;
+      var currentEpoch = const ScanEpoch(1, 3);
+      final watcher = ScreenshotDirectoryWatcher(
+        stabilityDelay: Duration.zero,
+        pollInterval: const Duration(hours: 1),
+        clock: () => currentUtc.toUtc(),
+      );
+      final intake = ScreenshotIntake(
+        settings: settings,
+        watcher: watcher,
+        clock: () => currentUtc.toUtc(),
+      );
+
+      final firstEntered = Completer<void>();
+      final releaseFirst = Completer<void>();
+      final delivered = <ScanFrame>[];
+      final allDone = Completer<void>();
+
+      final input = IntakeScanInput(
+        intake: intake,
+        utcClock: () => currentUtc,
+        elapsedMicros: () => currentElapsedUs,
+        readEpoch: () => currentEpoch,
+        decode: (bytes) async {
+          if (bytes.length == 1 && bytes[0] == 0xFF) {
+            return const ScanImageDecodeFailed('corrupt test bytes');
+          }
+          return ScanImageDecoded(_tinyImage(bytes.first));
+        },
+      );
+      await input.start<int>(
+        consume: (frame) async {
+          delivered.add(frame);
+          if (delivered.length == 1) {
+            firstEntered.complete();
+            await releaseFirst.future;
+          }
+          return frame.arrivalId;
+        },
+        onResult: (_, _) {
+          if (delivered.length == 3 && !allDone.isCompleted) {
+            allDone.complete();
+          }
+        },
+      );
+      await intake.initialize();
+
+      final saveA = DateTime.utc(2026, 12, 23, 12, 0, 1);
+      final saveB = DateTime.utc(2026, 12, 23, 12, 0, 2);
+      final saveC = DateTime.utc(2026, 12, 23, 12, 0, 3);
+      final receiptAUtc = currentUtc.toUtc();
+      await _writeFile(tempRoot, folder, 'a.png', [1, 2, 3, 4], saveA);
+      await intake.rescan();
+      await firstEntered.future;
+
+      // Admit valid B and corrupt C at epoch (2, 7) while A is blocked.
+      currentEpoch = const ScanEpoch(2, 7);
+      final receiptBLocal = DateTime(2026, 12, 23, 12, 0, 5);
+      currentUtc = receiptBLocal;
+      currentElapsedUs = 45000;
+      await _writeFile(tempRoot, folder, 'b.png', [5, 6, 7, 8], saveB);
+      await _writeFile(tempRoot, folder, 'c.png', [0xFF], saveC);
+      await intake.rescan();
+
+      // Advance both epoch counters and clocks before B and C dequeue.
+      currentEpoch = const ScanEpoch(3, 8);
+      currentUtc = DateTime.utc(2026, 12, 23, 12, 5, 0);
+      currentElapsedUs = 999000;
+
+      releaseFirst.complete();
+      await allDone.future;
+
+      await input.close();
+      await intake.close();
+
+      expect(delivered, hasLength(3));
+      expect(delivered[0].receipt.arrivalId, 1);
+      expect(delivered[0].receipt.receivedAtUtc, receiptAUtc);
+      expect(delivered[0].receipt.receivedAtUtc.isUtc, isTrue);
+      expect(delivered[0].receipt.receivedElapsedMicros, 0);
+      expect(delivered[0].receipt.epoch, const ScanEpoch(1, 3));
+
+      expect(delivered[1], isA<ScanImageFrame>());
+      expect(delivered[1].receipt.arrivalId, 2);
+      expect(delivered[1].receipt.modifiedAtUtc, saveB);
+      expect(delivered[1].receipt.receivedAtUtc, receiptBLocal.toUtc());
+      expect(delivered[1].receipt.receivedAtUtc.isUtc, isTrue);
+      expect(delivered[1].receipt.receivedElapsedMicros, 45000);
+      expect(delivered[1].receipt.epoch, const ScanEpoch(2, 7));
+
+      expect(delivered[2], isA<ScanDecodeFailedFrame>());
+      expect(delivered[2].receipt.arrivalId, 3);
+      expect(delivered[2].receipt.modifiedAtUtc, saveC);
+      expect(delivered[2].receipt.receivedAtUtc, receiptBLocal.toUtc());
+      expect(delivered[2].receipt.receivedElapsedMicros, 45000);
+      expect(delivered[2].receipt.epoch, const ScanEpoch(2, 7));
+
+      // Paired fixture case: explicit zero elapsed and epoch (2, 7) survive
+      // clock and epoch advances during decode for both valid and corrupt B/C.
+      final fixtureA = await _writeFile(tempRoot, tempRoot, 'fix_a.png', [
+        1,
+        2,
+        3,
+        4,
+      ], saveA);
+      final fixtureB = await _writeFile(tempRoot, tempRoot, 'fix_b.png', [
+        5,
+        6,
+        7,
+        8,
+      ], saveB);
+      final fixtureC = await _writeFile(tempRoot, tempRoot, 'fix_c.png', [
+        0xFF,
+      ], saveC);
+      var fixtureUtc = DateTime.utc(2026, 12, 23, 12, 0, 5);
+      var fixtureElapsed = 0;
+      var fixtureEpoch = const ScanEpoch(2, 7);
+      final fixtureFrames = <ScanFrame>[];
+      final decodeBEntered = Completer<void>();
+      final releaseDecodeB = Completer<void>();
+      final decodeCEntered = Completer<void>();
+      final releaseDecodeC = Completer<void>();
+
+      final fixtureInput = FixtureScanInput(
+        entries: [
+          FixtureScanEntry(
+            path: fixtureA.path,
+            modifiedAtUtc: saveA,
+            receivedAtUtc: receiptAUtc,
+            receivedElapsedMicros: 0,
+            epoch: const ScanEpoch(1, 3),
+          ),
+          FixtureScanEntry(path: fixtureB.path, modifiedAtUtc: saveB),
+          FixtureScanEntry(path: fixtureC.path, modifiedAtUtc: saveC),
+        ],
+        utcClock: () => fixtureUtc,
+        elapsedMicros: () => fixtureElapsed,
+        readEpoch: () => fixtureEpoch,
+        decode: (bytes) async {
+          if (bytes.first == 5) {
+            decodeBEntered.complete();
+            await releaseDecodeB.future;
+            return ScanImageDecoded(_tinyImage(bytes.first));
+          }
+          if (bytes.length == 1 && bytes[0] == 0xFF) {
+            decodeCEntered.complete();
+            await releaseDecodeC.future;
+            return const ScanImageDecodeFailed('corrupt fixture bytes');
+          }
+          return ScanImageDecoded(_tinyImage(bytes.first));
+        },
+      );
+      final fixtureRun = fixtureInput.start<int>(
+        consume: (frame) async {
+          fixtureFrames.add(frame);
+          return frame.arrivalId;
+        },
+      );
+      await decodeBEntered.future;
+      fixtureEpoch = const ScanEpoch(3, 8);
+      fixtureUtc = DateTime.utc(2026, 12, 23, 12, 9, 0);
+      fixtureElapsed = 500000;
+      releaseDecodeB.complete();
+
+      await decodeCEntered.future;
+      fixtureEpoch = const ScanEpoch(4, 9);
+      fixtureUtc = DateTime.utc(2026, 12, 23, 12, 10, 0);
+      fixtureElapsed = 900000;
+      releaseDecodeC.complete();
+
+      await fixtureRun;
+      await fixtureInput.close();
+
+      expect(fixtureFrames, hasLength(3));
+      expect(fixtureFrames[0].receipt.epoch, const ScanEpoch(1, 3));
+      expect(fixtureFrames[0].receipt.receivedElapsedMicros, 0);
+      expect(fixtureFrames[1], isA<ScanImageFrame>());
+      expect(fixtureFrames[1].receipt.epoch, const ScanEpoch(2, 7));
+      expect(
+        fixtureFrames[1].receipt.receivedAtUtc,
+        DateTime.utc(2026, 12, 23, 12, 0, 5),
+      );
+      expect(fixtureFrames[1].receipt.receivedElapsedMicros, 0);
+      expect(fixtureFrames[2], isA<ScanDecodeFailedFrame>());
+      expect(fixtureFrames[2].receipt.epoch, const ScanEpoch(3, 8));
+      expect(
+        fixtureFrames[2].receipt.receivedAtUtc,
+        DateTime.utc(2026, 12, 23, 12, 9, 0),
+      );
+      expect(fixtureFrames[2].receipt.receivedElapsedMicros, 500000);
+    });
+
+    test('delivery order does not rewrite save or receipt', () async {
+      final folder = await Directory(
+        '${tempRoot.path}${Platform.pathSeparator}late_older',
+      ).create();
+      final settings = _FakeSettings(folder.path);
+      final receipt1Utc = DateTime.utc(2026, 12, 23, 13, 1, 1);
+      final receipt2Utc = DateTime.utc(2026, 12, 23, 13, 1, 2);
+      final receipt3Utc = DateTime.utc(2026, 12, 23, 13, 1, 5);
+      final receiptQueue = [receipt1Utc, receipt2Utc, receipt3Utc];
+      final elapsedQueue = [1000, 2000, 5000];
+      var receiptIndex = 0;
+
+      final watcher = ScreenshotDirectoryWatcher(
+        stabilityDelay: Duration.zero,
+        pollInterval: const Duration(hours: 1),
+        clock: () => receipt3Utc,
+      );
+      final intake = ScreenshotIntake(
+        settings: settings,
+        watcher: watcher,
+        clock: () => receipt3Utc,
+      );
+
+      final firstEntered = Completer<void>();
+      final releaseFirst = Completer<void>();
+      final delivered = <ScanFrame>[];
+      final allDone = Completer<void>();
+
+      final input = IntakeScanInput(
+        intake: intake,
+        utcClock: () => receiptQueue[receiptIndex],
+        elapsedMicros: () => elapsedQueue[receiptIndex++],
+        decode: (bytes) async => ScanImageDecoded(_tinyImage(bytes.first)),
+      );
+      await input.start<int>(
+        consume: (frame) async {
+          delivered.add(frame);
+          if (delivered.length == 1) {
+            firstEntered.complete();
+            await releaseFirst.future;
+          }
+          return frame.arrivalId;
+        },
+        onResult: (_, _) {
+          if (delivered.length == 3 && !allDone.isCompleted) {
+            allDone.complete();
+          }
+        },
+      );
+      await intake.initialize();
+
+      final sameBytes = Uint8List.fromList([7, 8, 9, 10]);
+      final tNew = DateTime.utc(2026, 12, 23, 13, 1, 0);
+      final tOld = DateTime.utc(2026, 12, 23, 13, 0, 30);
+
+      await _writeFile(tempRoot, folder, 'n1.png', sameBytes, tNew);
+      await _writeFile(tempRoot, folder, 'n2.png', sameBytes, tNew);
+      await intake.rescan();
+      await firstEntered.future;
+
+      await _writeFile(tempRoot, folder, 'older_late.png', sameBytes, tOld);
+      await intake.rescan();
+
+      releaseFirst.complete();
+      await allDone.future;
+
+      await input.close();
+      await intake.close();
+
+      expect(delivered.map((f) => f.arrivalId).toList(), [1, 2, 3]);
+      expect(delivered.map((f) => f.modifiedAtUtc).toList(), [
+        tNew,
+        tNew,
+        tOld,
+      ]);
+      expect(delivered.map((f) => f.receipt.receivedAtUtc).toList(), [
+        receipt1Utc,
+        receipt2Utc,
+        receipt3Utc,
+      ]);
+      expect(delivered.map((f) => f.receipt.receivedElapsedMicros).toList(), [
+        1000,
+        2000,
+        5000,
+      ]);
+
+      // Paired fixture case with non-UTC local DateTime inputs normalized.
+      final f1 = await _writeFile(
+        tempRoot,
+        tempRoot,
+        'late_f1.png',
+        sameBytes,
+        tNew,
+      );
+      final f2 = await _writeFile(
+        tempRoot,
+        tempRoot,
+        'late_f2.png',
+        sameBytes,
+        tNew,
+      );
+      final f3 = await _writeFile(
+        tempRoot,
+        tempRoot,
+        'late_f3.png',
+        sameBytes,
+        tOld,
+      );
+      final fixtureDelivered = <ScanFrame>[];
+      final fixtureInput = FixtureScanInput(
+        entries: [
+          FixtureScanEntry(
+            path: f1.path,
+            modifiedAtUtc: tNew.toLocal(),
+            receivedAtUtc: receipt1Utc.toLocal(),
+            receivedElapsedMicros: 1000,
+          ),
+          FixtureScanEntry(
+            path: f2.path,
+            modifiedAtUtc: tNew.toLocal(),
+            receivedAtUtc: receipt2Utc.toLocal(),
+            receivedElapsedMicros: 2000,
+          ),
+          FixtureScanEntry(
+            path: f3.path,
+            modifiedAtUtc: tOld.toLocal(),
+            receivedAtUtc: receipt3Utc.toLocal(),
+            receivedElapsedMicros: 5000,
+          ),
+        ],
+        decode: (bytes) async => ScanImageDecoded(_tinyImage(bytes.first)),
+      );
+      await fixtureInput.start<int>(
+        consume: (frame) async {
+          fixtureDelivered.add(frame);
+          return frame.arrivalId;
+        },
+      );
+      await fixtureInput.close();
+
+      expect(fixtureDelivered.map((f) => f.arrivalId).toList(), [1, 2, 3]);
+      expect(fixtureDelivered.map((f) => f.modifiedAtUtc).toList(), [
+        tNew,
+        tNew,
+        tOld,
+      ]);
+      expect(
+        fixtureDelivered.every(
+          (f) => f.modifiedAtUtc.isUtc && f.receipt.receivedAtUtc.isUtc,
+        ),
+        isTrue,
+      );
+      expect(fixtureDelivered.map((f) => f.receipt.receivedAtUtc).toList(), [
+        receipt1Utc,
+        receipt2Utc,
+        receipt3Utc,
+      ]);
+      expect(
+        fixtureDelivered.map((f) => f.receipt.receivedElapsedMicros).toList(),
+        [1000, 2000, 5000],
+      );
     });
   });
 }
