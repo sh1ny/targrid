@@ -1,5 +1,7 @@
 # M4 qualification protocol
 
+> **Historical M4 protocol:** ADR-0073 (`change-scan-input-to-screenshots`, M15) retired live scan, mouse hooks, and the F9 scan key. Targrid now scans only from saved screenshots; see the M15 owner in-play checks instead.
+
 This is the user's procedure for the M4 checks that need the game: the live latency session, the reference timing baseline and the reference corpus outcomes. Results go into [EVIDENCE.md](EVIDENCE.md).
 
 **Agents never run these steps.** Every step that launches Blackgrid or the reference companion while Escape from Tarkov runs, or that needs the game at all, is the user's ([AGENTS.md](../../../AGENTS.md)). An agent may run the offline report and the offline corpus comparison on files the user hands over. Until the user reports a step, its criterion stays `unverified` in `EVIDENCE.md`.

@@ -363,6 +363,19 @@ void main() {
       expect(scans.latest!.acceptedAt, before.acceptedAt);
     });
 
+    test(
+      'accepted scan matched against another catalog mode is fenced',
+      () async {
+        expect(acceptScan(1, 'item-b', mode: GameMode.pve), isFalse);
+        await h.services.history.load();
+
+        expect(h.services.selection.item, isNull);
+        expect(h.services.selection.scan, isNull);
+        expect(h.services.history.rows, isEmpty);
+        expect(scans.latest, isNull);
+      },
+    );
+
     test('epochChanged clears the latest scan', () async {
       expect(acceptScan(1, 'item-b'), isTrue);
       await scanLanded('item-b');
