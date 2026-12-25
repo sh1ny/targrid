@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid/data/vision/inspection_evidence.dart';
 import 'package:targrid/data/vision/scan_image.dart';
+import 'package:targrid/data/vision/vision_job.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
 import 'package:targrid/ui/scan_evidence_panel.dart';
 
@@ -235,5 +236,75 @@ void main() {
     expect(find.byKey(const Key('scan-recent-11')), findsOneWidget);
     expect(find.byKey(const Key('scan-recent-2')), findsOneWidget);
     expect(find.byKey(const Key('scan-recent-1')), findsNothing);
+  });
+
+  testWidgets('standalone visionTimeout and later no-entry marker score', (
+    tester,
+  ) async {
+    final rig = await _pump(tester);
+    final baseSave = DateTime.utc(2026, 12, 24, 15, 0, 0);
+
+    // 1. Standalone visionTimeout with no prior accepted scan: shows code and
+    //    failure message, and no crop image or placeholder.
+    rig.clock.utc = baseSave.add(const Duration(milliseconds: 50));
+    await tester.runAsync(() async {
+      await rig.writeScreenshot(modifiedAtUtc: baseSave);
+      final rescan = rig.intake.rescan();
+      final v = await rig.ports.waitVision;
+      (await v.imageCalls.at(0))
+          .answer(const VisionDeadlineExceeded<InspectionRecognition>(5));
+      await rescan;
+      await screenshotReportPublished(rig.scanner, 1);
+    });
+    await tester.pump();
+    expect(find.byKey(const Key('scan-end')), findsOneWidget);
+    expect(find.text('Failed'), findsOneWidget);
+    expect(find.text('Code: visionTimeout'), findsOneWidget);
+    expect(find.byKey(const Key('scan-failure-message')), findsOneWidget);
+    expect(find.byKey(const Key('scan-crop-image')), findsNothing);
+    expect(find.byKey(const Key('scan-crop-placeholder')), findsNothing);
+
+    // 2. Accept an item, then deliver a later noMarker refusal with no entry
+    //    but a bestMarkerScore -> _noteDetails shows its marker score without
+    //    fabricating OCR text.
+    final t2 = baseSave.add(const Duration(seconds: 2));
+    rig.clock.utc = t2.add(const Duration(milliseconds: 20));
+    final ev = scanEvidence();
+    await tester.runAsync(() async {
+      await rig.writeScreenshot(modifiedAtUtc: t2);
+      final rescan = rig.intake.rescan();
+      final nextMatch = rig.matcher.calls.length;
+      await rig.ports.visionDeliver(
+        1,
+        scanRecognised(InspectionFrameKind.fullClient, [ev]),
+      );
+      (await rig.matcher.calls.at(nextMatch)).complete(scanAccepted(ev));
+      await rescan;
+      await screenshotReportPublished(rig.scanner, 2);
+    });
+    await tester.pump();
+
+    final t3 = baseSave.add(const Duration(seconds: 4));
+    rig.clock.utc = t3.add(const Duration(milliseconds: 20));
+    await tester.runAsync(() async {
+      await rig.writeScreenshot(modifiedAtUtc: t3);
+      final rescan = rig.intake.rescan();
+      await rig.ports.visionDeliver(
+        2,
+        const InspectionRecognised(
+          kind: InspectionFrameKind.fullClient,
+          scale: 1,
+          evidence: [],
+          bestMarkerScore: 0.42,
+        ),
+      );
+      await rescan;
+      await screenshotReportPublished(rig.scanner, 3);
+    });
+    await tester.pump();
+    expect(find.text('Code: noMarker'), findsOneWidget);
+    expect(find.byKey(const Key('scan-note-text')), findsNothing);
+    expect(find.byKey(const Key('scan-note-marker')), findsOneWidget);
+    expect(find.text('Marker score 0.42'), findsOneWidget);
   });
 }

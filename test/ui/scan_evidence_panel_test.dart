@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid/data/vision/inspection_evidence.dart';
 import 'package:targrid/data/vision/scan_image.dart';
+import 'package:targrid/data/vision/vision_job.dart';
+import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/map_session.dart';
 import 'package:targrid/domain/title_matching.dart';
 import 'package:targrid/ui/ember/ember_theme.dart';
@@ -387,6 +389,181 @@ void main() {
     expect(find.byKey(const Key('scan-note-reason')), findsNothing);
     expect(find.text(scanOtherName), findsOneWidget);
     expect(find.text(scanItemName), findsNothing);
+
+    // 9. Catalog unavailable after an accepted item -> exact refresh next step,
+    //    no candidate, retained earlier item.
+    await tester.runAsync(() => rig.catalog.setMode(GameMode.pve));
+    await _deliverRecognition(
+      tester,
+      rig,
+      callIndex: visionCall++,
+      arrivalId: ++arrival,
+      recognition: scanRecognised(InspectionFrameKind.fullClient, [
+        scanEvidence(text: 'SALEWA'),
+      ]),
+    );
+    expect(
+      find.text('Latest screenshot not recognised: item data is not available'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Refresh item data in Settings, then take another screenshot.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('The item below is from an earlier screenshot.'),
+      findsOneWidget,
+    );
+    expect(find.text(scanOtherId), findsOneWidget);
+    expect(find.text('No candidate'), findsNothing);
+    _expectNoDiagnostics();
+
+    // 10. Reader failure (visionTimeout) after an accepted item -> exact
+    //     restart next step, no candidate, retained earlier item.
+    await tester.runAsync(() => rig.catalog.setMode(GameMode.pvp));
+    await tester.runAsync(() async {
+      await rig.writeScreenshot(
+        modifiedAtUtc: rig.clock.utc.add(Duration(seconds: ++arrival)),
+      );
+      final rescan = rig.intake.rescan();
+      final v = await rig.ports.waitVision;
+      (await v.imageCalls.at(visionCall++))
+          .answer(const VisionDeadlineExceeded<InspectionRecognition>(5));
+      await rescan;
+      await screenshotReportPublished(rig.scanner, arrival);
+    });
+    await tester.pump();
+    expect(
+      find.text(
+        'Latest screenshot not recognised: reading the item took too long',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        'Take another screenshot. If this keeps happening, restart Targrid.',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text('The item below is from an earlier screenshot.'),
+      findsOneWidget,
+    );
+    expect(find.text(scanOtherName), findsOneWidget);
+    expect(find.text('No candidate'), findsNothing);
+    _expectNoDiagnostics();
+  });
+
+  testWidgets('standalone visionTimeout and catalog refusals show next steps', (
+    tester,
+  ) async {
+    // 1. Standalone visionTimeout (no earlier item).
+    final rig = await _pump(tester);
+    await tester.runAsync(() async {
+      await rig.writeScreenshot(
+        modifiedAtUtc: rig.clock.utc.add(const Duration(seconds: 1)),
+      );
+      final rescan = rig.intake.rescan();
+      final v = await rig.ports.waitVision;
+      (await v.imageCalls.at(0))
+          .answer(const VisionDeadlineExceeded<InspectionRecognition>(5));
+      await rescan;
+      await screenshotReportPublished(rig.scanner, 1);
+    });
+    await tester.pump();
+    expect(
+      find.text(
+        'Latest screenshot not recognised: reading the item took too long',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        'Take another screenshot. If this keeps happening, restart Targrid.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('scan-earlier-item-note')), findsNothing);
+    expect(find.text('No candidate'), findsNothing);
+    _expectNoDiagnostics();
+
+    // 2. Standalone catalogUnavailable (no earlier item).
+    await tester.runAsync(() => rig.catalog.setMode(GameMode.pve));
+    await _deliverRecognition(
+      tester,
+      rig,
+      callIndex: 1,
+      arrivalId: 2,
+      recognition: scanRecognised(InspectionFrameKind.fullClient, [
+        scanEvidence(text: 'SALEWA'),
+      ]),
+    );
+    expect(
+      find.text('Latest screenshot not recognised: item data is not available'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Refresh item data in Settings, then take another screenshot.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('scan-earlier-item-note')), findsNothing);
+    expect(find.text('No candidate'), findsNothing);
+    _expectNoDiagnostics();
+
+    // 3. Standalone emptyCatalog (no earlier item).
+    final emptyRig = (await tester.runAsync(
+      () => ScanUiRig.create(
+        snapshot: CatalogSnapshot(
+          mode: GameMode.pvp,
+          revision: 'r-empty',
+          observedAt: DateTime.utc(2026, 1, 1),
+          items: const {},
+          traders: const {},
+          requirements: const [],
+        ),
+      ),
+    ))!;
+    addTearDown(() async => tester.runAsync(emptyRig.dispose));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: blackgridTheme(Brightness.dark),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ScanEvidenceSection(
+              scanner: emptyRig.scanner,
+              catalog: emptyRig.catalog,
+              screenshotStatus: emptyRig.statusNotifier,
+            ),
+          ),
+        ),
+      ),
+    );
+    await _deliverRecognition(
+      tester,
+      emptyRig,
+      callIndex: 0,
+      arrivalId: 1,
+      recognition: scanRecognised(InspectionFrameKind.fullClient, [
+        scanEvidence(text: 'SALEWA'),
+      ]),
+      matchOutcome: OutcomeRejected<InspectionEvidence>(
+        OutcomeRejectReason.emptyCatalog,
+        evidence: scanEvidence(text: 'SALEWA'),
+      ),
+    );
+    expect(
+      find.text(
+        'Latest screenshot not recognised: no item data to match against',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Refresh item data in Settings, then take another screenshot.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('scan-earlier-item-note')), findsNothing);
+    expect(find.text('No candidate'), findsNothing);
+    _expectNoDiagnostics();
   });
 
   testWidgets('after a rejection the Scanner shows no crop and no timing', (

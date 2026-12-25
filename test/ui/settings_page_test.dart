@@ -482,8 +482,20 @@ void main() {
     testWidgets('nine sections and Game files while screenshots continue', (
       tester,
     ) async {
+      final db = BlackgridDatabase(NativeDatabase.memory());
+      await tester.runAsync(() async {
+        await db.saveSettings(AppSettings());
+        await db.customStatement(
+          'UPDATE preferences SET payload = ? WHERE id = 1',
+          [
+            '{"mode":"pvp","selectedMap":"shoreline","liveScan":true,'
+                '"scanHotkey":"BOGUS_KEY","followGameLogs":true}',
+          ],
+        );
+      });
       final ports = ScreenshotScanPorts();
-      final h = await _pumpHarness(tester, ports: ports);
+      final h = await _harness(tester, database: db, ports: ports);
+      await _pump(tester, h.services);
       final shots = h.createTempDirectory('settings-nine-sections-');
       final texts = [
         for (final text in tester.widgetList<Text>(
@@ -517,6 +529,20 @@ void main() {
       expect(SettingsSection.values, hasLength(9));
       expect(find.byKey(const Key('live-scan-switch')), findsNothing);
       expect(find.byKey(const Key('scan-hotkey-picker')), findsNothing);
+      expect(find.textContaining('Record scan frames'), findsNothing);
+
+      // Missing screenshot folder reports "Folder not found" in Game files
+      // without surfacing any switch, scan key, or recording row.
+      final missing =
+          '${shots.path}${Platform.pathSeparator}does-not-exist-folder';
+      await tester.runAsync(
+        () => h.services.settings.setMapInputs(screenshotDirectory: missing),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Folder not found'), findsWidgets);
+      expect(find.byKey(const Key('live-scan-switch')), findsNothing);
+      expect(find.byKey(const Key('scan-hotkey-picker')), findsNothing);
+      expect(find.textContaining('Record scan frames'), findsNothing);
 
       // A screenshot delivered while Settings is open still drives selection.
       await tester.runAsync(

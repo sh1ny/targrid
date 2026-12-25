@@ -574,7 +574,8 @@ List<Widget> _noteDetails(BuildContext context, ScreenshotReport report) {
         'Marker score ${_score(entry.markerScore)}',
         key: const Key('scan-note-marker'),
       ),
-    ],
+    ] else if (report.bestMarkerScore case final double score)
+      Text('Marker score ${_score(score)}', key: const Key('scan-note-marker')),
     const Divider(height: 24),
   ];
 }

@@ -404,6 +404,7 @@ final class ScanUiRig {
   static Future<ScanUiRig> create({
     DateTime? initialUtc,
     bool Function(ScreenshotReport report)? onReport,
+    CatalogSnapshot? snapshot,
   }) async {
     final db = BlackgridDatabase(NativeDatabase.memory());
     final screenshotsDir = Directory.systemTemp.createTempSync(
@@ -415,7 +416,7 @@ final class ScanUiRig {
     final settings = SettingsController(db);
     await settings.load();
     final catalog = CatalogController(
-      store: _Store(scanSnapshot()),
+      store: _Store(snapshot ?? scanSnapshot()),
       client: CatalogClient(
         client: MockClient((_) async => http.Response('', 500)),
       ),
