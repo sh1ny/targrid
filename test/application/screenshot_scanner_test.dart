@@ -1261,9 +1261,7 @@ void main() {
         ) async {
           expectedArrivalId++;
           published = Completer<void>();
-          final file = File('${folder.path}${Platform.pathSeparator}$name');
-          await file.writeAsBytes([tag, 0, 0, 0], flush: true);
-          await file.setLastModified(mtime);
+          await _dropFile(stageDir, folder, name, [tag, 0, 0, 0], mtime);
           final scanFuture = intake.rescan();
           final v = await visionReady.future;
           (await v.imageCalls.at(callIndex)).deliver(
