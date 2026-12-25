@@ -1,4 +1,4 @@
-@Timeout(Duration(seconds: 20))
+@Timeout(Duration(minutes: 2))
 library;
 
 import 'dart:async';
@@ -16,8 +16,10 @@ import 'package:targrid/application/screenshot_scanner.dart';
 import 'package:targrid/application/settings_controller.dart';
 import 'package:targrid/data/scan_timing_log.dart';
 import 'package:targrid/data/screenshot_directory_watcher.dart';
+import 'package:targrid/data/vision/inspection_recognition.dart';
 import 'package:targrid/data/vision/marker_template.dart';
 import 'package:targrid/data/vision/scan_image.dart';
+import 'package:targrid/data/vision/vision_job.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/settings.dart';
 import 'package:targrid/domain/title_matching.dart';
@@ -131,6 +133,7 @@ void main() {
         CatalogSnapshot? currentSnapshot = _snapshot('rev-old', {
           'item-old': 'Alpha Medkit',
         });
+        GameMode? overrideMode;
         final vision = FakeScanVision(<String>[], name: 'r1');
         final reports = <ScreenshotReport>[];
         Completer<void>? reportArrived;
@@ -151,7 +154,8 @@ void main() {
           intake: intake,
           runContext: clock.runContext,
           readCatalogSnapshot: () => currentSnapshot,
-          readGameMode: () => currentSnapshot?.mode ?? GameMode.pvp,
+          readGameMode: () =>
+              overrideMode ?? currentSnapshot?.mode ?? GameMode.pvp,
           templateLoader: () async => const InspectionTemplatesLoaded([]),
           visionFactory: (_) => vision,
           decode: (bytes) async =>
@@ -290,6 +294,28 @@ void main() {
         final r4End = reports[3].end as ScanRejected;
         expect(r4End.reason, ScanRejectReason.matcherFailed);
         expect(r4End.outcome?.evidence?.text, 'Delta Medkit');
+
+        // 5. Captured readGameMode differing from snapshot.mode rejects with
+        // catalogModeMismatch while preserving the index's mode as provenance.
+        throwMatcher = false;
+        overrideMode = GameMode.pve;
+        await _dropFile(stageDir, folder, 's5.png', [
+          5,
+        ], clock.utc.add(const Duration(seconds: 1)));
+        final scan5 = intake.rescan();
+        final c5 = await vision.imageCalls.at(4);
+        c5.deliver(
+          syntheticRecognised(
+            evidence: [syntheticEvidence(text: 'Delta Medkit', crop: crop)],
+          ),
+        );
+        await scan5;
+        await waitForReports(5);
+
+        expect(reports, hasLength(5));
+        expect(reports[4].catalogMode, GameMode.pvp);
+        final r5End = reports[4].end as ScanRejected;
+        expect(r5End.reason, ScanRejectReason.catalogModeMismatch);
 
         await scanner.close();
         await intake.close();
@@ -562,6 +588,595 @@ void main() {
 
         await intake.close();
       }
+
+      // 4. Healthy A/B/C burst: starts once, delivers serially in order,
+      // retains recent summaries, and logs three strict v4 lines.
+      {
+        final folder = await Directory(
+          '${tempRoot.path}${Platform.pathSeparator}a3_burst',
+        ).create();
+        final settings = _FakeSettings(folder.path);
+        final clock = ControlledScanClock(
+          utc: DateTime.utc(2026, 12, 24, 12, 30, 0),
+          elapsedMicros: 1000,
+          epoch: const ScanEpoch(3, 4),
+        );
+        final watcher = ScreenshotDirectoryWatcher(
+          stabilityDelay: Duration.zero,
+          pollInterval: const Duration(hours: 1),
+          clock: clock.readUtc,
+        );
+        final intake = ScreenshotIntake(
+          settings: settings,
+          watcher: watcher,
+          clock: clock.readUtc,
+        );
+        final timingSink = _MemoryTimingSink();
+        final timingLog = ScanTimingLog(tempRoot, sink: timingSink);
+        final snap = _snapshot('rev-burst', {
+          'item-a': 'Alpha Injector',
+          'item-b': 'Bravo Injector',
+          'item-c': 'Charlie Injector',
+        });
+        var templateLoads = 0;
+        var visionCreations = 0;
+        final visionReady = Completer<FakeScanVision>();
+        final published = <ScreenshotReport>[];
+        Completer<void>? pubWait;
+        Future<void> waitPublished(int target) async {
+          while (published.length < target) {
+            pubWait = Completer<void>();
+            await pubWait!.future;
+          }
+        }
+
+        final scanner = ScreenshotScanner(
+          intake: intake,
+          runContext: clock.runContext,
+          readCatalogSnapshot: () => snap,
+          readGameMode: () => GameMode.pvp,
+          timingLog: timingLog,
+          templateLoader: () async {
+            templateLoads++;
+            return const InspectionTemplatesLoaded([]);
+          },
+          visionFactory: (_) {
+            visionCreations++;
+            final created = FakeScanVision(<String>[], name: 'burst');
+            if (!visionReady.isCompleted) visionReady.complete(created);
+            return created;
+          },
+          decode: (bytes) async =>
+              ScanImageDecoded(tinyVisionImage(bytes.first)),
+          onReport: (r) {
+            published.add(r);
+            final w = pubWait;
+            if (w != null && !w.isCompleted) w.complete();
+            return r.end is ScanAccepted;
+          },
+          resolveItemName: (id) => snap.items[id]?.name,
+        );
+        final checkingChanges = <bool>[];
+        var lastChecking = scanner.isChecking;
+        scanner.addListener(() {
+          if (scanner.isChecking != lastChecking) {
+            lastChecking = scanner.isChecking;
+            checkingChanges.add(lastChecking);
+          }
+        });
+        scanner.start();
+        await intake.initialize();
+
+        await _dropFile(stageDir, folder, 'a.png', [
+          1,
+        ], clock.utc.subtract(const Duration(milliseconds: 30)));
+        await _dropFile(stageDir, folder, 'b.png', [
+          2,
+        ], clock.utc.subtract(const Duration(milliseconds: 20)));
+        await _dropFile(stageDir, folder, 'c.png', [
+          3,
+        ], clock.utc.subtract(const Duration(milliseconds: 10)));
+        final scanFuture = intake.rescan();
+        final vision = await visionReady.future;
+
+        final c0 = await vision.imageCalls.at(0);
+        expect(vision.imageCalls.length, 1);
+        c0.deliver(
+          syntheticRecognised(
+            evidence: [syntheticEvidence(text: 'Alpha Injector')],
+          ),
+        );
+        final c1 = await vision.imageCalls.at(1);
+        c1.deliver(
+          syntheticRecognised(
+            evidence: [syntheticEvidence(text: 'Bravo Injector')],
+          ),
+        );
+        final c2 = await vision.imageCalls.at(2);
+        c2.deliver(
+          syntheticRecognised(
+            evidence: [syntheticEvidence(text: 'Charlie Injector')],
+          ),
+        );
+        await scanFuture;
+        await waitPublished(3);
+
+        expect(templateLoads, 1);
+        expect(visionCreations, 1);
+        expect(published.map((r) => (r.end as ScanAccepted).itemId).toList(), [
+          'item-a',
+          'item-b',
+          'item-c',
+        ]);
+        expect(
+          (scanner.lastAcceptedReport?.end as ScanAccepted).itemId,
+          'item-c',
+        );
+        expect(scanner.recentSummaries.map((s) => s.itemId).toList(), [
+          'item-c',
+          'item-b',
+          'item-a',
+        ]);
+        expect(checkingChanges, [true, false]);
+
+        await scanner.close();
+        await timingLog.close();
+        await intake.close();
+        expect(timingSink.lines, hasLength(3));
+      }
+
+      // 5. Vision start failure preserves specific code, closes the failed
+      // port, and never retries on subsequent files.
+      {
+        final folder = await Directory(
+          '${tempRoot.path}${Platform.pathSeparator}a3_start_fail',
+        ).create();
+        final settings = _FakeSettings(folder.path);
+        final clock = ControlledScanClock(
+          utc: DateTime.utc(2026, 12, 24, 12, 40, 0),
+          elapsedMicros: 1000,
+        );
+        final watcher = ScreenshotDirectoryWatcher(
+          stabilityDelay: Duration.zero,
+          pollInterval: const Duration(hours: 1),
+          clock: clock.readUtc,
+        );
+        final intake = ScreenshotIntake(
+          settings: settings,
+          watcher: watcher,
+          clock: clock.readUtc,
+        );
+        var templateLoads = 0;
+        var visionCreations = 0;
+        late FakeScanVision failedVision;
+        final reports = <ScreenshotReport>[];
+        Completer<void>? repWait;
+        Future<void> waitReports(int target) async {
+          while (reports.length < target) {
+            repWait = Completer<void>();
+            await repWait!.future;
+          }
+        }
+
+        final scanner = ScreenshotScanner(
+          intake: intake,
+          runContext: clock.runContext,
+          readCatalogSnapshot: () => null,
+          readGameMode: () => GameMode.pvp,
+          templateLoader: () async {
+            templateLoads++;
+            return const InspectionTemplatesLoaded([]);
+          },
+          visionFactory: (_) {
+            visionCreations++;
+            failedVision = FakeScanVision(<String>[], name: 'start-fail')
+              ..startResult = const ScanFailure(
+                ScanFailureCode.visionRuntimeUnavailable,
+                'runtime missing',
+              );
+            return failedVision;
+          },
+          decode: (bytes) async =>
+              ScanImageDecoded(tinyVisionImage(bytes.first)),
+          onReport: (r) {
+            reports.add(r);
+            final w = repWait;
+            if (w != null && !w.isCompleted) w.complete();
+            return false;
+          },
+        );
+        scanner.start();
+        await intake.initialize();
+
+        await _dropFile(stageDir, folder, 'f1.png', [1], clock.utc);
+        await intake.rescan();
+        await waitReports(1);
+        expect(
+          (reports[0].end as ScanFailed).failure.code,
+          ScanFailureCode.visionRuntimeUnavailable,
+        );
+        expect(failedVision.closeCalls, 1);
+
+        await _dropFile(stageDir, folder, 'f2.png', [
+          2,
+        ], clock.utc.add(const Duration(seconds: 1)));
+        await intake.rescan();
+        await waitReports(2);
+        expect(
+          (reports[1].end as ScanFailed).failure.code,
+          ScanFailureCode.visionRuntimeUnavailable,
+        );
+        expect(templateLoads, 1);
+        expect(visionCreations, 1);
+
+        await scanner.close();
+        await intake.close();
+      }
+
+      // 6. Late deadline reply settles once with visionTimeout, ignores any
+      // late delivery on the timed-out call, and still processes the next file.
+      {
+        final folder = await Directory(
+          '${tempRoot.path}${Platform.pathSeparator}a3_deadline',
+        ).create();
+        final settings = _FakeSettings(folder.path);
+        final clock = ControlledScanClock(
+          utc: DateTime.utc(2026, 12, 24, 12, 50, 0),
+          elapsedMicros: 1000,
+        );
+        final watcher = ScreenshotDirectoryWatcher(
+          stabilityDelay: Duration.zero,
+          pollInterval: const Duration(hours: 1),
+          clock: clock.readUtc,
+        );
+        final intake = ScreenshotIntake(
+          settings: settings,
+          watcher: watcher,
+          clock: clock.readUtc,
+        );
+        final timingSink = _MemoryTimingSink();
+        final timingLog = ScanTimingLog(tempRoot, sink: timingSink);
+        final snap = _snapshot('rev-dl', {'kit': 'Field Medkit'});
+        final visionReady = Completer<FakeScanVision>();
+        final reports = <ScreenshotReport>[];
+        Completer<void>? repWait;
+        Future<void> waitReports(int target) async {
+          while (reports.length < target) {
+            repWait = Completer<void>();
+            await repWait!.future;
+          }
+        }
+
+        final scanner = ScreenshotScanner(
+          intake: intake,
+          runContext: clock.runContext,
+          readCatalogSnapshot: () => snap,
+          readGameMode: () => GameMode.pvp,
+          timingLog: timingLog,
+          templateLoader: () async => const InspectionTemplatesLoaded([]),
+          visionFactory: (_) {
+            final created = FakeScanVision(<String>[], name: 'deadline');
+            if (!visionReady.isCompleted) visionReady.complete(created);
+            return created;
+          },
+          decode: (bytes) async =>
+              ScanImageDecoded(tinyVisionImage(bytes.first)),
+          onReport: (r) {
+            reports.add(r);
+            final w = repWait;
+            if (w != null && !w.isCompleted) w.complete();
+            return r.end is ScanAccepted;
+          },
+        );
+        scanner.start();
+        await intake.initialize();
+
+        await _dropFile(stageDir, folder, 'd1.png', [
+          1,
+        ], clock.utc.subtract(const Duration(milliseconds: 20)));
+        final scan1 = intake.rescan();
+        final vision = await visionReady.future;
+        final c1 = await vision.imageCalls.at(0);
+        c1.answer(const VisionDeadlineExceeded<InspectionRecognition>(0));
+        // A late reply after deadline must not publish a second result.
+        c1.deliver(
+          syntheticRecognised(
+            evidence: [syntheticEvidence(text: 'Field Medkit')],
+          ),
+        );
+        await scan1;
+        await waitReports(1);
+
+        expect(reports, hasLength(1));
+        expect(reports[0].end, isA<ScanFailed>());
+        expect(
+          (reports[0].end as ScanFailed).failure.code,
+          ScanFailureCode.visionTimeout,
+        );
+
+        await _dropFile(stageDir, folder, 'd2.png', [
+          2,
+        ], clock.utc.subtract(const Duration(milliseconds: 10)));
+        final scan2 = intake.rescan();
+        final c2 = await vision.imageCalls.at(1);
+        c2.deliver(
+          syntheticRecognised(
+            evidence: [syntheticEvidence(text: 'Field Medkit')],
+          ),
+        );
+        await scan2;
+        await waitReports(2);
+
+        expect(reports, hasLength(2));
+        expect(reports[1].end, isA<ScanAccepted>());
+
+        await scanner.close();
+        await timingLog.close();
+        await intake.close();
+        expect(timingSink.lines, hasLength(2));
+      }
+
+      // 7. Close during vision start initiates service close without deadlock,
+      // publishes no late report or log line, and releases the hold.
+      {
+        final folder = await Directory(
+          '${tempRoot.path}${Platform.pathSeparator}a3_close_start',
+        ).create();
+        final settings = _FakeSettings(folder.path);
+        final clock = ControlledScanClock(
+          utc: DateTime.utc(2026, 12, 24, 13, 0, 0),
+          elapsedMicros: 1000,
+        );
+        final watcher = ScreenshotDirectoryWatcher(
+          stabilityDelay: Duration.zero,
+          pollInterval: const Duration(hours: 1),
+          clock: clock.readUtc,
+        );
+        final intake = ScreenshotIntake(
+          settings: settings,
+          watcher: watcher,
+          clock: clock.readUtc,
+        );
+        final timingSink = _MemoryTimingSink();
+        final timingLog = ScanTimingLog(tempRoot, sink: timingSink);
+        final vision = FakeScanVision(<String>[], name: 'close-start')
+          ..startGate = Completer<ScanFailure?>();
+        var published = 0;
+        final scanner = ScreenshotScanner(
+          intake: intake,
+          runContext: clock.runContext,
+          readCatalogSnapshot: () => null,
+          readGameMode: () => GameMode.pvp,
+          timingLog: timingLog,
+          templateLoader: () async => const InspectionTemplatesLoaded([]),
+          visionFactory: (_) => vision,
+          decode: (bytes) async =>
+              ScanImageDecoded(tinyVisionImage(bytes.first)),
+          onReport: (_) {
+            published++;
+            return false;
+          },
+        );
+        scanner.start();
+        await intake.initialize();
+
+        await _dropFile(stageDir, folder, 'cs1.png', [1], clock.utc);
+        final scanFuture = intake.rescan();
+        await vision.startEntered.future;
+
+        await scanner.close();
+        await scanFuture;
+        await timingLog.close();
+
+        expect(vision.closeCalls, greaterThanOrEqualTo(1));
+        expect(published, 0);
+        expect(timingSink.lines, isEmpty);
+        expect(scanner.latestReport, isNull);
+        final cleanup = intake.beginCleanupBatch(['cs1.png']);
+        expect(cleanup.submit, ['cs1.png']);
+        cleanup.release();
+
+        await intake.close();
+      }
+
+      // 8. Close during in-flight submit closes the worker, publishes no late
+      // report or log line, and releases the hold.
+      {
+        final folder = await Directory(
+          '${tempRoot.path}${Platform.pathSeparator}a3_close_submit',
+        ).create();
+        final settings = _FakeSettings(folder.path);
+        final clock = ControlledScanClock(
+          utc: DateTime.utc(2026, 12, 24, 13, 10, 0),
+          elapsedMicros: 1000,
+        );
+        final watcher = ScreenshotDirectoryWatcher(
+          stabilityDelay: Duration.zero,
+          pollInterval: const Duration(hours: 1),
+          clock: clock.readUtc,
+        );
+        final intake = ScreenshotIntake(
+          settings: settings,
+          watcher: watcher,
+          clock: clock.readUtc,
+        );
+        final timingSink = _MemoryTimingSink();
+        final timingLog = ScanTimingLog(tempRoot, sink: timingSink);
+        final visionReady = Completer<FakeScanVision>();
+        var published = 0;
+        final scanner = ScreenshotScanner(
+          intake: intake,
+          runContext: clock.runContext,
+          readCatalogSnapshot: () => null,
+          readGameMode: () => GameMode.pvp,
+          timingLog: timingLog,
+          templateLoader: () async => const InspectionTemplatesLoaded([]),
+          visionFactory: (_) {
+            final created = FakeScanVision(<String>[], name: 'close-submit');
+            if (!visionReady.isCompleted) visionReady.complete(created);
+            return created;
+          },
+          decode: (bytes) async =>
+              ScanImageDecoded(tinyVisionImage(bytes.first)),
+          onReport: (_) {
+            published++;
+            return false;
+          },
+        );
+        scanner.start();
+        await intake.initialize();
+
+        await _dropFile(stageDir, folder, 'sub1.png', [1], clock.utc);
+        final scanFuture = intake.rescan();
+        final vision = await visionReady.future;
+        await vision.imageCalls.at(0);
+
+        await scanner.close();
+        await scanFuture;
+        await timingLog.close();
+
+        expect(vision.closeCalls, greaterThanOrEqualTo(1));
+        expect(published, 0);
+        expect(timingSink.lines, isEmpty);
+        expect(scanner.latestReport, isNull);
+        final cleanup = intake.beginCleanupBatch(['sub1.png']);
+        expect(cleanup.submit, ['sub1.png']);
+        cleanup.release();
+
+        await intake.close();
+      }
     });
+
+    test(
+      'orders main evidence by saved time and caps recent summaries at 10',
+      () async {
+        final folder = await Directory(
+          '${tempRoot.path}${Platform.pathSeparator}order_and_cap',
+        ).create();
+        final settings = _FakeSettings(folder.path);
+        final baseTime = DateTime.utc(2026, 12, 24, 14, 0, 0);
+        final clock = ControlledScanClock(
+          utc: baseTime.add(const Duration(minutes: 1)),
+          elapsedMicros: 1000,
+          epoch: const ScanEpoch(1, 1),
+        );
+        final watcher = ScreenshotDirectoryWatcher(
+          stabilityDelay: Duration.zero,
+          pollInterval: const Duration(hours: 1),
+          clock: clock.readUtc,
+        );
+        final intake = ScreenshotIntake(
+          settings: settings,
+          watcher: watcher,
+          clock: clock.readUtc,
+        );
+        final snap = _snapshot('rev-order', {
+          for (var i = 1; i <= 12; i++) 'item-$i': 'Order Item $i',
+        });
+        final visionReady = Completer<FakeScanVision>();
+        final delivered = <ScreenshotReport>[];
+        Completer<void>? repWait;
+        Future<void> waitDelivered(int target) async {
+          while (delivered.length < target) {
+            repWait = Completer<void>();
+            await repWait!.future;
+          }
+        }
+
+        final scanner = ScreenshotScanner(
+          intake: intake,
+          runContext: clock.runContext,
+          readCatalogSnapshot: () => snap,
+          readGameMode: () => GameMode.pvp,
+          templateLoader: () async => const InspectionTemplatesLoaded([]),
+          visionFactory: (_) {
+            final created = FakeScanVision(<String>[], name: 'order');
+            if (!visionReady.isCompleted) visionReady.complete(created);
+            return created;
+          },
+          decode: (bytes) async =>
+              ScanImageDecoded(tinyVisionImage(bytes.first)),
+          onReport: (r) {
+            delivered.add(r);
+            final w = repWait;
+            if (w != null && !w.isCompleted) w.complete();
+            return r.end is ScanAccepted;
+          },
+          resolveItemName: (id) => snap.items[id]?.name,
+        );
+        scanner.start();
+        await intake.initialize();
+
+        Future<void> deliverOne(
+          String fileName,
+          int byteVal,
+          DateTime mtime,
+          int callIndex,
+          String ocrText,
+        ) async {
+          await _dropFile(stageDir, folder, fileName, [byteVal], mtime);
+          final scan = intake.rescan();
+          final vision = await visionReady.future;
+          final call = await vision.imageCalls.at(callIndex);
+          call.deliver(
+            syntheticRecognised(evidence: [syntheticEvidence(text: ocrText)]),
+          );
+          await scan;
+          await waitDelivered(callIndex + 1);
+        }
+
+        final tNewer = baseTime.add(const Duration(seconds: 20));
+        final tOlder = baseTime.add(const Duration(seconds: 10));
+
+        // 1. Newer save arrives first -> sets latestReport and lastAcceptedReport.
+        await deliverOne('01_newer.png', 1, tNewer, 0, 'Order Item 1');
+        expect((scanner.latestReport?.end as ScanAccepted).itemId, 'item-1');
+        expect(
+          (scanner.lastAcceptedReport?.end as ScanAccepted).itemId,
+          'item-1',
+        );
+
+        // 2. Older save arrives later -> delivered and summarized, but does not
+        // overwrite latestReport or lastAcceptedReport.
+        await deliverOne('02_older.png', 2, tOlder, 1, 'Order Item 2');
+        expect(delivered, hasLength(2));
+        expect((delivered[1].end as ScanAccepted).itemId, 'item-2');
+        expect((scanner.latestReport?.end as ScanAccepted).itemId, 'item-1');
+        expect(
+          (scanner.lastAcceptedReport?.end as ScanAccepted).itemId,
+          'item-1',
+        );
+        expect(scanner.recentSummaries.first.itemId, 'item-2');
+
+        // 3. Equal saved time with higher arrivalId -> replaces main evidence.
+        await deliverOne('03_tie.png', 3, tNewer, 2, 'Order Item 3');
+        expect((scanner.latestReport?.end as ScanAccepted).itemId, 'item-3');
+        expect(
+          (scanner.lastAcceptedReport?.end as ScanAccepted).itemId,
+          'item-3',
+        );
+
+        // 4. Deliver 8 more (11 total) -> recentSummaries caps at 10.
+        for (var i = 4; i <= 11; i++) {
+          await deliverOne(
+            '${i.toString().padLeft(2, '0')}_seq.png',
+            i,
+            tNewer.add(Duration(seconds: i)),
+            i - 1,
+            'Order Item $i',
+          );
+        }
+        expect(delivered, hasLength(11));
+        expect(
+          scanner.recentSummaries,
+          hasLength(ScreenshotScanner.maxRecentSummaries),
+        );
+        expect(scanner.recentSummaries.first.itemId, 'item-11');
+        expect(scanner.recentSummaries.last.itemId, 'item-2');
+
+        await scanner.close();
+        await intake.close();
+      },
+    );
   });
 }

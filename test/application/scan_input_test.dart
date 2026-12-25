@@ -1,4 +1,4 @@
-@Timeout(Duration(seconds: 15))
+@Timeout(Duration(minutes: 2))
 library;
 
 import 'dart:async';
@@ -2131,6 +2131,8 @@ void main() {
         final releaseFirst = Completer<void>();
         final deliveredIds = <int>[];
         var decodeCount = 0;
+        var payloadReadCount = 0;
+        final readPaths = <String>{};
 
         final input = IntakeScanInput(
           intake: intake,
@@ -2174,22 +2176,53 @@ void main() {
           tmp.renameSync(dest);
         }
 
-        final rescanFuture = intake.rescan();
-        await firstEntered.future;
+        final waitingForDrain = Completer<void>();
+        void onPendingBatch() {
+          if (intake.hasPendingScanBatch.value &&
+              !waitingForDrain.isCompleted) {
+            waitingForDrain.complete();
+          }
+        }
 
-        // While A is blocked, no second payload is read, pending bytes stay 0,
-        // and cleanup cannot recycle any of the batch.
-        expect(rawArrivals, hasLength(1));
-        expect(input.pendingEncodedBytes, 0);
-        expect(scanEndedCount, 0);
-        final blockedCleanup = intake.beginCleanupBatch(names);
-        expect(blockedCleanup.submit, isEmpty);
-        blockedCleanup.release();
+        intake.hasPendingScanBatch.addListener(onPendingBatch);
 
-        releaseFirst.complete();
-        await rescanFuture;
+        final countingDir = _CountingDirectory(
+          folder,
+          onReadBytes: (path) {
+            payloadReadCount++;
+            readPaths.add(path);
+          },
+        );
+        await IOOverrides.runZoned(
+          () async {
+            final rescanFuture = intake.rescan();
+            await firstEntered.future;
+            await waitingForDrain.future;
+
+            // While A is blocked and the watcher is waiting on the drain before
+            // reading candidate #2, only A's payload has been read, pending
+            // bytes stay 0, and cleanup cannot recycle any of the batch.
+            expect(intake.hasPendingScanBatch.value, isTrue);
+            expect(payloadReadCount, 1);
+            expect(rawArrivals, hasLength(1));
+            expect(input.pendingEncodedBytes, 0);
+            expect(scanEndedCount, 0);
+            final blockedCleanup = intake.beginCleanupBatch(names);
+            expect(blockedCleanup.submit, isEmpty);
+            blockedCleanup.release();
+
+            releaseFirst.complete();
+            await rescanFuture;
+          },
+          createDirectory: (path) =>
+              path == folder.path ? countingDir : Directory(path),
+        );
+
+        intake.hasPendingScanBatch.removeListener(onPendingBatch);
         await input.close();
 
+        expect(intake.hasPendingScanBatch.value, isFalse);
+        expect(readPaths, hasLength(count));
         expect(deliveredIds, List<int>.generate(count, (i) => i + 1));
         expect(rawArrivals, names);
         expect(mapNewest, names.last);
@@ -2392,6 +2425,151 @@ void main() {
 
         await intake.close();
       }
+
+      // 3. Close while A is blocked with B and C reserved -> unread B and C
+      // release immediately, A stays held until settled, no late result
+      // publishes, and all holds balance after settlement.
+      {
+        final folder = await Directory(
+          '${tempRoot.path}${Platform.pathSeparator}i2_close',
+        ).create();
+        final settings = _FakeSettings(folder.path);
+        final clock = DateTime.utc(2026, 12, 24, 10, 5, 0);
+        final watcher = ScreenshotDirectoryWatcher(
+          stabilityDelay: Duration.zero,
+          pollInterval: const Duration(hours: 1),
+          clock: () => clock,
+        );
+        final intake = ScreenshotIntake(
+          settings: settings,
+          watcher: watcher,
+          clock: () => clock,
+        );
+
+        final firstEntered = Completer<void>();
+        final releaseFirst = Completer<void>();
+        final delivered = <int>[];
+        final results = <int>[];
+
+        final input = IntakeScanInput(
+          intake: intake,
+          runContext: _testRunContext(utcNow: () => clock),
+          decode: (bytes) async => ScanImageDecoded(_tinyImage(bytes.first)),
+        );
+        intake.attachScanConsumerPacing(() => input.activeDrain);
+        await input.start<int>(
+          consume: (frame) async {
+            delivered.add(frame.arrivalId);
+            if (delivered.length == 1) {
+              firstEntered.complete();
+              await releaseFirst.future;
+            }
+            return frame.arrivalId;
+          },
+          onResult: (_, id) => results.add(id),
+        );
+        await intake.initialize();
+
+        final stA = File('${tempRoot.path}${Platform.pathSeparator}.st_i2c_a');
+        final stB = File('${tempRoot.path}${Platform.pathSeparator}.st_i2c_b');
+        final stC = File('${tempRoot.path}${Platform.pathSeparator}.st_i2c_c');
+        await stA.writeAsBytes([1, 2, 3], flush: true);
+        await stA.setLastModified(clock.add(const Duration(seconds: 1)));
+        await stB.writeAsBytes([4, 5, 6], flush: true);
+        await stB.setLastModified(clock.add(const Duration(seconds: 2)));
+        await stC.writeAsBytes([7, 8, 9], flush: true);
+        await stC.setLastModified(clock.add(const Duration(seconds: 3)));
+        stA.renameSync('${folder.path}${Platform.pathSeparator}a.png');
+        stB.renameSync('${folder.path}${Platform.pathSeparator}b.png');
+        stC.renameSync('${folder.path}${Platform.pathSeparator}c.png');
+
+        final scanFuture = intake.rescan();
+        await firstEntered.future;
+
+        final closeIntakeFuture = intake.close();
+        final closeInputFuture = input.close();
+
+        // Unread B and C released synchronously on close; A remains held until
+        // its active consumer settles.
+        final midCleanup = intake.beginCleanupBatch([
+          'a.png',
+          'b.png',
+          'c.png',
+        ]);
+        expect(midCleanup.submit, ['b.png', 'c.png']);
+        midCleanup.release();
+
+        releaseFirst.complete();
+        await scanFuture;
+        await closeInputFuture;
+        await closeIntakeFuture;
+
+        expect(delivered, [1]);
+        expect(results, isEmpty);
+        final endCleanup = intake.beginCleanupBatch([
+          'a.png',
+          'b.png',
+          'c.png',
+        ]);
+        expect(endCleanup.submit, ['a.png', 'b.png', 'c.png']);
+        endCleanup.release();
+      }
     });
   });
+}
+
+class _CountingDirectory implements Directory {
+  _CountingDirectory(this._inner, {required this.onReadBytes});
+
+  final Directory _inner;
+  final void Function(String path) onReadBytes;
+
+  @override
+  String get path => _inner.path;
+
+  @override
+  Future<bool> exists() => _inner.exists();
+
+  @override
+  Stream<FileSystemEntity> list({
+    bool recursive = false,
+    bool followLinks = true,
+  }) => _inner
+      .list(recursive: recursive, followLinks: followLinks)
+      .map(
+        (entity) => entity is File
+            ? _CountingFile(entity, onReadBytes: onReadBytes)
+            : entity,
+      );
+
+  @override
+  Stream<FileSystemEvent> watch({
+    int events = FileSystemEvent.all,
+    bool recursive = false,
+  }) => _inner.watch(events: events, recursive: recursive);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _CountingFile implements File {
+  _CountingFile(this._inner, {required this.onReadBytes});
+
+  final File _inner;
+  final void Function(String path) onReadBytes;
+
+  @override
+  String get path => _inner.path;
+
+  @override
+  Future<FileStat> stat() => _inner.stat();
+
+  @override
+  Future<Uint8List> readAsBytes() {
+    onReadBytes(_inner.path);
+    return _inner.readAsBytes();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

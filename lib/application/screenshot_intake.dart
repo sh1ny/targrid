@@ -406,10 +406,11 @@ class ScreenshotIntake extends ChangeNotifier {
     if (_closed) return;
     _closed = true;
     settings.removeListener(_onSettingsChanged);
+    final watcherClose = _watcher.close();
     await _watchEvents?.cancel();
     await _watchStatuses?.cancel();
     try {
-      await _watcher.close();
+      await watcherClose;
       await _binding;
       await _arrivals.close();
       await _events.close();

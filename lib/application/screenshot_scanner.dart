@@ -251,8 +251,8 @@ final class ScreenshotScanner extends ChangeNotifier {
   /// The newest published report by `(modifiedAtUtc, arrivalId)`, or `null`.
   ScreenshotReport? get latestReport => _latestReport;
 
-  /// The newest published accepted report by `(modifiedAtUtc, arrivalId)`, or
-  /// `null`.
+  /// The last published accepted report that was the newest report of any
+  /// outcome by `(modifiedAtUtc, arrivalId)` when published, or `null`.
   ScreenshotReport? get lastAcceptedReport => _lastAcceptedReport;
 
   /// Up to [maxRecentSummaries] pixel-free completion summaries, most recently
@@ -282,6 +282,12 @@ final class ScreenshotScanner extends ChangeNotifier {
       _input.start<ScreenshotReport>(
         consume: _consumeFrame,
         onResult: _onCurrentReport,
+        onError: (frame, error, stackTrace) {
+          debugPrint(
+            'ScreenshotScanner error for arrival ${frame.arrivalId}: '
+            '$error\n$stackTrace',
+          );
+        },
       ),
     );
   }
@@ -374,7 +380,7 @@ final class ScreenshotScanner extends ChangeNotifier {
     }
     final entry = _index!;
     final built = await entry.future;
-    return (index: built, mode: snapshot.mode);
+    return (index: built, mode: mode);
   }
 
   Future<TitleMatchIndex?> _buildIndex(CatalogSnapshot snapshot) async {
