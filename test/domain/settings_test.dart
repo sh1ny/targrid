@@ -204,16 +204,4 @@ void main() {
       );
     });
   });
-
-  group('dormant ScanHotkey enum', () {
-    test('retains virtual-key codes for dormant trigger tests', () {
-      expect(ScanHotkey.values, hasLength(25));
-      expect(ScanHotkey.off.vk, 0);
-      expect(ScanHotkey.off.label, 'Off');
-      expect(ScanHotkey.f1.vk, 0x70);
-      expect(ScanHotkey.f9.vk, 0x78);
-      expect(ScanHotkey.f24.vk, 0x87);
-      expect(ScanHotkey.f24.label, 'F24');
-    });
-  });
 }

@@ -309,7 +309,7 @@ class ScanEvidenceBody extends StatelessWidget {
     ScanAccepted(:final itemId) => [
       Text(_itemName(itemId), key: const Key('scan-item'), style: bodyStyle),
     ],
-    ScanRejected() || ScanFailed() || ScanSuperseded() => () {
+    ScanRejected() || ScanFailed() => () {
       final outcome = _outcomeCopy(report);
       return [
         Text(
@@ -434,7 +434,7 @@ _OutcomeCopy _outcomeCopy(ScreenshotReport report) {
       showCandidate: false,
       match: null,
     ),
-    ScanAccepted() || ScanSuperseded() => (
+    ScanAccepted() => (
       headline: 'Latest screenshot not recognised: item reader error',
       nextStep:
           'Take another screenshot. If this keeps happening, '
@@ -488,7 +488,7 @@ InspectionEvidence? shownEvidence(ScreenshotReport report) =>
     switch (report.end) {
       ScanAccepted(:final outcome) => outcome.evidence,
       ScanRejected(:final displayEvidence) => displayEvidence,
-      ScanFailed() || ScanSuperseded() => null,
+      ScanFailed() => null,
     };
 
 bool _hasCrop(InspectionEvidence entry) =>
@@ -510,14 +510,12 @@ String _endLabel(ScanEnd end) => switch (end) {
   ScanAccepted() => 'Accepted',
   ScanRejected() => 'Rejected',
   ScanFailed() => 'Failed',
-  ScanSuperseded() => 'Superseded',
 };
 
 String _endWord(String logName) => switch (logName) {
   'accepted' => 'Accepted',
   'rejected' => 'Rejected',
   'failed' => 'Failed',
-  'superseded' => 'Superseded',
   _ => logName,
 };
 
@@ -557,7 +555,7 @@ List<Widget> _noteDetails(BuildContext context, ScreenshotReport report) {
   final code = switch (report.end) {
     ScanRejected(:final reason) => report.jobRejection?.name ?? reason.logCode,
     ScanFailed(:final failure) => failure.code.logCode,
-    ScanAccepted() || ScanSuperseded() => null,
+    ScanAccepted() => null,
   };
   return [
     Text(
@@ -592,7 +590,7 @@ List<Widget> _shownDetails(
   final match = switch (report.end) {
     ScanAccepted(:final outcome) => outcome.match,
     ScanRejected(:final outcome) => outcome?.match,
-    ScanFailed() || ScanSuperseded() => null,
+    ScanFailed() => null,
   };
   return [
     Text(
@@ -622,7 +620,6 @@ List<Widget> _shownDetails(
         ),
         Text(failure.message, key: const Key('scan-failure-message')),
       ],
-      ScanSuperseded() => const <Widget>[],
     },
   ];
 }

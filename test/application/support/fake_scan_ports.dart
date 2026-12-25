@@ -1,54 +1,14 @@
 import 'dart:async';
-import 'dart:ffi';
 
-import 'package:targrid/application/scan_coordinator.dart';
 import 'package:targrid/application/scan_result.dart';
-import 'package:targrid/data/capture/capture_failure.dart';
-import 'package:targrid/data/capture/capture_frame.dart';
-import 'package:targrid/data/capture/capture_snapshot.dart';
-import 'package:targrid/data/capture/input_trigger_source.dart';
 import 'package:targrid/data/vision/inspection_recognition.dart';
 import 'package:targrid/data/vision/vision_image.dart';
 import 'package:targrid/data/vision/vision_job.dart';
 import 'package:targrid/domain/catalog.dart';
-import 'package:targrid/domain/settings.dart';
 import 'package:targrid/domain/title_matching.dart';
 
 /// An ordered record of what the fakes were asked to do.
 typedef ScanEventLog = List<String>;
-
-/// A [ScanWaiter] that returns at once, so a rig never waits for a real timer.
-Future<void> immediateScanWaiter(Duration _) => Future<void>.value();
-
-/// A hand-written [ScanWaiter] that records every requested duration.
-///
-/// By default each wait returns at once. With [hold] set, each wait stays open
-/// until the test calls [release].
-final class FakeScanWaiter {
-  FakeScanWaiter({this.hold = false});
-
-  /// Whether a wait stays open until released.
-  final bool hold;
-
-  /// Every duration requested, in order.
-  final CallLog<Duration> requests = CallLog<Duration>();
-  final List<Completer<void>> _open = [];
-
-  /// The [ScanWaiter] to hand to the coordinator.
-  Future<void> call(Duration duration) {
-    requests.add(duration);
-    if (!hold) return Future<void>.value();
-    final done = Completer<void>();
-    _open.add(done);
-    return done.future;
-  }
-
-  /// Completes the wait at [index] (in request order) if it is still open.
-  void release(int index) {
-    final done = _open[index];
-    if (!done.isCompleted) done.complete();
-  }
-}
 
 /// An append-only list whose entries can be awaited by index, so a test waits
 /// for a call to arrive instead of sleeping.
@@ -77,137 +37,6 @@ final class CallLog<T> {
     _waiters.add((index, done));
     return done.future;
   }
-}
-
-/// A frame registry that counts releases.
-final class FakeScanFrames implements FrameRegistry {
-  FakeScanFrames([this.events]);
-
-  /// Shared event log, kept for call-site parity with the other fakes.
-  final ScanEventLog? events;
-
-  final List<int> released = [];
-
-  /// The released frame ids, awaitable by index.
-  final CallLog<int> releases = CallLog<int>();
-  int _issued = 0;
-
-  /// A frame owned by the caller, with the given provenance.
-  ///
-  /// [captured] defaults to the whole `width` x `height` frame; it may differ
-  /// from the buffer size to stand for a larger frame.
-  CaptureFrame frame({
-    int clientWidth = 2560,
-    int clientHeight = 1440,
-    int qpcBefore = 0,
-    int qpcAfter = 0,
-    int width = 4,
-    int height = 4,
-    int? stride,
-    int desktopLeft = 0,
-    int desktopTop = 0,
-    CaptureRect? captured,
-    bool clipped = false,
-    DateTime? capturedAtUtc,
-  }) {
-    final id = ++_issued;
-    final rowBytes = stride ?? width * 4;
-    return CaptureFrame(
-      id,
-      CaptureFrameMetadata(
-        width: width,
-        height: height,
-        stride: rowBytes,
-        desktopLeft: desktopLeft,
-        desktopTop: desktopTop,
-        requested: captured ?? CaptureRect(0, 0, width, height),
-        captured: captured ?? CaptureRect(0, 0, width, height),
-        clipped: clipped,
-        clientWidth: clientWidth,
-        clientHeight: clientHeight,
-        dpi: 96,
-        hwnd: 1,
-        pid: 2,
-        tid: 3,
-        exeName: 'EscapeFromTarkov.exe',
-        qpcBefore: qpcBefore,
-        qpcAfter: qpcAfter,
-        capturedAtUtc: capturedAtUtc ?? DateTime.utc(2026, 10, 10),
-        requestId: id,
-      ),
-      this,
-    );
-  }
-
-  @override
-  FrameView? view(int frameId) => null;
-
-  @override
-  void release(int frameId) {
-    released.add(frameId);
-    releases.add(frameId);
-  }
-
-  @override
-  int get liveCount => _issued - released.length;
-
-  @override
-  void attach(Finalizable owner, int frameId) {}
-
-  @override
-  void detach(Finalizable owner) {}
-}
-
-/// One capture request the coordinator made; the test answers it.
-final class FakeCaptureCall {
-  FakeCaptureCall(this.trigger, this.mode);
-
-  final TriggerEvent trigger;
-  final CaptureMode mode;
-  final Completer<CaptureResult> _answer = Completer<CaptureResult>();
-
-  /// Answers with a frame the coordinator then owns.
-  void succeed(CaptureFrame frame) => _answer.complete(CaptureSuccess(frame));
-
-  /// Answers with a failure.
-  void fail(CaptureFailure failure) =>
-      _answer.complete(CaptureRejected(failure));
-}
-
-/// One frame submitted to the fake vision service; the test answers it.
-///
-/// Like the real service, answering releases the frame the service owns.
-final class FakeVisionCall {
-  FakeVisionCall(this.frame, this.request);
-
-  final CaptureFrame frame;
-  final InspectionRequest request;
-  final Completer<VisionAnswer<InspectionRecognition>> _answer =
-      Completer<VisionAnswer<InspectionRecognition>>();
-
-  bool get isAnswered => _answer.isCompleted;
-
-  /// Answers with [answer] and releases the frame.
-  void answer(VisionAnswer<InspectionRecognition> answer) {
-    if (_answer.isCompleted) return;
-    frame.release();
-    _answer.complete(answer);
-  }
-
-  /// Delivers [result] with the given worker stamps.
-  void deliver(
-    InspectionRecognition result, {
-    int submitted = 0,
-    int started = 0,
-    int finished = 0,
-  }) => answer(
-    VisionDelivered<InspectionRecognition>(
-      result,
-      submittedQpc: submitted,
-      startedQpc: started,
-      finishedQpc: finished,
-    ),
-  );
 }
 
 /// One owned image submitted to the fake vision service; the test answers it.
@@ -250,16 +79,12 @@ final class FakeMatchCall {
     required this.targeted,
     required this.fullClient,
     required this.mode,
-    required this.runningWhenCalled,
   });
 
   final TitleMatchIndex index;
   final InspectionRecognition? targeted;
   final InspectionRecognition? fullClient;
   final GameMode mode;
-
-  /// How many earlier match requests had not completed when this one began.
-  final int runningWhenCalled;
   final Completer<RecognitionOutcome<InspectionEvidence>> _result =
       Completer<RecognitionOutcome<InspectionEvidence>>();
 
@@ -270,7 +95,7 @@ final class FakeMatchCall {
       _result.complete(outcome);
 }
 
-/// A hand-written [ScanMatcher] whose every request is held until completed.
+/// A hand-written matcher whose every request is held until completed.
 final class FakeScanMatcher {
   final CallLog<FakeMatchCall> calls = CallLog<FakeMatchCall>();
 
@@ -280,49 +105,24 @@ final class FakeScanMatcher {
     InspectionRecognition? fullClient,
     required GameMode mode,
   }) {
-    final running = calls.items.where((c) => !c.isCompleted).length;
     final entry = FakeMatchCall(
       index: index,
       targeted: targeted,
       fullClient: fullClient,
       mode: mode,
-      runningWhenCalled: running,
     );
     calls.add(entry);
     return entry._result.future;
   }
 }
 
-/// A hand-written [ScanIndexBuilder] that builds the real index (cheap for a
-/// tiny catalog) and can fail or be held.
-final class FakeIndexBuilder {
-  final CallLog<CatalogSnapshot> builds = CallLog<CatalogSnapshot>();
-
-  /// Makes the next build throw.
-  bool failNext = false;
-
-  /// When set, a build completes only when this does.
-  Completer<void>? hold;
-
-  Future<TitleMatchIndex> call(CatalogSnapshot snapshot) async {
-    builds.add(snapshot);
-    final gate = hold;
-    if (gate != null) await gate.future;
-    if (failNext) {
-      failNext = false;
-      throw StateError('index build failed');
-    }
-    return TitleMatchIndex.build(snapshot);
-  }
-}
-
-/// A hand-written [ScanVisionPort]. `start` and `close` can be held.
+/// A hand-written [ScreenshotVisionPort]. `start` and `close` can be held.
 ///
 /// Like the real service, closing while a start is held completes that start
-/// with a failure, and a closed worker reports its exit. Submitted frames wait
+/// with a failure, and a closed worker reports its exit. Submitted images wait
 /// for the test to answer them; `invalidate` and `close` answer every waiting
 /// request at once.
-final class FakeScanVision implements ScanVisionPort {
+final class FakeScanVision implements ScreenshotVisionPort {
   FakeScanVision(this.events, {this.name = 'vision'});
 
   final ScanEventLog events;
@@ -343,9 +143,6 @@ final class FakeScanVision implements ScanVisionPort {
 
   /// Completes once `start` was called.
   final Completer<void> startEntered = Completer<void>();
-
-  /// Every frame submitted, in order.
-  final CallLog<FakeVisionCall> calls = CallLog<FakeVisionCall>();
 
   /// Every owned image submitted, in order.
   final CallLog<FakeVisionImageCall> imageCalls =
@@ -390,17 +187,6 @@ final class FakeScanVision implements ScanVisionPort {
   }
 
   @override
-  Future<VisionAnswer<InspectionRecognition>> submitFrame(
-    CaptureFrame frame,
-    InspectionRequest request,
-  ) {
-    events.add('$name.submit');
-    final call = FakeVisionCall(frame, request);
-    calls.add(call);
-    return call._answer.future;
-  }
-
-  @override
   Future<VisionAnswer<InspectionRecognition>> submitImage(
     VisionImage image,
     InspectionRequest request,
@@ -422,9 +208,6 @@ final class FakeScanVision implements ScanVisionPort {
     invalidations++;
     events.add('$name.invalidate');
     if (!answerOnInvalidate) return;
-    for (final call in calls.items) {
-      call.answer(const VisionInvalidated<InspectionRecognition>(0));
-    }
     for (final call in imageCalls.items) {
       call.answer(const VisionInvalidated<InspectionRecognition>(0));
     }
@@ -435,9 +218,6 @@ final class FakeScanVision implements ScanVisionPort {
     closeCalls++;
     events.add('$name.close');
     _state = ScanWorkerState.closing;
-    for (final call in calls.items) {
-      call.answer(const VisionClosed<InspectionRecognition>(0));
-    }
     for (final call in imageCalls.items) {
       call.answer(const VisionClosed<InspectionRecognition>(0));
     }
@@ -460,172 +240,4 @@ final class FakeScanVision implements ScanVisionPort {
       return failure;
     });
   }
-}
-
-/// A hand-written [ScanCapturePort]. Every capture waits for the test to
-/// answer it through the recorded [calls].
-final class FakeScanCapture implements ScanCapturePort {
-  FakeScanCapture(this.events);
-
-  final ScanEventLog events;
-  int closeCalls = 0;
-  final Completer<void> _exit = Completer<void>();
-
-  /// Every capture requested, in order.
-  final CallLog<FakeCaptureCall> calls = CallLog<FakeCaptureCall>();
-
-  @override
-  ScanFailure? unavailableReason;
-
-  /// The worker exits by itself (a crash), with [reason].
-  void crash(ScanFailure reason) {
-    unavailableReason = reason;
-    if (!_exit.isCompleted) _exit.complete();
-  }
-
-  @override
-  Future<CaptureResult> capture(TriggerEvent trigger, CaptureMode mode) {
-    events.add('capture.${mode.name}');
-    final call = FakeCaptureCall(trigger, mode);
-    calls.add(call);
-    return call._answer.future;
-  }
-
-  @override
-  Future<ScanFailure?> close() async {
-    closeCalls++;
-    events.add('capture.close');
-    if (!_exit.isCompleted) _exit.complete();
-    return null;
-  }
-
-  @override
-  Future<void> get workerExit => _exit.future;
-}
-
-/// A hand-written [ScanTriggerPort].
-final class FakeScanTrigger implements ScanTriggerPort {
-  FakeScanTrigger(this.events);
-
-  final ScanEventLog events;
-
-  /// Result of the next `start`.
-  TriggerFailure? startResult;
-
-  /// Results of successive `stop` calls; null once exhausted.
-  final List<TriggerFailure?> stopResults = [];
-
-  int startCalls = 0;
-  int stopCalls = 0;
-  int disposeCalls = 0;
-  bool installed = false;
-
-  /// Results of successive `setHotkey` calls, used before the fake models the
-  /// OS by itself.
-  final List<HotkeyResult> hotkeyResults = [];
-
-  /// Every key `setHotkey` was asked for, in order.
-  final CallLog<ScanHotkey> hotkeyCalls = CallLog<ScanHotkey>();
-
-  /// Keys another application holds: registering one is refused.
-  final Set<ScanHotkey> heldKeys = {};
-
-  /// The key the fake OS holds for the process, or null.
-  ScanHotkey? registered;
-
-  /// When set, `setHotkey` answers only once this completes, like an input
-  /// thread that has not replied yet.
-  Completer<void>? hotkeyHold;
-
-  final StreamController<ScanTrigger> _controller =
-      StreamController<ScanTrigger>.broadcast(sync: true);
-
-  /// Whether the coordinator currently listens for triggers.
-  bool get hasListener => _controller.hasListener;
-
-  /// Delivers [trigger] to whoever listens.
-  void emit(ScanTrigger trigger) => _controller.add(trigger);
-
-  @override
-  TriggerFailure? start() {
-    startCalls++;
-    events.add('hook.start');
-    final failure = startResult;
-    if (failure == null) installed = true;
-    return failure;
-  }
-
-  @override
-  TriggerFailure? stop() {
-    stopCalls++;
-    events.add('hook.stop');
-    final failure = stopResults.isEmpty ? null : stopResults.removeAt(0);
-    if (failure == null) {
-      installed = false;
-      registered = null;
-    }
-    return failure;
-  }
-
-  @override
-  Future<HotkeyResult> setHotkey(ScanHotkey key) async {
-    events.add('hotkey.${key.name}');
-    hotkeyCalls.add(key);
-    final gate = hotkeyHold;
-    if (gate != null) await gate.future;
-    final HotkeyResult result;
-    if (hotkeyResults.isNotEmpty) {
-      result = hotkeyResults.removeAt(0);
-    } else if (!installed) {
-      result = const HotkeyNotStarted();
-    } else if (heldKeys.contains(key)) {
-      result = const HotkeyUnavailable(1409);
-    } else {
-      result = const HotkeyApplied();
-    }
-    if (result is HotkeyApplied && installed) {
-      registered = key == ScanHotkey.off ? null : key;
-    }
-    return result;
-  }
-
-  @override
-  Future<TriggerFailure?> dispose() async {
-    disposeCalls++;
-    events.add('hook.dispose');
-    await _controller.close();
-    return null;
-  }
-
-  @override
-  Stream<ScanTrigger> get triggers => _controller.stream;
-}
-
-/// A [ScanClock] over a plain counter.
-final class FakeScanClock implements ScanClock {
-  int now = 0;
-  int frequency = 10000000;
-
-  /// How many times the coordinator read the frequency.
-  int frequencyReads = 0;
-
-  @override
-  int qpcNow() => now;
-
-  @override
-  int qpcFrequency() {
-    frequencyReads++;
-    return frequency;
-  }
-}
-
-/// A [ScanPlatform] over fakes.
-final class FakeScanPlatform implements ScanPlatform {
-  FakeScanPlatform(ScanEventLog events) : trigger = FakeScanTrigger(events);
-
-  @override
-  final FakeScanTrigger trigger;
-
-  @override
-  final FakeScanClock clock = FakeScanClock();
 }

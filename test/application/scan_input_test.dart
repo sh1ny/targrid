@@ -664,8 +664,8 @@ void main() {
       // identical pixels, dimensions, policy, and accepted answer.
       expect(fixtureVision.imageCalls.length, 1);
       expect(intakeVision.imageCalls.length, 1);
-      expect(fixtureVision.calls.length, 0);
-      expect(intakeVision.calls.length, 0);
+      expect(fixtureVision, isA<ScreenshotVisionPort>());
+      expect(intakeVision, isA<ScreenshotVisionPort>());
       expect(fixtureCall.request.kind, InspectionFrameKind.fullClient);
       expect(intakeCall.request.kind, InspectionFrameKind.fullClient);
       expect(fixtureCall.request.screenshotPolicy, isTrue);

@@ -496,11 +496,6 @@ final class ScreenshotScanner extends ChangeNotifier {
           failureCode: failure.code,
           totalMs: report.timing?.totalMs,
         ),
-        ScanSuperseded() => ScreenshotRecentSummary(
-          arrivalId: report.receipt.arrivalId,
-          end: report.end.logName,
-          totalMs: report.timing?.totalMs,
-        ),
       };
 
   /// Stops admission synchronously, closes the input adapter, and closes any

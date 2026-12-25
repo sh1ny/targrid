@@ -8,15 +8,12 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:targrid/application/app_services.dart';
 import 'package:targrid/application/catalog_controller.dart';
-import 'package:targrid/application/scan_coordinator.dart';
 import 'package:targrid/application/scan_epoch.dart';
 import 'package:targrid/application/scan_result.dart';
 import 'package:targrid/application/screenshot_intake.dart';
 import 'package:targrid/application/screenshot_report.dart';
 import 'package:targrid/application/screenshot_scanner.dart';
 import 'package:targrid/application/settings_controller.dart';
-import 'package:targrid/data/capture/capture_snapshot.dart';
-import 'package:targrid/data/capture/input_trigger_source.dart';
 import 'package:targrid/data/catalog_client.dart';
 import 'package:targrid/data/database.dart';
 import 'package:targrid/data/scan_timing_log.dart';
@@ -266,121 +263,6 @@ final class ScreenshotScanPorts {
   }
 }
 
-/// Hand-written capture, vision and platform fakes retained for isolated
-/// dormant [ScanCoordinator] tests only.
-final class ScanFakePorts {
-  /// Every event the fakes recorded, in order.
-  final ScanEventLog events = [];
-
-  /// The frame registry.
-  final FakeScanFrames frames = FakeScanFrames();
-
-  /// Every capture service created.
-  final List<FakeScanCapture> captures = [];
-
-  /// Every vision service created.
-  final List<FakeScanVision> visions = [];
-
-  /// The platform, once opened.
-  FakeScanPlatform? platform;
-
-  /// The marker template loader.
-  Future<InspectionTemplatesResult> markerLoader(
-    String directory,
-  ) async => InspectionTemplatesLoaded([
-    VisionTemplate(
-      markerTemplateName,
-      VisionImage(Uint8List(1), width: 1, height: 1, stride: 1, channels: 1),
-    ),
-    VisionTemplate(
-      firTemplateName,
-      VisionImage(Uint8List(1), width: 1, height: 1, stride: 1, channels: 1),
-    ),
-  ]);
-
-  /// What the marker loader answers instead, when set.
-  InspectionTemplatesResult? markerOverride;
-
-  /// When set, the loader waits for it before answering.
-  Future<InspectionTemplatesResult>? markerGate;
-
-  /// The capture factory.
-  ScanCaptureFactory get captureFactory => () {
-    final created = FakeScanCapture(events);
-    captures.add(created);
-    return created;
-  };
-
-  /// The vision factory.
-  ScanVisionFactory get visionFactory => (_, _) {
-    final created = FakeScanVision(events);
-    visions.add(created);
-    return created;
-  };
-
-  /// The platform factory.
-  ScanPlatformFactory get platformFactory => () {
-    final created = FakeScanPlatform(events);
-    created.trigger.heldKeys.addAll(heldKeys);
-    return platform = created;
-  };
-
-  /// Keys another application holds from the moment the platform opens.
-  final Set<ScanHotkey> heldKeys = {};
-
-  /// The waiter to hand to the coordinator: it never waits.
-  ScanWaiter get waiter => immediateScanWaiter;
-
-  /// The loader to hand to the coordinator, honouring [markerOverride].
-  ScanTemplatesLoader get loader =>
-      (directory) async =>
-          await markerGate ?? markerOverride ?? await markerLoader(directory);
-
-  FakeScanCapture get capture => captures.last;
-  FakeScanVision get vision => visions.last;
-  FakeScanClock get clock => platform!.clock;
-
-  /// Emits a trigger at [qpc], a mouse release unless [source] says otherwise.
-  void fire(int qpc, {TriggerSource source = TriggerSource.mouse}) =>
-      platform!.trigger.emit(
-        ScanTrigger(
-          TriggerEvent(
-            x: 10,
-            y: 20,
-            hwnd: 1,
-            pid: 2,
-            tid: 3,
-            qpc: qpc,
-            source: source,
-          ),
-          0,
-        ),
-      );
-
-  /// Answers capture call [n] with a frame, with the clock at [at].
-  Future<void> captureOk(int n, {int? at}) async {
-    final call = await capture.calls.at(n);
-    if (at != null) clock.now = at;
-    call.succeed(frames.frame());
-  }
-
-  /// Delivers [result] for vision call [n], finishing at [at].
-  Future<void> visionDeliver(
-    int n,
-    InspectionRecognition result, {
-    int at = 0,
-  }) async {
-    final call = await vision.calls.at(n);
-    clock.now = at;
-    call.deliver(result, finished: at);
-  }
-
-  /// Answers vision call [n] with a deadline failure.
-  Future<void> visionTimeout(int n) async =>
-      (await vision.calls.at(n))
-          .answer(const VisionDeadlineExceeded<InspectionRecognition>(5));
-}
-
 /// Standalone UI rig driving a real [ScreenshotScanner] over a temp screenshot
 /// folder, real [CatalogController], [FailingSink]-backed [ScanTimingLog], and
 /// controlled clock.
@@ -508,7 +390,13 @@ final class ScanUiRig {
     }
 
     timingLog.status.addListener(listen);
-    timingLog.append({'v': 1});
+    timingLog.append({
+      'v': 4,
+      'utc': '2026-12-24T10:00:00.000Z',
+      'end': 'accepted',
+      'futureSave': false,
+      'ms': {'received': 1, 'vision': 2, 'matching': 3, 'total': 4},
+    });
     return done.future.whenComplete(
       () => timingLog.status.removeListener(listen),
     );

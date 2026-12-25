@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Detects the global user input that starts a scan (a left mouse-button release over the target game window) and delivers it as a bounded stream of trigger events without blocking system input or the UI isolate.
+Describe the dormant native input interface. It can queue events for an explicit native caller, but Targrid does not start it or consume its events.
 
 ## Requirements
 
