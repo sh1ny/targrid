@@ -16,16 +16,70 @@ import 'package:targrid/application/screenshot_scanner.dart';
 import 'package:targrid/application/settings_controller.dart';
 import 'package:targrid/data/scan_timing_log.dart';
 import 'package:targrid/data/screenshot_directory_watcher.dart';
+import 'package:targrid/data/vision/inspection_evidence.dart';
+import 'package:targrid/data/vision/inspection_geometry.dart';
 import 'package:targrid/data/vision/inspection_recognition.dart';
 import 'package:targrid/data/vision/marker_template.dart';
 import 'package:targrid/data/vision/scan_image.dart';
+import 'package:targrid/data/vision/vision_image.dart';
 import 'package:targrid/data/vision/vision_job.dart';
+import 'package:targrid/data/vision/vision_service.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/settings.dart';
 import 'package:targrid/domain/title_matching.dart';
 
+import '../data/vision/support/holdable_vision_native.dart';
 import 'support/fake_scan_ports.dart';
 import 'support/screenshot_report_driver.dart';
+
+/// Top-level job that echoes the first pixel's BGR channels in evidence text
+/// so the test proves pixel order crossed into the worker isolate without
+/// touching capture frames.
+final class _PixelEchoJob
+    implements VisionJob<InspectionRequest, InspectionRecognition> {
+  const _PixelEchoJob();
+
+  @override
+  InspectionRecognition run(
+    VisionJobContext context,
+    VisionJobInput input,
+    InspectionRequest params,
+  ) => input.withImage((image) {
+    final b = image.bytes[0];
+    final g = image.bytes[1];
+    final r = image.bytes[2];
+    return InspectionRecognised(
+      kind: params.kind,
+      scale: 1,
+      bestMarkerScore: 0.95,
+      evidence: [
+        InspectionEvidence(
+          markerScore: 0.95,
+          markerX: 0,
+          markerY: 0,
+          titleRect: const TitleRegion(x: 0, y: 0, width: 1, height: 1),
+          titleStatus: InspectionTitleStatus.read,
+          fir: const InspectionFirReading(
+            reason: InspectionFirReason.cornerUnreadable,
+          ),
+          text:
+              '$b,$g,$r:${image.width}x${image.height}:${params.screenshotPolicy}',
+          crop: Uint8List(0),
+          cropWidth: 0,
+          cropHeight: 0,
+          cropDownscaled: false,
+          qpcMarker: 1,
+          qpcTitle: 2,
+          qpcPreprocess: 3,
+          qpcOcr: 4,
+        ),
+      ],
+    );
+  });
+}
+
+VisionJob<InspectionRequest, InspectionRecognition> _pixelEchoJobFactory() =>
+    const _PixelEchoJob();
 
 class _FakeSettings extends ChangeNotifier implements SettingsController {
   _FakeSettings(this._screenshotDirectory);
@@ -145,6 +199,7 @@ void main() {
         }
 
         var indexBuilds = 0;
+        var matchCalls = 0;
         var failNextBuild = false;
         Completer<void>? buildEntered;
         Completer<void>? buildGate;
@@ -174,6 +229,7 @@ void main() {
             return TitleMatchIndex.build(snap);
           },
           match: (idx, {targeted, fullClient, required mode}) async {
+            matchCalls++;
             if (throwMatcher) {
               throw StateError('matcher boom');
             }
@@ -213,10 +269,15 @@ void main() {
           ),
         );
         await buildEntered.future;
-        // Replace snapshot again while rev-new's index build is blocked;
-        // s1 must still finish with rev-new (never mix revisions).
-        final revThird = _snapshot('rev-third', {'item-3': 'Beta Medkit'});
+        await pumpEventQueue();
+        expect(matchCalls, 0, reason: 'matching waits for index build');
+        // Replace snapshot and mode while rev-new's index build is blocked;
+        // s1 must still finish with rev-new and the entry mode (never mix).
+        final revThird = _snapshot('rev-third', {
+          'item-3': 'Beta Medkit',
+        }, mode: GameMode.pve);
         currentSnapshot = revThird;
+        overrideMode = GameMode.pve;
         buildGate.complete();
         buildGate = null;
         buildEntered = null;
@@ -224,13 +285,17 @@ void main() {
         await waitForReports(1);
 
         expect(reports, hasLength(1));
+        expect(reports[0].catalogMode, GameMode.pvp);
         expect(reports[0].catalogRevision, 'rev-new');
         expect(reports[0].end, isA<ScanAccepted>());
         expect((reports[0].end as ScanAccepted).itemId, 'item-new');
         expect(indexBuilds, 1);
+        expect(matchCalls, 1);
 
         // 2. Index build fails on rev-third: report is catalogUnavailable and
-        // retains single-entry OCR/crop evidence with no accepted ID.
+        // retains single-entry OCR/crop evidence with no accepted ID. Reusing
+        // the same failed snapshot does not retry the build.
+        overrideMode = null;
         failNextBuild = true;
         await _dropFile(stageDir, folder, 's2.png', [
           2,
@@ -253,6 +318,27 @@ void main() {
         expect(r2End.displayEvidence, isNotNull);
         expect(r2End.displayEvidence!.text, 'Beta Medkit');
         expect(r2End.displayEvidence!.crop, orderedEquals(crop));
+        expect(indexBuilds, 2);
+
+        await _dropFile(stageDir, folder, 's2b.png', [
+          22,
+        ], clock.utc.subtract(const Duration(milliseconds: 8)));
+        final scan2b = intake.rescan();
+        final c2b = await vision.imageCalls.at(2);
+        c2b.deliver(
+          syntheticRecognised(
+            evidence: [syntheticEvidence(text: 'Beta Medkit', crop: crop)],
+          ),
+        );
+        await scan2b;
+        await waitForReports(3);
+
+        expect(reports, hasLength(3));
+        expect(
+          (reports[2].end as ScanRejected).reason,
+          ScanRejectReason.catalogUnavailable,
+        );
+        expect(indexBuilds, 2, reason: 'no retry without a snapshot change');
 
         // 3. No catalog snapshot at all: also catalogUnavailable with evidence.
         currentSnapshot = null;
@@ -260,61 +346,84 @@ void main() {
           3,
         ], clock.utc.subtract(const Duration(milliseconds: 5)));
         final scan3 = intake.rescan();
-        final c3 = await vision.imageCalls.at(2);
+        final c3 = await vision.imageCalls.at(3);
         c3.deliver(
           syntheticRecognised(
             evidence: [syntheticEvidence(text: 'Gamma Medkit', crop: crop)],
           ),
         );
         await scan3;
-        await waitForReports(3);
+        await waitForReports(4);
 
-        expect(reports, hasLength(3));
-        final r3End = reports[2].end as ScanRejected;
+        expect(reports, hasLength(4));
+        final r3End = reports[3].end as ScanRejected;
         expect(r3End.reason, ScanRejectReason.catalogUnavailable);
         expect(r3End.displayEvidence?.text, 'Gamma Medkit');
 
-        // 4. New snapshot succeeds and matcher throw yields matcherFailed
-        // (distinct from catalogUnavailable).
+        // 4. Replacement snapshot succeeds with its new provenance, and a
+        // subsequent matcher throw yields matcherFailed (distinct from
+        // catalogUnavailable).
         failNextBuild = false;
+        currentSnapshot = _snapshot('rev-fourth', {
+          'item-4': 'Delta Medkit',
+        }, mode: GameMode.pve);
+        await _dropFile(stageDir, folder, 's4a.png', [
+          41,
+        ], clock.utc.subtract(const Duration(milliseconds: 2)));
+        final scan4a = intake.rescan();
+        final c4a = await vision.imageCalls.at(4);
+        c4a.deliver(
+          syntheticRecognised(
+            evidence: [syntheticEvidence(text: 'Delta Medkit', crop: crop)],
+          ),
+        );
+        await scan4a;
+        await waitForReports(5);
+
+        expect(reports, hasLength(5));
+        expect(reports[4].end, isA<ScanAccepted>());
+        expect((reports[4].end as ScanAccepted).itemId, 'item-4');
+        expect(reports[4].catalogMode, GameMode.pve);
+        expect(reports[4].catalogRevision, 'rev-fourth');
+        expect(indexBuilds, 3);
+
         throwMatcher = true;
-        currentSnapshot = _snapshot('rev-fourth', {'item-4': 'Delta Medkit'});
         await _dropFile(stageDir, folder, 's4.png', [4], clock.utc);
         final scan4 = intake.rescan();
-        final c4 = await vision.imageCalls.at(3);
+        final c4 = await vision.imageCalls.at(5);
         c4.deliver(
           syntheticRecognised(
             evidence: [syntheticEvidence(text: 'Delta Medkit', crop: crop)],
           ),
         );
         await scan4;
-        await waitForReports(4);
+        await waitForReports(6);
 
-        expect(reports, hasLength(4));
-        final r4End = reports[3].end as ScanRejected;
+        expect(reports, hasLength(6));
+        final r4End = reports[5].end as ScanRejected;
         expect(r4End.reason, ScanRejectReason.matcherFailed);
         expect(r4End.outcome?.evidence?.text, 'Delta Medkit');
 
         // 5. Captured readGameMode differing from snapshot.mode rejects with
         // catalogModeMismatch while preserving the index's mode as provenance.
         throwMatcher = false;
-        overrideMode = GameMode.pve;
+        overrideMode = GameMode.pvp;
         await _dropFile(stageDir, folder, 's5.png', [
           5,
         ], clock.utc.add(const Duration(seconds: 1)));
         final scan5 = intake.rescan();
-        final c5 = await vision.imageCalls.at(4);
+        final c5 = await vision.imageCalls.at(6);
         c5.deliver(
           syntheticRecognised(
             evidence: [syntheticEvidence(text: 'Delta Medkit', crop: crop)],
           ),
         );
         await scan5;
-        await waitForReports(5);
+        await waitForReports(7);
 
-        expect(reports, hasLength(5));
-        expect(reports[4].catalogMode, GameMode.pvp);
-        final r5End = reports[4].end as ScanRejected;
+        expect(reports, hasLength(7));
+        expect(reports[6].catalogMode, GameMode.pve);
+        final r5End = reports[6].end as ScanRejected;
         expect(r5End.reason, ScanRejectReason.catalogModeMismatch);
 
         await scanner.close();
@@ -1107,6 +1216,8 @@ void main() {
         scanner.start();
         await intake.initialize();
 
+        final crop = Uint8List.fromList([1, 2, 3, 4]);
+
         Future<void> deliverOne(
           String fileName,
           int byteVal,
@@ -1119,7 +1230,9 @@ void main() {
           final vision = await visionReady.future;
           final call = await vision.imageCalls.at(callIndex);
           call.deliver(
-            syntheticRecognised(evidence: [syntheticEvidence(text: ocrText)]),
+            syntheticRecognised(
+              evidence: [syntheticEvidence(text: ocrText, crop: crop)],
+            ),
           );
           await scan;
           await waitDelivered(callIndex + 1);
@@ -1134,6 +1247,10 @@ void main() {
         expect(
           (scanner.lastAcceptedReport?.end as ScanAccepted).itemId,
           'item-1',
+        );
+        expect(
+          (scanner.latestReport?.end as ScanAccepted).outcome.evidence.crop,
+          orderedEquals(crop),
         );
 
         // 2. Older save arrives later -> delivered and summarized, but does not
@@ -1173,6 +1290,61 @@ void main() {
         );
         expect(scanner.recentSummaries.first.itemId, 'item-11');
         expect(scanner.recentSummaries.last.itemId, 'item-2');
+
+        final lastAcceptedBeforeRefusal = scanner.lastAcceptedReport!;
+        expect(
+          (lastAcceptedBeforeRefusal.end as ScanAccepted).outcome.evidence.crop,
+          orderedEquals(crop),
+        );
+
+        // 5. Newer rejection replaces latestReport and leads recentSummaries
+        // while keeping lastAcceptedReport and its retained crop.
+        await _dropFile(stageDir, folder, '12_reject.png', [
+          12,
+        ], tNewer.add(const Duration(seconds: 12)));
+        final rejectScan = intake.rescan();
+        final vision = await visionReady.future;
+        (await vision.imageCalls.at(11))
+            .deliver(syntheticRecognised(evidence: const []));
+        await rejectScan;
+        await waitDelivered(12);
+        expect(scanner.latestReport?.end, isA<ScanRejected>());
+        expect(scanner.lastAcceptedReport, same(lastAcceptedBeforeRefusal));
+        expect(
+          (scanner.lastAcceptedReport!.end as ScanAccepted)
+              .outcome
+              .evidence
+              .crop,
+          orderedEquals(crop),
+        );
+        expect(scanner.recentSummaries.first.end, 'rejected');
+        expect(scanner.recentSummaries[1].itemId, 'item-11');
+
+        // 6. Newer failure replaces latestReport and leads recentSummaries
+        // while still keeping lastAcceptedReport and its retained crop.
+        await _dropFile(stageDir, folder, '13_fail.png', [
+          13,
+        ], tNewer.add(const Duration(seconds: 13)));
+        final failScan = intake.rescan();
+        (await vision.imageCalls.at(12))
+            .answer(const VisionDeadlineExceeded<InspectionRecognition>(0));
+        await failScan;
+        await waitDelivered(13);
+        expect(scanner.latestReport?.end, isA<ScanFailed>());
+        expect(scanner.lastAcceptedReport, same(lastAcceptedBeforeRefusal));
+        expect(
+          (scanner.lastAcceptedReport!.end as ScanAccepted)
+              .outcome
+              .evidence
+              .crop,
+          orderedEquals(crop),
+        );
+        expect(scanner.recentSummaries.first.end, 'failed');
+        expect(scanner.recentSummaries[1].end, 'rejected');
+        expect(
+          scanner.recentSummaries,
+          hasLength(ScreenshotScanner.maxRecentSummaries),
+        );
 
         await scanner.close();
         await intake.close();
@@ -1305,5 +1477,89 @@ void main() {
         await intake.close();
       },
     );
+  });
+
+  group('owned image vision port', () {
+    test('owned port delivers independently of native frames', () async {
+      final visionControl = VisionControlBlock();
+      final runtimeDir = createFakeRuntimeDirectory();
+      final service = VisionService<InspectionRequest, InspectionRecognition>(
+        runtimeDirectory: runtimeDir.path,
+        jobFactory: _pixelEchoJobFactory,
+        opener: holdableVisionOpener(visionControl.address),
+        clockFactory: fakeVisionClockFactory(visionControl.address),
+      );
+      final port = scanImageReader(service);
+      try {
+        expect(await port.start(), isNull);
+
+        // BGRX: blue=10, green=20, red=30, alpha=255.
+        final image = VisionImage(
+          Uint8List.fromList([
+            10,
+            20,
+            30,
+            255,
+            40,
+            50,
+            60,
+            255,
+            70,
+            80,
+            90,
+            255,
+            100,
+            110,
+            120,
+            255,
+          ]),
+          width: 2,
+          height: 2,
+          stride: 8,
+          channels: 4,
+        );
+        final answer = await port.submitImage(
+          image,
+          const InspectionRequest(
+            kind: InspectionFrameKind.fullClient,
+            clientWidth: 2,
+            clientHeight: 2,
+            screenshotPolicy: true,
+          ),
+        );
+        expect(answer, isA<VisionDelivered<InspectionRecognition>>());
+        final delivered =
+            (answer as VisionDelivered<InspectionRecognition>).result;
+        expect(delivered, isA<InspectionRecognised>());
+        final recognised = delivered as InspectionRecognised;
+        expect(recognised.evidence.single.text, '10,20,30:2x2:true');
+
+        // Malformed descriptor is rejected immediately without reaching native.
+        final badImage = VisionImage(
+          Uint8List(4),
+          width: 2,
+          height: 2,
+          stride: 8,
+          channels: 4,
+        );
+        final badAnswer = await port.submitImage(
+          badImage,
+          const InspectionRequest(
+            kind: InspectionFrameKind.fullClient,
+            clientWidth: 2,
+            clientHeight: 2,
+            screenshotPolicy: true,
+          ),
+        );
+        expect(badAnswer, isA<VisionInvalidInput<InspectionRecognition>>());
+      } finally {
+        await port.close();
+        await port.workerExit;
+        visionControl.free();
+        if (await runtimeDir.exists()) {
+          await runtimeDir.delete(recursive: true);
+        }
+      }
+    });
   });
 }

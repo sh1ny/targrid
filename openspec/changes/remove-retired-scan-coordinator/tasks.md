@@ -47,9 +47,9 @@ Before heavy work run `pwsh -NoProfile -File F:/Dev/Orca/Workspace/Mastermind/to
 
 ## 1. Move surviving proofs before deletion
 
-- [ ] 1.1 Recheck the file census in test-map.md against the checkout and the read-only Q1 and Q2 hash inventories. Stop on drift or missing proof. Make M1 and M2 use the image owner directly. Check analysis of both callers and run screenshot_report_test. Defer the private runs to 3.2.
-- [ ] 1.2 Move P and carry K and E at the shared boundary. Keep workers and memory alive through shutdown. Run screenshot_scanner_test, screenshot_report_test and scan_decision_feed_test. Prove the same captured provenance, failed-build reuse, accepted evidence, pixel order and invalid descriptor outcomes without the trigger adapter.
-- [ ] 1.3 Move trigger:239,247 into the offline native data test per the census. Run that file. Check both source tags and byte offsets without opening a DLL. The old file must no longer declare those tests.
+- [x] 1.1 Recheck the file census in test-map.md against the checkout and the read-only Q1 and Q2 hash inventories. Stop on drift or missing proof. Make M1 and M2 use the image owner directly. Check analysis of both callers and run screenshot_report_test. Defer the private runs to 3.2.
+- [x] 1.2 Move P and carry K and E at the shared boundary. Keep workers and memory alive through shutdown. Run screenshot_scanner_test, screenshot_report_test and scan_decision_feed_test. Prove the same captured provenance, failed-build reuse, accepted evidence, pixel order and invalid descriptor outcomes without the trigger adapter.
+- [x] 1.3 Move trigger:239,247 into the offline native data test per the census. Run that file. Check both source tags and byte offsets without opening a DLL. The old file must no longer declare those tests.
 
 ## 2. Remove the Dart path in one compiling group
 
