@@ -1,45 +1,15 @@
 # scanner-evidence Specification
 
 ## Purpose
-Shows the user, in the Scanner area, what live scanning is doing and what each scan found: the switch and its status, the current phase including a visible fallback, and the latest scan's result in plain words. Scan evidence, stage timings and the recent scans list are in Settings under Diagnostics. It never turns scan evidence into keep/sell advice.
+Show what the latest screenshot contained and distinguish an earlier accepted item from a new miss.
 
 ## Requirements
 
-### Requirement: Scanner shows the live scan switch and status
-The Live scan section of Settings SHALL show a live scan switch reflecting the session's intent (the saved setting at launch, then the user's last switch) and the pipeline state: `off`, `starting`, `ready`, or `unavailable` with its reason, plus any stop warning. A switch SHALL save the setting; a failed save SHALL revert a switch-on but SHALL NOT undo a switch-off, which shows an error instead. An `unavailable` log status SHALL be shown.
-
-#### Scenario: Switching on from Scanner
-- **WHEN** the user opens Settings' Live scan section and turns the live scan switch on and the pipeline reaches `ready`
-- **THEN** the switch shows on and the status reads that live scan is ready
-
-#### Scenario: Unavailable runtime
-- **WHEN** the pipeline is `unavailable` because a bundled vision file is missing
-- **THEN** the status names the missing file, and the switch still shows on
-
-#### Scenario: Setting cannot be saved
-- **WHEN** the user opens Settings' Live scan section and turns the switch on and saving the setting fails
-- **THEN** the switch shows off, the pipeline is not started, and an error message is shown
-
-#### Scenario: Setting cannot be saved when switching off
-- **WHEN** the user opens Settings' Live scan section and turns the switch off and saving the setting fails or is refused as busy
-- **THEN** the switch shows off, live scan is stopped, and an error says the preference was not saved
-
-### Requirement: Scan phase is visible, including fallback
-While a scan runs, Scanner SHALL show its phase in plain words: that it is reading the item while the targeted pass runs, then that it is trying a wider scan from the start of the fallback pass, including its wait before the fallback capture request, until the scan ends. A superseded scan's phase SHALL be replaced by the newer scan's phase.
-
-#### Scenario: Fallback becomes visible
-- **WHEN** a scan's targeted pass is rejected and its fallback pass starts
-- **THEN** Scanner says it is trying a wider scan before the fallback result arrives, and the phase text contains neither `targeted` nor `fallback`
-
-#### Scenario: Superseded scan
-- **WHEN** a scan is superseded during its fallback pass
-- **THEN** Scanner says it is reading the item for the new scan, and shows no evidence from the superseded scan
-
 ### Requirement: Scanner shows the latest scan's evidence
-Scanner SHALL show the result of the most recent accepted scan or, before any scan is accepted, of the latest completed scan, in plain words: the accepted item's name, or a plain-language rejection or failure reason with the best candidate's name labelled not accepted. Scanner SHALL NOT have a Details section; the scan's codes, scores, title crop, OCR text, candidates and item ID SHALL be shown only in Settings under Diagnostics. The result SHALL survive switching to Map and back.
+Scanner SHALL show the result of the most recent accepted scan or, before any scan is accepted, of the latest completed scan, in plain words: the accepted item's name, or a plain-language rejection or failure reason with a candidate only as specified below. Scanner SHALL NOT have a Details section; the scan's codes, scores, title crop, OCR text, candidates and item ID SHALL be shown only in Settings under Diagnostics. The result SHALL survive switching to Map and back.
 
 #### Scenario: Accepted scan
-- **WHEN** a scan is accepted for item ID `5449016a4bdc2d6f028b456f` from the targeted pass
+- **WHEN** a scan is accepted for item ID `5449016a4bdc2d6f028b456f` from one screenshot
 - **THEN** Scanner shows that item's name, and shows no item ID, pass, marker score, title crop or OCR text
 
 #### Scenario: Rejected scan
@@ -52,7 +22,7 @@ Scanner SHALL show the result of the most recent accepted scan or, before any sc
 
 #### Scenario: No scan yet
 - **WHEN** no scan has completed and none is running
-- **THEN** Scanner says "No scans yet" and explains how to start a scan or turn on Live scan, as appropriate
+- **THEN** Scanner says "No scans yet" and shows the current folder instruction
 
 #### Scenario: First scan in progress
 - **WHEN** the first scan is running
@@ -67,26 +37,26 @@ Scanner SHALL show the result of the most recent accepted scan or, before any sc
 - **THEN** Scanner shows item B's name and no longer shows item A's
 
 ### Requirement: A later unaccepted scan is shown as a note
-When the latest published scan is rejected or failed and an earlier scan was accepted, Scanner SHALL keep showing the accepted scan's result and SHALL show, above it, a note that the last scan was not accepted. The note SHALL give that scan's plain-language rejection or failure reason and its best candidate's name labelled not accepted. Its OCR text, marker score and code SHALL be shown only in Settings under Diagnostics.
+When the latest published scan is rejected or failed and an earlier scan was accepted, Scanner SHALL keep showing the accepted scan's result and SHALL show, above it, a note that the last scan was not accepted. The note SHALL give that scan's plain-language rejection or failure reason and recovery text, with a candidate only where allowed. Its OCR text, marker score and code SHALL be shown only in Settings under Diagnostics.
 
 #### Scenario: Rejection after an accepted item
 - **WHEN** scan 1 is accepted for item A and scan 2 then ends rejected `belowSimilarity` with OCR text `FILTERBYITEM` and best candidate C
-- **THEN** Scanner still shows item A's name, and a note gives the plain reason and C labelled not accepted, and no Scanner text contains `belowSimilarity` or `FILTERBYITEM`
+- **THEN** Scanner still shows item A's name, and a note gives the plain reason and C labelled not accepted, and no evidence text contains `belowSimilarity` or `FILTERBYITEM`
 
 #### Scenario: Crop and timings after a rejection
 - **WHEN** scan 1 is accepted for item A and scan 2 then ends rejected
 - **THEN** Scanner shows no title crop and no stage timing, and Settings' Diagnostics, once expanded, shows item A's title crop and scan 2's timings labelled with scan 2's number
 
 #### Scenario: Failure after an accepted item
-- **WHEN** scan 1 is accepted for item A and scan 2 then fails at targeted capture with `targetNotForeground`
-- **THEN** Scanner still shows item A's name, and a note says the game window was not in front, with no candidate and no `targetNotForeground`
+- **WHEN** scan 1 is accepted for item A and scan 2 then fails with `imageDecodeFailed`
+- **THEN** Scanner still shows item A's name, and the note gives the unusable-image headline and next step followed by `The item below is from an earlier screenshot.`, with no candidate or code
 
 #### Scenario: Accepted again
 - **WHEN** a note is shown for a rejected scan and a newer scan is accepted
 - **THEN** the note is gone and the newer scan's name is shown
 
 ### Requirement: Scan evidence panel is visible without scrolling
-On the Scanner, scan evidence SHALL be a section of the main column that follows Why and Prices, as the scanner-workspace capability places it, and SHALL scroll with the column rather than inside a frame of its own. On a desktop window (at least 1100 logical pixels wide) of 870 logical pixels or more in height, with an item selected and ordinary single-line needs, its title SHALL be on screen with the column unscrolled. On every width the section SHALL follow the shared answer Scanner answer block, with scan configuration in Settings.
+On the Scanner, scan evidence SHALL be a section of the main column that follows Why and Prices, as the scanner-workspace capability places it, and SHALL scroll with the column rather than inside a frame of its own. On a desktop window (at least 1100 logical pixels wide) of 870 logical pixels or more in height, with an item selected and ordinary single-line needs, its title SHALL be on screen with the column unscrolled. On every width the section SHALL follow the shared answer Scanner answer block, with screenshot folder selection under Game files.
 
 #### Scenario: Desktop window
 - **WHEN** Scanner is shown in a 1660 by 870 logical pixel window with an item that has up to three requirement rows
@@ -100,21 +70,6 @@ On the Scanner, scan evidence SHALL be a section of the main column that follows
 - **WHEN** Scanner is shown in a 900 logical pixel wide window
 - **THEN** Scan evidence comes after the Scanner answer block, Why and Prices, with no configuration controls above the answer
 
-### Requirement: Footer shows the live scan state
-The app footer SHALL show the live scan pipeline state: `off`, `starting`, `ready`, `stopping` or `unavailable`. It SHALL NOT claim that nothing is captured while live scan is `starting` or `ready`.
-
-#### Scenario: Live scan on
-- **WHEN** live scan is `ready`
-- **THEN** the footer says live scan is on, and does not say "No capture"
-
-#### Scenario: Live scan off
-- **WHEN** live scan is `off`
-- **THEN** the footer says live scan is off and nothing is captured
-
-#### Scenario: Live scan unavailable
-- **WHEN** live scan is `unavailable` because a bundled vision file is missing
-- **THEN** the footer says live scan is unavailable
-
 ### Requirement: Unaccepted scan evidence never produces a recommendation
 Publishing a scan that is not accepted, whether rejected or failed, SHALL NOT change the current selection, the Scanner answer block, the Why and Prices sections, or the history. Only an accepted scan reaches keep/sell advice, through the scan-decisions rules; the evidence panel itself never shows a recommendation.
 
@@ -126,32 +81,60 @@ Publishing a scan that is not accepted, whether rejected or failed, SHALL NOT ch
 - **WHEN** a scan is rejected with best candidate C
 - **THEN** no decision, recommendation or history entry for C is shown
 
-### Requirement: Scanner shows the scan hotkey and lets the user rebind it
-Next to the live scan switch in Settings' Live scan section, the app SHALL show the scan hotkey's binding and state, as the pipeline publishes it, and a control offering Off and F1-F24. The control SHALL be enabled while live scan is `off` or `ready` and no rebind is in progress. An `unavailable` hotkey SHALL show its key and reason, and say that mouse scans still work. A refused or failed rebind SHALL show its error, and the control SHALL show the binding still in force.
-
-#### Scenario: Registered hotkey
-- **WHEN** Settings' Live scan section is open and live scan is `ready` and F9 is registered
-- **THEN** that section shows that F9 scans at the cursor, and the control shows F9
-
-#### Scenario: Hotkey held by another application
-- **WHEN** Settings' Live scan section is open and live scan is `ready` and the hotkey state is `unavailable` with F9 and the OS reason
-- **THEN** that section shows that F9 is unavailable with that reason and that mouse scans still work, and the control stays enabled
-
-#### Scenario: Rebind refused
-- **WHEN** Settings' Live scan section is open and the user picks F10 in the control and the rebind is refused because another application holds F10
-- **THEN** that section shows an error naming F10, and the control shows F9
-
-#### Scenario: Live scan off
-- **WHEN** Settings' Live scan section is open and live scan is `off` and the binding is F9
-- **THEN** that section shows that F9 is used while live scan is on, and the control is enabled
-
-#### Scenario: Live scan starting
-- **WHEN** Settings' Live scan section is open and live scan is `starting`
-- **THEN** the control is disabled
-
 ### Requirement: Scanner workspace omits configuration rail
-Scanner SHALL present its working evidence without the legacy manual/configuration rail. Top search SHALL provide item selection and the top bar SHALL provide the game mode choice. Data refresh, local progress and live scan SHALL remain reachable from the status bar or Settings.
+Scanner SHALL present its working evidence without the legacy manual/configuration rail. Top search SHALL provide item selection and the top bar SHALL provide the game mode choice. Data refresh, local progress and screenshot folder controls SHALL remain reachable from the status bar or Settings.
 
 #### Scenario: Scanner functions remain reachable without the old rail
 - **WHEN** Scanner is shown with the legacy left panel removed
-- **THEN** no duplicated mode/status/manual-search instructions occupy its workspace, and top search, mode chip, status bar and Settings retain item selection, mode authority, refresh, local progress and live-scan functions
+- **THEN** no duplicated mode/status/manual-search instructions occupy its workspace, and top search, mode chip, status bar and Settings retain item selection, mode authority, refresh, local progress and screenshot folder controls
+
+#### Scenario: No folder selected
+- **WHEN** the screenshot folder is unset
+- **THEN** the empty evidence points to Game files, and no folder picker or scan switch appears above the answer
+
+### Requirement: One instruction and one reading phase
+
+The binding reference for changed regions is Mastermind `designs/targrid-m15-scan-ui/mockup.html` and `decisions.md` §§1–8 at `d6b168e830d8c8ff6e809bf0b642186f257d1c2f`. Use existing theme roles in both rooms. Scan evidence SHALL show the subtitle `Latest screenshots · shows what was read, never a keep/sell call`. Use the 1240 × 230 and 560 × 230 reference crops, not a fixed content height. In dark mode use canvas #0c0c0e, 16 px insets, Geist 13/1.45 regular, heading and outcome headline weight 600, ink #e8e6e1, subtitle 11.5 weight 500 secondary #aaa69f, then a 1 px #ffffff12 divider with 8 px above and below. Let text wrap in the shared scroll. While anything waits or runs show `Checking the screenshot…` once, with no wider phase. Otherwise before the first result show `No scans yet` and the following ordinary accessible text, updated as status changes:
+
+| Screenshot status | Second line |
+|---|---|
+| `disabled` | `Choose your screenshot folder in Settings, under Game files.` |
+| `missing` | `Targrid can't find your screenshot folder. Check it in Settings, under Game files.` |
+| `error` with failure `folder` or none | `Targrid can't open your screenshot folder. Check it in Settings, under Game files.` |
+| Everything else | `Open an item's inspect window in Tarkov, then take a screenshot.` |
+
+#### Scenario: First check
+- **WHEN** the first eligible screenshot is being read
+- **THEN** only the phase appears below the divider, not empty instructions
+
+#### Scenario: Folder changes before first result
+- **WHEN** status moves from disabled through missing and folder error to watching
+- **THEN** the second line immediately follows the table each time without navigation; a file error is not a folder error
+
+### Requirement: Screenshot outcomes and next steps
+
+Scanner SHALL use these exact rows for both a standalone result and a note above an earlier item. Where allowed, show the existing candidate line (best name followed by ` (not accepted)`, otherwise `No candidate`). Where none is allowed omit the whole line. Do not name a possible item from a multi-window picture. Only a genuine eligible catalog match refusal can create a correction or Map notice. The first four rows use ordinary ink, never warning or error colour.
+
+| Outcome | Headline | Next step | Candidate line | Short label in `labels.dart` |
+|---|---|---|---|---|
+| No inspect window | `No item in the latest screenshot` | `Open an item's inspect window, then take a screenshot.` | none | `no item in the screenshot` |
+| Several inspect windows | `More than one inspect window is open` | `Close the others, then take another screenshot.` | none | `more than one inspect window` |
+| Name covered or cut off | `The item's name is covered or cut off` | `Show the whole name, then take another screenshot.` | none | `item name covered or cut off` |
+| Unusable image | `The latest screenshot couldn't be opened` | `Take another screenshot.` | none | `screenshot couldn't be opened` |
+| `belowSimilarity`, `ambiguous`, `titleTooShort`, `uiChrome` | `Latest screenshot not recognised: {short label}` | `Take another screenshot or pick the item by name.` | as today | unchanged |
+| `emptyCatalog`, `catalogUnavailable` | `Latest screenshot not recognised: {short label}` | `Refresh item data in Settings, then take another screenshot.` | none | unchanged |
+| Any other failure | `Latest screenshot not recognised: {short label}` | `Take another screenshot. If this keeps happening, restart Targrid.` | none | unchanged |
+
+For `scaleOutOfRange` use `screenshot size not supported`; for `markerPeaksOverflow` use `too many possible item windows`. Both take the last row, never the first, without a candidate or offer. After the next step, only if retaining an earlier accepted item, add `The item below is from an earlier screenshot.` then the divider and its name.
+
+#### Scenario: No item after success
+- **WHEN** a map screenshot follows Sample component
+- **THEN** the first row is followed by the earlier-item sentence, rule and Sample component, with no candidate
+
+#### Scenario: Unsupported picture or peak overflow
+- **WHEN** either specific job refusal has a generic no-marker wrapper
+- **THEN** its own last-row headline and restart advice appear, never the no-item text
+
+#### Scenario: Several inspections first
+- **WHEN** two windows are detected with no earlier success
+- **THEN** only the second row headline and next step appear below the divider, without any item name or earlier-item sentence

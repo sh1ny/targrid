@@ -92,12 +92,16 @@ Docked panels SHALL be separated by surface tone and a 1px hairline, with no sha
 - **THEN** each docked panel has the panel surface colour, a 1px hairline border and no elevation or shadow
 
 #### Scenario: Section labels are sentence case
-- **WHEN** the Scanner's scan evidence panel, Settings' Live scan section, the recent scans part of Diagnostics, and the Map's map picker are rendered
-- **THEN** their labels read "Scan evidence", "Live scan", "Recent scans" and the map's display name (for example "Customs"), none of them in uppercase, and the Scanner shows no "Manual inspection" or "Recent scans" label
+- **WHEN** the Scanner's scan evidence panel, the recent scans part of Diagnostics, and the Map's map picker are rendered
+- **THEN** their labels read "Scan evidence", "Recent scans" and the map's display name (for example "Customs"), none of them in uppercase, and the Scanner shows no "Manual inspection" or "Recent scans" label
 
 #### Scenario: The brand lockup keeps its capitals
 - **WHEN** the header is rendered
 - **THEN** the wordmark reads "TARGRID" and the tagline "TRACK. PLAN. SURVIVE."
+
+#### Scenario: Missing screenshot folder
+- **WHEN** Scanner shows the missing-folder instruction
+- **THEN** the same heading stays in sentence case and no Live scan label appears
 
 ### Requirement: Dialogs, sheets and the startup screen in Ember
 Every dialog the app opens SHALL use the Ember raised surface and every bottom sheet the Ember panel surface, a dialog with 12px corners and a sheet with 12px top corners, its title in the Literata Title role, Ember button variants with at most one primary action, and the theme's colours in both rooms. The startup screen SHALL use the Canvas surface of the room Windows asks for. Each dialog SHALL keep its wording, actions and keyboard behaviour.

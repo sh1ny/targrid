@@ -6,7 +6,7 @@ Defines what Blackgrid's screens may say to a player: plain-language labels for 
 ## Requirements
 
 ### Requirement: Shown states use plain-language labels
-Wherever a screen shows a catalog status, a local progress status, a map input status, a raid panel state, a scan rejection reason, a scan failure code, a scan pass, a found-in-raid state or an activity source, it SHALL show a plain-language label for that value, never the value's internal name. Every value of each of these SHALL have a label, written as words with spaces, not camelCase.
+Wherever a screen shows a catalog status, a local progress status, a map input status, a raid panel state, a scan rejection reason, a scan failure code, a found-in-raid state or an activity source, it SHALL show a plain-language label for that value, never the value's internal name. Every application-visible value of each of these SHALL have a label, written as words with spaces, not camelCase.
 
 #### Scenario: Stale catalog in the footer
 - **WHEN** the catalog status is stale
@@ -23,6 +23,14 @@ Wherever a screen shows a catalog status, a local progress status, a map input s
 #### Scenario: Unknown found-in-raid state
 - **WHEN** the decision card shows an item whose found-in-raid state is unknown
 - **THEN** the card says found in raid is unknown in words, and no card text contains `FIR: unknown`
+
+#### Scenario: Reader failures
+- **WHEN** reading times out, the reader fails or a marker file fails
+- **THEN** use `reading the item took too long`, `item reader error` or `item marker file problem` respectively, never a capture, trigger, supersession, start or stop label
+
+#### Scenario: Specific job refusals
+- **WHEN** the screenshot scale or peak limit rejects a frame
+- **THEN** the short label is `screenshot size not supported` or `too many possible item windows` respectively, not `no item in the screenshot`
 
 ### Requirement: Developer wording stays out of the open view
 Text shown outside the Diagnostics section of Settings SHALL NOT contain these terms: `canonical`, `identity`, `durable`, `DPAPI`, `authority`, `authorized`, `normalized`, `M1`, `gross RUB` or `session-only`. Internal category keys and tarkov.dev IDs SHALL NOT be shown when a name resolves. Search SHALL still find an item by its ID.

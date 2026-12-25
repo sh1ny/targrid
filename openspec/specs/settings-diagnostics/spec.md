@@ -9,7 +9,7 @@ Defines what the collapsed Diagnostics section of Settings shows about scans and
 The Map, the Scanner and their inspectors SHALL NOT show scan codes, OCR text, title crops, marker or match scores, match margins, item IDs of scans, scan numbers, stage timings, the recent scans list, data source URLs, UTC times or record counts. One exception: a scan correction offer shows the text the scan read, because the player picks the item from it; its same-name rows keep their 6-character ID suffix, which tells catalog variants apart.
 
 #### Scenario: Accepted scan on the Scanner
-- **WHEN** a scan of item `5449016a4bdc2d6f028b456f` is accepted with OCR text `CAN OF SPRATS` from the targeted pass, and the Scanner is shown with its inspector open
+- **WHEN** a scan of item `5449016a4bdc2d6f028b456f` is accepted with OCR text `CAN OF SPRATS`, and the Scanner is shown with its inspector open
 - **THEN** the item's name is shown, and no text on the Scanner contains `5449016a4bdc2d6f028b456f`, `CAN OF SPRATS`, `Marker score`, `Margin`, `Scan #`, ` ms`, `Targeted`, `records` or `Source:`, and none appears on the Map either
 
 #### Scenario: Rejected scan with a correction offer
@@ -21,11 +21,11 @@ The Map, the Scanner and their inspectors SHALL NOT show scan codes, OCR text, t
 - **THEN** its provenance line reads "Corrected from a scan · 3 min ago · chosen by hand" and contains no `#7`
 
 ### Requirement: Diagnostics shows the latest scans' evidence
-Expanded, Diagnostics SHALL show the evidence of the scan the Scanner shows: its scan number, end state, winning pass, marker score, title crop, OCR text, best and runner-up candidates with their scores and margin, the accepted item's ID, and the rejection or failure code with any wider-scan failure. When a later scan was not accepted, it SHALL show that scan's number, code, OCR text and marker score too. Before any scan is published it SHALL say no scan is published yet.
+Expanded, Diagnostics SHALL show the evidence of the scan the Scanner shows: its scan number, end state, marker score, title crop, OCR text, best and runner-up candidates with their scores and margin, the accepted item's ID, and the rejection or failure code. When a later scan was not accepted, it SHALL show that scan's number, code, OCR text and marker score too. Before any scan is published it SHALL say `No screenshot read yet`. Only on a timing log failure, show `Timing log unavailable: {error}` first under Scans.
 
 #### Scenario: Accepted scan
-- **WHEN** scan 4 is accepted for item ID `5449016a4bdc2d6f028b456f` from the targeted pass, and the user opens Settings and expands Diagnostics
-- **THEN** Diagnostics shows `Scan #4`, the item ID, `Targeted` as the pass, the marker score, the title crop and the OCR text
+- **WHEN** scan 4 is accepted for item ID `5449016a4bdc2d6f028b456f`, and the user opens Settings and expands Diagnostics
+- **THEN** Diagnostics shows `Scan #4`, the item ID, the marker score, the title crop and the OCR text
 
 #### Scenario: Rejection after an accepted item
 - **WHEN** scan 1 is accepted for item A, scan 2 then ends rejected `belowSimilarity` with OCR text `FILTERBYITEM`, and Diagnostics is expanded
@@ -37,45 +37,15 @@ Expanded, Diagnostics SHALL show the evidence of the scan the Scanner shows: its
 
 #### Scenario: No scan yet
 - **WHEN** no scan has been published and Diagnostics is expanded
-- **THEN** its scan part says no scan is published yet and shows no timings
+- **THEN** its scan part says `No screenshot read yet` and shows no timings
 
 #### Scenario: A scan arrives while open
 - **WHEN** Diagnostics is expanded and a new scan is accepted
 - **THEN** Diagnostics shows the new scan's evidence without Settings being reopened
 
-### Requirement: Diagnostics shows stage timings
-Expanded, Diagnostics SHALL show the latest published scan's stage durations in milliseconds from its trigger for each pass it ran (capture, vision, matching) and its total, labelled with that scan's number. A stage not reached SHALL be shown as absent, not 0.
-
-#### Scenario: Timings of an accepted scan
-- **WHEN** scan 3 is accepted with capture ending 40 ms and publication 180 ms after its trigger, and Diagnostics is expanded
-- **THEN** Diagnostics shows `Timings • Scan #3`, 40 ms for the capture stage and 180 ms total
-
-#### Scenario: Early failure
-- **WHEN** a scan fails at targeted capture and Diagnostics is expanded
-- **THEN** the vision and matching stages are shown as absent
-
-#### Scenario: Timings follow the latest scan after a rejection
-- **WHEN** scan 1 is accepted for item A, scan 2 then ends rejected, and Diagnostics is expanded
-- **THEN** the timings shown are scan 2's, labelled with scan 2's number
-
-### Requirement: Diagnostics lists the recent scans
-Expanded, Diagnostics SHALL list the 10 most recent published scans, newest first. Each entry SHALL show its scan number, its item's name or a plain-language reason, whether the hotkey started it, its end state and its total time.
-
-#### Scenario: Recent list bound
-- **WHEN** an 11th scan is published and Diagnostics is expanded
-- **THEN** the list shows the 10 newest scans and the oldest is gone
-
-#### Scenario: Hotkey and mouse scans
-- **WHEN** a scan started by the hotkey and a scan started by a mouse release are published, and Diagnostics is expanded
-- **THEN** the hotkey scan's entry is labelled as a hotkey scan, and the mouse scan's entry carries no such label
-
-#### Scenario: Rejected entry
-- **WHEN** a rejected `noMarker` scan is in the list
-- **THEN** its entry gives a plain-language reason with the end state `Rejected`
-
-#### Scenario: No scans
-- **WHEN** no scan has been published and Diagnostics is expanded
-- **THEN** the list says there are no scans yet
+#### Scenario: Log unavailable
+- **WHEN** timing output fails during a successful scan
+- **THEN** the error appears before evidence, only in expanded Diagnostics, and the decision still appears
 
 ### Requirement: Collapsed Diagnostics does no scan or source work
 While Diagnostics is collapsed, its scan and data source parts SHALL NOT be built: no title crop is decoded and nothing listens for scans for them. Expanding SHALL show the current state. Collapsing SHALL release any decoded crop.
@@ -100,7 +70,7 @@ Expanded, Diagnostics' Data sources part SHALL describe the map data: the mode s
 - **THEN** Data sources says the map data has not been checked, and the Item and map data section shows no source or mode line
 
 ### Requirement: Problems the player must act on stay reachable from the main windows
-Moving diagnostic detail SHALL NOT hide a problem the player must act on. In plain words, the Map and Scanner SHALL keep showing scan rejection and failure reasons and the live scan state. Catalog and local progress errors SHALL stay reachable from them: the status bar SHALL show the item data and progress status words, which lead to the Settings sections that show the error text (Item and map data, Local progress).
+Moving diagnostic detail SHALL NOT hide a problem the player must act on. In plain words, Scanner SHALL show rejection and failure reasons and both areas SHALL keep the Screenshots status. File read and size errors stay there; admitted image and reader problems belong in Scan evidence. Catalog and local progress errors SHALL stay reachable from them: the status bar SHALL show the item data and progress status words, which lead to the Settings sections that show the error text (Item and map data, Local progress).
 
 #### Scenario: Rejected scan still explains itself
 - **WHEN** a scan ends rejected `belowSimilarity` with best candidate X
@@ -128,3 +98,38 @@ Expanded, Diagnostics SHALL describe the item data behind the item shown (a hist
 #### Scenario: Local progress unavailable
 - **WHEN** the effective mode's local progress cannot be read and Diagnostics is expanded
 - **THEN** Diagnostics says local progress is unavailable, and no Diagnostics text mentions Tracker, a progress update time or a refresh cooldown
+
+### Requirement: Diagnostics shows screenshot timings from file save
+
+Expanded Diagnostics SHALL show one set for the newest saved screenshot under `Timings • Scan #{id}`. Use `{stage} absent` for any missing stage including an unapplied acceptance’s Total. Received includes watcher delay, Vision includes waiting and decode. No Capture, pass headings, pass names or wider failure rows.
+
+#### Scenario: Applied answer
+- **WHEN** the four values are 84, 190, 196 and 201 ms
+- **THEN** the lines in order are `Counted from when the screenshot file was saved`, `Received 84 ms`, `Vision 190 ms`, `Matching 196 ms`, `Total 201 ms`
+
+#### Scenario: Future file
+- **WHEN** save is after receipt
+- **THEN** show `The file's saved time is later than its arrival, so no times are shown` instead of the introduction, followed by `Received absent`, `Vision absent`, `Matching absent`, `Total absent`
+
+#### Scenario: Newer failed decode
+- **WHEN** a failed decode follows an acceptance
+- **THEN** show the failed screenshot number and its Received and Total with Vision and Matching absent
+
+### Requirement: Diagnostics lists recent screenshot results
+Expanded, Diagnostics SHALL list the 10 most recent published scans, most recently completed first. Each entry SHALL show its scan number, its item's name or a plain-language reason, then `#{id} {end} · {total}` using `no total` if absent. Keep `Recent scans` and `No scans yet`.
+
+#### Scenario: Recent list bound
+- **WHEN** an 11th scan is published and Diagnostics is expanded
+- **THEN** the list shows the 10 newest scans and the oldest is gone
+
+#### Scenario: Unapplied acceptance
+- **WHEN** accepted scan 8 was too old to apply
+- **THEN** the row says `#8 Accepted · no total` with no trigger suffix
+
+#### Scenario: Rejected entry
+- **WHEN** a rejected `noMarker` scan is in the list
+- **THEN** its entry gives a plain-language reason with the end state `Rejected`
+
+#### Scenario: No scans
+- **WHEN** no scan has been published and Diagnostics is expanded
+- **THEN** the list says there are no scans yet

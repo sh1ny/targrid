@@ -88,41 +88,6 @@ Scan evidence SHALL be the last section of the main column and SHALL apply the s
 - **WHEN** no scan has completed in the session and no scan is running
 - **THEN** Scan evidence says "No scans yet" with a next step, and Why and Prices still show the selected item's details
 
-### Requirement: Scanner inspector holds recent items and the live scan note
-The Scanner inspector SHALL show a scrolling Recent items section and, pinned below it, a Live scan section. Recent items SHALL be a flat list of DESIGN.md X14 rows, each laid out at its full row height, with no fixed-height box between the rows and the list's scroll view. Each row SHALL show a relative age: "just now" under 10 seconds, then "N s", "N min", "N h" or "N d". The Live scan section SHALL say whether live scan is on and point to the status bar and Settings.
-
-#### Scenario: Recent items without clipping
-- **GIVEN** 12 history rows
-- **WHEN** the Scanner inspector is shown at 1660 by 870 logical pixels
-- **THEN** each row is laid out at its full X14 height, no ancestor between a row and the Recent items scroll view constrains its height, and the Live scan section stays on screen below the list while the list is scrolled to its end
-
-#### Scenario: Relative ages
-- **GIVEN** rows recorded 5 seconds, 12 seconds, 3 minutes, 5 hours and 2 days before now
-- **WHEN** the list is rendered
-- **THEN** their ages read "just now", "12 s", "3 min", "5 h" and "2 d"
-
-#### Scenario: Ages move on while shown
-- **GIVEN** a row showing "just now" and nothing else changes
-- **WHEN** the clock passes 3 minutes and the periodic age update runs
-- **THEN** the row reads "3 min"
-
-#### Scenario: Empty history
-- **WHEN** there are no history rows and reading history succeeded
-- **THEN** Recent items reads "No items yet." and explains how to add one, and the Live scan section is still shown
-
-#### Scenario: History still loading
-- **WHEN** the first history read has not finished
-- **THEN** Recent items names the read, shows static rows and does not read "No items yet."
-
-#### Scenario: History read fails
-- **GIVEN** history could not be read
-- **WHEN** the inspector is shown
-- **THEN** an error banner under Recent items names the failure and the next step, any retained rows stay selectable, and no empty result is shown in place of a read error
-
-#### Scenario: An entry is skipped or a new entry cannot be recorded
-- **WHEN** a read skips one or more bad rows or a new record write fails
-- **THEN** the read warning says which entries are not shown by count and the record failure keeps its own one-line feedback; neither hides usable history
-
 ### Requirement: Scanner detail sections name their missing input
 Why and Prices SHALL distinguish no selected item from selected item data that is unavailable. Their missing states SHALL point to the existing search or answer recovery, without adding duplicate controls.
 
@@ -144,3 +109,38 @@ Scanner SHALL show the same current-mode catalog failure banner and Refresh acti
 #### Scenario: History of another mode
 - **WHEN** a saved history row from another mode is being inspected
 - **THEN** no item data banner for the live mode is shown, and the saved row's own recovery remains available
+
+### Requirement: Recent items fills the Scanner inspector
+The Scanner inspector SHALL show only a scrolling Recent items section filling its height. Recent items SHALL be a flat list of DESIGN.md X14 rows, each laid out at its full row height, with no fixed-height box between the rows and the list's scroll view. Each row SHALL show a relative age: "just now" under 10 seconds, then "N s", "N min", "N h" or "N d". Retain the history icon and `Items you picked or scanned`. Use 12 px insets, a left hairline and the panel surface (#121215 in dark mode). Dock at 352 px above 1080 px; at or below 1080 px keep the initially closed overlay up to 86% of the column, not the sketch’s 210 px dock.
+
+#### Scenario: Recent items without clipping
+- **GIVEN** 12 history rows
+- **WHEN** the Scanner inspector is shown at 1660 by 870 logical pixels
+- **THEN** each row is laid out at its full X14 height, no ancestor between a row and the Recent items scroll view constrains its height, and the list scrolls to the end without a pinned note
+
+#### Scenario: Relative ages
+- **GIVEN** rows recorded 5 seconds, 12 seconds, 3 minutes, 5 hours and 2 days before now
+- **WHEN** the list is rendered
+- **THEN** their ages read "just now", "12 s", "3 min", "5 h" and "2 d"
+
+#### Scenario: Ages move on while shown
+- **GIVEN** a row showing "just now" and nothing else changes
+- **WHEN** the clock passes 3 minutes and the periodic age update runs
+- **THEN** the row reads "3 min"
+
+#### Scenario: Empty history
+- **WHEN** there are no history rows and reading history succeeded
+- **THEN** Recent items reads "No items yet." and `Pick or scan an item to add it here.`
+
+#### Scenario: History still loading
+- **WHEN** the first history read has not finished
+- **THEN** Recent items names the read, shows static rows and does not read "No items yet."
+
+#### Scenario: History read fails
+- **GIVEN** history could not be read
+- **WHEN** the inspector is shown
+- **THEN** an error banner under Recent items names the failure and the next step, any retained rows stay selectable, and no empty result is shown in place of a read error
+
+#### Scenario: An entry is skipped or a new entry cannot be recorded
+- **WHEN** a read skips one or more bad rows or a new record write fails
+- **THEN** the read warning says which entries are not shown by count and the record failure keeps its own one-line feedback; neither hides usable history

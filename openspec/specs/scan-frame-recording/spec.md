@@ -10,7 +10,7 @@ Ensures Targrid does not record scan frames or case metadata and leaves any prev
 Targrid SHALL NOT offer frame recording or save scan frames or their case metadata. The app SHALL leave existing recording folders and their contents untouched and show no recording status, notice or recovery action.
 
 #### Scenario: Scan without a session folder
-- **WHEN** a player starts Targrid with Live scan on and a scan succeeds
+- **WHEN** a player starts Targrid with old recording settings and a screenshot scan succeeds
 - **THEN** no recording folder, frame image or case file appears and the answer is shown without a recording note
 
 #### Scenario: Previous session was interrupted
