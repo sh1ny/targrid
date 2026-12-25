@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:targrid/application/progress_reader.dart';
 import 'package:targrid/domain/catalog.dart';
@@ -48,16 +49,18 @@ Future<void> _expand(WidgetTester tester) async {
 Future<void> _publish(
   WidgetTester tester,
   M1Harness h,
-  ScanFakePorts ports,
+  ScreenshotScanPorts ports,
+  Directory shots,
   int index,
 ) async {
   await tester.runAsync(
-    () => publishTargetedScan(
-      h.services.scanner,
+    () => publishScreenshotScan(
+      h.services,
       ports,
+      shots,
       text: index.isEven ? 'Alternative component' : 'Synthetic component',
       index: index,
-      qpc: 1000 * (index + 1),
+      modifiedAtUtc: h.services.clock().add(Duration(seconds: index + 1)),
     ),
   );
   await tester.pumpAndSettle();
@@ -67,11 +70,12 @@ void main() {
   testWidgets('collapsed Diagnostics builds no scan evidence or crop', (
     tester,
   ) async {
-    final ports = ScanFakePorts();
+    final ports = ScreenshotScanPorts();
     final h = await pumpM1(tester, scanPorts: ports);
-    await _publish(tester, h, ports, 0);
+    final shots = h.createTempDirectory('diag-collapsed-');
+    await _publish(tester, h, ports, shots, 0);
     // The scan carries a title crop, so a crop on screen would be visible.
-    expect(h.services.scanner.lastAccepted, isNotNull);
+    expect(h.services.scanner.lastAcceptedReport, isNotNull);
 
     await _openSettings(tester);
 
@@ -91,12 +95,13 @@ void main() {
   testWidgets('expanding shows the latest scan and every recent scan', (
     tester,
   ) async {
-    final ports = ScanFakePorts();
+    final ports = ScreenshotScanPorts();
     final h = await pumpM1(tester, scanPorts: ports);
+    final shots = h.createTempDirectory('diag-expanded-');
     for (var i = 0; i < 3; i++) {
-      await _publish(tester, h, ports, i);
+      await _publish(tester, h, ports, shots, i);
     }
-    expect(h.services.scanner.recent, hasLength(3));
+    expect(h.services.scanner.recentSummaries, hasLength(3));
 
     await _openSettings(tester);
     await _expand(tester);
@@ -135,15 +140,16 @@ void main() {
   testWidgets('a scan published while Diagnostics is open is shown at once', (
     tester,
   ) async {
-    final ports = ScanFakePorts();
+    final ports = ScreenshotScanPorts();
     final h = await pumpM1(tester, scanPorts: ports);
-    await _publish(tester, h, ports, 0);
+    final shots = h.createTempDirectory('diag-live-');
+    await _publish(tester, h, ports, shots, 0);
     await _openSettings(tester);
     await _expand(tester);
     expect(find.byKey(const Key('scan-recent-1')), findsOneWidget);
     expect(find.byKey(const Key('scan-recent-2')), findsNothing);
 
-    await _publish(tester, h, ports, 1);
+    await _publish(tester, h, ports, shots, 1);
 
     expect(find.text('Scan #2'), findsOneWidget);
     expect(find.byKey(const Key('scan-recent-2')), findsOneWidget);

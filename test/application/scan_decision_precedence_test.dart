@@ -186,7 +186,6 @@ void main() {
   late SelectionController selection;
   late CatalogSnapshot snapshot;
   late HistoryController history;
-  late FakeAcceptedScanSource source;
   late SessionScanState scans;
   late ScanDecisionFeed feed;
 
@@ -217,10 +216,8 @@ void main() {
       history: history,
       clock: () => fixtureNow,
     );
-    source = FakeAcceptedScanSource();
     scans = SessionScanState();
     feed = ScanDecisionFeed(
-      source: source,
       scans: scans,
       selection: selection,
       catalog: catalog,
@@ -305,8 +302,8 @@ void main() {
       ];
       var id = 0;
       for (final (reason, verdict, need) in cases) {
-        source.accept(
-          acceptedScanReport(
+        feed.consume(
+          acceptedScreenshotReport(
             id: ++id,
             itemId: 'fir-only',
             epoch: epoch,

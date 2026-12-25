@@ -1,60 +1,35 @@
-import 'package:targrid/application/scan_coordinator.dart';
-import 'package:targrid/application/scan_result.dart';
-import 'package:targrid/data/capture/capture_failure.dart';
-import 'package:targrid/data/capture/capture_snapshot.dart';
-import 'package:targrid/data/vision/inspection_evidence.dart';
-import 'package:targrid/domain/title_matching.dart';
-import 'package:targrid/ui/ember/ember_theme.dart';
-import 'package:targrid/ui/labels.dart';
-import 'package:targrid/ui/scan_evidence_panel.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:targrid/data/vision/inspection_evidence.dart';
+import 'package:targrid/data/vision/scan_image.dart';
+import 'package:targrid/ui/ember/ember_theme.dart';
+import 'package:targrid/ui/scan_evidence_panel.dart';
 
-import '../application/support/fake_scan_ports.dart' show FakeScanClock;
-import '../support/rendered_text_style.dart';
 import 'support/scan_ui_support.dart';
 
-/// Ticks per millisecond of the fake clock (10 MHz).
-const _msTicks = 10000;
-
-final class _PublishedScan extends ChangeNotifier implements ScanCoordinator {
-  _PublishedScan(this.latest, {this.clock});
-
-  @override
-  final ScanReport latest;
-
-  @override
-  final ScanClock? clock;
-
-  @override
-  ScanReport? get lastAccepted => null;
-
-  @override
-  List<ScanReport> get recent => [latest];
-
-  @override
-  Future<void> dispose() async => super.dispose();
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-Future<ScanUiRig> _pump(WidgetTester tester, {ScanCoordinator? shown}) async {
-  tester.view.physicalSize = const Size(340, 2600);
+Future<ScanUiRig> _pump(
+  WidgetTester tester, {
+  bool Function(dynamic)? onReport,
+}) async {
+  tester.view.physicalSize = const Size(420, 2600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  final rig = (await tester.runAsync(ScanUiRig.create))!;
+  final rig = (await tester.runAsync(
+    () => ScanUiRig.create(
+      onReport: onReport == null ? (_) => true : (r) => onReport(r),
+    ),
+  ))!;
   addTearDown(() async => tester.runAsync(rig.dispose));
-  await tester.runAsync(rig.ready);
   await tester.pumpWidget(
     MaterialApp(
       theme: blackgridTheme(Brightness.dark),
       home: Scaffold(
         body: SingleChildScrollView(
           child: ScanDiagnostics(
-            scanner: shown ?? rig.coordinator,
+            scanner: rig.scanner,
             catalog: rig.catalog,
+            timingLog: rig.timingLog,
           ),
         ),
       ),
@@ -63,11 +38,6 @@ Future<ScanUiRig> _pump(WidgetTester tester, {ScanCoordinator? shown}) async {
   return rig;
 }
 
-String _text(WidgetTester tester, String key) =>
-    tester.widget<Text>(find.byKey(Key(key))).data!;
-
-/// Pumps until the crop has been decoded by the engine. The decode runs off
-/// the test zone, so this is a bounded poll on that single signal.
 Future<void> _untilCrop(WidgetTester tester) async {
   final elapsed = Stopwatch()..start();
   while (find.byKey(const Key('scan-crop-image')).evaluate().isEmpty) {
@@ -81,318 +51,189 @@ Future<void> _untilCrop(WidgetTester tester) async {
   }
 }
 
-/// Drives one targeted scan to an accepted result with stage stamps.
-Future<void> _accept(
-  WidgetTester tester,
-  ScanUiRig rig, {
-  int index = 0,
-  int trigger = 1000,
-  int captureMs = 40,
-  int visionMs = 90,
-  int publishMs = 180,
-  String id = scanItemId,
-}) async {
-  await tester.runAsync(() async {
-    final ports = rig.ports;
-    ports.fire(trigger);
-    await ports.captureOk(index, at: trigger + captureMs * _msTicks);
-    final evidence = scanEvidence();
-    await ports.visionDeliver(
-      index,
-      scanRecognised(InspectionFrameKind.targeted, [evidence]),
-      at: trigger + visionMs * _msTicks,
-    );
-    final call = await rig.matcher.calls.at(index);
-    ports.clock.now = trigger + publishMs * _msTicks;
-    call.complete(scanAccepted(evidence, id: id));
-    await reportPublished(rig.coordinator, index + 1);
-  });
-  await tester.pump();
-}
-
-/// Drives scan [index] + 1 to a `belowSimilarity` rejection over both passes.
-/// Its evidence has no crop, so a crop on screen can only be the accepted one.
-Future<void> _reject(
-  WidgetTester tester,
-  ScanUiRig rig, {
-  required int index,
-  int trigger = 5000000,
-  String text = 'FILTERBYITEM',
-}) async {
-  await tester.runAsync(() async {
-    final ports = rig.ports;
-    ports.fire(trigger);
-    await ports.captureOk(index * 2 - 1, at: trigger + 30 * _msTicks);
-    final first = scanEvidence(text: text, score: 0.88, withCrop: false);
-    await ports.visionDeliver(
-      index,
-      scanRecognised(InspectionFrameKind.targeted, [first]),
-      at: trigger + 60 * _msTicks,
-    );
-    (await rig.matcher.calls.at(index)).complete(scanBelowSimilarity(first));
-    await ports.captureOk(index * 2, at: trigger + 70 * _msTicks);
-    final second = scanEvidence(text: text, score: 0.88, withCrop: false);
-    await ports.visionDeliver(
-      index + 1,
-      scanRecognised(InspectionFrameKind.fullClient, [second]),
-      at: trigger + 90 * _msTicks,
-    );
-    rig.ports.clock.now = trigger + 120 * _msTicks;
-    (await rig.matcher.calls.at(index + 1))
-        .complete(scanBelowSimilarity(second));
-    await reportPublished(rig.coordinator, 2);
-  });
-  await tester.pump();
-}
-
 void main() {
-  testWidgets('scan identifiers are not grouped', (tester) async {
-    final scan = _PublishedScan(
-      ScanReport(
-        id: 1234,
-        utc: DateTime.utc(2026),
-        end: const ScanRejected(reason: ScanRejectReason.catalogUnavailable),
-        timeline: const ScanTimeline(trigger: 0),
-        droppedTriggers: 0,
-        supersededTriggers: 0,
-      ),
+  testWidgets('one timing set for newest save and ten completion summaries', (
+    tester,
+  ) async {
+    var applyNext = true;
+    int? onReportElapsed;
+    late ScanUiRig rig;
+    rig = await _pump(
+      tester,
+      onReport: (_) {
+        if (onReportElapsed case final value?) {
+          rig.clock.elapsedMicros = value;
+          onReportElapsed = null;
+        }
+        return applyNext;
+      },
     );
-    addTearDown(scan.dispose);
-    await _pump(tester, shown: scan);
-    expect(find.text('Scan #1234'), findsOneWidget);
-    expect(find.textContaining('#1,234'), findsNothing);
-  });
 
-  testWidgets(
-    'accepted scan shows number, item id, pass, score, crop and text',
-    (tester) async {
-      final rig = await _pump(tester);
-      await _accept(tester, rig);
-      await _untilCrop(tester);
+    // Before any scan: empty states, no timings, no log error.
+    expect(find.text('No screenshot read yet'), findsOneWidget);
+    expect(find.text('No scans yet'), findsOneWidget);
+    expect(find.byKey(const Key('scan-timings-label')), findsNothing);
+    expect(find.byKey(const Key('scan-log-status')), findsNothing);
 
-      expect(find.text('Scan #1'), findsOneWidget);
-      expect(_text(tester, 'scan-end'), 'Accepted');
-      expect(_text(tester, 'scan-item-id'), contains(scanItemId));
-      expect(
-        _text(tester, 'scan-pass'),
-        contains(scanPassLabel(ScanPass.targeted)),
-      );
-      expect(_text(tester, 'scan-marker'), contains('0.93'));
-      expect(_text(tester, 'scan-text'), contains(scanItemName));
-      final crop = tester.widget<RawImage>(
-        find.byKey(const Key('scan-crop-image')),
-      );
-      expect((crop.image!.width, crop.image!.height), (4, 4));
-      expect(_text(tester, 'scan-best'), contains('0.97'));
-      expect(_text(tester, 'scan-runner-up'), contains('0.31'));
-      expect(_text(tester, 'scan-margin'), contains('0.66'));
-      expect(find.byKey(const Key('scan-reason-code')), findsNothing);
-    },
-  );
-
-  testWidgets('a later rejection shows its code and text and keeps the '
-      'accepted crop', (tester) async {
-    final rig = await _pump(tester);
-    await _accept(tester, rig);
-    await _reject(tester, rig, index: 1);
+    // 1. Applied acceptance with exact 84 / 190 / 196 / 201 ms stages.
+    final baseSave = DateTime.utc(2026, 12, 23, 16, 0, 0);
+    rig.clock.utc = baseSave.add(const Duration(milliseconds: 84));
+    rig.clock.elapsedMicros = 1000000;
+    await tester.runAsync(() async {
+      await rig.writeScreenshot(modifiedAtUtc: baseSave);
+      final rescan = rig.intake.rescan();
+      final v = await rig.ports.waitVision;
+      final call = await v.imageCalls.at(0);
+      rig.clock.elapsedMicros = 1000000 + (190 - 84) * 1000;
+      final ev = scanEvidence();
+      call.deliver(scanRecognised(InspectionFrameKind.fullClient, [ev]));
+      final matchCall = await rig.matcher.calls.at(0);
+      rig.clock.elapsedMicros = 1000000 + (196 - 84) * 1000;
+      onReportElapsed = 1000000 + (201 - 84) * 1000;
+      matchCall.complete(scanAccepted(ev));
+      await rescan;
+      await screenshotReportPublished(rig.scanner, 1);
+    });
+    await tester.pump();
     await _untilCrop(tester);
 
-    expect(_text(tester, 'scan-note-code'), contains('belowSimilarity'));
-    expect(_text(tester, 'scan-note-text'), contains('FILTERBYITEM'));
-    expect(_text(tester, 'scan-note-marker'), contains('0.88'));
     expect(find.text('Scan #1'), findsOneWidget);
-    final crop = tester.widget<RawImage>(
-      find.byKey(const Key('scan-crop-image')),
-    );
-    expect((crop.image!.width, crop.image!.height), (4, 4));
-  });
-
-  testWidgets('a failed scan shows its code and message and no crop', (
-    tester,
-  ) async {
-    final rig = await _pump(tester);
-    await tester.runAsync(() async {
-      rig.ports.fire(1000);
-      await rig.ports.captureOk(0);
-      await rig.ports.visionTimeout(0);
-      await reportPublished(rig.coordinator, 1);
-    });
-    await tester.pump();
-
-    expect(_text(tester, 'scan-end'), 'Failed');
-    expect(_text(tester, 'scan-reason-code'), contains('visionTimeout'));
-    expect(find.byKey(const Key('scan-failure-message')), findsOneWidget);
-    expect(find.byKey(const Key('scan-crop-image')), findsNothing);
-  });
-
-  testWidgets(
-    'before any scan it says none is published and shows no timings',
-    (tester) async {
-      await _pump(tester);
-
-      expect(find.text('No scan published yet'), findsOneWidget);
-      expect(find.byKey(const Key('scan-timings-label')), findsNothing);
-      expect(find.byKey(const Key('scan-timing-total')), findsNothing);
-      expect(find.textContaining(' ms'), findsNothing);
-      expect(find.byKey(const Key('scan-crop-image')), findsNothing);
-    },
-  );
-
-  testWidgets('timings show stage and total ms labelled with the scan number', (
-    tester,
-  ) async {
-    final rig = await _pump(tester);
-    await _accept(tester, rig, captureMs: 40, publishMs: 180);
-
-    expect(_text(tester, 'scan-timings-label'), contains('Scan #1'));
-    expect(_text(tester, 'scan-timing-targeted-capture'), 'Capture 40 ms');
-    expect(_text(tester, 'scan-timing-targeted-vision'), 'Vision 90 ms');
-    expect(_text(tester, 'scan-timing-targeted-matching'), 'Matching 180 ms');
-    expect(_text(tester, 'scan-timing-total'), 'Total 180 ms');
-  });
-
-  testWidgets('diagnostic durations use tabular Geist without grouping', (
-    tester,
-  ) async {
-    final scan = _PublishedScan(
-      ScanReport(
-        id: 1,
-        utc: DateTime.utc(2026),
-        end: const ScanRejected(reason: ScanRejectReason.catalogUnavailable),
-        timeline: const ScanTimeline(
-          trigger: 0,
-          published: 12345000,
-          targeted: PassTimeline(captureAnswered: 12345000),
-        ),
-        droppedTriggers: 0,
-        supersededTriggers: 0,
-      ),
-      clock: FakeScanClock(),
-    );
-    addTearDown(scan.dispose);
-    await _pump(tester, shown: scan);
-    final capture = find.text('Capture 1234.5 ms');
-    expectTabularGeist(renderedTextStyle(tester, capture));
-  });
-
-  testWidgets('absent stages are shown as absent, not 0', (tester) async {
-    final rig = await _pump(tester);
-    await tester.runAsync(() async {
-      rig.ports.fire(1000);
-      (await rig.ports.capture.calls.at(0)).fail(const TargetNotForeground());
-      await reportPublished(rig.coordinator, 1);
-    });
-    await tester.pump();
-
-    expect(_text(tester, 'scan-timing-targeted-vision'), 'Vision absent');
-    expect(_text(tester, 'scan-timing-targeted-matching'), 'Matching absent');
-    expect(find.text('Vision 0 ms'), findsNothing);
-    expect(find.text('Matching 0 ms'), findsNothing);
-    expect(find.byKey(const Key('scan-timing-fallback-capture')), findsNothing);
-  });
-
-  testWidgets("after a rejection the timings are the new scan's", (
-    tester,
-  ) async {
-    final rig = await _pump(tester);
-    await _accept(tester, rig);
-    await _reject(tester, rig, index: 1);
-
-    expect(_text(tester, 'scan-timings-label'), contains('Scan #2'));
-    expect(_text(tester, 'scan-timing-total'), 'Total 120 ms');
-  });
-
-  testWidgets('recent list shows the 10 newest scans, newest first', (
-    tester,
-  ) async {
-    final rig = await _pump(tester);
-    for (var i = 0; i < 11; i++) {
-      await _accept(tester, rig, index: i, trigger: 1000 + i * 1000000);
-    }
-
-    for (var id = 2; id <= 11; id++) {
-      expect(find.byKey(Key('scan-recent-$id')), findsOneWidget);
-    }
-    expect(find.byKey(const Key('scan-recent-1')), findsNothing);
+    expect(find.text('Accepted'), findsOneWidget);
+    expect(find.text('Item ID: $scanItemId'), findsOneWidget);
+    expect(find.text('OCR text: $scanItemName'), findsOneWidget);
+    expect(find.text('Timings • Scan #1'), findsOneWidget);
     expect(
-      tester.getTopLeft(find.byKey(const Key('scan-recent-11'))).dy,
-      lessThan(tester.getTopLeft(find.byKey(const Key('scan-recent-10'))).dy),
+      find.text('Counted from when the screenshot file was saved'),
+      findsOneWidget,
     );
-    expect(_text(tester, 'scan-recent-11'), contains(scanItemName));
-    final row = _text(tester, 'scan-recent-detail-11');
-    expect(row, contains('Accepted'));
-    expect(row, contains('180 ms'));
-  });
+    expect(find.text('Received 84 ms'), findsOneWidget);
+    expect(find.text('Vision 190 ms'), findsOneWidget);
+    expect(find.text('Matching 196 ms'), findsOneWidget);
+    expect(find.text('Total 201 ms'), findsOneWidget);
+    expect(find.textContaining('Targeted pass'), findsNothing);
+    expect(find.textContaining('Fallback pass'), findsNothing);
+    expect(find.textContaining('Pass:'), findsNothing);
+    expect(find.textContaining('hotkey'), findsNothing);
 
-  testWidgets('recent list labels hotkey scans', (tester) async {
-    final rig = await _pump(tester);
+    // 2. Rejection after accepted keeps accepted crop and shows rejection code.
+    final t2 = baseSave.add(const Duration(seconds: 2));
+    rig.clock.utc = t2.add(const Duration(milliseconds: 50));
+    rig.clock.elapsedMicros = 2000000;
     await tester.runAsync(() async {
-      final ports = rig.ports;
-      for (final (index, source) in [
-        TriggerSource.hotkey,
-        TriggerSource.mouse,
-      ].indexed) {
-        ports.fire(1000 + index * 1000, source: source);
-        await ports.captureOk(index);
-        final evidence = scanEvidence();
-        await ports.visionDeliver(
-          index,
-          scanRecognised(InspectionFrameKind.targeted, [evidence]),
-        );
-        (await rig.matcher.calls.at(index)).complete(scanAccepted(evidence));
-        await reportPublished(rig.coordinator, index + 1);
-      }
+      await rig.writeScreenshot(modifiedAtUtc: t2);
+      final rescan = rig.intake.rescan();
+      final rejEv = scanEvidence(text: 'FILTERBYITEM', withCrop: false);
+      await rig.ports.visionDeliver(
+        1,
+        scanRecognised(InspectionFrameKind.fullClient, [rejEv]),
+      );
+      (await rig.matcher.calls.at(1)).complete(scanBelowSimilarity(rejEv));
+      await rescan;
+      await screenshotReportPublished(rig.scanner, 2);
     });
     await tester.pump();
+    expect(find.text('Code: belowSimilarity'), findsOneWidget);
+    expect(find.text('OCR text: FILTERBYITEM'), findsOneWidget);
+    expect(find.byKey(const Key('scan-crop-image')), findsOneWidget);
+    expect(find.text('Timings • Scan #2'), findsOneWidget);
 
-    expect(_text(tester, 'scan-recent-1'), contains('hotkey'));
-    expect(_text(tester, 'scan-recent-2'), isNot(contains('hotkey')));
-  });
+    // 3. Unapplied late acceptance: older save time -> recent row says
+    //    `#3 Accepted · no total`, and Timings stay on Scan #2.
+    applyNext = false;
+    final tOlder = baseSave.subtract(const Duration(seconds: 5));
+    rig.clock.utc = t2.add(const Duration(seconds: 1));
+    await tester.runAsync(() async {
+      await rig.writeScreenshot(modifiedAtUtc: tOlder);
+      final rescan = rig.intake.rescan();
+      final ev = scanEvidence();
+      await rig.ports.visionDeliver(
+        2,
+        scanRecognised(InspectionFrameKind.fullClient, [ev]),
+      );
+      (await rig.matcher.calls.at(2)).complete(scanAccepted(ev));
+      await rescan;
+      await screenshotReportPublished(rig.scanner, 3);
+    });
+    applyNext = true;
+    await tester.pump();
+    expect(find.text('#3 Accepted · no total'), findsOneWidget);
+    expect(find.text('Timings • Scan #2'), findsOneWidget);
 
-  testWidgets(
-    'a rejected recent entry gives a plain reason and its end state',
-    (tester) async {
-      final rig = await _pump(tester);
+    // 4. Newer failed decode: Received and Total present, Vision & Matching
+    //    absent.
+    final t4 = baseSave.add(const Duration(seconds: 4));
+    rig.clock.utc = t4.add(const Duration(milliseconds: 25));
+    rig.clock.elapsedMicros = 3000000;
+    rig.ports.decodeOverride = (_) async =>
+        const ScanImageDecodeFailed('corrupt');
+    await tester.runAsync(() async {
+      await rig.writeScreenshot(modifiedAtUtc: t4);
+      await rig.intake.rescan();
+      await screenshotReportPublished(rig.scanner, 4);
+    });
+    rig.ports.decodeOverride = null;
+    await tester.pump();
+    expect(find.text('Timings • Scan #4'), findsOneWidget);
+    expect(find.text('Received 25 ms'), findsOneWidget);
+    expect(find.text('Vision absent'), findsOneWidget);
+    expect(find.text('Matching absent'), findsOneWidget);
+    expect(find.text('Total 25 ms'), findsOneWidget);
+
+    // 5. Timing log failure shows first under Scans and recovers on write.
+    await tester.runAsync(rig.failTimingLog);
+    await tester.pump();
+    expect(find.byKey(const Key('scan-log-status')), findsOneWidget);
+    expect(find.textContaining('Timing log unavailable:'), findsOneWidget);
+    rig.sink.failing = false;
+
+    // 6. Future save suppresses all four timing stages with exact notice.
+    final tFuture = baseSave.add(const Duration(seconds: 20));
+    rig.clock.utc = baseSave.add(const Duration(seconds: 10));
+    await tester.runAsync(() async {
+      await rig.writeScreenshot(modifiedAtUtc: tFuture);
+      final rescan = rig.intake.rescan();
+      await rig.ports.visionDeliver(
+        3,
+        scanRecognised(InspectionFrameKind.fullClient, const []),
+      );
+      await rescan;
+      await screenshotReportPublished(rig.scanner, 5);
+      await rig.timingLog.idle;
+    });
+    await tester.pump();
+    expect(find.byKey(const Key('scan-log-status')), findsNothing);
+    expect(find.text('Timings • Scan #5'), findsOneWidget);
+    expect(
+      find.text(
+        "The file's saved time is later than its arrival, "
+        'so no times are shown',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Received absent'), findsOneWidget);
+    expect(find.text('Vision absent'), findsOneWidget);
+    expect(find.text('Matching absent'), findsOneWidget);
+    expect(find.text('Total absent'), findsOneWidget);
+    expect(find.text('no item in the screenshot'), findsOneWidget);
+
+    // 7. Complete 6 more (11 total) -> recent list caps at 10 newest; #1 gone.
+    for (var i = 6; i <= 11; i++) {
+      final t = tFuture.add(Duration(seconds: i));
+      rig.clock.utc = t.add(const Duration(milliseconds: 10));
       await tester.runAsync(() async {
-        final ports = rig.ports;
-        ports.fire(1000);
-        await ports.captureOk(0);
-        await ports.visionDeliver(
-          0,
-          scanRecognised(InspectionFrameKind.targeted, []),
+        await rig.writeScreenshot(modifiedAtUtc: t);
+        final rescan = rig.intake.rescan();
+        await rig.ports.visionDeliver(
+          i - 2,
+          scanRecognised(InspectionFrameKind.fullClient, const []),
         );
-        (await rig.matcher.calls.at(0)).complete(
-          const OutcomeRejected<InspectionEvidence>(
-            OutcomeRejectReason.noMarker,
-          ),
-        );
-        await ports.captureOk(1);
-        await ports.visionDeliver(
-          1,
-          scanRecognised(InspectionFrameKind.fullClient, []),
-        );
-        (await rig.matcher.calls.at(1)).complete(
-          const OutcomeRejected<InspectionEvidence>(
-            OutcomeRejectReason.noMarker,
-          ),
-        );
-        await reportPublished(rig.coordinator, 1);
+        await rescan;
+        await screenshotReportPublished(rig.scanner, i);
       });
-      await tester.pump();
-
-      final plain = _text(tester, 'scan-recent-1');
-      expect(plain, contains(scanRejectReasonLabel(ScanRejectReason.noMarker)));
-      expect(plain, isNot(contains('noMarker')));
-      expect(_text(tester, 'scan-recent-detail-1'), contains('Rejected'));
-    },
-  );
-
-  testWidgets('an empty recent list says there are no scans yet', (
-    tester,
-  ) async {
-    await _pump(tester);
-
-    expect(find.text('No scans yet'), findsOneWidget);
+    }
+    await tester.pump();
+    expect(find.byKey(const Key('scan-recent-11')), findsOneWidget);
+    expect(find.byKey(const Key('scan-recent-2')), findsOneWidget);
     expect(find.byKey(const Key('scan-recent-1')), findsNothing);
   });
 }

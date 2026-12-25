@@ -100,19 +100,93 @@ List<String>? auditSources(Directory dir) {
   return findings;
 }
 
-/// The one Dart file under `lib/application`, `lib/ui` and `lib/main.dart` that
-/// may import `data/capture/` or name the trigger source (ADR-0013).
-const allowedCaptureImporter = 'lib/application/scan_coordinator.dart';
+/// Data-only capture types still permitted transitively until part 4.
+const permittedDataOnlyCaptureFiles = <String>{
+  'lib/data/capture/capture_frame.dart',
+  'lib/data/capture/capture_failure.dart',
+  'lib/data/capture/capture_snapshot.dart',
+};
 
-final _captureImport = RegExp(r'''(import|export)\s+['"][^'"]*data/capture/''');
+/// Disallowed activation/native capture files and symbols that must never be
+/// reachable from `lib/main.dart`, UI, bootstrap, or `AppServices`.
+const disallowedReachableFiles = <String>{
+  'lib/application/scan_coordinator.dart',
+  'lib/data/capture/capture_native.dart',
+  'lib/data/capture/capture_service.dart',
+  'lib/data/capture/input_trigger_source.dart',
+  'lib/data/capture/capture_policy.dart',
+};
 
-/// Whether [source] imports `data/capture/` or names the trigger source.
-bool reachesCaptureLayer(String source) =>
-    _captureImport.hasMatch(source) || source.contains('InputTriggerSource');
+final _disallowedSymbols = RegExp(
+  r'\b(InputTriggerSource|ScanCoordinator|openDefaultScanCapture|'
+  r'openDefaultScanPlatform|openDefaultScanVision|'
+  r'openDefaultFrameRegistry|openDefaultNativeCapturePlatform)\b',
+);
 
-/// Whether the file at [path] (any separator) is the allowed importer.
-bool mayReachCaptureLayer(String path) =>
-    path.replaceAll('\\', '/') == allowedCaptureImporter;
+final _directivePattern = RegExp(
+  r'''(?:import|export|part)\s+['"]([^'"]+)['"]'''
+  r'''(?:\s+if\s*\([^)]+\)\s*['"]([^'"]+)['"])*''',
+);
+
+final _conditionalUriPattern = RegExp(r'''if\s*\([^)]+\)\s*['"]([^'"]+)['"]''');
+
+/// Resolves all local `lib/...` Dart files reachable from [roots] via `import`,
+/// `export`, `part`, and conditional `if (...)` branches.
+Set<String> collectReachableDartFiles(
+  Iterable<String> roots, {
+  String rootDir = '.',
+  String packageName = 'targrid',
+}) {
+  final visited = <String>{};
+  final queue = <String>[for (final root in roots) root.replaceAll('\\', '/')];
+  while (queue.isNotEmpty) {
+    final current = queue.removeLast();
+    if (!visited.add(current)) continue;
+    final file = File('$rootDir/$current');
+    if (!file.existsSync()) continue;
+    final source = stripComments(file.readAsStringSync());
+    final dir = current.contains('/')
+        ? current.substring(0, current.lastIndexOf('/'))
+        : '';
+    for (final match in _directivePattern.allMatches(source)) {
+      final uris = <String>[
+        match.group(1)!,
+        for (final cond in _conditionalUriPattern.allMatches(match.group(0)!))
+          cond.group(1)!,
+      ];
+      for (final uri in uris) {
+        final resolved = _resolveLocalUri(uri, dir, packageName);
+        if (resolved != null && !visited.contains(resolved)) {
+          queue.add(resolved);
+        }
+      }
+    }
+  }
+  return visited;
+}
+
+String? _resolveLocalUri(String uri, String fromDir, String packageName) {
+  if (uri.startsWith('dart:')) return null;
+  if (uri.startsWith('package:')) {
+    final prefix = 'package:$packageName/';
+    if (!uri.startsWith(prefix)) return null;
+    return 'lib/${uri.substring(prefix.length)}';
+  }
+  final parts = <String>[
+    if (fromDir.isNotEmpty) ...fromDir.split('/'),
+    ...uri.split('/'),
+  ];
+  final normalized = <String>[];
+  for (final part in parts) {
+    if (part.isEmpty || part == '.') continue;
+    if (part == '..') {
+      if (normalized.isNotEmpty) normalized.removeLast();
+    } else {
+      normalized.add(part);
+    }
+  }
+  return normalized.join('/');
+}
 
 void main() {
   group('capture source audit', () {
@@ -214,65 +288,64 @@ void main() {
       ]);
     });
 
-    test('only the scan coordinator imports capture or the trigger source', () {
-      final offenders = <String>[];
-      final roots = <FileSystemEntity>[
-        Directory('lib/application'),
-        Directory('lib/ui'),
-        File('lib/main.dart'),
+    test('every app route excludes trigger and capture activation', () {
+      final uiFiles = Directory('lib/ui')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart'))
+          .map((f) => f.path.replaceAll('\\', '/'))
+          .toList();
+      final roots = <String>[
+        'lib/main.dart',
+        'lib/application/app_services.dart',
+        ...uiFiles,
       ];
-      final files = <File>[];
-      for (final root in roots) {
-        if (root is File && root.existsSync()) files.add(root);
-        if (root is Directory && root.existsSync()) {
-          files.addAll(
-            root
-                .listSync(recursive: true)
-                .whereType<File>()
-                .where((f) => f.path.endsWith('.dart')),
-          );
+      final reachable = collectReachableDartFiles(roots);
+      expect(reachable, isNotEmpty);
+
+      // Positive image route proof: the app reaches screenshot_scanner and
+      // owned-image vision_service, so the traversal is not vacuous.
+      expect(reachable, contains('lib/application/screenshot_scanner.dart'));
+      expect(reachable, contains('lib/data/vision/vision_service.dart'));
+      expect(reachable, contains('lib/data/vision/vision_image.dart'));
+
+      // No disallowed file or capture file outside the data-only allowlist.
+      final badFiles = <String>[];
+      final badSymbols = <String>[];
+      for (final path in reachable) {
+        if (disallowedReachableFiles.contains(path) ||
+            (path.startsWith('lib/data/capture/') &&
+                !permittedDataOnlyCaptureFiles.contains(path))) {
+          badFiles.add(path);
+        }
+        final source = stripComments(File(path).readAsStringSync());
+        for (final match in _disallowedSymbols.allMatches(source)) {
+          badSymbols.add('$path: ${match.group(0)}');
         }
       }
-      expect(files, isNotEmpty);
-      for (final file in files) {
-        final text = file.readAsStringSync();
-        if (!mayReachCaptureLayer(file.path) && reachesCaptureLayer(text)) {
-          offenders.add(file.path);
-        }
-      }
-      expect(offenders, isEmpty);
+      expect(badFiles, isEmpty);
+      expect(badSymbols, isEmpty);
+
+      // Planted synthetic transitive export violation proves the graph check
+      // catches hidden re-exports.
+      final tmp = Directory.systemTemp.createTempSync('bgc_graph_audit_');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      File('${tmp.path}/lib/main.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync("import 'mid.dart';");
+      File('${tmp.path}/lib/mid.dart').writeAsStringSync(
+        "export 'package:targrid/data/capture/capture_service.dart';",
+      );
+      File('${tmp.path}/lib/data/capture/capture_service.dart')
+        ..createSync(recursive: true)
+        ..writeAsStringSync('class CaptureService {}');
+      final syntheticReachable = collectReachableDartFiles(const [
+        'lib/main.dart',
+      ], rootDir: tmp.path);
       expect(
-        reachesCaptureLayer(File(allowedCaptureImporter).readAsStringSync()),
-        isTrue,
-        reason: 'the allowance would be vacuous',
+        syntheticReachable,
+        contains('lib/data/capture/capture_service.dart'),
       );
     });
-
-    test(
-      'any other file is still flagged and only the coordinator is allowed',
-      () {
-        const sources = <String>[
-          "import '../data/capture/capture_service.dart';",
-          "import 'package:targrid/data/capture/capture_native.dart';",
-          'final s = InputTriggerSource(platform);',
-        ];
-        for (final path in const [
-          'lib/ui/scanner_screen.dart',
-          'lib/application/other.dart',
-          'lib/main.dart',
-        ]) {
-          expect(mayReachCaptureLayer(path), isFalse, reason: path);
-          for (final source in sources) {
-            expect(reachesCaptureLayer(source), isTrue, reason: source);
-          }
-        }
-        expect(mayReachCaptureLayer(allowedCaptureImporter), isTrue);
-        expect(
-          mayReachCaptureLayer('lib\\application\\scan_coordinator.dart'),
-          isTrue,
-        );
-        expect(reachesCaptureLayer("import 'dart:io';"), isFalse);
-      },
-    );
   });
 }

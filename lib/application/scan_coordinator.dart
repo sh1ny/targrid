@@ -15,7 +15,6 @@ import 'package:flutter/foundation.dart';
 
 import '../data/capture/capture_failure.dart';
 import '../data/capture/capture_frame.dart';
-import '../data/capture/capture_native.dart';
 import '../data/capture/capture_service.dart';
 import '../data/capture/capture_snapshot.dart';
 import '../data/capture/input_trigger_source.dart';
@@ -32,7 +31,6 @@ import 'recognition_matcher.dart';
 import 'scan_epoch.dart';
 import 'scan_result.dart';
 import 'screenshot_scanner.dart';
-import 'settings_controller.dart';
 
 export 'screenshot_scanner.dart'
     show
@@ -453,27 +451,6 @@ final class PassReport {
   final ScanFailure? failure;
 }
 
-/// Where the decision feed reads scan reports from: a [Listenable] that
-/// exposes the newest accepted and the newest published [ScanReport].
-///
-/// [ScanCoordinator] is the app's source. Consumers such as the decision feed
-/// depend on this interface, so the coordinator never imports them.
-abstract interface class AcceptedScanSource implements Listenable {
-  /// The most recent accepted scan, or null before any scan is accepted.
-  ScanReport? get lastAccepted;
-
-  /// The most recent published scan of any end, or null before any scan.
-  ScanReport? get latest;
-
-  /// Reports that the decision for the scan [reportId] has been applied.
-  ///
-  /// The consumer calls it synchronously from the notification that published
-  /// the report, once the scan is the current selection. A scan it fenced is
-  /// never reported. The source ignores a call for any scan other than the one
-  /// being published.
-  void markDecided(int reportId);
-}
-
 /// Everything known about one finished scan.
 ///
 /// Crop bytes are kept only on the latest and the last accepted published
@@ -872,9 +849,6 @@ Future<RecognitionOutcome<InspectionEvidence>> matchScanRecognition(
   mode: mode,
 );
 
-/// The default [ScanCaptureFactory]: a real capture service.
-ScanCapturePort openDefaultScanCapture() => scanCapturePort(CaptureService());
-
 /// The [ScanCapturePort] over [service].
 ScanCapturePort scanCapturePort(CaptureService service) =>
     _CaptureServicePort(service);
@@ -883,24 +857,6 @@ ScanCapturePort scanCapturePort(CaptureService service) =>
 ScanVisionPort scanVisionPort(
   VisionService<InspectionRequest, InspectionRecognition> service,
 ) => _VisionServicePort(service);
-
-/// The default [ScanVisionFactory]: a real vision service running the
-/// inspection recognition job over [templates].
-ScanVisionPort openDefaultScanVision(
-  List<VisionTemplate> templates,
-  String runtimeDirectory,
-) => _VisionServicePort(
-  VisionService<InspectionRequest, InspectionRecognition>(
-    runtimeDirectory: runtimeDirectory,
-    jobFactory: inspectionRecognitionJobFactory,
-    templates: templates,
-    registryFactory: openDefaultFrameRegistry,
-  ),
-);
-
-/// The default [ScanPlatformFactory]: the native capture platform.
-ScanPlatform openDefaultScanPlatform() =>
-    _NativeScanPlatform(openDefaultNativeCapturePlatform());
 
 final class _CaptureServicePort implements ScanCapturePort {
   _CaptureServicePort(this._service);
@@ -982,46 +938,6 @@ final class _VisionServicePort implements ScanVisionPort {
     null => null,
     final VisionStartFailure failure => scanFailureFromVisionStart(failure),
   };
-}
-
-final class _NativeScanPlatform implements ScanPlatform, ScanClock {
-  _NativeScanPlatform(this._platform)
-    : trigger = _SourceTriggerPort(InputTriggerSource(_platform));
-
-  final CapturePlatform _platform;
-
-  @override
-  final ScanTriggerPort trigger;
-
-  @override
-  ScanClock get clock => this;
-
-  @override
-  int qpcNow() => _platform.qpcNow();
-
-  @override
-  int qpcFrequency() => _platform.qpcFrequency();
-}
-
-final class _SourceTriggerPort implements ScanTriggerPort {
-  _SourceTriggerPort(this._source);
-
-  final InputTriggerSource _source;
-
-  @override
-  TriggerFailure? start() => _source.start();
-
-  @override
-  TriggerFailure? stop() => _source.stop();
-
-  @override
-  Future<HotkeyResult> setHotkey(ScanHotkey key) => _source.setHotkey(key);
-
-  @override
-  Future<TriggerFailure?> dispose() => _source.dispose();
-
-  @override
-  Stream<ScanTrigger> get triggers => _source.triggers;
 }
 
 // ---------------------------------------------------------------------------
@@ -1203,31 +1119,20 @@ Future<void> _timerWaiter(Duration duration) {
   return done.future;
 }
 
-/// Owns live scanning for the app: the switch, the activation life of the
-/// inspection templates, vision worker and mouse hook, and the status the Scanner
-/// shows (ADR-0013).
+/// Dormant test-only trigger scan coordinator retained until part 3 removes
+/// the trigger pipeline.
 ///
-/// A coordinator is the only writer of the session intent [switchOn]. It reads
-/// the saved `liveScan` setting once, in [startFromSettings], and never reacts
-/// to settings notifications afterwards, so a later unrelated save cannot
-/// restart a pipeline the user switched off.
-///
-/// Activations run through one chain of futures, each link bounded, and carry
-/// a token: a stop (switch-off or dispose) retires the activation at once and
-/// closes every constructed service without waiting for the step in flight.
-class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
-  /// Creates a coordinator. The factories default to the real services;
-  /// [runtimeDirectory] defaults to the directory of the running executable.
-  /// [epoch] reads the app's epoch when a scan begins, or when its trigger
-  /// is queued behind a capture, and defaults to a constant.
+/// Requires explicit fake ports and template loader; no application code
+/// imports this file.
+class ScanCoordinator extends ChangeNotifier {
+  /// Creates a dormant test-only coordinator with explicit ports and loader.
   ScanCoordinator({
-    required this.settings,
     required this.catalog,
     required this.appendLogLine,
-    this._templatesLoader = loadInspectionTemplatesOffUi,
-    this._captureFactory = openDefaultScanCapture,
-    this._visionFactory = openDefaultScanVision,
-    this._platformFactory = openDefaultScanPlatform,
+    required this._templatesLoader,
+    required this._captureFactory,
+    required this._visionFactory,
+    required this._platformFactory,
     this.indexBuilder = buildScanIndex,
     this.matcher = matchScanRecognition,
     String? runtimeDirectory,
@@ -1242,9 +1147,6 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
            runtimeDirectory ?? File(Platform.resolvedExecutable).parent.path {
     catalog.addListener(_syncIndex);
   }
-
-  /// The settings the switch saves through.
-  final SettingsController settings;
 
   /// The catalog scans match against (read only; used by the scan flow).
   final CatalogController catalog;
@@ -1289,10 +1191,6 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
   Future<void> _chain = Future<void>.value();
   Future<void>? _disposing;
   bool _disposed = false;
-  bool _started = false;
-  int _intent = 0;
-  Future<void>? _saving;
-  Future<void>? _offPersist;
 
   ScanPhase _phase = ScanPhase.idle;
   ScanReport? _latest;
@@ -1312,176 +1210,11 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
   /// was superseded and its result will be discarded.
   Future<void>? _runningMatch;
 
-  bool _switchOn = false;
-  String? _error;
   LiveScanState _state = LiveScanState.off;
   ScanFailure? _reason;
   bool _hookStuck = false;
   String? _hookWarning;
   String? _workerWarning;
-
-  /// The session intent of the Scanner switch.
-  bool get switchOn => _switchOn;
-
-  /// The last save error to show, or null.
-  String? get error => _error;
-
-  ScanHotkeyState _hotkeyState = const ScanHotkeyInactive();
-  bool _rebinding = false;
-  String? _hotkeyError;
-
-  /// What the OS holds for the scan hotkey.
-  ScanHotkeyState get hotkeyState => _hotkeyState;
-
-  /// Whether the last published native registration still holds [key].
-  bool holdsScanKey(String key) => switch (_hotkeyState) {
-    ScanHotkeyRegistered(key: final registered) => registered.stored == key,
-    _ => false,
-  };
-
-  /// Whether a hotkey rebind is running.
-  bool get hotkeyRebinding => _rebinding;
-
-  /// Why the latest rebind did not take effect, naming the key and the OS
-  /// reason or saying the preference was not saved; null after a rebind that
-  /// succeeded and until the first one.
-  String? get hotkeyError => _hotkeyError;
-
-  /// Rebinds the scan hotkey to [key].
-  ///
-  /// While live scan is `ready`, the new key is registered first and saved
-  /// only after the OS accepts it. A refused key keeps the old registration
-  /// and saved binding and sets [hotkeyError]. A failed save restores the
-  /// previous registration: the prior key, or none when the prior state was
-  /// [ScanHotkeyUnavailable] or [ScanHotkeyDisabled]. When live scan is not
-  /// `ready` the call only saves.
-  ///
-  /// One rebind runs at a time; another call meanwhile returns
-  /// [ScanRebindResult.busy] and changes nothing. The save runs on the same
-  /// tracked path as the live scan saves, so neither is refused as busy by the
-  /// other. A stop during the rebind ends it with [ScanRebindResult.stopped]
-  /// and makes no further native call.
-  Future<ScanRebindResult> setHotkey(ScanHotkey key) async {
-    if (_disposed) return ScanRebindResult.stopped;
-    if (_rebinding) return ScanRebindResult.busy;
-    _rebinding = true;
-    _hotkeyError = null;
-    _notify();
-    try {
-      return await _rebind(key);
-    } finally {
-      _rebinding = false;
-      _notify();
-    }
-  }
-
-  Future<ScanRebindResult> _rebind(ScanHotkey key) async {
-    await _savesLanded();
-    if (_disposed) return ScanRebindResult.stopped;
-    final activation = _current;
-    final result = await _trackSave(
-      settings.rebindScanKey(key, (conflict, commit) async {
-        if (_disposed || (activation != null && _stale(activation))) {
-          return ScanRebindResult.stopped;
-        }
-        if (conflict != null) {
-          _hotkeyError = '${key.label} is already used by $conflict.';
-          return ScanRebindResult.refused;
-        }
-        return _runRebind(key, commit);
-      }),
-    );
-    if (result != null) return result;
-    _hotkeyError = _hotkeyNotSaved;
-    return ScanRebindResult.notSaved;
-  }
-
-  Future<ScanRebindResult> _runRebind(
-    ScanHotkey key,
-    Future<bool> Function() commit,
-  ) async {
-    final a = _current;
-    final trigger = _platform?.trigger;
-    if (a == null ||
-        trigger == null ||
-        !a.hookInstalled ||
-        _state != LiveScanState.ready) {
-      final saved = await commit();
-      if (_disposed) return ScanRebindResult.stopped;
-      if (saved) return ScanRebindResult.saved;
-      _hotkeyError = _hotkeyNotSaved;
-      return ScanRebindResult.notSaved;
-    }
-
-    final previous = _hotkeyState;
-    final attempt = await _unlessCancelled(a, trigger.setHotkey(key));
-    if (attempt == null || _stale(a)) return ScanRebindResult.stopped;
-    final result = attempt.$1;
-    if (result is! HotkeyApplied) {
-      _hotkeyError =
-          '${key.label} could not be registered: ${_hotkeyReason(result)}';
-      return ScanRebindResult.refused;
-    }
-    _hotkeyState = _registrationState(key);
-    _notify();
-
-    final saved = await commit();
-    if (_stale(a)) {
-      // The stop released the keys and published `inactive`; only the save
-      // outcome is left to report.
-      if (!saved) _hotkeyError = _hotkeyNotSaved;
-      return ScanRebindResult.stopped;
-    }
-    if (saved) return ScanRebindResult.saved;
-
-    _hotkeyError = _hotkeyNotSaved;
-    final restoreKey = switch (previous) {
-      ScanHotkeyRegistered(:final key) => key,
-      ScanHotkeyUnavailable() ||
-      ScanHotkeyDisabled() ||
-      ScanHotkeyInactive() => ScanHotkey.off,
-    };
-    final restore = await _unlessCancelled(a, trigger.setHotkey(restoreKey));
-    if (restore == null || _stale(a)) return ScanRebindResult.notSaved;
-    final restored = restore.$1;
-    if (restored is HotkeyApplied) {
-      _hotkeyState = previous;
-    } else if (restoreKey != ScanHotkey.off) {
-      // Another application took the old key meanwhile: release the new one,
-      // so the published state matches what the OS holds.
-      final release = await _unlessCancelled(
-        a,
-        trigger.setHotkey(ScanHotkey.off),
-      );
-      if (release == null || _stale(a)) return ScanRebindResult.notSaved;
-      if (release.$1 is HotkeyApplied) {
-        _hotkeyState = ScanHotkeyUnavailable(
-          restoreKey,
-          _hotkeyReason(restored),
-        );
-      }
-    }
-    _notify();
-    return ScanRebindResult.notSaved;
-  }
-
-  static const String _hotkeyNotSaved =
-      'The scan hotkey was not changed: the preference was not saved.';
-
-  static ScanHotkeyState _registrationState(ScanHotkey key) => switch (key) {
-    ScanHotkey.off => const ScanHotkeyDisabled(),
-    _ => ScanHotkeyRegistered(key),
-  };
-
-  /// A human-readable reason for a hotkey request that was not applied.
-  static String _hotkeyReason(HotkeyResult result) => switch (result) {
-    HotkeyApplied() => 'applied',
-    HotkeyUnavailable(:final win32) =>
-      'another application may hold it (Win32 error $win32)',
-    HotkeyTimedOut() => 'the input thread timed out',
-    HotkeyNotStarted() => 'the input hook is not started',
-    HotkeyInvalidArgument() => 'the key code was rejected',
-  };
 
   /// The activation state with its reason and any stop warning.
   LiveScanStatus get status => LiveScanStatus(
@@ -1502,16 +1235,10 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
   ScanPhase get phase => _phase;
 
   /// The latest published scan, with its crop bytes, or null.
-  @override
   ScanReport? get latest => _latest;
 
   /// The most recent accepted scan, with its crop bytes, or null before any
   /// scan is accepted.
-  ///
-  /// It stays until a newer scan is accepted, so Scanner keeps showing it
-  /// while later scans are rejected or fail. Crop bytes are kept for it as
-  /// well as for [latest].
-  @override
   ScanReport? get lastAccepted => _lastAccepted;
 
   /// The most recent published scans, newest first, at most [recentLimit].
@@ -1527,89 +1254,18 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
     }
   }
 
-  /// Reads the saved `liveScan` setting once and starts the pipeline when it
-  /// is on. Call after the settings have loaded; later calls do nothing.
-  void startFromSettings() {
-    if (_disposed || _started) return;
-    _started = true;
-    if (!settings.settings.liveScan) return;
-    _switchOn = true;
+  /// Starts the isolated test coordinator using the existing activation body.
+  @visibleForTesting
+  void activateForTest() {
+    if (_disposed) return;
     _activate();
   }
 
-  /// The Scanner switch.
-  ///
-  /// Switching on saves first: a failed save reverts the switch and starts
-  /// nothing. Switching off stops the pipeline at once, whatever the save
-  /// does. A failed save shows an error; the pipeline stays off for the session.
-  /// Of taps that overlap saves, only the latest acts once prior saves land.
-  Future<void> setLiveScan(bool on) async {
+  /// Stops the isolated test coordinator using the existing stop body.
+  @visibleForTesting
+  void stopForTest() {
     if (_disposed) return;
-    _started = true;
-    if (on) {
-      if (_switchOn) {
-        _notify();
-        return;
-      }
-      // Only the latest tap acts once the saves already running have landed.
-      final epoch = ++_intent;
-      _error = null;
-      await _savesLanded();
-      if (_disposed || epoch != _intent) return;
-      final saved = await _save(on: true);
-      if (_disposed || epoch != _intent) return;
-      if (!saved) {
-        _error = _notSaved(on: true);
-        _notify();
-        return;
-      }
-      _switchOn = true;
-      _activate();
-      return;
-    }
-    final epoch = ++_intent;
-    _error = null;
-    _switchOn = false;
     _stop();
-    final persist = _offPersist = _persistOff(epoch);
-    await persist;
-  }
-
-  /// Saves the switch-off of tap [epoch]. Dispose waits for it, so an off
-  /// tap right before exit still reaches the setting.
-  Future<void> _persistOff(int epoch) async {
-    // Let an earlier on-save land first. A later tap may supersede this one.
-    await _savesLanded();
-    if (epoch != _intent) return;
-    if (!settings.settings.liveScan) return;
-    final saved = await _save(on: false);
-    if (_disposed || epoch != _intent) return;
-    if (!saved) {
-      _error = _notSaved(on: false);
-      _notify();
-    }
-  }
-
-  /// Saves the `liveScan` setting, tracked so later taps wait for it.
-  Future<bool> _save({required bool on}) =>
-      _trackSave(settings.save((current) => current.copyWith(liveScan: on)));
-
-  /// Tracks [save] for later scan actions without rethrowing to those waiters.
-  Future<T> _trackSave<T>(Future<T> save) async {
-    final settled = _saving = save.then<void>((_) {}, onError: (Object _) {});
-    try {
-      return await save;
-    } finally {
-      if (identical(_saving, settled)) _saving = null;
-    }
-  }
-
-  /// Completes once no save started by [setLiveScan] or [setHotkey] is
-  /// running.
-  Future<void> _savesLanded() async {
-    for (var running = _saving; running != null; running = _saving) {
-      await running;
-    }
   }
 
   /// Stops the pipeline, closes every service and the hook, and makes later
@@ -1622,14 +1278,6 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
     _disposed = true;
     catalog.removeListener(_syncIndex);
     _stop();
-    // Let a switch save land before the settings and database are torn down:
-    // the off save a tap queued, then any save still running.
-    Future<void> saves() async {
-      await _offPersist;
-      await _savesLanded();
-    }
-
-    await saves().timeout(closeTimeout, onTimeout: () {});
     await _chain.timeout(closeTimeout * 2, onTimeout: () {});
     final platform = _platform;
     if (platform != null) {
@@ -1641,11 +1289,6 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
     }
     super.dispose();
   }
-
-  static String _notSaved({required bool on}) => on
-      ? 'Live scan was not switched on: the preference was not saved.'
-      : 'Live scan is off for this session, but the preference was not saved '
-            'and may return on the next launch.';
 
   void _notify() {
     if (!_disposed) notifyListeners();
@@ -1704,8 +1347,6 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
   void _unhook(_Activation a) {
     unawaited(a.sub?.cancel());
     a.sub = null;
-    // The hook stop releases the hotkey with it.
-    _hotkeyState = const ScanHotkeyInactive();
     if (!a.hookInstalled) return;
     a.hookInstalled = false;
     final failure = _platform?.trigger.stop();
@@ -1889,22 +1530,6 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
     a.qpcFrequency = platform.clock.qpcFrequency();
     a.hookInstalled = true;
 
-    // 4. The saved hotkey, read once pending saves have landed. A refused
-    // hotkey leaves live scan ready.
-    await _savesLanded();
-    if (_stale(a)) return;
-    final key = settings.settings.scanHotkey;
-    final ScanHotkeyState hotkey;
-    if (key == ScanHotkey.off) {
-      hotkey = const ScanHotkeyDisabled();
-    } else {
-      final result = await platform.trigger.setHotkey(key);
-      if (_stale(a)) return;
-      hotkey = result is HotkeyApplied
-          ? ScanHotkeyRegistered(key)
-          : ScanHotkeyUnavailable(key, _hotkeyReason(result));
-    }
-    _hotkeyState = hotkey;
     a.sub = platform.trigger.triggers.listen(_onTrigger);
     _set(LiveScanState.ready);
   }
@@ -1938,8 +1563,8 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
   // Scan flow
   // -------------------------------------------------------------------------
 
-  /// Whether live scanning is switched on and the coordinator is alive.
-  bool get _liveOn => _switchOn && !_disposed;
+  /// Whether the coordinator has an active run and is alive.
+  bool get _liveOn => _current != null && !_disposed;
 
   /// Whether [s] was superseded or its activation ended; such a scan
   /// publishes nothing and releases any frame it holds.
@@ -1951,7 +1576,6 @@ class ScanCoordinator extends ChangeNotifier implements AcceptedScanSource {
   /// The scan whose report is being published right now, or null.
   _Scan? _publishing;
 
-  @override
   void markDecided(int reportId) {
     final s = _publishing;
     if (s == null || s.id != reportId || s.decided != null) return;

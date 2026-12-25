@@ -1,37 +1,51 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import '../application/catalog_controller.dart';
-import '../application/scan_coordinator.dart';
 import '../application/scan_result.dart';
+import '../application/screenshot_report.dart';
+import '../application/screenshot_scanner.dart';
+import '../data/scan_timing_log.dart';
 import '../data/vision/inspection_evidence.dart';
+import '../domain/map_session.dart';
 import '../domain/title_matching.dart';
+import 'ember/ember_tokens.dart';
+import 'ember/theme_access.dart';
 import 'labels.dart';
 import 'scanner_sections.dart';
 
-/// The scan evidence for debugging, always expanded: the shown scan's end
-/// state, pass, marker score, title crop, OCR text, candidates, item ID and
-/// code; the note scan when a later scan was not accepted; the latest scan's
-/// stage timings; and the recent scans with their end state and total.
+/// The scan evidence for debugging, mounted only while Diagnostics is expanded.
 ///
-/// It listens to [scanner] and [catalog] only while mounted, decodes the shown
-/// scan's crop once per report id, and disposes the decoded image on unmount.
-/// It only shows evidence and never selects an item.
+/// Shows any timing log failure first, then the shown scan's end state, marker
+/// score, title crop, OCR text, candidates, item ID and code; the note scan
+/// when a later screenshot was not accepted; one set of save-to-answer stage
+/// timings for the newest saved screenshot; and the ten most recent completed
+/// screenshot results.
+///
+/// Listens to [scanner], [catalog], and [timingLog] only while mounted,
+/// decodes the shown scan's crop once per arrival id, and disposes the decoded
+/// image on replacement or unmount.
 class ScanDiagnostics extends StatefulWidget {
-  /// Creates the diagnostics over [scanner]; [catalog] supplies item names.
+  /// Creates the diagnostics over [scanner]; [catalog] supplies item names and
+  /// [timingLog] supplies timing log failure status.
   const ScanDiagnostics({
     super.key,
     required this.scanner,
     required this.catalog,
+    this.timingLog,
   });
 
-  /// The coordinator whose last accepted, latest and recent scans are shown.
-  final ScanCoordinator scanner;
+  /// The screenshot scanner whose evidence and recent completions are shown.
+  final ScreenshotScanner scanner;
 
   /// The catalog the item names come from.
   final CatalogController catalog;
+
+  /// The timing log whose failure status is shown when unavailable.
+  final ScanTimingLog? timingLog;
 
   @override
   State<ScanDiagnostics> createState() => _ScanDiagnosticsState();
@@ -41,7 +55,7 @@ class _ScanDiagnosticsState extends State<ScanDiagnostics> {
   /// The decoded title crop of the report [_imageFor], else null.
   ui.Image? _image;
 
-  /// The id of the report whose crop is decoded or being decoded.
+  /// The arrival id of the report whose crop is decoded or being decoded.
   int? _imageFor;
 
   @override
@@ -71,12 +85,14 @@ class _ScanDiagnosticsState extends State<ScanDiagnostics> {
     super.dispose();
   }
 
-  /// Decodes the shown report's crop once per report id and disposes the
+  /// Decodes the shown report's crop once per arrival id and disposes the
   /// image it replaces.
   void _syncImage() {
     final report = _shown(widget.scanner);
     final entry = report == null ? null : shownEvidence(report);
-    final id = entry != null && _hasCrop(entry) ? report!.id : null;
+    final id = entry != null && _hasCrop(entry)
+        ? report!.receipt.arrivalId
+        : null;
     if (id == _imageFor) return;
     _imageFor = id;
     final old = _image;
@@ -103,44 +119,52 @@ class _ScanDiagnosticsState extends State<ScanDiagnostics> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([widget.scanner, widget.catalog]),
+    listenable: Listenable.merge([
+      widget.scanner,
+      widget.catalog,
+      ?widget.timingLog?.status,
+    ]),
     builder: (context, _) {
       final scanner = widget.scanner;
-      final latest = scanner.latest;
+      final latest = scanner.latestReport;
       final shown = _shown(scanner);
-      final frequency = scanner.clock?.qpcFrequency();
+      final logError = switch (widget.timingLog?.status.value) {
+        ScanTimingUnavailable(:final error) => error,
+        ScanTimingAvailable() || null => null,
+      };
+      final recent = scanner.recentSummaries;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (shown == null)
-            const Text('No scan published yet', key: Key('scan-none'))
-          else
-            ..._evidenceRows(
-              context,
-              widget.catalog,
-              shown,
-              latest,
-              frequency,
-              _image,
+          if (logError != null) ...[
+            Text(
+              'Timing log unavailable: $logError',
+              key: const Key('scan-log-status'),
             ),
+            const SizedBox(height: 8),
+          ],
+          if (shown == null)
+            const Text('No screenshot read yet', key: Key('scan-none'))
+          else
+            ..._evidenceRows(context, widget.catalog, shown, latest, _image),
           const SizedBox(height: 10),
           Text('Recent scans', style: Theme.of(context).textTheme.titleSmall),
-          if (scanner.recent.isEmpty)
+          if (recent.isEmpty)
             const Text('No scans yet', key: Key('scan-recent-none'))
           else
-            for (final report in scanner.recent)
+            for (final summary in recent)
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _recentRowText(widget.catalog, report),
-                      key: Key('scan-recent-${report.id}'),
+                      _recentRowText(widget.catalog, summary),
+                      key: Key('scan-recent-${summary.arrivalId}'),
                     ),
                     Text(
-                      _recentDetail(report, frequency),
-                      key: Key('scan-recent-detail-${report.id}'),
+                      _recentDetail(summary),
+                      key: Key('scan-recent-detail-${summary.arrivalId}'),
                     ),
                   ],
                 ),
@@ -153,197 +177,318 @@ class _ScanDiagnosticsState extends State<ScanDiagnostics> {
 
 /// The subtitle of the scan evidence on every surface that shows it.
 const String scanEvidenceSubtitle =
-    'Latest scan · shows what was read, never a keep/sell call';
+    'Latest screenshots · shows what was read, never a keep/sell call';
 
-/// The phase of the scan in flight, the accepted or latest scan's summary and
-/// the note for a later scan that was not accepted, with no frame around them.
+/// The reading phase, the accepted or latest screenshot's summary, and the
+/// note for a later screenshot that was not accepted, with no frame around
+/// them.
 ///
-/// It shows no item ID, pass, score, title crop, OCR text, code or timing;
-/// [ScanDiagnostics] keeps those. It only shows evidence. It never selects an
-/// item or reads a decision, so a scan cannot change what the answer strip
-/// shows. It sizes itself to its content and does not scroll.
+/// Shows no item ID, score, title crop, OCR text, code, or timing;
+/// [ScanDiagnostics] keeps those. Rebuilds on screenshot folder status changes
+/// so the empty instruction updates without navigation.
 class ScanEvidenceBody extends StatelessWidget {
-  /// Creates the body over [scanner]; [catalog] supplies item names.
+  /// Creates the body over [scanner], [catalog], and [screenshotStatus].
   const ScanEvidenceBody({
     super.key,
     required this.scanner,
     required this.catalog,
+    required this.screenshotStatus,
   });
 
-  /// The coordinator whose phase, last accepted and latest scans are shown.
-  final ScanCoordinator scanner;
+  /// The screenshot scanner whose checking state and reports are shown.
+  final ScreenshotScanner scanner;
 
   /// The catalog the item names come from.
   final CatalogController catalog;
 
+  /// The current screenshot folder status used for empty-state instructions.
+  final ValueListenable<ScreenshotInputReport> screenshotStatus;
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([scanner, catalog]),
+    listenable: Listenable.merge([scanner, catalog, screenshotStatus]),
     builder: (context, _) {
-      final latest = scanner.latest;
+      final ember = context.ember;
+      final latest = scanner.latestReport;
       final shown = _shown(scanner);
+      final bodyStyle = EmberType.body.copyWith(color: ember.ink);
+      final headlineStyle = EmberType.body.copyWith(
+        color: ember.ink,
+        fontWeight: FontWeight.w600,
+      );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ..._phase(scanner.phase),
+          if (scanner.isChecking) ...[
+            Text(
+              'Checking the screenshot…',
+              key: const Key('scan-phase'),
+              style: bodyStyle,
+            ),
+            if (shown != null) const SizedBox(height: 8),
+          ],
           if (shown == null) ...[
-            if (scanner.phase == ScanPhase.idle) ...[
-              const Text('No scans yet'),
+            if (!scanner.isChecking) ...[
+              Text('No scans yet', style: bodyStyle),
               Text(
-                scanner.switchOn
-                    ? 'Use your scan key in Tarkov to scan an item.'
-                    : 'Turn on Live scan in the status bar to start scanning.',
+                _emptyInstruction(screenshotStatus.value),
+                key: const Key('scan-empty-instruction'),
+                style: bodyStyle,
               ),
             ],
           ] else ...[
-            if (latest != null && latest.id != shown.id)
-              ..._note(context, latest),
-            ..._summary(shown),
+            if (latest != null &&
+                latest.receipt.arrivalId != shown.receipt.arrivalId)
+              ..._note(
+                context,
+                latest,
+                headlineStyle: headlineStyle,
+                bodyStyle: bodyStyle,
+              ),
+            ..._summary(
+              shown,
+              headlineStyle: headlineStyle,
+              bodyStyle: bodyStyle,
+            ),
           ],
         ],
       );
     },
   );
 
-  List<Widget> _phase(ScanPhase phase) => switch (phase) {
-    ScanPhase.idle => const [],
-    ScanPhase.targeted => const [
-      Text('Reading the item…', key: Key('scan-phase')),
-      SizedBox(height: 8),
-    ],
-    ScanPhase.fallback => const [
-      Text('Trying a wider scan…', key: Key('scan-phase')),
-      SizedBox(height: 8),
-    ],
-  };
+  static String _emptyInstruction(ScreenshotInputReport input) =>
+      switch (input.status) {
+        MapInputStatus.disabled =>
+          'Choose your screenshot folder in Settings, under Game files.',
+        MapInputStatus.missing =>
+          "Targrid can't find your screenshot folder. "
+              'Check it in Settings, under Game files.',
+        MapInputStatus.error
+            when input.failure == ScreenshotInputFailure.folder ||
+                input.failure == null =>
+          "Targrid can't open your screenshot folder. "
+              'Check it in Settings, under Game files.',
+        _ => "Open an item's inspect window in Tarkov, then take a screenshot.",
+      };
 
-  /// The open-view note for [report], a later scan that was not accepted.
-  List<Widget> _note(BuildContext context, ScanReport report) {
-    final (reason, match) = switch (report.end) {
-      ScanRejected(:final reason, :final outcome) => (
-        scanRejectReasonLabel(reason),
-        outcome?.match,
-      ),
-      ScanFailed(:final failure) => (scanFailureCodeLabel(failure.code), null),
-      ScanAccepted() || ScanSuperseded() => ('', null),
-    };
+  /// The open-view note for [report], a later screenshot that was not accepted.
+  List<Widget> _note(
+    BuildContext context,
+    ScreenshotReport report, {
+    required TextStyle headlineStyle,
+    required TextStyle bodyStyle,
+  }) {
+    final outcome = _outcomeCopy(report);
+    final ember = context.ember;
     return [
       Text(
-        'Last scan not recognised: $reason',
+        outcome.headline,
         key: const Key('scan-note-reason'),
-        style: Theme.of(context).textTheme.titleSmall,
+        style: headlineStyle,
       ),
-      _candidate(match, key: 'scan-note-best'),
-      const Text('Try scanning the item again.'),
-      const Divider(height: 24),
+      if (outcome.showCandidate)
+        _candidate(outcome.match, key: 'scan-note-best', style: bodyStyle),
+      Text(outcome.nextStep, style: bodyStyle),
+      Text(
+        'The item below is from an earlier screenshot.',
+        key: const Key('scan-earlier-item-note'),
+        style: bodyStyle,
+      ),
+      const SizedBox(height: EmberSpace.sm),
+      Divider(height: 1, thickness: 1, color: ember.hairline),
+      const SizedBox(height: EmberSpace.sm),
     ];
   }
 
-  /// The open-view summary of the shown [report]: the accepted item's name, or
-  /// the plain reason and the best candidate, labelled not accepted.
-  List<Widget> _summary(ScanReport report) => switch (report.end) {
+  /// The open-view summary of the shown [report].
+  List<Widget> _summary(
+    ScreenshotReport report, {
+    required TextStyle headlineStyle,
+    required TextStyle bodyStyle,
+  }) => switch (report.end) {
     ScanAccepted(:final itemId) => [
-      Text(_itemName(itemId), key: const Key('scan-item')),
+      Text(_itemName(itemId), key: const Key('scan-item'), style: bodyStyle),
     ],
-    ScanRejected(:final reason, :final outcome) => [
-      Text(scanRejectReasonLabel(reason), key: const Key('scan-reason')),
-      _candidate(outcome?.match, key: 'scan-candidate'),
-      const Text('Try scanning the item again or pick it by name.'),
-    ],
-    ScanFailed(:final failure) => [
-      Text(scanFailureCodeLabel(failure.code), key: const Key('scan-reason')),
-      const Text('No candidate'),
-      const Text('Try scanning the item again.'),
-    ],
-    ScanSuperseded() => [
-      Text(
-        scanFailureCodeLabel(ScanFailureCode.visionSuperseded),
-        key: const Key('scan-reason'),
-      ),
-    ],
+    ScanRejected() || ScanFailed() || ScanSuperseded() => () {
+      final outcome = _outcomeCopy(report);
+      return [
+        Text(
+          outcome.headline,
+          key: const Key('scan-reason'),
+          style: headlineStyle,
+        ),
+        if (outcome.showCandidate)
+          _candidate(outcome.match, key: 'scan-candidate', style: bodyStyle),
+        Text(outcome.nextStep, style: bodyStyle),
+      ];
+    }(),
   };
 
   /// The best candidate of [match] as `<name> (not accepted)`, else
   /// `No candidate`.
-  Widget _candidate(TitleMatch? match, {required String key}) =>
-      switch (match?.bestId) {
-        final String id => Text(
-          '${_itemName(id)} (not accepted)',
-          key: Key(key),
-        ),
-        null => const Text('No candidate'),
-      };
+  Widget _candidate(
+    TitleMatch? match, {
+    required String key,
+    required TextStyle style,
+  }) => switch (match?.bestId) {
+    final String id => Text(
+      '${_itemName(id)} (not accepted)',
+      key: Key(key),
+      style: style,
+    ),
+    null => Text('No candidate', style: style),
+  };
 
   String _itemName(String id) => _itemNameIn(catalog, id);
 }
 
+typedef _OutcomeCopy = ({
+  String headline,
+  String nextStep,
+  bool showCandidate,
+  TitleMatch? match,
+});
+
+_OutcomeCopy _outcomeCopy(ScreenshotReport report) {
+  final jobRejection = report.jobRejection;
+  if (jobRejection == InspectionRejection.scaleOutOfRange ||
+      jobRejection == InspectionRejection.markerPeaksOverflow) {
+    final short = inspectionRejectionLabel(jobRejection!);
+    return (
+      headline: 'Latest screenshot not recognised: $short',
+      nextStep:
+          'Take another screenshot. If this keeps happening, '
+          'restart Targrid.',
+      showCandidate: false,
+      match: null,
+    );
+  }
+  return switch (report.end) {
+    ScanRejected(reason: ScanRejectReason.noMarker) => (
+      headline: 'No item in the latest screenshot',
+      nextStep: "Open an item's inspect window, then take a screenshot.",
+      showCandidate: false,
+      match: null,
+    ),
+    ScanRejected(reason: ScanRejectReason.multipleWindows) => (
+      headline: 'More than one inspect window is open',
+      nextStep: 'Close the others, then take another screenshot.',
+      showCandidate: false,
+      match: null,
+    ),
+    ScanRejected(reason: ScanRejectReason.incompleteName) => (
+      headline: "The item's name is covered or cut off",
+      nextStep: 'Show the whole name, then take another screenshot.',
+      showCandidate: false,
+      match: null,
+    ),
+    ScanFailed(failure: ScanFailure(code: ScanFailureCode.imageDecodeFailed)) =>
+      (
+        headline: "The latest screenshot couldn't be opened",
+        nextStep: 'Take another screenshot.',
+        showCandidate: false,
+        match: null,
+      ),
+    ScanRejected(:final reason, :final outcome)
+        when reason == ScanRejectReason.belowSimilarity ||
+            reason == ScanRejectReason.ambiguous ||
+            reason == ScanRejectReason.titleTooShort ||
+            reason == ScanRejectReason.uiChrome =>
+      (
+        headline:
+            'Latest screenshot not recognised: '
+            '${scanRejectReasonLabel(reason)}',
+        nextStep: 'Take another screenshot or pick the item by name.',
+        showCandidate: true,
+        match: outcome?.match,
+      ),
+    ScanRejected(:final reason)
+        when reason == ScanRejectReason.emptyCatalog ||
+            reason == ScanRejectReason.catalogUnavailable =>
+      (
+        headline:
+            'Latest screenshot not recognised: '
+            '${scanRejectReasonLabel(reason)}',
+        nextStep:
+            'Refresh item data in Settings, then take another screenshot.',
+        showCandidate: false,
+        match: null,
+      ),
+    ScanRejected(:final reason) => (
+      headline:
+          'Latest screenshot not recognised: '
+          '${scanRejectReasonLabel(reason)}',
+      nextStep:
+          'Take another screenshot. If this keeps happening, '
+          'restart Targrid.',
+      showCandidate: false,
+      match: null,
+    ),
+    ScanFailed(:final failure) => (
+      headline:
+          'Latest screenshot not recognised: '
+          '${scanFailureCodeLabel(failure.code)}',
+      nextStep:
+          'Take another screenshot. If this keeps happening, '
+          'restart Targrid.',
+      showCandidate: false,
+      match: null,
+    ),
+    ScanAccepted() || ScanSuperseded() => (
+      headline: 'Latest screenshot not recognised: item reader error',
+      nextStep:
+          'Take another screenshot. If this keeps happening, '
+          'restart Targrid.',
+      showCandidate: false,
+      match: null,
+    ),
+  };
+}
+
 /// The scan evidence as a flat section of the Scanner's main column.
 ///
-/// It scrolls with the column and has no frame or scroll view of its own.
+/// Scrolls with the column and has no frame or scroll view of its own.
 class ScanEvidenceSection extends StatelessWidget {
-  /// Creates the section over [scanner]; [catalog] supplies item names.
+  /// Creates the section over [scanner], [catalog], and [screenshotStatus].
   const ScanEvidenceSection({
     super.key,
     required this.scanner,
     required this.catalog,
+    required this.screenshotStatus,
   });
 
-  /// The coordinator whose phase, last accepted and latest scans are shown.
-  final ScanCoordinator scanner;
+  /// The screenshot scanner whose checking state and reports are shown.
+  final ScreenshotScanner scanner;
 
   /// The catalog the item names come from.
   final CatalogController catalog;
+
+  /// The current screenshot folder status used for empty-state instructions.
+  final ValueListenable<ScreenshotInputReport> screenshotStatus;
 
   @override
   Widget build(BuildContext context) => ScannerSection(
     title: 'Scan evidence',
     subtitle: scanEvidenceSubtitle,
-    child: ScanEvidenceBody(scanner: scanner, catalog: catalog),
+    child: ScanEvidenceBody(
+      scanner: scanner,
+      catalog: catalog,
+      screenshotStatus: screenshotStatus,
+    ),
   );
 }
 
 /// The report whose evidence the panel shows: the last accepted scan, else
-/// the latest published one.
-ScanReport? _shown(ScanCoordinator scanner) =>
-    scanner.lastAccepted ?? scanner.latest;
+/// the newest published one.
+ScreenshotReport? _shown(ScreenshotScanner scanner) =>
+    scanner.lastAcceptedReport ?? scanner.latestReport;
 
-/// The evidence entry the panel shows for [report]: the accepted or best
-/// ranked entry, else the first entry of the winning or any pass.
-InspectionEvidence? shownEvidence(ScanReport report) => switch (report.end) {
-  ScanAccepted(:final outcome) => outcome.evidence,
-  ScanRejected(:final outcome) =>
-    outcome?.evidence ??
-        _firstEntry(report.fallback) ??
-        _firstEntry(report.targeted),
-  ScanFailed() || ScanSuperseded() => null,
-};
-
-/// The best marker score the panel shows for [report] when it has no
-/// [shownEvidence]: that of the winning pass, else of the last pass that
-/// recognised. Null for a superseded scan or one with no recognition.
-double? shownBestMarkerScore(ScanReport report) {
-  if (report.end is ScanSuperseded) return null;
-  final passes = switch (report.winningPass) {
-    ScanPass.targeted => [report.targeted],
-    ScanPass.fallback => [report.fallback],
-    null => [report.fallback, report.targeted],
-  };
-  for (final pass in passes) {
-    final score = switch (pass?.recognition) {
-      InspectionRecognised(:final bestMarkerScore) => bestMarkerScore,
-      InspectionRejected(:final bestMarkerScore) => bestMarkerScore,
-      null => null,
-    };
-    if (score != null) return score;
-  }
-  return null;
-}
-
-InspectionEvidence? _firstEntry(PassReport? pass) =>
-    switch (pass?.recognition) {
-      InspectionRecognised(:final evidence) when evidence.isNotEmpty =>
-        evidence.first,
-      _ => null,
+/// The evidence entry the panel shows for [report].
+InspectionEvidence? shownEvidence(ScreenshotReport report) =>
+    switch (report.end) {
+      ScanAccepted(:final outcome) => outcome.evidence,
+      ScanRejected(:final displayEvidence) => displayEvidence,
+      ScanFailed() || ScanSuperseded() => null,
     };
 
 bool _hasCrop(InspectionEvidence entry) =>
@@ -368,50 +513,55 @@ String _endLabel(ScanEnd end) => switch (end) {
   ScanSuperseded() => 'Superseded',
 };
 
+String _endWord(String logName) => switch (logName) {
+  'accepted' => 'Accepted',
+  'rejected' => 'Rejected',
+  'failed' => 'Failed',
+  'superseded' => 'Superseded',
+  _ => logName,
+};
+
 String _score(double value) => value.toStringAsFixed(2);
 
 String _ms(double value) => value == value.roundToDouble()
     ? '${value.round()} ms'
     : '${value.toStringAsFixed(1)} ms';
 
-/// The evidence rows of the scan section, in order: the note scan's code, OCR
-/// text and marker score; the shown scan's evidence; the timings of the
-/// latest scan. [image] is the decoded crop of [shown], else null.
+/// The evidence rows of Diagnostics: note scan details if a newer scan was not
+/// accepted, shown scan evidence, and one set of save-to-answer timings for
+/// the newest saved screenshot.
 List<Widget> _evidenceRows(
   BuildContext context,
   CatalogController catalog,
-  ScanReport? shown,
-  ScanReport? latest,
-  int? frequency,
+  ScreenshotReport shown,
+  ScreenshotReport? latest,
   ui.Image? image,
 ) => [
-  if (shown != null) ...[
-    if (latest != null && latest.id != shown.id)
-      ..._noteDetails(context, latest),
-    ..._shownDetails(context, catalog, shown, image),
-  ],
+  if (latest != null && latest.receipt.arrivalId != shown.receipt.arrivalId)
+    ..._noteDetails(context, latest),
+  ..._shownDetails(context, catalog, shown, image),
   if (latest != null) ...[
     const SizedBox(height: 10),
     Text(
-      'Timings • Scan #${latest.id}',
+      'Timings • Scan #${latest.receipt.arrivalId}',
       key: const Key('scan-timings-label'),
       style: Theme.of(context).textTheme.titleSmall,
     ),
-    ..._timings(latest, frequency),
+    ..._timings(latest),
   ],
 ];
 
 /// Code, OCR text and marker score of the note scan [report].
-List<Widget> _noteDetails(BuildContext context, ScanReport report) {
+List<Widget> _noteDetails(BuildContext context, ScreenshotReport report) {
   final entry = shownEvidence(report);
   final code = switch (report.end) {
-    ScanRejected(:final reason) => reason.logCode,
+    ScanRejected(:final reason) => report.jobRejection?.name ?? reason.logCode,
     ScanFailed(:final failure) => failure.code.logCode,
     ScanAccepted() || ScanSuperseded() => null,
   };
   return [
     Text(
-      'Last scan • Scan #${report.id}',
+      'Last scan • Scan #${report.receipt.arrivalId}',
       style: Theme.of(context).textTheme.titleSmall,
     ),
     if (code != null) Text('Code: $code', key: const Key('scan-note-code')),
@@ -429,12 +579,12 @@ List<Widget> _noteDetails(BuildContext context, ScanReport report) {
   ];
 }
 
-/// End state, pass, marker score, crop, OCR text, candidates, item ID and
-/// code of the shown [report].
+/// End state, marker score, crop, OCR text, candidates, item ID and code of
+/// the shown [report].
 List<Widget> _shownDetails(
   BuildContext context,
   CatalogController catalog,
-  ScanReport report,
+  ScreenshotReport report,
   ui.Image? image,
 ) {
   final entry = shownEvidence(report);
@@ -444,26 +594,25 @@ List<Widget> _shownDetails(
     ScanFailed() || ScanSuperseded() => null,
   };
   return [
-    Text('Scan #${report.id}', style: Theme.of(context).textTheme.titleSmall),
+    Text(
+      'Scan #${report.receipt.arrivalId}',
+      style: Theme.of(context).textTheme.titleSmall,
+    ),
     Text(_endLabel(report.end), key: const Key('scan-end')),
-    if (report.winningPass case final ScanPass pass)
-      Text('Pass: ${scanPassLabel(pass)}', key: const Key('scan-pass')),
     if (entry != null)
       ..._entry(entry, image)
-    else if (shownBestMarkerScore(report) case final double score)
+    else if (report.bestMarkerScore case final double score)
       ..._noEntry(score),
     ..._candidates(catalog, match, accepted: report.end is ScanAccepted),
     ...switch (report.end) {
       ScanAccepted(:final itemId) => [
         Text('Item ID: $itemId', key: const Key('scan-item-id')),
       ],
-      ScanRejected(:final reason, :final fallbackFailure) => [
-        Text('Code: ${reason.logCode}', key: const Key('scan-reason-code')),
-        if (fallbackFailure case final ScanFailure failure)
-          Text(
-            'Wider scan failure: ${failure.code.logCode}',
-            key: const Key('scan-fallback-failure'),
-          ),
+      ScanRejected(:final reason) => [
+        Text(
+          'Code: ${report.jobRejection?.name ?? reason.logCode}',
+          key: const Key('scan-reason-code'),
+        ),
       ],
       ScanFailed(:final failure) => [
         Text(
@@ -536,7 +685,7 @@ List<Widget> _entry(InspectionEvidence entry, ui.Image? image) => [
   ),
 ];
 
-/// The evidence rows of a pass that produced no entry, such as `noMarker`.
+/// The evidence rows of a scan that produced no entry, such as `noMarker`.
 List<Widget> _noEntry(double bestMarkerScore) => [
   Text(
     'Best marker score ${_score(bestMarkerScore)} (no entry)',
@@ -548,67 +697,52 @@ List<Widget> _noEntry(double bestMarkerScore) => [
   const Text('OCR text: (none)', key: Key('scan-text')),
 ];
 
-List<Widget> _timings(ScanReport report, int? frequency) {
-  final timeline = report.timeline;
-  String ms(int? stamp) => stamp == null || frequency == null
-      ? 'absent'
-      : _ms(timeline.msFromTrigger(stamp, frequency));
-  Text stage(String key, String label, int? stamp) {
-    final value = ms(stamp);
-    return Text(
-      value == 'absent' ? '$label absent' : '$label $value',
-      key: Key(key),
-    );
-  }
-
-  List<Widget> pass(String name, PassTimeline? timeline) => timeline == null
-      ? const []
-      : [
-          Text('${name[0].toUpperCase()}${name.substring(1)} pass'),
-          stage(
-            'scan-timing-$name-capture',
-            'Capture',
-            timeline.captureAnswered,
-          ),
-          stage('scan-timing-$name-vision', 'Vision', timeline.jobFinished),
-          stage(
-            'scan-timing-$name-matching',
-            'Matching',
-            timeline.matchFinished,
-          ),
-        ];
-  final published = timeline.published;
+List<Widget> _timings(ScreenshotReport report) {
+  final timing = report.timing;
+  final futureSave = timing?.futureSave ?? false;
+  Text stage(String key, String label, double? value) => Text(
+    value == null ? '$label absent' : '$label ${_ms(value)}',
+    key: Key(key),
+  );
   return [
-    ...pass('targeted', timeline.targeted),
-    ...pass('fallback', timeline.fallback),
     Text(
-      published == null || frequency == null
-          ? 'Total absent'
-          : 'Total ${_ms(timeline.msFromTrigger(published, frequency))}',
-      key: const Key('scan-timing-total'),
+      futureSave
+          ? "The file's saved time is later than its arrival, "
+                'so no times are shown'
+          : 'Counted from when the screenshot file was saved',
+      key: const Key('scan-timing-intro'),
     ),
+    stage('scan-timing-received', 'Received', timing?.receivedMs),
+    stage('scan-timing-vision', 'Vision', timing?.visionMs),
+    stage('scan-timing-matching', 'Matching', timing?.matchingMs),
+    stage('scan-timing-total', 'Total', timing?.totalMs),
   ];
 }
 
-/// The plain recent row: the item name or plain reason, and "hotkey" when
-/// the hotkey started the scan.
-String _recentRowText(CatalogController catalog, ScanReport report) {
-  final subject = switch (report.end) {
-    ScanAccepted(:final itemId) => _itemNameIn(catalog, itemId),
-    ScanRejected(:final reason) => scanRejectReasonLabel(reason),
-    ScanFailed(:final failure) => scanFailureCodeLabel(failure.code),
-    ScanSuperseded() => scanFailureCodeLabel(ScanFailureCode.visionSuperseded),
-  };
-  return report.byHotkey ? '$subject · hotkey' : subject;
+/// The plain recent row: the item name or plain reason.
+String _recentRowText(
+  CatalogController catalog,
+  ScreenshotRecentSummary summary,
+) {
+  if (summary.itemId case final String itemId) {
+    return summary.itemName ?? _itemNameIn(catalog, itemId);
+  }
+  if (summary.rejectReason case final ScanRejectReason reason) {
+    return screenshotRejectShortLabel(
+      reason,
+      jobRejection: summary.jobRejection,
+    );
+  }
+  if (summary.failureCode case final ScanFailureCode code) {
+    return scanFailureCodeLabel(code);
+  }
+  return 'item reader error';
 }
 
-/// The Details recent row: the end state and the total.
-String _recentDetail(ScanReport report, int? frequency) {
-  final published = report.timeline.published;
-  final total = published == null || frequency == null
-      ? 'no total'
-      : _ms(report.timeline.msFromTrigger(published, frequency));
-  return '#${report.id} ${_endLabel(report.end)} · $total';
+/// The Diagnostics recent row: the end state and the total.
+String _recentDetail(ScreenshotRecentSummary summary) {
+  final total = summary.totalMs == null ? 'no total' : _ms(summary.totalMs!);
+  return '#${summary.arrivalId} ${_endWord(summary.end)} · $total';
 }
 
 String _itemNameIn(CatalogController catalog, String id) =>

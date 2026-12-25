@@ -116,8 +116,9 @@ void main() {
     expect(h.services.history.rows, isEmpty);
   });
   testWidgets('accepted scan drives the decision card', (tester) async {
-    final ports = ScanFakePorts();
+    final ports = ScreenshotScanPorts();
     final h = await pumpM1(tester, scanPorts: ports);
+    final shots = h.createTempDirectory('scanner-screen-accept-');
     await tester.tap(find.byKey(const Key('nav-scanner')));
     await tester.pumpAndSettle();
     await _search(tester, 'Synthetic component');
@@ -136,9 +137,10 @@ void main() {
     expect(inStrip('Synthetic component'), findsOneWidget);
 
     final report = (await tester.runAsync(
-      () => publishTargetedScan(
-        h.services.scanner,
+      () => publishScreenshotScan(
+        h.services,
         ports,
+        shots,
         text: 'Alternative component',
       ),
     ))!;
@@ -198,14 +200,16 @@ void main() {
     }
   });
   Future<M1Harness> pumpWithScan(WidgetTester tester) async {
-    final ports = ScanFakePorts();
+    final ports = ScreenshotScanPorts();
     final h = await pumpM1(tester, scanPorts: ports);
+    final shots = h.createTempDirectory('scanner-screen-details-');
     await tester.tap(find.byKey(const Key('nav-scanner')));
     await tester.pumpAndSettle();
     await tester.runAsync(
-      () => publishTargetedScan(
-        h.services.scanner,
+      () => publishScreenshotScan(
+        h.services,
         ports,
+        shots,
         text: 'Alternative component',
       ),
     );

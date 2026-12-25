@@ -13,7 +13,6 @@ import '../application/local_progress_access.dart' show WriteScope;
 import '../application/quest_list_session.dart';
 import '../application/quest_tree_controller.dart' show QuestReady;
 import '../application/progress_reader.dart';
-import '../application/scan_coordinator.dart';
 import '../domain/area_keys.dart';
 import '../domain/catalog.dart';
 import '../domain/map_session.dart';
@@ -739,15 +738,6 @@ class _BlackgridShellState extends State<BlackgridShell>
               ),
             ),
 
-            ListenableBuilder(
-              listenable: widget.services.scanner,
-              builder: (context, _) => widget.services.scanner.error == null
-                  ? const SizedBox.shrink()
-                  : Text(
-                      widget.services.scanner.error!,
-                      key: const Key('status-live-scan-error'),
-                    ),
-            ),
             _ShellStatusBar(
               services: widget.services,
               openSettings: (section) => _openSettings(section: section),

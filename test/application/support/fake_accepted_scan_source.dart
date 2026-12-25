@@ -1,58 +1,13 @@
-import 'package:targrid/application/scan_coordinator.dart';
-import 'package:targrid/application/scan_result.dart';
+import 'dart:typed_data';
+
 import 'package:targrid/application/scan_epoch.dart';
+import 'package:targrid/application/scan_input.dart';
+import 'package:targrid/application/scan_result.dart';
+import 'package:targrid/application/screenshot_report.dart';
 import 'package:targrid/data/vision/inspection_evidence.dart';
 import 'package:targrid/data/vision/inspection_geometry.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/title_matching.dart';
-import 'package:flutter/foundation.dart';
-
-/// A hand-written [AcceptedScanSource] the test publishes through.
-final class FakeAcceptedScanSource extends ChangeNotifier
-    implements AcceptedScanSource {
-  ScanReport? _lastAccepted;
-  ScanReport? _latest;
-
-  @override
-  ScanReport? get lastAccepted => _lastAccepted;
-
-  @override
-  ScanReport? get latest => _latest;
-
-  /// Every report id the feed marked decided, in call order.
-  final List<int> decided = [];
-
-  /// Runs inside [markDecided], so a test can inspect what the feed has done
-  /// by the time it reports a decision.
-  void Function(int reportId)? onDecided;
-
-  @override
-  void markDecided(int reportId) {
-    decided.add(reportId);
-    onDecided?.call(reportId);
-  }
-
-  /// Sets [latest] without notifying.
-  set latest(ScanReport? report) => _latest = report;
-
-  /// Sets [lastAccepted] without notifying.
-  set lastAccepted(ScanReport? report) => _lastAccepted = report;
-
-  /// Publishes [report] as the newest accepted scan and notifies.
-  void accept(ScanReport report) => publish(report);
-
-  /// Publishes [report] as the coordinator does: it becomes [latest], becomes
-  /// [lastAccepted] when accepted, and listeners are notified once.
-  void publish(ScanReport report) {
-    _latest = report;
-    if (report.end is ScanAccepted) _lastAccepted = report;
-    notifyListeners();
-  }
-
-  /// Notifies without a new accepted scan, as a phase change, a rejected
-  /// publish or a failed publish does.
-  void notify() => notifyListeners();
-}
 
 /// An epoch reader the test moves by hand.
 final class FakeScanEpochReader {
@@ -66,54 +21,49 @@ final class FakeScanEpochReader {
   ScanEpoch call() => value;
 }
 
-/// An accepted report for [itemId], stamped with [epoch] and [mode].
-///
-/// The evidence is minimal and holds no crop bytes.
-ScanReport acceptedScanReport({
+/// An accepted [ScreenshotReport] for [itemId], stamped with [epoch], [mode],
+/// and [modifiedAtUtc].
+ScreenshotReport acceptedScreenshotReport({
   required int id,
   required String itemId,
-  required ScanEpoch? epoch,
+  required ScanEpoch epoch,
+  DateTime? modifiedAtUtc,
+  DateTime? receivedAtUtc,
   GameMode? mode = GameMode.pvp,
-  String revision = 'r1',
+  String? revision = 'r1',
   InspectionFirReading fir = const InspectionFirReading(
     reason: InspectionFirReason.cornerUnreadable,
   ),
-  InspectionFirReading? firstFir,
-  bool fallbackWinner = false,
   bool withCrop = false,
 }) {
-  InspectionEvidence entry(InspectionFirReading reading, int x) =>
-      InspectionEvidence(
-        markerScore: x == 1 ? 0.95 : 0.9,
-        markerX: x,
-        markerY: 2,
-        titleRect: const TitleRegion(x: 1, y: 2, width: 3, height: 4),
-        titleStatus: InspectionTitleStatus.read,
-        text: itemId,
-        fir: reading,
-        crop: withCrop ? Uint8List.fromList([1]) : Uint8List(0),
-        cropWidth: withCrop ? 1 : 0,
-        cropHeight: withCrop ? 1 : 0,
-        cropDownscaled: false,
-        qpcMarker: 1,
-        qpcTitle: 2,
-        qpcPreprocess: 3,
-        qpcOcr: 4,
-      );
-  final evidence = entry(fir, 2);
-  final first = firstFir == null ? null : entry(firstFir, 1);
-  InspectionRecognised recognition(
-    InspectionFrameKind kind,
-    List<InspectionEvidence> entries,
-  ) => InspectionRecognised(
-    kind: kind,
-    scale: 1,
-    bestMarkerScore: entries.first.markerScore,
-    evidence: entries,
+  final saved = (modifiedAtUtc ?? DateTime.utc(2026, 1, 1, 0, 0, id)).toUtc();
+  final received =
+      (receivedAtUtc ?? saved.add(const Duration(milliseconds: 50))).toUtc();
+  final evidence = InspectionEvidence(
+    markerScore: 0.95,
+    markerX: 1,
+    markerY: 2,
+    titleRect: const TitleRegion(x: 1, y: 2, width: 3, height: 4),
+    titleStatus: InspectionTitleStatus.read,
+    text: itemId,
+    fir: fir,
+    crop: withCrop ? Uint8List.fromList([1]) : Uint8List(0),
+    cropWidth: withCrop ? 1 : 0,
+    cropHeight: withCrop ? 1 : 0,
+    cropDownscaled: false,
+    qpcMarker: 1,
+    qpcTitle: 2,
+    qpcPreprocess: 3,
+    qpcOcr: 4,
   );
-  return ScanReport(
-    id: id,
-    utc: DateTime.utc(2026, 1, 1),
+  return ScreenshotReport(
+    receipt: ScanReceipt(
+      arrivalId: id,
+      modifiedAtUtc: saved,
+      receivedAtUtc: received,
+      receivedElapsedMicros: 1000,
+      epoch: epoch,
+    ),
     end: ScanAccepted(
       itemId: itemId,
       outcome: OutcomeAccepted<InspectionEvidence>(
@@ -126,49 +76,34 @@ ScanReport acceptedScanReport({
           margin: 0.97,
           confirmedBy: null,
           mode: mode ?? GameMode.pvp,
-          revision: revision,
+          revision: revision ?? 'r1',
         ),
         evidence,
       ),
     ),
-    winningPass: fallbackWinner ? ScanPass.fallback : ScanPass.targeted,
-    targeted: PassReport(
-      recognition: recognition(
-        InspectionFrameKind.targeted,
-        fallbackWinner ? [first!] : [?first, evidence],
-      ),
-    ),
-    fallback: fallbackWinner
-        ? PassReport(
-            recognition: recognition(InspectionFrameKind.fullClient, [
-              evidence,
-            ]),
-          )
-        : null,
-    timeline: const ScanTimeline(trigger: 0),
-    droppedTriggers: 0,
-    supersededTriggers: 0,
     catalogMode: mode,
     catalogRevision: revision,
-    epoch: epoch,
+    bestMarkerScore: evidence.markerScore,
   );
 }
 
-/// A rejected report with [text] as its OCR text and [candidates] as its
-/// match's ranked candidates.
-///
-/// [reason] is both the report's and the outcome's reason. The evidence holds
-/// no crop bytes. A null [text] or [candidates] leaves the evidence or the
-/// match out of the outcome.
-ScanReport rejectedScanReport({
+/// A rejected [ScreenshotReport] with [text] as its OCR text and [candidates]
+/// as its match's ranked candidates.
+ScreenshotReport rejectedScreenshotReport({
   required int id,
-  required ScanEpoch? epoch,
+  required ScanEpoch epoch,
+  DateTime? modifiedAtUtc,
+  DateTime? receivedAtUtc,
   ScanRejectReason reason = ScanRejectReason.ambiguous,
+  InspectionRejection? jobRejection,
   String? text = 'ANA M1 OD GREEN',
   List<TitleCandidate>? candidates = const [],
   GameMode? mode = GameMode.pvp,
-  String revision = 'r1',
+  String? revision = 'r1',
 }) {
+  final saved = (modifiedAtUtc ?? DateTime.utc(2026, 1, 1, 0, 0, id)).toUtc();
+  final received =
+      (receivedAtUtc ?? saved.add(const Duration(milliseconds: 50))).toUtc();
   final evidence = text == null
       ? null
       : InspectionEvidence(
@@ -193,46 +128,70 @@ ScanReport rejectedScanReport({
   final match = candidates == null
       ? null
       : TitleRejected(
-          reason: TitleRejectReason.ambiguous,
+          reason: reason == ScanRejectReason.belowSimilarity
+              ? TitleRejectReason.belowSimilarity
+              : TitleRejectReason.ambiguous,
           normalisedTitle: text?.toLowerCase() ?? '',
           bestId: candidates.firstOrNull?.id,
           bestScore: candidates.firstOrNull?.score ?? 0,
           mode: mode ?? GameMode.pvp,
-          revision: revision,
+          revision: revision ?? 'r1',
           candidates: candidates,
         );
-  return ScanReport(
-    id: id,
-    utc: DateTime.utc(2026, 1, 1),
-    end: ScanRejected(
-      reason: reason,
-      outcome: OutcomeRejected<InspectionEvidence>(
-        OutcomeRejectReason.ambiguous,
-        evidence: evidence,
-        match: match,
-      ),
+  final outcome = evidence == null && match == null
+      ? null
+      : OutcomeRejected<InspectionEvidence>(
+          switch (reason) {
+            ScanRejectReason.belowSimilarity =>
+              OutcomeRejectReason.belowSimilarity,
+            ScanRejectReason.noMarker => OutcomeRejectReason.noMarker,
+            ScanRejectReason.matcherFailed => OutcomeRejectReason.matcherFailed,
+            ScanRejectReason.emptyCatalog => OutcomeRejectReason.emptyCatalog,
+            ScanRejectReason.titleTooShort => OutcomeRejectReason.titleTooShort,
+            ScanRejectReason.uiChrome => OutcomeRejectReason.uiChrome,
+            ScanRejectReason.catalogModeMismatch =>
+              OutcomeRejectReason.catalogModeMismatch,
+            _ => OutcomeRejectReason.ambiguous,
+          },
+          evidence: evidence,
+          match: match,
+        );
+  return ScreenshotReport(
+    receipt: ScanReceipt(
+      arrivalId: id,
+      modifiedAtUtc: saved,
+      receivedAtUtc: received,
+      receivedElapsedMicros: 1000,
+      epoch: epoch,
     ),
-    timeline: const ScanTimeline(trigger: 0),
-    droppedTriggers: 0,
-    supersededTriggers: 0,
+    end: ScanRejected(reason: reason, outcome: outcome),
     catalogMode: mode,
     catalogRevision: revision,
-    epoch: epoch,
+    jobRejection: jobRejection,
+    bestMarkerScore: evidence?.markerScore,
   );
 }
 
-/// A report whose scan failed with `visionTimeout`.
-ScanReport failedScanReport({required int id, required ScanEpoch? epoch}) =>
-    ScanReport(
-      id: id,
-      utc: DateTime.utc(2026, 1, 1),
-      end: const ScanFailed(
-        ScanFailure(ScanFailureCode.visionTimeout, 'timed out'),
-      ),
-      timeline: const ScanTimeline(trigger: 0),
-      droppedTriggers: 0,
-      supersededTriggers: 0,
-      catalogMode: GameMode.pvp,
-      catalogRevision: 'r1',
+/// A failed [ScreenshotReport] with [code] (defaults to `visionTimeout`).
+ScreenshotReport failedScreenshotReport({
+  required int id,
+  required ScanEpoch epoch,
+  DateTime? modifiedAtUtc,
+  DateTime? receivedAtUtc,
+  ScanFailureCode code = ScanFailureCode.visionTimeout,
+  String message = 'timed out',
+}) {
+  final saved = (modifiedAtUtc ?? DateTime.utc(2026, 1, 1, 0, 0, id)).toUtc();
+  final received =
+      (receivedAtUtc ?? saved.add(const Duration(milliseconds: 50))).toUtc();
+  return ScreenshotReport(
+    receipt: ScanReceipt(
+      arrivalId: id,
+      modifiedAtUtc: saved,
+      receivedAtUtc: received,
+      receivedElapsedMicros: 1000,
       epoch: epoch,
-    );
+    ),
+    end: ScanFailed(ScanFailure(code, message)),
+  );
+}

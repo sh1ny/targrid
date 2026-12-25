@@ -262,6 +262,69 @@ void main() {
     expect(find.textContaining('internal pack details'), findsNothing);
   });
 
+  testWidgets('five actions shrink in order and keep the screenshot hint', (
+    tester,
+  ) async {
+    await tester.runAsync(loadRealFonts);
+    final h = await pumpM1(tester, size: const Size(1240, 720));
+    expect(_key('status-live-scan'), findsNothing);
+    expect(_key('live-scan-state-dot'), findsNothing);
+
+    const controls = [
+      'screenshots',
+      'logs',
+      'item-data',
+      'map-data',
+      'progress',
+    ];
+    for (final id in controls) {
+      expect(_key('status-$id'), findsOneWidget);
+    }
+
+    // Wide: Screenshots shows full text and opens Game files.
+    expect(_status('Not watching screenshots'), findsOneWidget);
+    expect(_screenshotTooltip(tester), contains('Game files'));
+
+    // Missing folder shows warning dot, full tooltip, and button semantics even
+    // when shrunk to dot-only at narrow width.
+    final missingDir = Directory(
+      '${Directory.systemTemp.path}/targrid-u6-missing-dir-does-not-exist',
+    );
+    await tester.runAsync(
+      () => h.services.settings.setMapInputs(
+        screenshotDirectory: missingDir.path,
+      ),
+    );
+    await tester.runAsync(() => h.services.screenshotIntake.ready);
+    await tester.pumpAndSettle();
+    expect(_status('Screenshot folder not found'), findsOneWidget);
+
+    // Narrow to 560 px: Screenshots reduces to dot-only while preserving full
+    // tooltip, button semantics, and accessible label + hint.
+    tester.view.physicalSize = const Size(560, 720);
+    await tester.pumpAndSettle();
+    final semantics = tester.ensureSemantics();
+    try {
+      final data = tester
+          .getSemantics(_key('status-screenshots'))
+          .getSemanticsData();
+      expect(data.label, contains('Screenshot folder not found'));
+      expect(data.hint, contains('Game files'));
+      expect(data.flagsCollection.isButton, isTrue);
+      expect(
+        _screenshotTooltip(tester),
+        contains('Screenshot folder not found'),
+      );
+    } finally {
+      semantics.dispose();
+    }
+
+    // Activating Screenshots opens Settings at Game files.
+    await tester.tap(_key('status-screenshots'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settings-title-gameFiles')), findsOneWidget);
+  });
+
   for (final (width, scale) in [(1081.0, 1.5), (640.0, 1.0), (320.0, 1.5)]) {
     testWidgets('status actions stay reachable at $width and $scale', (
       tester,
@@ -271,7 +334,6 @@ void main() {
       final controls = [
         'screenshots',
         'logs',
-        'live-scan',
         'item-data',
         'map-data',
         'progress',

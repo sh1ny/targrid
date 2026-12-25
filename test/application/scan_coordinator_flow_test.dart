@@ -191,7 +191,6 @@ final class _Rig {
     ScanEpoch Function()? epoch,
   }) {
     coordinator = ScanCoordinator(
-      settings: settings,
       catalog: catalog,
       appendLogLine: logs.add,
       runtimeDirectory: r'C:\fake\bundle',
@@ -289,7 +288,7 @@ final class _Rig {
   Future<void> loadCatalog(GameMode mode) => catalog.setMode(mode);
 
   Future<void> ready() async {
-    await coordinator.setLiveScan(true);
+    coordinator.activateForTest();
     await coordinator.settled;
     expect(coordinator.status.state, LiveScanState.ready);
   }
@@ -942,7 +941,7 @@ void main() {
       final match = await rig.toMatching(0, 1000);
       final before = rig.notifications;
 
-      await rig.coordinator.setLiveScan(false);
+      rig.coordinator.stopForTest();
       await rig.coordinator.settled;
       expect(rig.coordinator.phase, ScanPhase.idle);
       final afterStop = rig.notifications;
@@ -987,7 +986,7 @@ void main() {
         final call = await rig.vision.calls.at(0);
         expect(call.frame, same(frame));
 
-        await rig.coordinator.setLiveScan(false);
+        rig.coordinator.stopForTest();
         await rig.coordinator.settled;
 
         expect(rig.vision.closeCalls, 1);
@@ -1006,7 +1005,7 @@ void main() {
       await readyRig();
       rig.fire(1000);
       final capture = await rig.capture.calls.at(0);
-      await rig.coordinator.setLiveScan(false);
+      rig.coordinator.stopForTest();
       await rig.coordinator.settled;
 
       final frame = rig.frames.frame();
@@ -1132,7 +1131,7 @@ void main() {
       expect(rig.builder.builds.length, 2, reason: 'rebuilt on change');
       expect(rig.builder.builds[1].revision, 'r2');
 
-      await rig.coordinator.setLiveScan(false);
+      rig.coordinator.stopForTest();
       await rig.coordinator.settled;
       await rig.catalog.setMode(GameMode.pvp);
       expect(rig.builder.builds.length, 2, reason: 'off again: no build');

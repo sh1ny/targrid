@@ -20,7 +20,7 @@ Targrid draws markers over the Shoreline artwork by [Shebuka and contributors](h
 
 **Search.** Press **Ctrl K** to open the command palette for items, quests, maps and commands. Choose an item while on Map to see its verdict and price in a floating card without leaving the map. Choose **Open in Scanner** for details. Dismissing the card hides it for that inspection only. A new inspection of the same item can bring it back.
 
-**Scanner.** The answer appears above **Why**, **Prices** and **Scan evidence**. Open the inspector for **Recent items** and the **Live scan** status. When Targrid can recommend what to do, it gives one of four answers:
+**Scanner.** The answer appears above **Why**, **Prices** and **Scan evidence**. Open the inspector for **Recent items**. When Targrid can recommend what to do, it gives one of four answers:
 
 - **Keep**: a quest or hideout upgrade needs the item now.
 - **Keep for later**: you will need it further down the line.
@@ -64,21 +64,20 @@ Cleanup requires Targrid to have observed the raid's original start live. Openin
 
 Each alert uses Windows speech by default, or a WAV or MP3 file you select with **Choose file**. **Use speech** restores the spoken line; a missing or unplayable file also falls back to speech and shows a problem under its row. **Voice** and **Speed** apply to speech, and **Volume** applies to both speech and files. Use **Preview** to hear the voice and **Get more voices** to open Windows speech settings. **Test** plays the selected sound even when that alert's switch is off. Choices are saved locally.
 
-### Item scanning is optional
+### Item scanning from screenshots
 
 The map and the scanner work independently. Searching for an item by name needs no scanning.
 
-Live scan stays off until you turn it on in Settings or the status bar. While it is on, inspecting an item in game makes Targrid capture a centred band of the client, read the item's name and show the advice. A scan starts when you release the mouse button over the game window or press the scan key. The scan key is F9 by default; Settings lets you pick F1 to F24, or none. Turning live scan off stops watching mouse clicks and releases the scan key.
+When a screenshot folder is configured or discovered under **Settings → Game files**, Targrid watches for new screenshots you take in game. Open an item's inspect window in Tarkov and take a screenshot, and Targrid reads the item's name from that saved image and shows the advice. Targrid installs no global mouse hook, registers no global scan key, and captures no screen pixels.
 
 Accepted scans also read **Found in raid** from that inspection's picture: Yes for a recognised check, No for a complete readable corner without one, and Unknown for a cut-off or unreadable corner. In Scanner, choosing Unknown, Yes or No sets a manual override for this selection, even if you choose the selected value. A new scan clears it. **Back to latest scan** restores the original detection, not the old override. Manual, history and correction selections start Unknown. Targrid does not save these choices.
 
 ### Targrid does not touch the game
 
-Targrid never connects to the game. It does not read or change the game's memory, inject anything into it, or send it key presses or clicks. It reads only these things:
+Targrid never connects to the game. It does not read or change the game's memory, inject anything into it, install a global input hook, capture the screen, or send key presses or clicks. It reads only these things:
 
 - the log files the game writes to disk;
-- the screenshots you take;
-- with live scan on, a small capture of your screen, the same kind a screen-capture tool takes. To check that your click landed on the game, Targrid reads the title of the window under your mouse. Windows gives any program this title.
+- the screenshots you take.
 
 Game logs remain read-only. The opt-in [screenshot cleanup](#screenshot-cleanup-is-optional) is the only exception to read-only screenshot access: it moves selected screenshots to the Windows Recycle Bin, never permanently deletes them. Targrid does not modify the game's installation files. A test in this repository fails if the capture code calls any Windows function that could open or control another program.
 
@@ -188,11 +187,11 @@ To build a Release bundle, run `mise exec -- flutter build windows`. Ship the wh
 | Domain | [`decision_engine.dart`](lib/domain/decision_engine.dart), [`catalog.dart`](lib/domain/catalog.dart), [`progress_facts.dart`](lib/domain/progress_facts.dart), [`settings.dart`](lib/domain/settings.dart), [`map_geometry.dart`](lib/domain/map_geometry.dart), [`map_floors.dart`](lib/domain/map_floors.dart), [`raid_panel_text_parser.dart`](lib/domain/raid_panel_text_parser.dart), [`raid_exfil_matcher.dart`](lib/domain/raid_exfil_matcher.dart) | Pure Dart rules for decisions, data age, settings, map math and extract-panel text matching |
 | Application | [`app_services.dart`](lib/application/app_services.dart), [`catalog_controller.dart`](lib/application/catalog_controller.dart), [`progress_authority.dart`](lib/application/progress_authority.dart), [`selection_controller.dart`](lib/application/selection_controller.dart), [`settings_controller.dart`](lib/application/settings_controller.dart), [`history_controller.dart`](lib/application/history_controller.dart), [`map_controller.dart`](lib/application/map_controller.dart), [`map_session_controller.dart`](lib/application/map_session_controller.dart) | `ChangeNotifier` controllers, all built in `AppServices` |
 | Data | [`database.dart`](lib/data/database.dart), [`catalog_client.dart`](lib/data/catalog_client.dart), [`retired_tokens.dart`](lib/data/retired_tokens.dart), [`session_log_reader.dart`](lib/data/session_log_reader.dart), [`screenshot_directory_watcher.dart`](lib/data/screenshot_directory_watcher.dart), [`game_paths.dart`](lib/data/game_paths.dart), [`raid_panel_ocr.dart`](lib/data/raid_panel_ocr.dart), [`legacy_import.dart`](lib/data/legacy_import.dart) | Adapters for HTTP, SQLite, game files and OCR |
-| Vision | [`vision_runtime.dart`](lib/data/vision/vision_runtime.dart), [`vision_primitives.dart`](lib/data/vision/vision_primitives.dart), [`tesseract_binding.dart`](lib/data/vision/tesseract_binding.dart), [`vision_self_check.dart`](lib/application/vision_self_check.dart) | Item recognition for live scans and `--vision-self-check` |
+| Vision | [`vision_runtime.dart`](lib/data/vision/vision_runtime.dart), [`vision_primitives.dart`](lib/data/vision/vision_primitives.dart), [`tesseract_binding.dart`](lib/data/vision/tesseract_binding.dart), [`vision_self_check.dart`](lib/application/vision_self_check.dart) | Item recognition for saved screenshots and `--vision-self-check` |
 | Maps | [`prepared_map_loader.dart`](lib/maps/prepared_map_loader.dart), [`prepared_map.dart`](lib/maps/prepared_map.dart), [`native_map_scene.dart`](lib/maps/native_map_scene.dart) | Loads the pack and renders it natively |
 | UI | [`shell.dart`](lib/ui/shell.dart), [`map_screen.dart`](lib/ui/map_screen.dart), [`map_workspace.dart`](lib/ui/map_workspace.dart), [`scanner_screen.dart`](lib/ui/scanner_screen.dart), [`quests_screen.dart`](lib/ui/quests/quests_screen.dart), [`settings_page.dart`](lib/ui/settings/settings_page.dart), [`import_dialog.dart`](lib/ui/import_dialog.dart), [`labels.dart`](lib/ui/labels.dart) | The window with three areas and the rail that switches them. All three stay mounted when you switch |
 
-Choose **Settings → Live scan → Scan key** to change the default F9 key. Targrid registers the key only while live scan is on. If another application already holds the key, mouse scans still work. A successful scan selects its item and adds it to history. The [roadmap](openspec/roadmap.md) lists what comes next.
+Check or change the watched screenshot folder under **Settings → Game files**. A successful screenshot scan selects its item and adds it to history. The [roadmap](openspec/roadmap.md) lists what comes next.
 
 ### Native Windows code (`windows/`)
 
@@ -259,15 +258,13 @@ Targrid has no config file. **Settings** and Map save one JSON row (`Preferences
   "gameLogDirectory": "",       // empty = find it from the registry or the Steam libraries
   "screenshotDirectory": "",    // empty = Documents\Escape from Tarkov\Screenshots
   "cleanUpRaidScreenshots": false, // opt-in post-raid moves to the Recycle Bin; requires a live-observed raid start
-  "liveScan": false,            // true = live scan is on at start
-  "scanHotkey": "F9",           // off | F1 .. F24. Set in Settings → Live scan; registered only while live scan is on
   "followGameLogs": true        // switch the map from the logs; selectedMap is the fallback
 }
 ```
 
 The `alerts` block stores each alert's switch and sound, plus the shared voice, speed and volume. Use [Settings → Alerts](#audio-alerts) to change them.
 
-Older versions also wrote `trackerEnabled`. Targrid ignores it when it loads an old file and no longer writes it.
+Older versions also wrote `trackerEnabled`, `liveScan`, and `scanHotkey`. Targrid ignores them when it loads an old file and no longer writes them.
 
 ---
 

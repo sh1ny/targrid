@@ -2,8 +2,18 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show ValueNotifier;
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:targrid/application/app_services.dart';
 import 'package:targrid/application/catalog_controller.dart';
 import 'package:targrid/application/scan_coordinator.dart';
+import 'package:targrid/application/scan_epoch.dart';
+import 'package:targrid/application/scan_result.dart';
+import 'package:targrid/application/screenshot_intake.dart';
+import 'package:targrid/application/screenshot_report.dart';
+import 'package:targrid/application/screenshot_scanner.dart';
 import 'package:targrid/application/settings_controller.dart';
 import 'package:targrid/data/capture/capture_snapshot.dart';
 import 'package:targrid/data/capture/input_trigger_source.dart';
@@ -13,17 +23,17 @@ import 'package:targrid/data/scan_timing_log.dart';
 import 'package:targrid/data/vision/inspection_evidence.dart';
 import 'package:targrid/data/vision/inspection_geometry.dart';
 import 'package:targrid/data/vision/marker_template.dart';
+import 'package:targrid/data/vision/scan_image.dart';
 import 'package:targrid/data/vision/vision_image.dart';
 import 'package:targrid/data/vision/vision_job.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/catalog_store.dart';
+import 'package:targrid/domain/map_session.dart';
 import 'package:targrid/domain/settings.dart';
 import 'package:targrid/domain/title_matching.dart';
-import 'package:drift/native.dart';
-import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 
 import '../../application/support/fake_scan_ports.dart';
+import '../../application/support/screenshot_report_driver.dart';
 
 /// The item the Scanner panel tests accept, with a catalog name.
 const scanItemId = '5449016a4bdc2d6f028b456f';
@@ -176,8 +186,88 @@ final class FailingSink implements ScanTimingFileSink {
   Future<void> rotate() async {}
 }
 
-/// Hand-written capture, vision and platform fakes that record what the
-/// coordinator asked, shared by the standalone rig and AppServices tests.
+/// Hand-written owned-image fakes for [AppServices] and [ScreenshotScanner]
+/// tests. Never opens native capture or platform hooks.
+final class ScreenshotScanPorts {
+  /// Every event the fakes recorded, in order.
+  final ScanEventLog events = [];
+
+  /// Every owned-image vision service created.
+  final List<FakeScanVision> visions = [];
+
+  final Completer<FakeScanVision> _firstVision = Completer<FakeScanVision>();
+
+  /// Optional override returned by [loader].
+  InspectionTemplatesResult? markerOverride;
+
+  /// Optional gate awaited by [loader].
+  Future<InspectionTemplatesResult>? markerGate;
+
+  /// Optional override for image decoding; defaults to returning a tiny 1x1
+  /// owned image for any non-empty byte payload.
+  ScanImageDecoder? decodeOverride;
+
+  int _decodedTag = 1;
+
+  /// Loads tiny synthetic marker and FIR templates.
+  Future<InspectionTemplatesResult> loader() async {
+    events.add('template');
+    if (markerGate case final gate?) return await gate;
+    if (markerOverride case final override?) return override;
+    return InspectionTemplatesLoaded([
+      VisionTemplate(
+        markerTemplateName,
+        VisionImage(Uint8List(1), width: 1, height: 1, stride: 1, channels: 1),
+      ),
+      VisionTemplate(
+        firTemplateName,
+        VisionImage(Uint8List(1), width: 1, height: 1, stride: 1, channels: 1),
+      ),
+    ]);
+  }
+
+  /// Creates an owned-image [FakeScanVision].
+  ScreenshotVisionPort visionFactory(List<VisionTemplate> templates) {
+    final created = FakeScanVision(events);
+    visions.add(created);
+    if (!_firstVision.isCompleted) _firstVision.complete(created);
+    return created;
+  }
+
+  /// Decodes synthetic bytes into a tiny owned image unless [decodeOverride]
+  /// is set.
+  Future<ScanImageDecodeResult> decode(Uint8List bytes) async {
+    if (decodeOverride case final override?) return override(bytes);
+    if (bytes.isEmpty) {
+      return const ScanImageDecodeFailed('Empty synthetic screenshot.');
+    }
+    return ScanImageDecoded(tinyVisionImage(_decodedTag++));
+  }
+
+  /// The most recently created fake vision service.
+  FakeScanVision get vision => visions.last;
+
+  /// Completes once at least one owned-image vision service has been created.
+  Future<FakeScanVision> get waitVision =>
+      visions.isNotEmpty ? Future.value(visions.last) : _firstVision.future;
+
+  /// Delivers [result] for owned-image vision call [n].
+  Future<void> visionDeliver(int n, InspectionRecognition result) async {
+    final v = await waitVision;
+    final call = await v.imageCalls.at(n);
+    call.deliver(result);
+  }
+
+  /// Answers owned-image vision call [n] with a deadline failure.
+  Future<void> visionTimeout(int n) async {
+    final v = await waitVision;
+    (await v.imageCalls.at(n))
+        .answer(const VisionDeadlineExceeded<InspectionRecognition>(5));
+  }
+}
+
+/// Hand-written capture, vision and platform fakes retained for isolated
+/// dormant [ScanCoordinator] tests only.
 final class ScanFakePorts {
   /// Every event the fakes recorded, in order.
   final ScanEventLog events = [];
@@ -235,8 +325,7 @@ final class ScanFakePorts {
     return platform = created;
   };
 
-  /// Keys another application holds from the moment the platform opens, so a
-  /// test can start live scan with its saved hotkey refused.
+  /// Keys another application holds from the moment the platform opens.
   final Set<ScanHotkey> heldKeys = {};
 
   /// The waiter to hand to the coordinator: it never waits.
@@ -292,39 +381,37 @@ final class ScanFakePorts {
           .answer(const VisionDeadlineExceeded<InspectionRecognition>(5));
 }
 
-/// A coordinator over real settings and catalog controllers, a fake matcher
-/// and a real timing log over a [FailingSink].
+/// Standalone UI rig driving a real [ScreenshotScanner] over a temp screenshot
+/// folder, real [CatalogController], [FailingSink]-backed [ScanTimingLog], and
+/// controlled clock.
 final class ScanUiRig {
   ScanUiRig._({
     required this.db,
     required this.settings,
     required this.catalog,
-  }) {
-    timingLog = ScanTimingLog(
-      // Never touched: the sink replaces the real file.
-      _unusedDirectory,
-      sink: sink,
-    );
-    coordinator = ScanCoordinator(
-      settings: settings,
-      catalog: catalog,
-      appendLogLine: timingLog.append,
-      runtimeDirectory: r'C:\fake\bundle',
-      closeTimeout: const Duration(milliseconds: 500),
-      indexBuilder: builder.call,
-      matcher: matcher.call,
-      templatesLoader: ports.loader,
-      captureFactory: ports.captureFactory,
-      visionFactory: ports.visionFactory,
-      platformFactory: ports.platformFactory,
-      waiter: immediateScanWaiter,
-    );
-  }
+    required this.screenshotsDir,
+    required this.clock,
+    required this.intake,
+    required this.timingLog,
+    required this.sink,
+    required this.ports,
+    required this.scanner,
+    required this.statusNotifier,
+    required this.matcher,
+  });
 
-  /// Creates the rig. Call inside `tester.runAsync`: the database is real.
-  static Future<ScanUiRig> create({bool liveScanSaved = false}) async {
+  /// Creates the rig and baselines the temp screenshot directory.
+  static Future<ScanUiRig> create({
+    DateTime? initialUtc,
+    bool Function(ScreenshotReport report)? onReport,
+  }) async {
     final db = BlackgridDatabase(NativeDatabase.memory());
-    if (liveScanSaved) await db.saveSettings(AppSettings(liveScan: true));
+    final screenshotsDir = Directory.systemTemp.createTempSync(
+      'targrid-scan-ui-rig-',
+    );
+    await db.saveSettings(
+      AppSettings(screenshotDirectory: screenshotsDir.path),
+    );
     final settings = SettingsController(db);
     await settings.load();
     final catalog = CatalogController(
@@ -334,32 +421,79 @@ final class ScanUiRig {
       ),
     );
     await catalog.setMode(GameMode.pvp);
-    return ScanUiRig._(db: db, settings: settings, catalog: catalog);
+    final clock = ControlledScanClock(
+      utc: initialUtc ?? DateTime.utc(2026, 12, 23, 16, 0, 1),
+      elapsedMicros: 100000,
+      epoch: const ScanEpoch(1, 1),
+    );
+    final sink = FailingSink();
+    final timingLog = ScanTimingLog(_unusedDirectory, sink: sink);
+    final ports = ScreenshotScanPorts();
+    final matcher = FakeScanMatcher();
+    final intake = ScreenshotIntake(settings: settings, clock: () => clock.utc);
+    final scanner = ScreenshotScanner(
+      intake: intake,
+      runContext: clock.runContext,
+      readCatalogSnapshot: () => catalog.snapshot,
+      readGameMode: () => catalog.mode,
+      timingLog: timingLog,
+      templateLoader: ports.loader,
+      visionFactory: ports.visionFactory,
+      decode: ports.decode,
+      match: matcher.call,
+      onReport: onReport,
+      resolveItemName: (id) => catalog.snapshot?.items[id]?.name,
+    );
+    scanner.start();
+    await intake.initialize();
+    await intake.ready;
+    final statusNotifier = ValueNotifier<ScreenshotInputReport>(intake.status);
+    return ScanUiRig._(
+      db: db,
+      settings: settings,
+      catalog: catalog,
+      screenshotsDir: screenshotsDir,
+      clock: clock,
+      intake: intake,
+      timingLog: timingLog,
+      sink: sink,
+      ports: ports,
+      scanner: scanner,
+      statusNotifier: statusNotifier,
+      matcher: matcher,
+    );
   }
 
   final BlackgridDatabase db;
   final SettingsController settings;
   final CatalogController catalog;
-  final ScanFakePorts ports = ScanFakePorts();
-  final FakeScanMatcher matcher = FakeScanMatcher();
-  final FakeIndexBuilder builder = FakeIndexBuilder();
-  final FailingSink sink = FailingSink();
-  late final ScanTimingLog timingLog;
-  late final ScanCoordinator coordinator;
+  final Directory screenshotsDir;
+  final ControlledScanClock clock;
+  final ScreenshotIntake intake;
+  final ScanTimingLog timingLog;
+  final FailingSink sink;
+  final ScreenshotScanPorts ports;
+  final ScreenshotScanner scanner;
+  final ValueNotifier<ScreenshotInputReport> statusNotifier;
+  final FakeScanMatcher matcher;
+  int _fileIndex = 0;
 
   static final _unusedDirectory = Directory.systemTemp;
 
-  /// Switches live scan on through the coordinator and waits until settled.
-  Future<void> ready() async {
-    await coordinator.setLiveScan(true);
-    await coordinator.settled;
+  /// Writes a tiny synthetic screenshot file into [screenshotsDir] and starts
+  /// one deterministic rescan.
+  Future<File> writeScreenshot({
+    String? name,
+    DateTime? modifiedAtUtc,
+    List<int> bytes = const [1, 2, 3, 4],
+  }) async {
+    final fileName = name ?? 'shot_${++_fileIndex}.png';
+    final file = File('${screenshotsDir.path}/$fileName');
+    await file.writeAsBytes(bytes, flush: true);
+    final mtime = (modifiedAtUtc ?? clock.utc).toUtc();
+    await file.setLastModified(mtime);
+    return file;
   }
-
-  /// Makes preference saves fail, as a database error would.
-  Future<void> failSaves() => db.customStatement(
-    "CREATE TRIGGER preference_failure BEFORE INSERT ON preferences "
-    "BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END",
-  );
 
   /// Completes when [timingLog] reports an unavailable status.
   Future<void> failTimingLog() {
@@ -380,24 +514,35 @@ final class ScanUiRig {
   }
 
   Future<void> dispose() async {
-    await coordinator.dispose();
+    await scanner.close();
+    scanner.dispose();
     await timingLog.close();
+    await intake.close();
+    statusNotifier.dispose();
     settings.dispose();
     catalog.dispose();
     await db.close();
+    if (screenshotsDir.existsSync()) {
+      screenshotsDir.deleteSync(recursive: true);
+    }
   }
 }
 
-/// Completes with the latest report once it has [id], waiting on the
-/// coordinator's own notifications.
-Future<ScanReport> reportPublished(ScanCoordinator scanner, int id) {
-  final latest = scanner.latest;
-  if (latest != null && latest.id >= id) return Future.value(latest);
-  final done = Completer<ScanReport>();
+/// Completes with the latest report once [scanner] has published a completion
+/// with [arrivalId] (visible in [ScreenshotScanner.recentSummaries] or
+/// [ScreenshotScanner.latestReport]).
+Future<ScreenshotReport?> screenshotReportPublished(
+  ScreenshotScanner scanner,
+  int arrivalId,
+) {
+  bool ready() =>
+      scanner.recentSummaries.any((s) => s.arrivalId == arrivalId) ||
+      (scanner.latestReport?.receipt.arrivalId ?? 0) >= arrivalId;
+  if (ready()) return Future.value(scanner.latestReport);
+  final done = Completer<ScreenshotReport?>();
   void listen() {
-    final current = scanner.latest;
-    if (current != null && current.id >= id && !done.isCompleted) {
-      done.complete(current);
+    if (ready() && !done.isCompleted) {
+      done.complete(scanner.latestReport);
     }
   }
 
@@ -405,25 +550,40 @@ Future<ScanReport> reportPublished(ScanCoordinator scanner, int id) {
   return done.future.whenComplete(() => scanner.removeListener(listen));
 }
 
-/// Switches live scan on and drives one targeted scan to the end, over the
-/// fake [ports] and whatever matcher [scanner] uses (the real one for
-/// AppServices). Call inside `tester.runAsync`.
-Future<ScanReport> publishTargetedScan(
-  ScanCoordinator scanner,
-  ScanFakePorts ports, {
-  required String text,
+/// Configures [services] with a temp screenshot folder if needed, writes a
+/// synthetic screenshot file, triggers a rescan, delivers [recognition] (or a
+/// recognised [text]) to the fake owned-image vision port, and returns the
+/// published [ScreenshotReport].
+Future<ScreenshotReport> publishScreenshotScan(
+  AppServices services,
+  ScreenshotScanPorts ports,
+  Directory screenshotDir, {
+  String? text,
+  InspectionRecognition? recognition,
   int index = 0,
-  int qpc = 1000,
+  DateTime? modifiedAtUtc,
+  String? fileName,
 }) async {
-  if (scanner.status.state != LiveScanState.ready) {
-    await scanner.setLiveScan(true);
-    await scanner.settled;
+  if (services.settings.settings.screenshotDirectory != screenshotDir.path) {
+    await services.settings.setMapInputs(
+      screenshotDirectory: screenshotDir.path,
+    );
+    await services.screenshotIntake.ready;
   }
-  ports.fire(qpc);
-  await ports.captureOk(index);
-  await ports.visionDeliver(
-    index,
-    scanRecognised(InspectionFrameKind.targeted, [scanEvidence(text: text)]),
+  final shot = File(
+    '${screenshotDir.path}/${fileName ?? 'scan_${index + 1}.png'}',
   );
-  return reportPublished(scanner, index + 1);
+  await shot.writeAsBytes(const [1, 2, 3, 4], flush: true);
+  final mtime = (modifiedAtUtc ?? services.clock()).toUtc();
+  await shot.setLastModified(mtime);
+  final rescan = services.screenshotIntake.rescan();
+  final answer =
+      recognition ??
+      scanRecognised(InspectionFrameKind.fullClient, [
+        scanEvidence(text: text ?? scanItemName),
+      ]);
+  await ports.visionDeliver(index, answer);
+  await rescan;
+  final report = await screenshotReportPublished(services.scanner, index + 1);
+  return report!;
 }

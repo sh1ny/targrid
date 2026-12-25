@@ -6,7 +6,6 @@ import 'package:image/image.dart' as img;
 import 'package:targrid/application/catalog_controller.dart';
 import 'package:targrid/application/progress_reader.dart';
 import 'package:targrid/application/recognition_matcher.dart';
-import 'package:targrid/application/scan_coordinator.dart';
 import 'package:targrid/application/scan_epoch.dart';
 import 'package:targrid/application/scan_input.dart';
 import 'package:targrid/application/scan_result.dart';
@@ -47,13 +46,60 @@ void main() {
     _expectPlain(RaidPanelState.values, raidPanelStateLabel);
     _expectPlain(ScanRejectReason.values, scanRejectReasonLabel);
     _expectPlain(ScanFailureCode.values, scanFailureCodeLabel);
-    _expectPlain(ScanPass.values, scanPassLabel);
+    _expectPlain(InspectionRejection.values, inspectionRejectionLabel);
     _expectPlain(FirState.values, firLabel);
     _expectPlain(ActivitySource.values, activitySourceLabel);
   });
 
-  test('targeted pass reads Targeted', () {
-    expect(scanPassLabel(ScanPass.targeted), 'Targeted');
+  test('screenshot labels prefer specific job refusals', () {
+    _expectPlain(ScanRejectReason.values, scanRejectReasonLabel);
+    _expectPlain(ScanFailureCode.values, scanFailureCodeLabel);
+    _expectPlain(InspectionRejection.values, inspectionRejectionLabel);
+
+    expect(
+      scanRejectReasonLabel(ScanRejectReason.noMarker),
+      'no item in the screenshot',
+    );
+    expect(
+      screenshotRejectShortLabel(
+        ScanRejectReason.noMarker,
+        jobRejection: InspectionRejection.scaleOutOfRange,
+      ),
+      'screenshot size not supported',
+    );
+    expect(
+      screenshotRejectShortLabel(
+        ScanRejectReason.noMarker,
+        jobRejection: InspectionRejection.markerPeaksOverflow,
+      ),
+      'too many possible item windows',
+    );
+    expect(
+      scanFailureCodeLabel(ScanFailureCode.visionTimeout),
+      'reading the item took too long',
+    );
+    expect(
+      scanFailureCodeLabel(ScanFailureCode.visionUnavailable),
+      'item reader error',
+    );
+    expect(
+      scanFailureCodeLabel(ScanFailureCode.markerTemplateInvalid),
+      'item marker file problem',
+    );
+    expect(
+      scanFailureCodeLabel(ScanFailureCode.imageDecodeFailed),
+      "screenshot couldn't be opened",
+    );
+    // No capture, trigger, supersession, start or stop labels remain.
+    for (final code in ScanFailureCode.values) {
+      final label = scanFailureCodeLabel(code).toLowerCase();
+      expect(label, isNot(contains('capture')), reason: code.name);
+      expect(label, isNot(contains('trigger')), reason: code.name);
+      expect(label, isNot(contains('mouse')), reason: code.name);
+      expect(label, isNot(contains('window')), reason: code.name);
+      expect(label, isNot(contains('replaced')), reason: code.name);
+      expect(label, isNot(contains('live scan')), reason: code.name);
+    }
   });
 
   group('relativeAgeLabel', () {
@@ -144,10 +190,9 @@ void main() {
     );
 
     test('empty inspection has screenshot wording only offline', () async {
-      // Live label stays unchanged.
       expect(
         scanRejectReasonLabel(ScanRejectReason.noMarker),
-        'no item name found on screen',
+        'no item in the screenshot',
       );
 
       final vision = FakeScanVision(<String>[], name: 'p1');

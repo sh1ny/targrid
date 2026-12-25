@@ -1,5 +1,4 @@
 import 'package:targrid/ui/ember/ember_segments.dart';
-import 'package:targrid/ui/ember/ember_compact_controls.dart';
 
 import 'dart:async';
 import 'dart:io';
@@ -10,9 +9,7 @@ import 'package:targrid/application/live_map_data_controller.dart';
 import 'package:targrid/application/recycle_port.dart';
 import 'package:targrid/application/screenshot_cleanup_controller.dart';
 import 'package:targrid/data/database.dart';
-import 'package:targrid/data/vision/marker_template.dart';
 import 'package:targrid/data/screenshot_folder_lister.dart';
-import 'package:targrid/data/vision/vision_failure.dart';
 import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/settings.dart';
 import 'package:targrid/domain/raid_lifecycle.dart';
@@ -35,7 +32,6 @@ import 'package:http/testing.dart';
 import '../application/support/gated_database.dart';
 import '../fixtures/m1/catalog/fixture.dart';
 import '../support/m1_harness.dart';
-import '../support/m1_widget_harness.dart';
 import '../support/quest_corrections_fixture.dart';
 import '../support/raid_timer_support.dart';
 import '../support/fake_recycle_port.dart';
@@ -51,7 +47,7 @@ const _windowHeight = 941.0;
 Future<M1Harness> _harness(
   WidgetTester tester, {
   GameMode? mode = GameMode.pvp,
-  ScanFakePorts? ports,
+  ScreenshotScanPorts? ports,
   BlackgridDatabase? database,
 }) async {
   final h = (await tester.runAsync(() async {
@@ -120,7 +116,7 @@ Future<void> _pump(
 Future<M1Harness> _pumpHarness(
   WidgetTester tester, {
   GameMode? mode = GameMode.pvp,
-  ScanFakePorts? ports,
+  ScreenshotScanPorts? ports,
   SettingsSection? section,
   int request = 0,
   String? version,
@@ -483,8 +479,12 @@ void main() {
   });
 
   group('sections', () {
-    testWidgets('sidebar lists the sections in order', (tester) async {
-      await _pumpHarness(tester);
+    testWidgets('nine sections and Game files while screenshots continue', (
+      tester,
+    ) async {
+      final ports = ScreenshotScanPorts();
+      final h = await _pumpHarness(tester, ports: ports);
+      final shots = h.createTempDirectory('settings-nine-sections-');
       final texts = [
         for (final text in tester.widgetList<Text>(
           find.descendant(
@@ -497,7 +497,6 @@ void main() {
       expect(texts, [
         'Back to Map',
         'General',
-        'Live scan',
         'Item and map data',
         'Local progress',
         'Game files',
@@ -507,13 +506,29 @@ void main() {
         'Shortcuts',
         'Diagnostics',
       ]);
-      // The scrolling column lists the same sections in the same order.
+      expect(texts, isNot(contains('Live scan')));
+      expect(texts, isNot(contains('Tracker progress')));
+      // The scrolling column lists the same nine sections in the same order.
       final tops = [
         for (final section in SettingsSection.values)
           tester.getTopLeft(_title(section)).dy,
       ];
       expect(tops, orderedEquals([...tops]..sort()));
-      expect(SettingsSection.values, hasLength(10));
+      expect(SettingsSection.values, hasLength(9));
+      expect(find.byKey(const Key('live-scan-switch')), findsNothing);
+      expect(find.byKey(const Key('scan-hotkey-picker')), findsNothing);
+
+      // A screenshot delivered while Settings is open still drives selection.
+      await tester.runAsync(
+        () => publishScreenshotScan(
+          h.services,
+          ports,
+          shots,
+          text: 'Alternative component',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(h.services.selection.selectedId, 'item-b');
     });
 
     testWidgets('settings-page: Jump to a section', (tester) async {
@@ -725,43 +740,6 @@ void main() {
       expect(width, greaterThan(400));
     });
 
-    testWidgets('settings-page: Setting disabled while saving', (tester) async {
-      final db = GatedDatabase(NativeDatabase.memory());
-      final h = await _harness(tester, database: db, ports: ScanFakePorts());
-      await _pump(tester, h.services);
-      final picker = find.byKey(const Key('scan-hotkey-picker'));
-      await _show(tester, picker);
-      expect(find.byKey(const Key('record-frames-switch')), findsNothing);
-      await _overlapSettingsEdit(
-        tester,
-        h,
-        db,
-        begin: () async {
-          await tester.runAsync(() async {
-            unawaited(h.services.scanner.setHotkey(ScanHotkey.f10));
-          });
-        },
-        editWhileSaving: () async {
-          await tester.pump();
-          expect(
-            tester.widget<EmberPillSelect<ScanHotkey>>(picker).onChanged,
-            isNull,
-          );
-          expect(find.byKey(const Key('record-frames-switch')), findsNothing);
-        },
-      );
-      await tester.runAsync(() => h.services.scanner.settled);
-      await tester.pump();
-      expect(
-        tester.widget<EmberPillSelect<ScanHotkey>>(picker).value,
-        ScanHotkey.f10,
-      );
-      expect(
-        tester.widget<EmberPillSelect<ScanHotkey>>(picker).onChanged,
-        isNotNull,
-      );
-    });
-
     for (final (name, failFirst) in [
       ('Second switch while saving', false),
       ('Another queued save does not clear a failure', true),
@@ -934,7 +912,7 @@ void main() {
     });
   });
 
-  group('General, Live scan and Map', () {
+  group('General and Maps', () {
     testWidgets('settings-page: Game mode', (tester) async {
       final h = await _pumpHarness(tester);
       final choice = find.descendant(
@@ -954,56 +932,6 @@ void main() {
       expect(_settings(h).mode, GameMode.pve);
     });
 
-    testWidgets('settings-page: Scan key refused', (tester) async {
-      final ports = ScanFakePorts();
-      final h = await _harness(tester, ports: ports);
-      await tester.runAsync(() async {
-        await h.services.scanner.setLiveScan(true);
-        await h.services.scanner.settled;
-      });
-      ports.platform!.trigger.heldKeys.add(ScanHotkey.f10);
-      await _pump(tester, h.services);
-      final picker = find.byKey(const Key('scan-hotkey-picker'));
-      await _show(tester, picker);
-
-      await tester.tap(picker);
-      await tester.pumpAndSettle();
-      await tapM1Async(
-        tester,
-        find.text('F10').last,
-        () => h.services.scanner.hotkeyError != null,
-      );
-
-      expect(
-        find.textContaining('F10 could not be registered'),
-        findsOneWidget,
-      );
-      expect(
-        tester.widget<EmberPillSelect<ScanHotkey>>(picker).value,
-        ScanHotkey.f9,
-      );
-      expect(find.textContaining('F9 scans at the cursor'), findsOneWidget);
-    });
-
-    testWidgets('settings-page: Live scan unavailable', (tester) async {
-      final ports = ScanFakePorts()
-        ..markerOverride = const InspectionTemplatesUnavailable(
-          VisionMissingFile('synthetic-missing.pgm'),
-        );
-      final h = await _harness(tester, ports: ports);
-      await tester.runAsync(() async {
-        await h.services.scanner.setLiveScan(true);
-        await h.services.scanner.settled;
-      });
-      await _pump(tester, h.services);
-      final status = find.byKey(const Key('live-scan-status'));
-      await _show(tester, status);
-
-      final text = tester.widget<Text>(status).data!;
-      expect(text, contains('unavailable'));
-      expect(text, contains('synthetic-missing.pgm'));
-    });
-
     testWidgets('release-versioning: Release build shows its version', (
       tester,
     ) async {
@@ -1012,7 +940,7 @@ void main() {
       expect(version, findsOneWidget);
       expect(
         tester.getTopLeft(version).dy,
-        lessThan(tester.getTopLeft(_title(SettingsSection.liveScan)).dy),
+        lessThan(tester.getTopLeft(_title(SettingsSection.itemData)).dy),
       );
     });
 
@@ -1535,7 +1463,7 @@ void main() {
 
   group('reachability', () {
     testWidgets('settings-page: All controls present', (tester) async {
-      await _pumpHarness(tester, ports: ScanFakePorts());
+      await _pumpHarness(tester, ports: ScreenshotScanPorts());
       await _openFolderField(tester, 'logs');
       await _openFolderField(tester, 'screenshots');
       // Open Diagnostics so its toggle sits in the tree with the rest.
@@ -1579,13 +1507,9 @@ void main() {
         find.byKey(const ValueKey('commit-field-Fence reputation')),
         'fence reputation',
       );
-      await present(find.byKey(const Key('live-scan-switch')), 'live scan');
-      expect(
-        find.byKey(const Key('record-frames-switch')),
-        findsNothing,
-        reason: 'record scan frames removed',
-      );
-      await present(find.byKey(const Key('scan-hotkey-picker')), 'scan key');
+      expect(find.byKey(const Key('live-scan-switch')), findsNothing);
+      expect(find.byKey(const Key('record-frames-switch')), findsNothing);
+      expect(find.byKey(const Key('scan-hotkey-picker')), findsNothing);
       await present(
         find.byKey(const Key('settings-diagnostics-toggle')),
         'diagnostics',
@@ -1599,25 +1523,10 @@ void main() {
       expect(find.byType(SwitchListTile), findsNothing);
       expect(find.byType(CheckboxListTile), findsNothing);
       // The keys other screens and tests use are kept.
-      for (final key in [
-        'settings-item-data',
-        'settings-live-scan',
-        'settings-local-progress',
-      ]) {
+      for (final key in ['settings-item-data', 'settings-local-progress']) {
         expect(find.byKey(Key(key)), findsOneWidget, reason: key);
       }
-    });
-
-    testWidgets('live scan off keeps key without recorder', (tester) async {
-      await _pumpHarness(tester, ports: ScanFakePorts());
-      final picker = find.byKey(const Key('scan-hotkey-picker'));
-      await _show(tester, picker);
-      expect(
-        tester.widget<EmberPillSelect<ScanHotkey>>(picker).onChanged,
-        isNotNull,
-      );
-      expect(find.byKey(const Key('record-frames-switch')), findsNothing);
-      expect(find.text('Record scan frames'), findsNothing);
+      expect(find.byKey(const Key('settings-live-scan')), findsNothing);
     });
   });
 }

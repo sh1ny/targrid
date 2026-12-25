@@ -18,7 +18,6 @@ import 'commit_field.dart';
 import 'game_files_settings.dart';
 import 'general_settings.dart';
 import 'item_map_data_settings.dart';
-import 'live_scan_settings.dart';
 import 'local_progress_settings.dart';
 import 'maps_settings.dart';
 import 'raid_timers_settings.dart';
@@ -426,15 +425,6 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         _section(
           context,
-          SettingsSection.liveScan,
-          LiveScanSettings(
-            scanner: _services.scanner,
-            timingLog: _services.scanTimingLog,
-          ),
-          contentKey: const Key('settings-live-scan'),
-        ),
-        _section(
-          context,
           SettingsSection.itemData,
           ItemMapDataSettings(
             catalog: _services.catalog,
@@ -511,11 +501,7 @@ class _SettingsPageState extends State<SettingsPage> {
           SettingsSection.shortcuts,
           ShortcutsSettings(
             bindings: settings.settings.mapShortcuts,
-            save: (action, key) => settings.setMapShortcut(
-              action,
-              key,
-              scanHolds: _services.scanner.holdsScanKey,
-            ),
+            save: settings.setMapShortcut,
           ),
         ),
         _section(
@@ -536,6 +522,7 @@ class _SettingsPageState extends State<SettingsPage> {
               scans: ScanDiagnostics(
                 scanner: _services.scanner,
                 catalog: _services.catalog,
+                timingLog: _services.scanTimingLog,
               ),
               dataSources: DataSourceDiagnostics(services: _services),
             ),
@@ -547,7 +534,6 @@ class _SettingsPageState extends State<SettingsPage> {
 
   EmberGlyph _sectionGlyph(SettingsSection section) => switch (section) {
     SettingsSection.general => EmberGlyph.settings,
-    SettingsSection.liveScan => EmberGlyph.scanner,
     SettingsSection.itemData => EmberGlyph.download,
     SettingsSection.localProgress => EmberGlyph.user,
     SettingsSection.gameFiles => EmberGlyph.folder,

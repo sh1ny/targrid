@@ -170,11 +170,7 @@ void main() {
     final h = await pumpMapFixture(tester, singleFloor: true);
     expect(_rail, findsNothing);
     await tester.runAsync(
-      () => h.services.settings.setMapShortcut(
-        MapShortcut.focusFloorRail,
-        'G',
-        scanHolds: h.services.scanner.holdsScanKey,
-      ),
+      () => h.services.settings.setMapShortcut(MapShortcut.focusFloorRail, 'G'),
     );
     await _focusMap(tester);
     final focused = FocusManager.instance.primaryFocus;
@@ -386,11 +382,7 @@ void main() {
       final maps = h.services.maps;
       maps.toggleFloor('lower');
       await tester.runAsync(
-        () => h.services.settings.setMapShortcut(
-          MapShortcut.floorDown,
-          'G',
-          scanHolds: h.services.scanner.holdsScanKey,
-        ),
+        () => h.services.settings.setMapShortcut(MapShortcut.floorDown, 'G'),
       );
       maps.toggleFloor('deck-1');
       await settleMapFixture(tester, h);
@@ -419,11 +411,7 @@ void main() {
     final h = await pumpMapFixture(tester);
     await _labs(tester, h);
     await tester.runAsync(
-      () => h.services.settings.setMapShortcut(
-        MapShortcut.floorUp,
-        'G',
-        scanHolds: h.services.scanner.holdsScanKey,
-      ),
+      () => h.services.settings.setMapShortcut(MapShortcut.floorUp, 'G'),
     );
     h.services.maps.setPlayerSample(GamePoint(128, 128, height: 4));
     await settleMapFixture(tester, h);
@@ -471,21 +459,9 @@ void main() {
     final maps = h.services.maps;
     await tester.runAsync(() async {
       final settings = h.services.settings;
-      final holds = h.services.scanner.holdsScanKey;
+      expect(await settings.setMapShortcut(MapShortcut.fitMap, 'B'), isNull);
       expect(
-        await settings.setMapShortcut(
-          MapShortcut.fitMap,
-          'B',
-          scanHolds: holds,
-        ),
-        isNull,
-      );
-      expect(
-        await settings.setMapShortcut(
-          MapShortcut.jumpToPlayer,
-          'D',
-          scanHolds: holds,
-        ),
+        await settings.setMapShortcut(MapShortcut.jumpToPlayer, 'D'),
         isNull,
       );
     });

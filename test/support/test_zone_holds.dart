@@ -109,15 +109,10 @@ final class QuestMapReadHold {
 Future<void> queueProgressInTestZone(TaskLogProgressController progress) =>
     progress.enqueueProgress(nextRealTurn);
 
-/// Holds the settings writer's turn from the fake-async test zone until the
-/// next real event-loop turn, without writing anything.
+/// Queues a settings write from the fake-async test zone so a later write
+/// started inside `tester.runAsync` waits behind it until frames pump.
 ///
-/// Every settings write queued after it can only start once a frame runs the
-/// test zone's microtasks. It stands in for a settings write a widget started
-/// just before the test calls `tester.runAsync`. Completes with `true` when
-/// the hold had the writer's turn.
-Future<bool?> holdSettingsWriterInTestZone(SettingsController settings) =>
-    settings.rebindScanKey(settings.settings.scanHotkey, (_, _) async {
-      await nextRealTurn();
-      return true;
-    });
+/// Uses an ordinary queued save of the current settings without mutating them.
+/// Completes with `true` when the queued save commits.
+Future<bool> holdSettingsWriterInTestZone(SettingsController settings) =>
+    settings.save((current) => current);

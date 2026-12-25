@@ -15,7 +15,7 @@ Future<M1Harness> pumpM1(
   Size size = const Size(1672, 941),
   double scale = 1,
   GameMode mode = GameMode.pvp,
-  ScanFakePorts? scanPorts,
+  ScreenshotScanPorts? scanPorts,
   BlackgridDatabase? database,
   PictureCache? itemIcons,
   DateTime Function()? clock,

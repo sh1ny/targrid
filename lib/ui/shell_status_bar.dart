@@ -80,72 +80,6 @@ String _lastScreenshot(DateTime at, DateTime now) {
       : 'Screenshots · last $age ago';
 }
 
-typedef _LiveScanCopy = ({
-  String base,
-  String? reason,
-  bool parenthetical,
-  _StatusDot dot,
-});
-
-_LiveScanCopy _liveScanCopy(ScanCoordinator scanner) =>
-    switch (scanner.status.state) {
-      LiveScanState.off => (
-        base: 'Live scan off · no capture',
-        reason: null,
-        parenthetical: false,
-        dot: _StatusDot.quiet,
-      ),
-      LiveScanState.starting => (
-        base: 'Live scan starting',
-        reason: null,
-        parenthetical: false,
-        dot: _StatusDot.quiet,
-      ),
-      LiveScanState.ready => switch (scanner.hotkeyState) {
-        ScanHotkeyRegistered(:final key) => (
-          base: 'Live scan on · ${key.label} or click',
-          reason: null,
-          parenthetical: false,
-          dot: _StatusDot.ink,
-        ),
-        ScanHotkeyUnavailable(:final reason) => (
-          base: 'Live scan on · click',
-          reason: reason,
-          parenthetical: true,
-          dot: _StatusDot.warning,
-        ),
-        _ => (
-          base: 'Live scan on · click',
-          reason: null,
-          parenthetical: false,
-          dot: _StatusDot.ink,
-        ),
-      },
-      LiveScanState.stopping => (
-        base: 'Live scan stopping',
-        reason: null,
-        parenthetical: false,
-        dot: _StatusDot.quiet,
-      ),
-      LiveScanState.unavailable => (
-        base: 'Live scan unavailable · ',
-        reason: scanner.status.reason ?? 'reason unknown',
-        parenthetical: false,
-        dot: _StatusDot.error,
-      ),
-    };
-
-String _liveWords(_LiveScanCopy copy, {bool compact = false}) {
-  final reason = copy.reason;
-  if (reason == null) return copy.base;
-  final shortened = compact && reason.length > 24
-      ? '${reason.substring(0, 23)}…'
-      : reason;
-  return copy.parenthetical
-      ? '${copy.base} ($shortened)'
-      : '${copy.base}$shortened';
-}
-
 class _ShellStatusBar extends StatefulWidget {
   const _ShellStatusBar({required this.services, required this.openSettings});
   final AppServices services;
@@ -198,7 +132,6 @@ class _ShellStatusBarState extends State<_ShellStatusBar> {
       services.catalog,
       services.mapData,
       services.progress,
-      services.scanner,
     ]),
     builder: (context, _) => _buildAt(context, services.clock()),
   );
@@ -206,7 +139,6 @@ class _ShellStatusBarState extends State<_ShellStatusBar> {
   Widget _buildAt(BuildContext context, DateTime now) {
     final session = services.mapSession.state;
     final screenshot = _screenshotCopy(session.screenshot, now);
-    final scan = _liveScanCopy(services.scanner);
     final modeData = services.mapData.state;
     final catalog = services.catalog;
     final dataAge = catalog.snapshot?.observedAt;
@@ -247,10 +179,6 @@ class _ShellStatusBarState extends State<_ShellStatusBar> {
           _ => _StatusDot.quiet,
         },
       ),
-      _StatusItem('live-scan', _liveWords(scan), () {
-        final scanner = services.scanner;
-        unawaited(scanner.setLiveScan(!scanner.switchOn));
-      }, dot: scan.dot),
       _StatusItem(
         'item-data',
         dataWords,
@@ -291,19 +219,14 @@ class _ShellStatusBarState extends State<_ShellStatusBar> {
           padding: const EdgeInsets.symmetric(horizontal: 10),
           child: LayoutBuilder(
             builder: (context, constraints) =>
-                _fit(context, constraints.maxWidth, items, scan),
+                _fit(context, constraints.maxWidth, items),
           ),
         ),
       ),
     );
   }
 
-  Widget _fit(
-    BuildContext context,
-    double width,
-    List<_StatusItem> items,
-    _LiveScanCopy scan,
-  ) {
+  Widget _fit(BuildContext context, double width, List<_StatusItem> items) {
     const pad = 12.0;
     const dotWidth = 6.0;
     const gap = 6.0;
@@ -320,19 +243,13 @@ class _ShellStatusBarState extends State<_ShellStatusBar> {
       gap * (items.length - 1) - width,
       (sum, value) => sum + value,
     );
-    for (final i in [1, 4, 5]) {
+    for (final i in [1, 3, 4]) {
       if (excess <= 0) break;
       final reduction = excess.clamp(0, widths[i] - fullWidth(items[i], '…'));
       widths[i] -= reduction;
       excess -= reduction;
     }
-    if (excess > 0) {
-      words[2] = _liveWords(scan, compact: true);
-      final shortened = fullWidth(items[2], words[2]);
-      excess -= widths[2] - shortened;
-      widths[2] = shortened;
-    }
-    for (final i in [0, 2]) {
+    for (final i in [0]) {
       if (excess <= 0) break;
       words[i] = '';
       final dotOnly = fullWidth(items[i], '');
@@ -345,7 +262,7 @@ class _ShellStatusBarState extends State<_ShellStatusBar> {
       children: [
         for (final (i, item) in items.indexed) ...[
           if (i != 0) const SizedBox(width: gap),
-          if (i == 3 && !scroll) const Spacer(),
+          if (i == 2 && !scroll) const Spacer(),
           SizedBox(
             width: widths[i],
             child: _StatusAction(item: item, visibleWords: words[i]),
@@ -407,9 +324,6 @@ class _StatusAction extends StatelessWidget {
                 children: [
                   if (color != null) ...[
                     Container(
-                      key: item.id == 'live-scan'
-                          ? const Key('live-scan-state-dot')
-                          : null,
                       width: 6,
                       height: 6,
                       decoration: BoxDecoration(

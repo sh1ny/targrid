@@ -21,17 +21,17 @@ Either way, attention is borrowed from a tense game for a few seconds at a time.
 
 ## Product Purpose
 
-Targrid is a local-first desktop companion that runs next to the game. It has two areas: **Map** (interactive maps of all 13 locations, the player's last screenshot position and heading, this raid's extracts) and **Scanner** (keep/sell advice for an item, found by search or by an optional live scan of the inspected item).
+Targrid is a local-first desktop companion that runs next to the game. It has two areas: **Map** (interactive maps of all 13 locations, the player's last screenshot position and heading, this raid's extracts) and **Scanner** (keep/sell advice for an item, found by search or by reading a saved screenshot of the inspected item).
 
 A player looting under time and inventory pressure has to combine item identity, quest and hideout needs, found-in-raid (FIR) rules, Flea restrictions and prices, and trader values. Those facts live in different places. Targrid combines them into one plain-words decision.
 
-Success is measured by decision latency (trigger to actionable answer), recognition accuracy, recommendation correctness, uncertainty safety and interaction cost (clicks, keys and seconds to the answer) (STRATEGY.md, Key metrics).
+Success is measured by decision latency (screenshot save to actionable answer), recognition accuracy, recommendation correctness, uncertainty safety and interaction cost (clicks, keys and seconds to the answer) (STRATEGY.md, Key metrics).
 
 ## Positioning
 
 Targrid puts the raid-time keep/check/sell decision first and biases toward preserving the player's options under uncertainty. A confirmed current need wins **Keep**, and a known future need wins **Keep for later**. Otherwise unknown FIR status, unknown progression relevance or a stale price gives **Check / May Need** with an explicit reason, never a confident Sell. "A wrong sell costs you an item; a check costs you a second look." (README)
 
-It does this without touching the game. It reads only the game's log files, the screenshots the player takes and, with live scan on, a small picture of the screen around the mouse.
+It does this without touching the game. It reads only the game's log files and the screenshots the player takes.
 
 ## Operating Context
 
@@ -40,7 +40,7 @@ It does this without touching the game. It reads only the game's log files, the 
 - Map position updates only when the player takes an in-game screenshot. It is a snapshot, not live tracking.
 - Extracts for this raid come from an **O**-panel screenshot read by Windows text recognition.
 - The game mode (PvP, PvE, Seasonal) comes from the game log or from Settings. Item data comes from tarkov.dev. Read-only progress can come from a TarkovTracker token until the local progress tracker (roadmap M9) replaces it.
-- Search is **Ctrl K**. The live scan key defaults to **F9**.
+- Search is **Ctrl K**.
 
 ## Capabilities and Constraints
 
@@ -50,7 +50,7 @@ It does this without touching the game. It reads only the game's log files, the 
 - No backend, account or telemetry. Everything works on one machine and offline once data is downloaded. Settings, pins and history stay in `%LOCALAPPDATA%\Targrid\`.
 - Targrid never connects to the game, reads or changes its memory, injects anything or sends it input.
 - Open source under the MIT License, in a public repository.
-- **Terminology:** Map, Scanner, Keep, Keep for later, Check / May Need, Flea, Trader, FIR (found in raid), PMC / Scav / shared extracts, transits, pins, live scan, Follow logs, Read Latest.
+- **Terminology:** Map, Scanner, Keep, Keep for later, Check / May Need, Flea, Trader, FIR (found in raid), PMC / Scav / shared extracts, transits, pins, Follow logs, Read Latest.
 
 ## Brand Commitments
 

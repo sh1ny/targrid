@@ -16,8 +16,8 @@ class ImportAccounting {
 /// The preferences a settings file carries into an import.
 ///
 /// Holds only what an import may change. Local inputs such as the game log
-/// folder, screenshot folder, follow-game-logs switch, live scan switch and
-/// scan hotkey always come from the stored settings at commit time.
+/// folder, screenshot folder and follow-game-logs switch always come from the
+/// stored settings at commit time.
 class ImportedPreferences {
   /// Creates the imported preferences.
   ImportedPreferences({

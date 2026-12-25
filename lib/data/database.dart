@@ -963,8 +963,8 @@ class BlackgridDatabase extends _$BlackgridDatabase
   /// exists. Any other failure rolls every write back.
   ///
   /// Imported preferences are merged into the settings stored at commit time,
-  /// read through the tolerant [readSettings], so local inputs (folders, follow
-  /// switch, live scan and scan hotkey) always keep their stored values. With
+  /// read through the tolerant [readSettings], so local inputs (folders and
+  /// follow switch) always keep their stored values. With
   /// [replaceExisting] off and a settings row present, nothing is written to
   /// settings. The app serializes this transaction and the settings readback
   /// with ordinary preference writes.

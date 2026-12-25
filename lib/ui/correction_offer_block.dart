@@ -83,7 +83,7 @@ class _CorrectionOfferBlockState extends State<CorrectionOfferBlock> {
             children: [
               Expanded(
                 child: Text(
-                  'Last scan not accepted — pick the item',
+                  'Scan not accepted. Pick the item.',
                   style: TextStyle(
                     color: context.ember.accentText,
                     fontWeight: FontWeight.w600,

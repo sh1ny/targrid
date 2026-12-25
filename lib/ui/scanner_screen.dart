@@ -100,6 +100,7 @@ class _ScannerScreenState extends State<ScannerScreen> {
               ScanEvidenceSection(
                 scanner: services.scanner,
                 catalog: services.catalog,
+                screenshotStatus: services.screenshotIntake.statusListenable,
               ),
             ],
           ),

@@ -94,7 +94,6 @@ void main() {
   late ProgressAuthority progress;
   late HistoryController history;
   late SelectionController selection;
-  late FakeAcceptedScanSource source;
   late FakeScanEpochReader epoch;
   late SessionScanState scans;
   late ScanDecisionFeed feed;
@@ -129,10 +128,8 @@ void main() {
       clock: () => now,
       epoch: epoch.call,
     );
-    source = FakeAcceptedScanSource();
     scans = SessionScanState();
     feed = ScanDecisionFeed(
-      source: source,
       selection: selection,
       catalog: catalog,
       scans: scans,
@@ -159,13 +156,15 @@ void main() {
       TitleCandidate('ana-od', 1.0),
       TitleCandidate('ana-black', 0.974),
     ],
-    ScanEpoch? stamped = e0,
+    ScanEpoch stamped = e0,
     GameMode? mode = GameMode.pvp,
+    DateTime? modifiedAtUtc,
   }) {
-    source.publish(
-      rejectedScanReport(
+    feed.consume(
+      rejectedScreenshotReport(
         id: id,
         epoch: stamped,
+        modifiedAtUtc: modifiedAtUtc,
         reason: reason,
         text: text,
         candidates: candidates,
@@ -175,8 +174,15 @@ void main() {
     return id;
   }
 
-  Future<void> accept(int id, String itemId) {
-    source.publish(acceptedScanReport(id: id, itemId: itemId, epoch: e0));
+  Future<void> accept(int id, String itemId, {DateTime? modifiedAtUtc}) {
+    feed.consume(
+      acceptedScreenshotReport(
+        id: id,
+        itemId: itemId,
+        epoch: e0,
+        modifiedAtUtc: modifiedAtUtc,
+      ),
+    );
     return untilRow(
       history,
       (row) => row.itemId == itemId && row.source == ActivitySource.scan,
@@ -240,7 +246,7 @@ void main() {
     });
 
     test('failed scan offers nothing', () {
-      source.publish(failedScanReport(id: 2, epoch: e0));
+      feed.consume(failedScreenshotReport(id: 2, epoch: e0));
 
       expect(selection.correctionOffer, isNull);
     });
@@ -501,15 +507,13 @@ void main() {
 
     test('a correction is never an accepted scan', () async {
       await accept(1, 'f1');
-      final accepted = source.lastAccepted;
+      final accepted = scans.latest;
       reject(2);
 
       await selection.selectCorrection(2, 'ana-black');
-      source.notify();
 
-      expect(source.lastAccepted, same(accepted));
-      expect(source.lastAccepted!.id, 1);
-      expect(source.latest!.id, 2);
+      expect(scans.latest, same(accepted));
+      expect(scans.latest!.reportId, 1);
       expect(selection.scan, isNull);
       expect(selection.selectedId, 'ana-black');
       expect(
@@ -538,19 +542,17 @@ void main() {
         epoch: epoch.call,
       );
       addTearDown(s.dispose);
-      final localSource = FakeAcceptedScanSource();
       final localScans = SessionScanState();
       addTearDown(localScans.dispose);
       final localFeed = ScanDecisionFeed(
-        source: localSource,
         selection: s,
         catalog: h.services.catalog,
         scans: localScans,
         epoch: epoch.call,
       );
       addTearDown(localFeed.dispose);
-      localSource.publish(
-        rejectedScanReport(
+      localFeed.consume(
+        rejectedScreenshotReport(
           id: 2,
           epoch: e0,
           candidates: const [TitleCandidate('item-b', 0.9)],
@@ -570,7 +572,7 @@ void main() {
       expect(rows, hasLength(1));
       expect(rows.single.observedAt, recorded.observedAt);
       expect(rows.single.revision, recorded.revision);
-      expect(localSource.lastAccepted, isNull);
+      expect(localScans.latest, isNull);
     });
   });
 
@@ -597,7 +599,7 @@ void main() {
       reject(2);
 
       // Accepted, but its item is not in the live catalog, so it is fenced.
-      source.publish(acceptedScanReport(id: 3, itemId: 'gone', epoch: e0));
+      feed.consume(acceptedScreenshotReport(id: 3, itemId: 'gone', epoch: e0));
 
       expect(selection.correctionOffer, isNull);
       expect(selection.selectedId, 'f3');
@@ -607,7 +609,7 @@ void main() {
     test('a later failure keeps the offer', () {
       reject(2);
 
-      source.publish(failedScanReport(id: 3, epoch: e0));
+      feed.consume(failedScreenshotReport(id: 3, epoch: e0));
 
       expect(selection.correctionOffer?.reportId, 2);
     });
@@ -660,13 +662,70 @@ void main() {
     });
 
     test('a dismissed offer is not offered again', () {
-      reject(2);
+      final report = rejectedScreenshotReport(
+        id: 2,
+        epoch: e0,
+        candidates: const [TitleCandidate('ana-od', 1.0)],
+      );
+      feed.consume(report);
       selection.dismissCorrection();
 
-      source.notify();
+      feed.consume(report);
 
       expect(selection.correctionOffer, isNull);
     });
+
+    test(
+      'receipt fences survive mode transitions and decode failure',
+      () async {
+        await accept(1, 'f1');
+        selection.setFir(FirState.yes);
+
+        // Ambiguous screenshot offers a correction while keeping f1 + FIR.
+        reject(2, text: 'ANA M1 OD GREEN');
+        expect(selection.correctionOffer?.reportId, 2);
+        expect(selection.selectedId, 'f1');
+        expect(selection.fir, FirState.yes);
+
+        // Newer decode failure keeps both f1 + FIR and the pending offer.
+        feed.consume(
+          failedScreenshotReport(
+            id: 3,
+            epoch: e0,
+            code: ScanFailureCode.imageDecodeFailed,
+            message: 'bad image',
+          ),
+        );
+        expect(selection.selectedId, 'f1');
+        expect(selection.fir, FirState.yes);
+        expect(selection.correctionOffer?.reportId, 2);
+
+        // Fenced acceptance (epoch changed mid-scan) still clears the old offer
+        // and changes neither selection nor history.
+        epoch.value = const ScanEpoch(2, 1);
+        final historyCount = history.rows.length;
+        feed.consume(acceptedScreenshotReport(id: 4, itemId: 'f2', epoch: e0));
+        expect(selection.correctionOffer, isNull);
+        expect(selection.selectedId, 'f1');
+        expect(history.rows, hasLength(historyCount));
+
+        // Stale ambiguous receipt after mode transition offers nothing.
+        reject(5, stamped: e0);
+        expect(selection.correctionOffer, isNull);
+
+        // Stale session receipt offers nothing and drives no decision.
+        epoch.value = const ScanEpoch(2, 2);
+        feed.consume(
+          acceptedScreenshotReport(
+            id: 6,
+            itemId: 'f2',
+            epoch: const ScanEpoch(2, 1),
+          ),
+        );
+        expect(selection.selectedId, 'f1');
+        expect(history.rows, hasLength(historyCount));
+      },
+    );
   });
 
   group('stale picks', () {

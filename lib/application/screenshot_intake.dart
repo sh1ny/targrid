@@ -145,6 +145,8 @@ class ScreenshotIntake extends ChangeNotifier {
 
   GameFolderBinding _folder = (revision: 0, path: null, failed: false);
   ScreenshotInputReport _status = disabledScreenshotInput;
+  final ValueNotifier<ScreenshotInputReport> _statusNotifier =
+      ValueNotifier<ScreenshotInputReport>(disabledScreenshotInput);
   bool _hasBaseline = false;
   ScreenshotKey? _baselineMaxKey;
   String? _configuredDirectory;
@@ -161,6 +163,10 @@ class ScreenshotIntake extends ChangeNotifier {
 
   /// The latest screenshot input report.
   ScreenshotInputReport get status => _status;
+
+  /// Reactive view of [status] for UI listeners.
+  ValueListenable<ScreenshotInputReport> get statusListenable =>
+      _statusNotifier;
 
   /// Whether the current binding has established its silent baseline.
   bool get hasBaseline => _hasBaseline;
@@ -302,6 +308,7 @@ class ScreenshotIntake extends ChangeNotifier {
   void _onWatchStatus(ScreenshotInputReport report) {
     if (_closed) return;
     _status = report;
+    _statusNotifier.value = report;
     _statuses.add(report);
   }
 
@@ -416,6 +423,7 @@ class ScreenshotIntake extends ChangeNotifier {
       await _events.close();
       await _statuses.close();
     } finally {
+      _statusNotifier.dispose();
       super.dispose();
     }
   }
