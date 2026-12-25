@@ -776,15 +776,25 @@ void main() {
         scanner.start();
         await intake.initialize();
 
-        await _dropFile(stageDir, folder, 'a.png', [
-          1,
-        ], clock.utc.subtract(const Duration(milliseconds: 30)));
-        await _dropFile(stageDir, folder, 'b.png', [
-          2,
-        ], clock.utc.subtract(const Duration(milliseconds: 20)));
-        await _dropFile(stageDir, folder, 'c.png', [
-          3,
-        ], clock.utc.subtract(const Duration(milliseconds: 10)));
+        for (final (name, tag, offsetMs) in [
+          ('a.png', 1, 30),
+          ('b.png', 2, 20),
+          ('c.png', 3, 10),
+        ]) {
+          final tmp = File(
+            '${stageDir.path}${Platform.pathSeparator}.st_$name',
+          );
+          await tmp.writeAsBytes([tag], flush: true);
+          await tmp.setLastModified(
+            clock.utc.subtract(Duration(milliseconds: offsetMs)),
+          );
+        }
+        // Rename all three synchronously so the watcher always sees the full
+        // burst on its first scan rather than splitting across I/O turns.
+        for (final name in ['a.png', 'b.png', 'c.png']) {
+          File('${stageDir.path}${Platform.pathSeparator}.st_$name')
+              .renameSync('${folder.path}${Platform.pathSeparator}$name');
+        }
         final scanFuture = intake.rescan();
         final vision = await visionReady.future;
 

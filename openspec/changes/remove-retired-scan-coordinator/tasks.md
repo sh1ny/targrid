@@ -60,8 +60,8 @@ Before heavy work run `pwsh -NoProfile -File F:/Dev/Orca/Workspace/Mastermind/to
 
 ## 3. Verify the final code
 
-- [ ] 3.1 Confirm all dispositions and scenario checks. Run `mise run analyze` and the complete offline `mise run test`, in sequence. Check the final diff size including projected archive and sync, verify no changes to part 4 or unrelated files and record results. No local live qualification.
-- [ ] 3.2 Run both private comparisons once each on the final code per test-map.md against the fixed before files in F:/Temp/targrid-m15-p2-frozen/. Report sanitized aggregate equality, counts and zero failures. A miss or changed refusal blocks delivery. If code changes after qualification, re-establish affected proof on the final revision. Close handles and remove only your scratch.
+- [x] 3.1 Confirm all dispositions and scenario checks. Run `mise run analyze` and the complete offline `mise run test`, in sequence. Check the final diff size including projected archive and sync, verify no changes to part 4 or unrelated files and record results. No local live qualification.
+- [x] 3.2 Run both private comparisons once each on the final code per test-map.md against the fixed before files in F:/Temp/targrid-m15-p2-frozen/. Report sanitized aggregate equality, counts and zero failures. A miss or changed refusal blocks delivery. If code changes after qualification, re-establish affected proof on the final revision. Close handles and remove only your scratch.
 
 ## Workflow follow-up
 
