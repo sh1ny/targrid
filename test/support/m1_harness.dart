@@ -19,9 +19,10 @@ import '../ui/support/scan_ui_support.dart';
 class M1Harness {
   M1Harness({
     BlackgridDatabase? database,
-    ScanFakePorts? scanPorts,
+    ScreenshotScanPorts? scanPorts,
     PictureCache? itemIcons,
     DateTime Function()? clock,
+    int Function()? scanElapsedMicros,
     String releaseAppVersion = 'dev',
     Future<String?> Function(Future<void>)? checkLatestRelease,
     Future<String?> Function(String)? loadReleaseNotes,
@@ -52,11 +53,10 @@ class M1Harness {
       loadReleaseNotes: loadReleaseNotes,
       scanLogDirectory: scanLogs,
       scanRuntimeDirectory: scanPorts == null ? null : r'C:\fake\bundle',
+      scanElapsedMicros: scanElapsedMicros,
       scanTemplatesLoader: scanPorts?.loader,
-      scanCaptureFactory: scanPorts?.captureFactory,
       scanVisionFactory: scanPorts?.visionFactory,
-      scanPlatformFactory: scanPorts?.platformFactory,
-      scanWaiter: scanPorts?.waiter,
+      scanImageDecoder: scanPorts?.decode,
     );
   }
   late final BlackgridDatabase db;

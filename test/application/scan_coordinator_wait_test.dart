@@ -53,7 +53,6 @@ OutcomeRejected<InspectionEvidence> _noMarker() =>
 final class _Rig {
   _Rig._(this.db, this.settings, this.catalog) {
     coordinator = ScanCoordinator(
-      settings: settings,
       catalog: catalog,
       appendLogLine: logs.add,
       runtimeDirectory: r'C:\fake\bundle',
@@ -80,7 +79,7 @@ final class _Rig {
     );
     await catalog.setMode(GameMode.pvp);
     final rig = _Rig._(db, settings, catalog);
-    await rig.coordinator.setLiveScan(true);
+    rig.coordinator.activateForTest();
     await rig.coordinator.settled;
     expect(rig.coordinator.status.state, LiveScanState.ready);
     return rig;
@@ -196,7 +195,7 @@ void main() {
       rig.ports.fire(_t1);
       expect(rig.waiter.requests.length, 1);
 
-      await rig.coordinator.setLiveScan(false);
+      rig.coordinator.stopForTest();
       rig.waiter.release(0);
       await rig.coordinator.settled;
 

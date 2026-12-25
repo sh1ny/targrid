@@ -1,7 +1,7 @@
 # inspection-recognition Specification
 
 ## Purpose
-Turns a captured inspection frame, either the targeted region where the inspect window opens or the full game client, into typed per-inspection evidence (marker, title crop, OCR text, timings) inside the vision worker, using a marker template whose bytes and provenance are bound in the bundle.
+Find and read inspections in owned screenshots inside the vision worker. Retain targeted and full-client fixture coverage during retirement.
 
 ## Requirements
 
@@ -154,15 +154,19 @@ A recognition result SHALL hold frame kind, processing scale, best marker score 
 - **THEN** each inspection retains its FIR value, reason and searched-region metadata without retaining picture pixels
 
 ### Requirement: Recognition runs only as a vision-worker job
-Recognition SHALL run only inside the vision worker as a job: no native recognition step SHALL run on the UI isolate. The application SHALL start recognition only through the scan pipeline while live scanning is on; with live scanning off, normal launch SHALL NOT start recognition.
+Recognition SHALL run only inside the vision worker as a job: no native recognition step SHALL run on the UI isolate. The application SHALL start recognition only through the scan pipeline for a decoded screenshot; normal launch SHALL NOT start recognition.
 
 #### Scenario: Job runs against a fake runtime
 - **WHEN** the recognition job runs in a test against a fake job context
 - **THEN** it completes without loading any native library
 
 #### Scenario: Normal launch
-- **WHEN** the application starts normally with live scanning off
-- **THEN** no recognition job is constructed, and the offline source audit finds the job referenced only by the scan pipeline's source
+- **WHEN** the application starts normally with any old switch value
+- **THEN** no recognition job is constructed, and the offline source audit finds the job referenced only by the screenshot pipeline among reachable application sources
+
+#### Scenario: Unreadable image
+- **WHEN** the new file fails to decode
+- **THEN** no recognition job runs
 
 ### Requirement: OCR title margin is bounded by rendered content
 The normalised thresholded title image SHALL end eight pixels after the exclusive right edge of its rightmost foreground pixel, capped at its current width. Black pixels (value 0) are foreground; white pixels (255) are background. The rule SHALL apply equally to targeted and full-client title reads, and SHALL NOT alter recognition acceptance gates.
@@ -214,12 +218,12 @@ For each inspection the system SHALL analyse the bottom-left picture corner from
 The bundle SHALL bind a small grayscale check-icon template and its metadata by hash. Metadata SHALL identify the source screenshot hash, physical client size, source crop and recipe. The source screenshot SHALL remain private. Equal source bytes and recipe SHALL reproduce identical assets. A missing, altered or invalid template SHALL report a scan-start failure, not manufacture negative FIR evidence.
 
 #### Scenario: Intact reproducible template
-- **WHEN** the template tool runs twice on the annotated owner screenshot and the resulting intact bundle starts live scan
+- **WHEN** the template tool runs twice on the annotated owner screenshot and the resulting intact bundle reads its first usable screenshot
 - **THEN** both generated assets are byte-identical and the worker receives a validated template
 
 #### Scenario: Invalid template bundle
 - **WHEN** either check-template file is missing, its hash differs, or its metadata disagrees with its pixels
-- **THEN** live scan reports an explicit template-unavailable or invalid-template failure before recognition starts
+- **THEN** Scanner reports an explicit template-unavailable or invalid-template failure before recognition starts
 
 ### Requirement: FIR detection is qualified offline on supplied pictures
 Offline qualification SHALL compare detected FIR with frozen owner-picture labels at 1920×1080 and 3440×1440, covering positive/negative flags, medals/no medal and direct/container-opened inspections. Client size and captured bounds SHALL be annotated separately from image dimensions. The runner SHALL read only supplied files and SHALL report missing inputs as unverified, never passed.
@@ -235,4 +239,3 @@ Offline qualification SHALL compare detected FIR with frozen owner-picture label
 #### Scenario: Missing private input
 - **WHEN** a required screenshot or its expected hash is unavailable to the qualification run
 - **THEN** the matrix is reported unverified with the missing input identified, not as a successful qualification
-

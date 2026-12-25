@@ -1,10 +1,10 @@
+import 'dart:io';
+
 import 'package:targrid/application/progress_reader.dart';
 import 'package:targrid/application/scan_correction.dart';
 import 'package:targrid/application/scan_epoch.dart';
-import 'package:targrid/data/capture/capture_failure.dart';
 import 'package:targrid/data/catalog_normalizer.dart' show catalogDatasets;
 import 'package:targrid/domain/title_matching.dart' show TitleCandidate;
-import 'package:targrid/application/scan_coordinator.dart';
 import 'package:targrid/application/catalog_controller.dart';
 import 'package:targrid/ui/app.dart';
 import 'package:targrid/ui/app_logo.dart';
@@ -15,8 +15,6 @@ import '../fixtures/m1/catalog/fixture.dart' show fixtureNow;
 import '../support/real_fonts.dart';
 import '../support/test_zone_holds.dart';
 
-import 'package:targrid/data/vision/marker_template.dart';
-import 'package:targrid/data/vision/vision_failure.dart';
 import 'package:targrid/ui/scanner_screen.dart';
 import 'package:targrid/ui/scanner_sections.dart';
 import 'package:targrid/ui/ember/ember_tokens.dart';
@@ -493,15 +491,12 @@ void main() {
         reason: title,
       );
     }
-    // Rows size to their content and the Live scan note stays pinned below.
+    // Rows size to their content and no Live scan note appears below.
     expect(
       find.descendant(of: inspector, matching: find.byType(ListTile)),
       findsWidgets,
     );
-    expect(
-      tester.getTopLeft(find.byKey(const Key('live-scan-note'))).dy,
-      greaterThan(tester.getBottomLeft(find.byType(ListTile).last).dy),
-    );
+    expect(find.byKey(const Key('live-scan-note')), findsNothing);
   });
 
   testWidgets('optional uses survive inspector close and area switch', (
@@ -563,16 +558,11 @@ void main() {
       findsOneWidget,
     );
     final bounds = tester.getRect(inspector);
-    // The pinned note scrolls inside its own viewport when it does not fit.
-    final viewport = tester.getRect(
-      find
-          .ancestor(
-            of: find.byKey(const Key('live-scan-note')),
-            matching: find.byType(SingleChildScrollView),
-          )
-          .first,
+    final list = tester.getRect(
+      find.descendant(of: inspector, matching: find.byType(HistoryPanel)),
     );
-    expect(viewport.bottom, lessThanOrEqualTo(bounds.bottom));
+    expect(list.bottom, lessThanOrEqualTo(bounds.bottom));
+    expect(find.byKey(const Key('live-scan-note')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -618,8 +608,8 @@ void main() {
   testWidgets('workspace-shell: Status bar presentation and binding', (
     tester,
   ) async {
-    final ports = ScanFakePorts();
-    final h = await pumpM1(tester, scanPorts: ports);
+    final ports = ScreenshotScanPorts();
+    await pumpM1(tester, scanPorts: ports);
     final bar = find.byKey(const Key('shell-status-bar'));
     expect(bar, findsOneWidget);
     expect(tester.getSize(bar).height, 28);
@@ -635,21 +625,19 @@ void main() {
       find.descendant(of: bar, matching: find.byIcon(Icons.touch_app_outlined)),
       findsNothing,
     );
-    await tester.runAsync(() async {
-      await h.services.scanner.setLiveScan(true);
-      await h.services.scanner.settled;
-    });
-    await tester.pumpAndSettle();
     expect(
-      find.descendant(of: bar, matching: find.textContaining('F9 or click')),
+      find.descendant(
+        of: bar,
+        matching: find.byKey(const Key('status-screenshots')),
+      ),
       findsOneWidget,
     );
     expect(
       find.descendant(
         of: bar,
-        matching: find.byKey(const Key('live-scan-state-dot')),
+        matching: find.byKey(const Key('status-live-scan')),
       ),
-      findsOneWidget,
+      findsNothing,
     );
   });
   testWidgets('Escape in search preserves docked inspector', (tester) async {
@@ -866,8 +854,8 @@ void main() {
     expect(find.byKey(const Key('shell-inspector')), findsOneWidget);
     expect(find.byKey(const Key('inspector-scrim')), findsNothing);
     expect(find.byKey(const PageStorageKey('map')), findsOneWidget);
-    // On Scanner the inspector holds Recent items and the Live scan note
-    // beside the main column, and none of the old panels.
+    // On Scanner the inspector holds Recent items beside the main column,
+    // without the retired Live scan note or old panels.
     await tester.tap(find.byKey(const Key('nav-scanner')));
     await tester.pumpAndSettle();
     final inspector = find.byKey(const Key('shell-inspector'));
@@ -880,7 +868,7 @@ void main() {
         of: inspector,
         matching: find.byKey(const Key('live-scan-note')),
       ),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
       tester.getRect(find.byType(ScannerScreen)).right,
@@ -1303,43 +1291,6 @@ void main() {
       }
     },
   );
-  testWidgets('workspace-shell: Failed live scan save', (tester) async {
-    final h = await pumpM1(tester, scanPorts: ScanFakePorts());
-    await tester.runAsync(
-      () => h.db.customStatement(
-        "CREATE TRIGGER preference_failure BEFORE INSERT ON preferences BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END",
-      ),
-    );
-    await tapM1Async(
-      tester,
-      find.byKey(const Key('status-live-scan')),
-      () => h.services.scanner.error != null,
-    );
-    expect(h.services.scanner.switchOn, isFalse);
-    expect(h.services.scanner.status.state, LiveScanState.off);
-    expect(find.byKey(const Key('status-live-scan-error')), findsOneWidget);
-    await tester.runAsync(
-      () => h.db.customStatement('DROP TRIGGER preference_failure'),
-    );
-    await tapM1Async(
-      tester,
-      find.byKey(const Key('status-live-scan')),
-      () => h.services.scanner.status.state == LiveScanState.ready,
-    );
-    await tester.runAsync(
-      () => h.db.customStatement(
-        "CREATE TRIGGER preference_failure BEFORE INSERT ON preferences BEGIN SELECT RAISE(ABORT, 'synthetic failure'); END",
-      ),
-    );
-    await tapM1Async(
-      tester,
-      find.byKey(const Key('status-live-scan')),
-      () => h.services.scanner.error != null,
-    );
-    expect(h.services.scanner.switchOn, isFalse);
-    expect(h.services.scanner.status.state, LiveScanState.off);
-    expect(find.textContaining('preference was not saved'), findsWidgets);
-  });
   testWidgets('workspace-shell: Settings targets', (tester) async {
     final h = await pumpM1(tester);
     Future<void> check(String key, String section) async {
@@ -1545,18 +1496,21 @@ void main() {
   testWidgets('workspace-shell: History and later rejected scan', (
     tester,
   ) async {
-    final ports = ScanFakePorts();
+    final ports = ScreenshotScanPorts();
     final h = await pumpM1(tester, scanPorts: ports);
+    final shots = h.createTempDirectory('shell-history-rej-');
     await tester.runAsync(
       () => h.services.selection.selectManual(
         h.services.catalog.snapshot!.items['item-a']!,
       ),
     );
     await tester.runAsync(
-      () => publishTargetedScan(
-        h.services.scanner,
+      () => publishScreenshotScan(
+        h.services,
         ports,
+        shots,
         text: 'Alternative component',
+        index: 0,
       ),
     );
     await tester.pumpAndSettle();
@@ -1568,20 +1522,16 @@ void main() {
     await tester.runAsync(() => h.services.selection.openHistory(historyRow));
     await tester.pumpAndSettle();
     expect(h.services.selection.isHistory, isTrue);
-    await tester.runAsync(() async {
-      ports.fire(2000);
-      await ports.captureOk(1);
-      await ports.visionDeliver(
-        1,
-        scanRecognised(InspectionFrameKind.targeted, []),
-      );
-      await ports.captureOk(2);
-      await ports.visionDeliver(
-        2,
-        scanRecognised(InspectionFrameKind.fullClient, []),
-      );
-      await reportPublished(h.services.scanner, 2);
-    });
+    await tester.runAsync(
+      () => publishScreenshotScan(
+        h.services,
+        ports,
+        shots,
+        recognition: scanRecognised(InspectionFrameKind.fullClient, const []),
+        index: 1,
+        modifiedAtUtc: h.services.clock().add(const Duration(seconds: 2)),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(h.services.selection.isHistory, isTrue);
     expect(h.services.selection.selectedId, 'item-a');
@@ -1834,7 +1784,8 @@ void main() {
           await tester.tap(find.byKey(const Key('nav-scanner')));
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
-          expect(find.text('Live scan off · no capture'), findsOneWidget);
+          expect(find.text('No scans yet'), findsOneWidget);
+          expect(find.text('Live scan off · no capture'), findsNothing);
           expect(find.text('Scanner Ready'), findsNothing);
           expect(find.text('Auto-scan'), findsNothing);
           expect(find.text('Capture Preview'), findsNothing);
@@ -1874,14 +1825,16 @@ void main() {
     },
   );
   testWidgets('scan evidence survives Map and back', (tester) async {
-    final ports = ScanFakePorts();
+    final ports = ScreenshotScanPorts();
     final h = await pumpM1(tester, scanPorts: ports);
+    final shots = h.createTempDirectory('shell-evidence-nav-');
     await tester.tap(find.byKey(const Key('nav-scanner')));
     await tester.pumpAndSettle();
     await tester.runAsync(
-      () => publishTargetedScan(
-        h.services.scanner,
+      () => publishScreenshotScan(
+        h.services,
         ports,
+        shots,
         text: 'Alternative component',
       ),
     );
@@ -1905,14 +1858,16 @@ void main() {
     testWidgets('scan evidence panel does not overflow at $size', (
       tester,
     ) async {
-      final ports = ScanFakePorts();
+      final ports = ScreenshotScanPorts();
       final h = await pumpM1(tester, size: size, scale: 1.5, scanPorts: ports);
+      final shots = h.createTempDirectory('shell-evidence-overflow-');
       await tester.tap(find.byKey(const Key('nav-scanner')));
       await tester.pumpAndSettle();
       await tester.runAsync(
-        () => publishTargetedScan(
-          h.services.scanner,
+        () => publishScreenshotScan(
+          h.services,
           ports,
+          shots,
           text: 'Alternative component',
         ),
       );
@@ -1980,30 +1935,45 @@ void main() {
   testWidgets(
     'scan evidence panel is on screen at 1100x720 with enlarged text',
     (tester) async {
-      final ports = ScanFakePorts();
+      final ports = ScreenshotScanPorts();
       final h = await pumpM1(
         tester,
         size: const Size(1100, 720),
         scale: 1.5,
         scanPorts: ports,
       );
+      final shots = h.createTempDirectory('shell-evidence-short-');
       await openScanner(tester);
-      // An accepted scan, then a failed one (the note), then a scan in flight
-      // (the phase): the most the section ever shows.
+      // An accepted scan, then a missed screenshot (the note), then a
+      // screenshot in flight (the checking phase): the most the section shows.
+      late Future<void> pendingRescan;
       await tester.runAsync(() async {
-        await publishTargetedScan(
-          h.services.scanner,
+        await publishScreenshotScan(
+          h.services,
           ports,
+          shots,
           text: 'Alternative component',
+          index: 0,
         );
-        ports.fire(2000);
-        (await ports.capture.calls.at(1)).fail(const TargetNotForeground());
-        await reportPublished(h.services.scanner, 2);
-        ports.fire(3000);
-        await ports.captureOk(2);
+        await publishScreenshotScan(
+          h.services,
+          ports,
+          shots,
+          recognition: scanRecognised(InspectionFrameKind.fullClient, const []),
+          index: 1,
+          modifiedAtUtc: h.services.clock().add(const Duration(seconds: 2)),
+        );
+        final shot3 = File('${shots.path}/scan_3.png');
+        await shot3.writeAsBytes(const [3, 4, 5, 6], flush: true);
+        await shot3.setLastModified(
+          h.services.clock().add(const Duration(seconds: 4)).toUtc(),
+        );
+        pendingRescan = h.services.screenshotIntake.rescan();
+        final v = await ports.waitVision;
+        await v.imageCalls.at(2);
       });
       await tester.pumpAndSettle();
-      expect(h.services.scanner.phase, ScanPhase.targeted);
+      expect(h.services.scanner.isChecking, isTrue);
       final evidence = find.byWidgetPredicate(
         (w) => w is ScannerSection && w.title == 'Scan evidence',
       );
@@ -2016,7 +1986,7 @@ void main() {
       for (final (name, line) in [
         ('phase', find.byKey(const Key('scan-phase'))),
         ('note', find.byKey(const Key('scan-note-reason'))),
-        ('note candidate', find.text('No candidate')),
+        ('earlier note', find.byKey(const Key('scan-earlier-item-note'))),
         ('accepted item', find.byKey(const Key('scan-item'))),
       ]) {
         expect(line, findsOneWidget, reason: name);
@@ -2026,6 +1996,13 @@ void main() {
         expect(rect.top, greaterThanOrEqualTo(0), reason: name);
         expect(rect.bottom, lessThanOrEqualTo(720), reason: name);
       }
+      await tester.runAsync(() async {
+        await ports.visionDeliver(
+          2,
+          scanRecognised(InspectionFrameKind.fullClient, const []),
+        );
+        await pendingRescan;
+      });
       expect(tester.takeException(), isNull);
     },
   );
@@ -2050,43 +2027,6 @@ void main() {
       );
     },
   );
-
-  Finder footer(String text) => find.text(text);
-
-  testWidgets('footer says live scan is on when ready', (tester) async {
-    final ports = ScanFakePorts();
-    final h = await pumpM1(tester, scanPorts: ports);
-    await tester.runAsync(() async {
-      await h.services.scanner.setLiveScan(true);
-      await h.services.scanner.settled;
-    });
-    await tester.pumpAndSettle();
-    expect(h.services.scanner.status.state, LiveScanState.ready);
-    expect(footer('Live scan on · F9 or click'), findsOneWidget);
-    expect(find.textContaining('No capture'), findsNothing);
-  });
-
-  testWidgets('footer says live scan is off and nothing is captured', (
-    tester,
-  ) async {
-    await pumpM1(tester);
-    expect(footer('Live scan off · no capture'), findsOneWidget);
-  });
-
-  testWidgets('footer says live scan is unavailable', (tester) async {
-    final ports = ScanFakePorts()
-      ..markerOverride = const InspectionTemplatesUnavailable(
-        VisionMissingFile('data/vision/inspection_marker.pgm'),
-      );
-    final h = await pumpM1(tester, scanPorts: ports);
-    await tester.runAsync(() async {
-      await h.services.scanner.setLiveScan(true);
-      await h.services.scanner.settled;
-    });
-    await tester.pumpAndSettle();
-    expect(h.services.scanner.status.state, LiveScanState.unavailable);
-    expect(find.textContaining('Live scan unavailable ·'), findsOneWidget);
-  });
 
   testWidgets(
     'footer says item data is out of date when the catalog is stale',
@@ -2229,22 +2169,24 @@ void main() {
     testWidgets('main windows show no diagnostic detail for an accepted scan', (
       tester,
     ) async {
-      final ports = ScanFakePorts();
+      final ports = ScreenshotScanPorts();
       final h = await pumpM1(
         tester,
         size: const Size(1660, 2400),
         scanPorts: ports,
       );
+      final shots = h.createTempDirectory('shell-no-diag-');
       h.services.catalog.snapshot = snapshotOf({scanItemId: 'Can of sprats'});
       await tester.runAsync(
-        () => publishTargetedScan(
-          h.services.scanner,
+        () => publishScreenshotScan(
+          h.services,
           ports,
+          shots,
           text: 'CAN OF SPRATS',
         ),
       );
       await tester.pumpAndSettle();
-      expect(h.services.scanner.lastAccepted, isNotNull);
+      expect(h.services.scanner.lastAcceptedReport, isNotNull);
       expect(h.services.selection.selectedId, scanItemId);
 
       final forbidden = [
@@ -2327,12 +2269,8 @@ void main() {
       final h = await pumpM1(
         tester,
         size: const Size(1660, 2400),
-        scanPorts: ScanFakePorts(),
+        scanPorts: ScreenshotScanPorts(),
       );
-      await tester.runAsync(() async {
-        await h.services.scanner.setLiveScan(true);
-        await h.services.scanner.settled;
-      });
       h.failNetwork = true;
       await tester.runAsync(h.services.catalog.refresh);
       final error = h.services.catalog.error;

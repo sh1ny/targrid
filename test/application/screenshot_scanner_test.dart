@@ -1178,5 +1178,132 @@ void main() {
         await intake.close();
       },
     );
+
+    test(
+      'claims newest pair before feed callback and logs throwing callback',
+      () async {
+        final folder = await Directory(
+          '${tempRoot.path}${Platform.pathSeparator}throwing_cb',
+        ).create();
+        final settings = _FakeSettings(folder.path);
+        final clock = ControlledScanClock(
+          utc: DateTime.utc(2026, 12, 24, 15, 0, 10),
+          elapsedMicros: 1000,
+          epoch: const ScanEpoch(1, 1),
+        );
+        final watcher = ScreenshotDirectoryWatcher(
+          stabilityDelay: Duration.zero,
+          pollInterval: const Duration(hours: 1),
+          clock: clock.readUtc,
+        );
+        final intake = ScreenshotIntake(
+          settings: settings,
+          watcher: watcher,
+          clock: clock.readUtc,
+        );
+        final snap = _snapshot('rev-throw', {
+          'item-1': 'First Item',
+          'item-2': 'Second Item',
+        });
+        final visionReady = Completer<FakeScanVision>();
+        final logged = <String>[];
+        final origDebugPrint = debugPrint;
+        debugPrint = (message, {wrapWidth}) => logged.add(message ?? '');
+        addTearDown(() => debugPrint = origDebugPrint);
+
+        var throwNext = false;
+        int? latestIdDuringCallback;
+        var expectedArrivalId = 0;
+        Completer<void>? published;
+        late ScreenshotScanner scanner;
+        scanner = ScreenshotScanner(
+          intake: intake,
+          runContext: clock.runContext,
+          readCatalogSnapshot: () => snap,
+          readGameMode: () => GameMode.pvp,
+          templateLoader: () async => const InspectionTemplatesLoaded([]),
+          visionFactory: (_) {
+            final created = FakeScanVision(<String>[], name: 'throw');
+            if (!visionReady.isCompleted) visionReady.complete(created);
+            return created;
+          },
+          decode: (bytes) async =>
+              ScanImageDecoded(tinyVisionImage(bytes.first)),
+          onReport: (report) {
+            latestIdDuringCallback = scanner.latestReport?.receipt.arrivalId;
+            if (throwNext) {
+              throw StateError('synthetic feed error');
+            }
+            return true;
+          },
+        );
+        scanner.addListener(() {
+          final c = published;
+          if (c != null &&
+              !c.isCompleted &&
+              scanner.latestReport?.receipt.arrivalId == expectedArrivalId &&
+              scanner.recentSummaries.any(
+                (s) => s.arrivalId == expectedArrivalId,
+              )) {
+            c.complete();
+          }
+        });
+        scanner.start();
+        await intake.initialize();
+        await intake.ready;
+
+        Future<void> deliverOne(
+          String name,
+          int tag,
+          DateTime mtime,
+          int callIndex,
+          String text,
+        ) async {
+          expectedArrivalId++;
+          published = Completer<void>();
+          await _dropFile(stageDir, folder, name, [tag, 0, 0, 0], mtime);
+          final scanFuture = intake.rescan();
+          final v = await visionReady.future;
+          (await v.imageCalls.at(callIndex)).deliver(
+            syntheticRecognised(evidence: [syntheticEvidence(text: text)]),
+          );
+          await scanFuture;
+          await published!.future;
+        }
+
+        // First screenshot succeeds normally.
+        await deliverOne(
+          '01.png',
+          1,
+          DateTime.utc(2026, 12, 24, 15, 0, 1),
+          0,
+          'First Item',
+        );
+        expect(latestIdDuringCallback, 1);
+        expect((scanner.latestReport?.end as ScanAccepted).itemId, 'item-1');
+
+        // Second newer screenshot throws in onReport: newest pair was already
+        // claimed before the callback, error is logged, and latestReport is
+        // updated to the newer screenshot (not left at the older one).
+        throwNext = true;
+        await deliverOne(
+          '02.png',
+          2,
+          DateTime.utc(2026, 12, 24, 15, 0, 2),
+          1,
+          'Second Item',
+        );
+        expect(latestIdDuringCallback, 2);
+        expect((scanner.latestReport?.end as ScanAccepted).itemId, 'item-2');
+        expect(scanner.latestReport?.timing?.totalMs, isNull);
+        expect(
+          logged.any((line) => line.contains('synthetic feed error')),
+          isTrue,
+        );
+
+        await scanner.close();
+        await intake.close();
+      },
+    );
   });
 }

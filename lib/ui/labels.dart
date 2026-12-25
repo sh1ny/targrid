@@ -1,7 +1,6 @@
 import '../application/catalog_controller.dart';
 import '../application/live_map_data_controller.dart';
 import '../application/progress_reader.dart';
-import '../application/scan_coordinator.dart';
 import '../application/scan_result.dart';
 import '../application/screenshot_report.dart';
 import '../data/vision/inspection_evidence.dart';
@@ -81,7 +80,7 @@ String raidPanelStateLabel(RaidPanelState state) => switch (state) {
 
 /// Explains why a scan did not produce an item.
 String scanRejectReasonLabel(ScanRejectReason reason) => switch (reason) {
-  ScanRejectReason.noMarker => 'no item name found on screen',
+  ScanRejectReason.noMarker => 'no item in the screenshot',
   ScanRejectReason.multipleWindows => 'more than one inspect window',
   ScanRejectReason.incompleteName => 'item name covered or cut off',
   ScanRejectReason.matcherFailed => 'item matching failed',
@@ -96,31 +95,32 @@ String scanRejectReasonLabel(ScanRejectReason reason) => switch (reason) {
   ScanRejectReason.catalogUnavailable => 'item data is not available',
 };
 
-/// Explains why a scan or live scan could not deliver.
+/// Explains a job-level recognition refusal.
+String inspectionRejectionLabel(InspectionRejection rejection) =>
+    switch (rejection) {
+      InspectionRejection.multipleWindows => 'more than one inspect window',
+      InspectionRejection.incompleteName => 'item name covered or cut off',
+      InspectionRejection.scaleOutOfRange => 'screenshot size not supported',
+      InspectionRejection.markerPeaksOverflow =>
+        'too many possible item windows',
+    };
+
+/// Returns the player-facing short label for a rejected screenshot scan,
+/// preferring a specific [jobRejection] over its generic wrapper.
+String screenshotRejectShortLabel(
+  ScanRejectReason reason, {
+  InspectionRejection? jobRejection,
+}) => switch (jobRejection) {
+  final InspectionRejection specific => inspectionRejectionLabel(specific),
+  null => scanRejectReasonLabel(reason),
+};
+
+/// Explains why a scan could not deliver.
 String scanFailureCodeLabel(ScanFailureCode code) => switch (code) {
-  ScanFailureCode.targetGone => 'the game window is gone',
-  ScanFailureCode.targetNotForeground => 'the game window was not in front',
-  ScanFailureCode.targetMinimised => 'the game window is minimised',
-  ScanFailureCode.wrongTarget => 'the window is not the game',
-  ScanFailureCode.roiOutsideClient =>
-    'the scan area is outside the game window',
-  ScanFailureCode.captureTooLarge => 'the captured area is too large',
-  ScanFailureCode.targetChanged => 'the game window changed during capture',
-  ScanFailureCode.blankCapture => 'the capture was blank',
-  ScanFailureCode.frameBudgetExceeded ||
-  ScanFailureCode.captureFailed ||
-  ScanFailureCode.captureBusy ||
-  ScanFailureCode.captureTimeout ||
-  ScanFailureCode.captureClosed ||
-  ScanFailureCode.captureUnavailable ||
-  ScanFailureCode.shutdownIncomplete => 'screen capture error',
-  ScanFailureCode.alreadyStarted => 'live scan is already running',
-  ScanFailureCode.triggerUnavailable =>
-    'the mouse trigger could not be installed',
-  ScanFailureCode.stopTimedOut => 'the mouse trigger did not stop in time',
   ScanFailureCode.visionTimeout => 'reading the item took too long',
-  ScanFailureCode.visionSuperseded ||
-  ScanFailureCode.visionInvalidated => 'a newer scan replaced this one',
+  ScanFailureCode.markerTemplateUnavailable ||
+  ScanFailureCode.markerTemplateInvalid => 'item marker file problem',
+  ScanFailureCode.imageDecodeFailed => "screenshot couldn't be opened",
   ScanFailureCode.visionClosed ||
   ScanFailureCode.visionUnavailable ||
   ScanFailureCode.visionInvalidInput ||
@@ -128,10 +128,27 @@ String scanFailureCodeLabel(ScanFailureCode code) => switch (code) {
   ScanFailureCode.visionJobFailed ||
   ScanFailureCode.visionFailed ||
   ScanFailureCode.visionRuntimeUnavailable ||
-  ScanFailureCode.visionStartFailed => 'item reader error',
-  ScanFailureCode.markerTemplateUnavailable ||
-  ScanFailureCode.markerTemplateInvalid => 'item marker file problem',
-  ScanFailureCode.imageDecodeFailed => "screenshot couldn't be opened",
+  ScanFailureCode.visionStartFailed ||
+  ScanFailureCode.targetGone ||
+  ScanFailureCode.targetNotForeground ||
+  ScanFailureCode.targetMinimised ||
+  ScanFailureCode.wrongTarget ||
+  ScanFailureCode.roiOutsideClient ||
+  ScanFailureCode.captureTooLarge ||
+  ScanFailureCode.targetChanged ||
+  ScanFailureCode.blankCapture ||
+  ScanFailureCode.frameBudgetExceeded ||
+  ScanFailureCode.captureFailed ||
+  ScanFailureCode.captureBusy ||
+  ScanFailureCode.captureTimeout ||
+  ScanFailureCode.captureClosed ||
+  ScanFailureCode.captureUnavailable ||
+  ScanFailureCode.shutdownIncomplete ||
+  ScanFailureCode.alreadyStarted ||
+  ScanFailureCode.triggerUnavailable ||
+  ScanFailureCode.stopTimedOut ||
+  ScanFailureCode.visionSuperseded ||
+  ScanFailureCode.visionInvalidated => 'item reader error',
 };
 
 /// Offline player-facing explanation triple for a non-item screenshot report.
@@ -167,12 +184,11 @@ final class ScreenshotExplanation {
       'ScreenshotExplanation($headline | $nextStep | $shortLabel)';
 }
 
-/// Returns the approved offline screenshot explanation for [report], or `null`
-/// when [report] is not one of the four specified non-item screenshot cases.
+/// Returns the approved screenshot explanation for [report], or `null` when
+/// [report] is not one of the four specified non-item screenshot cases.
 ///
 /// Returns `null` for `scaleOutOfRange` and `markerPeaksOverflow` (which have
-/// no approved wording) and for genuine catalog ties (`ambiguous`), without
-/// changing the live [scanRejectReasonLabel] wording.
+/// no approved wording) and for genuine catalog ties (`ambiguous`).
 ScreenshotExplanation? screenshotExplanation(ScreenshotReport report) {
   if (report.jobRejection == InspectionRejection.scaleOutOfRange ||
       report.jobRejection == InspectionRejection.markerPeaksOverflow) {
@@ -206,12 +222,6 @@ ScreenshotExplanation? screenshotExplanation(ScreenshotReport report) {
     _ => null,
   };
 }
-
-/// Names the scan pass a result came from.
-String scanPassLabel(ScanPass pass) => switch (pass) {
-  ScanPass.targeted => 'Targeted',
-  ScanPass.fallback => 'Wider scan',
-};
 
 /// Reads as "Found in raid: <label>".
 String firLabel(FirState state) => switch (state) {

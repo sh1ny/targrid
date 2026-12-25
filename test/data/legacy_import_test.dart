@@ -158,24 +158,51 @@ void main() {
       await dir.delete(recursive: true);
     });
 
-    test('a Replace import keeps live scan and the scan hotkey and applies imported preferences', () async {
-      await db.saveSettings(
-        AppSettings(
-          mode: GameMode.pvp,
-          selectedMap: 'woods',
-          liveScan: true,
-          scanHotkey: ScanHotkey.f8,
-        ),
+    test('replace skips old scan values and preserves local inputs', () async {
+      // Seed stored settings with obsolete liveScan/scanHotkey JSON keys plus
+      // local input folders and follow-logs choice.
+      final seed =
+          AppSettings(
+              mode: GameMode.pvp,
+              selectedMap: 'woods',
+              gameLogDirectory: '${dir.path}/logs',
+              screenshotDirectory: '${dir.path}/shots',
+              followGameLogs: false,
+            ).toJson()
+            ..['liveScan'] = true
+            ..['scanHotkey'] = 'F8';
+      await db.customStatement(
+        'INSERT OR REPLACE INTO preferences (id, payload) VALUES (1, ?)',
+        [jsonEncode(seed)],
       );
+
       final importer = LegacyImport(db);
       final preview = await importer.previewFiles(settingsPath: file.path);
       await importer.commit(preview, replaceExisting: true);
       final stored = (await db.readSettings()).settings;
-      expect(stored.liveScan, isTrue);
-      expect(stored.scanHotkey, ScanHotkey.f8);
+      final storedJson = stored.toJson();
+      expect(storedJson.containsKey('liveScan'), isFalse);
+      expect(storedJson.containsKey('scanHotkey'), isFalse);
+      expect(stored.gameLogDirectory, '${dir.path}/logs');
+      expect(stored.screenshotDirectory, '${dir.path}/shots');
+      expect(stored.followGameLogs, isFalse);
       expect(stored.mode, GameMode.pve);
       expect(stored.selectedMap, 'customs');
       expect(stored.markerFilters['CustomPins'], isTrue);
+
+      // Also verify an import with no stored settings defaults followGameLogs
+      // to true and writes no obsolete keys.
+      final freshDb = BlackgridDatabase(NativeDatabase.memory());
+      addTearDown(freshDb.close);
+      final freshImporter = LegacyImport(freshDb);
+      final freshPreview = await freshImporter.previewFiles(
+        settingsPath: file.path,
+      );
+      await freshImporter.commit(freshPreview, replaceExisting: false);
+      final freshStored = (await freshDb.readSettings()).settings;
+      expect(freshStored.followGameLogs, isTrue);
+      expect(freshStored.toJson().containsKey('liveScan'), isFalse);
+      expect(freshStored.toJson().containsKey('scanHotkey'), isFalse);
     });
 
     test('legacy-import: Imported Tracker switch is ignored', () async {
@@ -225,8 +252,8 @@ void main() {
         final preview = await importer.previewFiles(settingsPath: file.path);
         await importer.commit(preview, replaceExisting: false);
         final stored = (await db.readSettings()).settings;
-        expect(stored.liveScan, isFalse);
-        expect(stored.scanHotkey, ScanHotkey.f9);
+        expect(stored.toJson().containsKey('liveScan'), isFalse);
+        expect(stored.toJson().containsKey('scanHotkey'), isFalse);
         expect(stored.followGameLogs, isTrue);
         expect(stored.mode, GameMode.pve);
       },

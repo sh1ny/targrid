@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Read one inspected item from a complete saved screenshot without switching the player's scanner to a new source.
+Read an inspected item anywhere on a saved screenshot for Scanner and offline comparison.
 
 ## Requirements
 
@@ -68,11 +68,11 @@ Screenshot recognition SHALL consider the whole frame and return an item only fo
 
 #### Scenario: Same evidence on different paths
 - **WHEN** a single inspection qualifies only under a screenshot rule
-- **THEN** only screenshot processing accepts it, preserving the original inspection and its found-in-raid reading; live targeted and full-client scans still refuse it
+- **THEN** only screenshot processing accepts it, preserving the original inspection and its found-in-raid reading; legacy offline recognition still refuses it
 
 ### Requirement: Independent offline comparison
 
-Qualification SHALL compare labeled full-frame outcomes by case ID against a frozen baseline and keep provisional observations separate. A failed job or matcher failure SHALL NOT count as a correct rejection. Qualification SHALL check private sample identities individually, not just totals, and SHALL NOT count provisional readings as confirmed coverage. Both checks MUST complete before switching the live input to screenshots.
+Qualification SHALL compare labeled full-frame outcomes by case ID against a frozen baseline and keep provisional observations separate. A failed job or matcher failure SHALL NOT count as a correct rejection. Qualification SHALL check private sample identities individually, not just totals, and SHALL NOT count provisional readings as confirmed coverage. Both checks MUST complete on unchanged main before activation and on the switch before merge. Compare every item ID and exact refusal. Missing evidence, a failed reader, wrong name, lost correct answer or unexplained refusal change blocks the switch.
 
 #### Scenario: Correct gains mask a regression
 - **WHEN** an improvement offsets a lost correct result or a newly wrong acceptance
@@ -85,6 +85,10 @@ Qualification SHALL compare labeled full-frame outcomes by case ID against a fro
 #### Scenario: Provisional identity check
 - **WHEN** each private sample returns its independently recorded provisional ID or expected refusal
 - **THEN** the run reports agreement separately from confirmed coverage and fails if two accepted IDs are exchanged or a matcher fails on a negative
+
+#### Scenario: Same count conceals a regression
+- **WHEN** one case gains a correct name but another loses one
+- **THEN** the comparison fails even with equal totals
 
 ### Requirement: Pending encoded byte measurement
 
@@ -114,33 +118,9 @@ Each delivery SHALL keep its own ID, UTC file modification time, UTC receipt tim
 - **WHEN** a queued and an active screenshot belong to a replaced folder
 - **THEN** neither produces a report or timing line, the waiting hold releases without a decode and the active hold releases after its reader returns
 
-### Requirement: One offline report per current screenshot
-
-A current delivery SHALL yield one report to the offline caller, with its receipt, the actual catalog mode and revision when used, and one acceptance, rejection or failure. Keep the winning text, match, bounded crop and found-in-raid reading together. Never retain the full image in the report. The app SHALL keep only the existing mouse and scan key path, controls and v3 logging. No screenshot Scanner subscription, live decision or visible change.
-
-#### Scenario: Correct item and evidence
-- **WHEN** the fixture and held input each deliver a single identifiable item
-- **THEN** each yields the same item ID, winning evidence and catalog provenance after one full-image request, without a second pass or a live decision
-
-#### Scenario: Reader cannot start or finish
-- **WHEN** templates fail to load, worker start fails, the worker becomes unavailable or a request times out
-- **THEN** the report preserves the specific failure without naming an item or invoking matching, releases the hold and does not strand later deliveries
-
-#### Scenario: Missing catalog or failed matching
-- **WHEN** a readable title has no catalog index, or the matcher fails
-- **THEN** the report distinguishes `catalogUnavailable` from `matcherFailed`, neither carries an accepted ID and neither counts as a successful negative in qualification
-
-#### Scenario: Other recognition refusals
-- **WHEN** recognition reports `scaleOutOfRange` or `markerPeaksOverflow`
-- **THEN** the report retains that exact job reason and marker score if present, with no item or candidate and no matcher call
-
-#### Scenario: Live scanner still works alone
-- **WHEN** the app receives a screenshot through its existing folder readers and then a simulated scan trigger
-- **THEN** only the trigger drives the live Scanner, with the same passes, decision and v3 line as before
-
 ### Requirement: Distinct screenshot explanations
 
-Offline presentation values SHALL expose the exact headline, next step and short label below. No inspect window, several windows, a covered name and image decode failure SHALL supply neither candidate nor correction nor Map review prompt. They SHALL NOT use the `ambiguous` reason, clear an earlier offer or change the current live labels.
+Offline and live presentation values SHALL expose the exact headline, next step and short label below. No inspect window, several windows, a covered name and image decode failure SHALL supply neither candidate nor correction nor Map review prompt. They SHALL NOT use the `ambiguous` reason or clear an earlier offer.
 
 #### Scenario: No inspection on a map or trader screenshot
 - **WHEN** the matcher reports `noMarker`
@@ -177,3 +157,27 @@ The four elapsed times SHALL start at the file's saved time. Received includes f
 #### Scenario: Saved time ahead of receipt
 - **WHEN** the file modification time is later than receipt
 - **THEN** all four values are absent with an explicit future-save indication, not zero or negative samples
+
+### Requirement: One report per current screenshot
+
+A current delivery SHALL yield one report to its caller, with its receipt, the actual catalog mode and revision when used, and one acceptance, rejection or failure. Keep the winning text, match, bounded crop and found-in-raid reading together. Never retain the full image in the report. Only the application may apply the result to a selection.
+
+#### Scenario: Correct item and evidence
+- **WHEN** the fixture and held input each deliver a single identifiable item
+- **THEN** each yields the same item ID, winning evidence and catalog provenance after one full-image request, without a second pass; the offline caller makes no live decision
+
+#### Scenario: Reader cannot start or finish
+- **WHEN** templates fail to load, worker start fails, the worker becomes unavailable or a request times out
+- **THEN** the report preserves the specific failure without naming an item or invoking matching, releases the hold and does not strand later deliveries
+
+#### Scenario: Missing catalog or failed matching
+- **WHEN** a readable title has no catalog index, or the matcher fails
+- **THEN** the report distinguishes `catalogUnavailable` from `matcherFailed`, neither carries an accepted ID and neither counts as a successful negative in qualification
+
+#### Scenario: Other recognition refusals
+- **WHEN** recognition reports `scaleOutOfRange` or `markerPeaksOverflow`
+- **THEN** the report retains that exact job reason and marker score if present, with no item or candidate and no matcher call
+
+#### Scenario: Current delivery in the application
+- **WHEN** a new screenshot arrives with the old switch saved off
+- **THEN** Scanner publishes exactly one report and submits one v4 timing record

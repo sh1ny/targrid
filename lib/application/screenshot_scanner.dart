@@ -244,6 +244,7 @@ final class ScreenshotScanner extends ChangeNotifier {
 
   ScreenshotReport? _latestReport;
   ScreenshotReport? _lastAcceptedReport;
+  ScanReceipt? _newestReceipt;
   final List<ScreenshotRecentSummary> _recentSummaries =
       <ScreenshotRecentSummary>[];
   bool _checking = false;
@@ -418,12 +419,30 @@ final class ScreenshotScanner extends ChangeNotifier {
 
   void _onCurrentReport(ScanFrame frame, ScreenshotReport report) {
     if (_closed) return;
-    final previousLatest = _latestReport;
+    final previousNewest = _newestReceipt;
     final isNewest =
-        previousLatest == null ||
-        compareScanReceipts(report.receipt, previousLatest.receipt) > 0;
+        previousNewest == null ||
+        compareScanReceipts(report.receipt, previousNewest) > 0;
+    if (isNewest) {
+      // Claim the saved-time pair before calling the feed so a throwing
+      // callback or re-entrant read never leaves an older report as newest.
+      _newestReceipt = report.receipt;
+      _latestReport = report;
+    }
 
-    final decided = _onReport?.call(report) ?? false;
+    var decided = false;
+    if (_onReport case final callback?) {
+      try {
+        decided = callback(report);
+      } on Object catch (error, stackTrace) {
+        debugPrint(
+          'ScreenshotScanner report callback error for arrival '
+          '${report.receipt.arrivalId}: $error\n$stackTrace',
+        );
+      }
+    }
+    if (_closed) return;
+
     final nowElapsed = frame.runContext.elapsedMicros();
     final finalised = report.finaliseTiming(
       publishedElapsedMicros: nowElapsed,

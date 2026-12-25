@@ -107,7 +107,6 @@ final class _Rig {
       ),
     );
     coordinator = ScanCoordinator(
-      settings: settings,
       catalog: catalog,
       appendLogLine: logs.add,
       runtimeDirectory: runtimeDir.path,
@@ -176,7 +175,7 @@ final class _Rig {
   }
 
   Future<void> ready() async {
-    await coordinator.setLiveScan(true);
+    coordinator.activateForTest();
     await coordinator.settled;
     expect(
       coordinator.status.state,

@@ -262,6 +262,123 @@ void main() {
     expect(find.textContaining('internal pack details'), findsNothing);
   });
 
+  testWidgets('five actions shrink in order and keep the screenshot hint', (
+    tester,
+  ) async {
+    await tester.runAsync(loadRealFonts);
+    final h = await pumpM1(tester, size: const Size(1240, 720));
+    expect(_key('status-live-scan'), findsNothing);
+    expect(_key('live-scan-state-dot'), findsNothing);
+
+    const controls = [
+      'screenshots',
+      'logs',
+      'item-data',
+      'map-data',
+      'progress',
+    ];
+    for (final id in controls) {
+      expect(_key('status-$id'), findsOneWidget);
+    }
+
+    // Wide: Screenshots shows full text and opens Game files.
+    expect(_status('Not watching screenshots'), findsOneWidget);
+    expect(_screenshotTooltip(tester), contains('Game files'));
+
+    // Missing folder shows warning dot, full tooltip, and button semantics even
+    // when shrunk to dot-only at narrow width.
+    final missingDir = Directory(
+      '${Directory.systemTemp.path}/targrid-u6-missing-dir-does-not-exist',
+    );
+    await tester.runAsync(
+      () => h.services.settings.setMapInputs(
+        screenshotDirectory: missingDir.path,
+      ),
+    );
+    await tester.runAsync(() => h.services.screenshotIntake.ready);
+    await tester.pumpAndSettle();
+    expect(_status('Screenshot folder not found'), findsOneWidget);
+
+    double widthOf(String id) => tester.getSize(_key('status-$id')).width;
+    bool hasText(String id) => find
+        .descendant(of: _key('status-$id'), matching: find.byType(Text))
+        .evaluate()
+        .isNotEmpty;
+
+    final fullShots = widthOf('screenshots');
+    final fullLogs = widthOf('logs');
+    final fullMap = widthOf('map-data');
+    final fullProgress = widthOf('progress');
+    expect(hasText('screenshots'), isTrue);
+
+    // Step width down and record the first width at which each action shrinks
+    // or drops its text, proving the exact order: Logs -> Map data -> Progress
+    // -> Screenshots dot-only.
+    double? logsShrankAt;
+    double? mapShrankAt;
+    double? progressShrankAt;
+    double? shotsDotOnlyAt;
+    for (var w = 640.0; w >= 320.0; w -= 20.0) {
+      tester.view.physicalSize = Size(w, 720);
+      await tester.pump();
+      if (logsShrankAt == null && widthOf('logs') < fullLogs - 1) {
+        logsShrankAt = w;
+        expect(widthOf('map-data'), closeTo(fullMap, 1));
+        expect(widthOf('progress'), closeTo(fullProgress, 1));
+        expect(widthOf('screenshots'), closeTo(fullShots, 1));
+        expect(hasText('screenshots'), isTrue);
+      }
+      if (mapShrankAt == null && widthOf('map-data') < fullMap - 1) {
+        mapShrankAt = w;
+        expect(logsShrankAt, isNotNull);
+        expect(widthOf('progress'), closeTo(fullProgress, 1));
+        expect(hasText('screenshots'), isTrue);
+      }
+      if (progressShrankAt == null && widthOf('progress') < fullProgress - 1) {
+        progressShrankAt = w;
+        expect(mapShrankAt, isNotNull);
+        expect(hasText('screenshots'), isTrue);
+      }
+      if (shotsDotOnlyAt == null && !hasText('screenshots')) {
+        shotsDotOnlyAt = w;
+        expect(progressShrankAt, isNotNull);
+        break;
+      }
+    }
+    expect(logsShrankAt, isNotNull);
+    expect(mapShrankAt, isNotNull);
+    expect(progressShrankAt, isNotNull);
+    expect(shotsDotOnlyAt, isNotNull);
+    expect(logsShrankAt!, greaterThanOrEqualTo(mapShrankAt!));
+    expect(mapShrankAt, greaterThanOrEqualTo(progressShrankAt!));
+    expect(progressShrankAt, greaterThanOrEqualTo(shotsDotOnlyAt!));
+
+    // At the dot-only width, Screenshots hides its Text while keeping its dot,
+    // full tooltip, button semantics, and accessible label + hint.
+    expect(hasText('screenshots'), isFalse);
+    expect(widthOf('screenshots'), greaterThan(0));
+    final semantics = tester.ensureSemantics();
+    try {
+      final data = tester
+          .getSemantics(_key('status-screenshots'))
+          .getSemanticsData();
+      expect(data.label, contains('Screenshot folder not found'));
+      expect(data.hint, contains('Game files'));
+      expect(data.flagsCollection.isButton, isTrue);
+      expect(
+        _screenshotTooltip(tester),
+        contains('Screenshot folder not found'),
+      );
+    } finally {
+      semantics.dispose();
+    }
+
+    // Activating Screenshots opens Settings at Game files.
+    await tester.tap(_key('status-screenshots'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('settings-title-gameFiles')), findsOneWidget);
+  });
+
   for (final (width, scale) in [(1081.0, 1.5), (640.0, 1.0), (320.0, 1.5)]) {
     testWidgets('status actions stay reachable at $width and $scale', (
       tester,
@@ -271,7 +388,6 @@ void main() {
       final controls = [
         'screenshots',
         'logs',
-        'live-scan',
         'item-data',
         'map-data',
         'progress',

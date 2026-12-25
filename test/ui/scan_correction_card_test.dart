@@ -126,12 +126,14 @@ void main() {
     );
   }
 
-  testWidgets('the offer says the last scan was not accepted without its '
-      'number', (tester) async {
+  testWidgets('older correction remains without claiming to be latest', (
+    tester,
+  ) async {
     await _arrange(tester);
     expect(_answerText('Alpha shown'), findsOneWidget);
     expect(find.byKey(const Key('correction-offer')), findsOneWidget);
-    expect(find.text('Last scan not accepted — pick the item'), findsOneWidget);
+    expect(find.text('Scan not accepted. Pick the item.'), findsOneWidget);
+    expect(find.textContaining('Last scan not accepted'), findsNothing);
     expect(find.textContaining('#7'), findsNothing);
     expect(find.textContaining('Scan #'), findsNothing);
     expect(find.text('Read: plate'), findsOneWidget);

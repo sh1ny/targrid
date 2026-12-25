@@ -30,7 +30,7 @@ The session's latest accepted scan SHALL change only when a scan is accepted and
 - **THEN** the latest accepted scan is still item B
 
 ### Requirement: The latest scan advances once per scan and never goes back
-Each accepted scan SHALL advance the latest accepted scan at most once. A scan SHALL NOT replace a newer one: a scan whose report is older than the current latest SHALL leave it unchanged. Re-publication or a notification without a new accepted scan SHALL NOT change it or its acceptance time.
+Each accepted scan SHALL advance the latest accepted scan at most once. A scan SHALL NOT replace a newer one: a scan whose saved time and arrival ID rank below the newest screenshot (even a refusal) SHALL leave it unchanged. Re-publication or a notification without a new accepted scan SHALL NOT change it or its acceptance time.
 
 #### Scenario: Newer scan replaces older
 - **WHEN** a scan is accepted for item B and a newer scan is then accepted for item E
@@ -58,6 +58,10 @@ The latest accepted scan SHALL exist only in memory for the running app. It SHAL
 #### Scenario: Session change clears it
 - **WHEN** a scan was accepted for item B and the game session then changes
 - **THEN** there is no latest accepted scan
+
+#### Scenario: Clearing cannot revive older files
+- **WHEN** a new session starts and a file older than the last published screenshot arrives
+- **THEN** the return target stays empty
 
 ### Requirement: The Scanner answer block can return to the latest scan
 When a latest accepted scan exists but is not the Scanner answer block's current accepted scan, Scanner SHALL offer "Back to latest scan". It SHALL restore that scan with its original acceptance age and detected FIR, discard any manual override, close history, record no activity and leave the latest-scan record unchanged. A stale mode/session or missing catalog item SHALL refuse the return without changing selection, FIR or history.

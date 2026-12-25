@@ -676,11 +676,7 @@ void main() {
       final h = await pumpMapFixture(tester);
       final settings = h.services.settings;
       await tester.runAsync(
-        () => settings.setMapShortcut(
-          MapShortcut.fitMap,
-          'B',
-          scanHolds: h.services.scanner.holdsScanKey,
-        ),
+        () => settings.setMapShortcut(MapShortcut.fitMap, 'B'),
       );
       final maps = h.services.maps;
       final fitted = maps.transform.translationX;

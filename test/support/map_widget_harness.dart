@@ -78,7 +78,7 @@ class MapWidgetHarness {
   static Future<MapWidgetHarness> create({
     String? sourceCategory,
     List<Map<String, int>>? hazardOutline,
-    ScanFakePorts? scanPorts,
+    ScreenshotScanPorts? scanPorts,
     RaidPanelOcr? panelOcr,
     MapMarkerIcons? markerIcons,
     List<Map<String, Object?>> extraMarkers = const [],
@@ -171,10 +171,8 @@ class MapWidgetHarness {
       scanLogDirectory: scanLogs,
       scanRuntimeDirectory: scanPorts == null ? null : r'C:\fake\bundle',
       scanTemplatesLoader: scanPorts?.loader,
-      scanCaptureFactory: scanPorts?.captureFactory,
       scanVisionFactory: scanPorts?.visionFactory,
-      scanPlatformFactory: scanPorts?.platformFactory,
-      scanWaiter: scanPorts?.waiter,
+      scanImageDecoder: scanPorts?.decode,
     );
     await services.initialize();
     await services.setMode(GameMode.pvp);
@@ -346,7 +344,7 @@ Future<MapWidgetHarness> pumpMapFixture(
   double scale = 1,
   String? sourceCategory,
   List<Map<String, int>>? hazardOutline,
-  ScanFakePorts? scanPorts,
+  ScreenshotScanPorts? scanPorts,
   RaidPanelOcr? panelOcr,
   List<Map<String, Object?>> extraMarkers = const [],
   bool artwork = true,

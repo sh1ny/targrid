@@ -1,9 +1,5 @@
-/// Offline screenshot scan report, save-to-answer timing, and allowlisted v4
-/// timing line encoding.
-///
-/// No live app entry point subscribes the Scanner to screenshots or writes v4
-/// lines to the app log in this preparation; mouse and scan key remain the
-/// sole live input.
+/// Screenshot scan report, save-to-answer timing, and allowlisted v4 timing
+/// line encoding for the live screenshot scan path.
 library;
 
 import 'dart:convert';

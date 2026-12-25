@@ -5,25 +5,6 @@ Defines what an explicit import of the reference companion's settings and histor
 
 ## Requirements
 
-### Requirement: An import never changes this computer's own inputs
-An import SHALL NOT change the game log folder, screenshot folder, follow-game-logs switch, live scan switch or scan hotkey, whether or not "Replace" is chosen. When no settings were stored before the import, those fields SHALL take their defaults.
-
-#### Scenario: Replace keeps live scan and hotkey
-- **WHEN** the stored settings have live scan on and scan hotkey F8, and the user imports a settings file with "Replace" chosen
-- **THEN** after the import live scan is still on and the scan hotkey is still F8, and the imported mode, map and marker filters are in use
-
-#### Scenario: Replace keeps input folders
-- **WHEN** the stored settings name a game log folder and a screenshot folder and follow game logs is off, and the user imports with "Replace" chosen
-- **THEN** both folders and the follow switch are unchanged
-
-#### Scenario: Import with no stored settings
-- **WHEN** no settings were stored and the user imports a settings file
-- **THEN** live scan is off, the scan hotkey is the default and follow game logs is on
-
-#### Scenario: Imported Tracker switch is ignored
-- **WHEN** the imported settings file has `TrackerProgressEnabled` set to true
-- **THEN** the import succeeds, its preview does not mention Tracker progress, and no saved setting holds the Tracker switch
-
 ### Requirement: A failed import changes nothing, also after a restart
 An import SHALL write its settings, pins, history entries and import record in one step. When any write fails, the stored settings, pins, history and import records SHALL be exactly as before the import, also after the database is closed and reopened, and the same files SHALL still be importable.
 
@@ -83,3 +64,26 @@ The Import dialog SHALL put loading and failure feedback beside the existing act
 #### Scenario: Saved import could not be reloaded
 - **WHEN** the import was saved but reloading its data failed
 - **THEN** the dialog says the import was saved and asks the player to restart Targrid to see it
+
+### Requirement: Imports preserve local folders and log preferences
+An import SHALL NOT change the game log folder, screenshot folder or follow-game-logs switch, whether or not "Replace" is chosen. When no settings were stored before the import, those fields SHALL take their defaults. Stored and imported `liveScan` and `scanHotkey` SHALL be ignored silently and omitted from writes. Keep the existing import dialog’s historical list including “hotkey”.
+
+#### Scenario: Replace ignores obsolete keys
+- **WHEN** the stored settings have live scan on and scan hotkey F8, and the user imports a settings file with "Replace" chosen
+- **THEN** neither setting is saved or applied, and the imported mode, map and marker filters are in use
+
+#### Scenario: Replace keeps input folders
+- **WHEN** the stored settings name a game log folder and a screenshot folder and follow game logs is off, and the user imports with "Replace" chosen
+- **THEN** both folders and the follow switch are unchanged
+
+#### Scenario: Import with no stored settings
+- **WHEN** no settings were stored and the user imports a settings file
+- **THEN** follow game logs is on
+
+#### Scenario: Imported Tracker switch is ignored
+- **WHEN** the imported settings file has `TrackerProgressEnabled` set to true
+- **THEN** the import succeeds, its preview does not mention Tracker progress, and no saved setting holds the Tracker switch
+
+#### Scenario: Malformed old fields
+- **WHEN** saved switch and scan key have unexpected types and another preference is edited
+- **THEN** the save omits both obsolete fields, preserves unrelated values and creates no reservation or warning

@@ -115,8 +115,7 @@ final class MapShortcuts {
   }
 
   /// Names the overlapping action if [key] cannot be assigned to [action].
-  String? conflict(MapShortcut action, String key, {required String scanKey}) {
-    if (key == scanKey) return 'Scan key';
+  String? conflict(MapShortcut action, String key) {
     final other = ownerOf(key);
     return _fixedOwner(action, key) ?? (other == action ? null : other?.label);
   }
@@ -130,15 +129,15 @@ final class MapShortcuts {
     for (final action in MapShortcut.values) action.name: this[action],
   };
 
-  /// Restores usable overrides and resolves collisions without changing Scan.
-  factory MapShortcuts.fromJson(Object? value, {required String scanKey}) {
+  /// Restores usable overrides and resolves collisions without losing other
+  /// preferences.
+  factory MapShortcuts.fromJson(Object? value) {
     if (value is! Map<Object?, Object?>) return const MapShortcuts.defaults();
     final overrides = <MapShortcut, String>{};
     for (final action in MapShortcut.values) {
       final key = value[action.name];
       if (key is String &&
           key != action.defaultKey &&
-          key != scanKey &&
           choices.contains(key) &&
           _fixedOwner(action, key) == null) {
         overrides[action] = key;

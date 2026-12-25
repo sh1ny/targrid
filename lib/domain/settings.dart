@@ -240,8 +240,6 @@ class AppSettings {
     this.cleanUpRaidScreenshots = false,
     this.checkForUpdates = false,
     this.followGameLogs = true,
-    this.liveScan = false,
-    this.scanHotkey = ScanHotkey.f9,
     this.mapShortcuts = const MapShortcuts.defaults(),
     RaidTimerSettings? raidTimers,
     this.themeMode = ThemeChoice.system,
@@ -266,12 +264,6 @@ class AppSettings {
   /// Whether Targrid can make its daily GitHub release check.
   final bool checkForUpdates;
   final bool followGameLogs;
-
-  /// Whether the live scanner starts with the application. Off by default.
-  final bool liveScan;
-
-  /// The key that triggers a scan. F9 by default.
-  final ScanHotkey scanHotkey;
 
   /// The app-local Map bindings that have been saved.
   final MapShortcuts mapShortcuts;
@@ -300,8 +292,6 @@ class AppSettings {
     bool? cleanUpRaidScreenshots,
     bool? checkForUpdates,
     bool? followGameLogs,
-    bool? liveScan,
-    ScanHotkey? scanHotkey,
     MapShortcuts? mapShortcuts,
     RaidTimerSettings? raidTimers,
     ThemeChoice? themeMode,
@@ -319,8 +309,6 @@ class AppSettings {
         cleanUpRaidScreenshots ?? this.cleanUpRaidScreenshots,
     checkForUpdates: checkForUpdates ?? this.checkForUpdates,
     followGameLogs: followGameLogs ?? this.followGameLogs,
-    liveScan: liveScan ?? this.liveScan,
-    scanHotkey: scanHotkey ?? this.scanHotkey,
     mapShortcuts: mapShortcuts ?? this.mapShortcuts,
     raidTimers: raidTimers ?? this.raidTimers,
     themeMode: themeMode ?? this.themeMode,
@@ -339,8 +327,6 @@ class AppSettings {
     'cleanUpRaidScreenshots': cleanUpRaidScreenshots,
     'checkForUpdates': checkForUpdates,
     'followGameLogs': followGameLogs,
-    'liveScan': liveScan,
-    'scanHotkey': scanHotkey.stored,
     'mapShortcuts': mapShortcuts.toJson(),
     'raidTimers': raidTimers.toJson(),
     'themeMode': themeMode.name,
@@ -350,8 +336,8 @@ class AppSettings {
 
   /// Reads settings from [json].
   ///
-  /// A stored `trackerEnabled` key from an older build is ignored and is not
-  /// written back by [toJson].
+  /// Stored `trackerEnabled`, `liveScan`, and `scanHotkey` keys from older
+  /// builds are ignored silently and are not written back by [toJson].
   factory AppSettings.fromJson(Map<String, Object?> json) {
     final mode = GameMode.values.firstWhere((m) => m.name == json['mode']);
     final map = json['selectedMap'] as String;
@@ -385,7 +371,6 @@ class AppSettings {
       (c) => c.name == json['themeMode'],
       orElse: () => ThemeChoice.system,
     );
-    final scanHotkey = ScanHotkey.fromStored(json['scanHotkey']);
     final rawModeTime = json['modePickedAt'];
     final modeTime = rawModeTime is String
         ? DateTime.tryParse(rawModeTime)
@@ -407,12 +392,7 @@ class AppSettings {
       cleanUpRaidScreenshots: json['cleanUpRaidScreenshots'] == true,
       checkForUpdates: json['checkForUpdates'] == true,
       followGameLogs: json['followGameLogs'] as bool? ?? true,
-      liveScan: json['liveScan'] as bool? ?? false,
-      scanHotkey: scanHotkey,
-      mapShortcuts: MapShortcuts.fromJson(
-        json['mapShortcuts'],
-        scanKey: scanHotkey.stored,
-      ),
+      mapShortcuts: MapShortcuts.fromJson(json['mapShortcuts']),
       raidTimers: timers,
       themeMode: theme,
       showAllQuests: json['showAllQuests'] as bool? ?? false,

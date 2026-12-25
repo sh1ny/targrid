@@ -23,6 +23,9 @@ import '../data/raid_panel_ocr.dart';
 import '../data/release_awareness_store.dart';
 import '../data/scan_timing_log.dart';
 import '../data/session_log_reader.dart';
+import '../data/vision/marker_template.dart';
+import '../data/vision/scan_image.dart';
+import '../data/vision/vision_job.dart';
 import '../domain/catalog.dart';
 import '../maps/map_marker_icons.dart';
 import '../maps/native_map_scene.dart';
@@ -50,11 +53,13 @@ import 'release_awareness.dart';
 import 'recycle_port.dart';
 import 'screenshot_cleanup_controller.dart';
 import 'screenshot_intake.dart';
+import 'screenshot_scanner.dart';
 import 'task_log_progress_controller.dart';
-import 'scan_coordinator.dart';
 import 'runtime_map_artwork_controller.dart';
 import 'scan_decision_feed.dart';
 import 'scan_epoch.dart';
+import 'scan_input.dart';
+import 'scan_result.dart';
 import 'selection_controller.dart';
 import 'session_scan_state.dart';
 import 'settings_controller.dart';
@@ -81,17 +86,15 @@ class AppServices {
     AudioPort? audioPort,
     RecyclePort? recyclePort,
     String? scanRuntimeDirectory,
-    ScanTemplatesLoader? scanTemplatesLoader,
-    ScanCaptureFactory? scanCaptureFactory,
-    ScanVisionFactory? scanVisionFactory,
-    ScanPlatformFactory? scanPlatformFactory,
-    ScanWaiter? scanWaiter,
+    int Function()? scanElapsedMicros,
+    Future<InspectionTemplatesResult> Function()? scanTemplatesLoader,
+    ScreenshotVisionPort Function(List<VisionTemplate> templates)?
+    scanVisionFactory,
+    ScanImageDecoder? scanImageDecoder,
     Future<QuestCorrectionFile> Function()? loadQuestCorrections,
     String releaseAppVersion = appVersion,
     Future<String?> Function(Future<void>)? checkLatestRelease,
     Future<String?> Function(String)? loadReleaseNotes,
-    Duration scanSettleDelay = const Duration(milliseconds: 50),
-    Duration scanFallbackDelay = const Duration(milliseconds: 200),
   }) : _client = client,
        clock = clock ?? DateTime.now,
        pictures = pictures ?? PictureCache.disabled(),
@@ -220,27 +223,39 @@ class AppServices {
       scanLogDirectory ??
           Directory('${Directory.systemTemp.path}/blackgrid-scan-logs'),
     );
-    scanner = ScanCoordinator(
-      settings: settings,
-      catalog: catalog,
-      appendLogLine: scanTimingLog.append,
-      templatesLoader: scanTemplatesLoader ?? loadInspectionTemplatesOffUi,
-      captureFactory: scanCaptureFactory ?? openDefaultScanCapture,
-      visionFactory: scanVisionFactory ?? openDefaultScanVision,
-      platformFactory: scanPlatformFactory ?? openDefaultScanPlatform,
-      runtimeDirectory: scanRuntimeDirectory,
-      waiter: scanWaiter,
-      settleDelay: scanSettleDelay,
-      fallbackDelay: scanFallbackDelay,
-      epoch: _currentEpoch,
-    );
     scanFeed = ScanDecisionFeed(
-      source: scanner,
       selection: selection,
       catalog: catalog,
       scans: scans,
       epoch: _currentEpoch,
     );
+    final int Function() elapsedMicros;
+    if (scanElapsedMicros != null) {
+      elapsedMicros = scanElapsedMicros;
+    } else {
+      final stopwatch = Stopwatch()..start();
+      elapsedMicros = () => stopwatch.elapsedMicroseconds;
+    }
+    final runtimeDir =
+        scanRuntimeDirectory ?? File(Platform.resolvedExecutable).parent.path;
+    scanner = ScreenshotScanner(
+      intake: screenshotIntake,
+      runContext: ScanRunContext(
+        utcNow: () => this.clock().toUtc(),
+        elapsedMicros: elapsedMicros,
+        readEpoch: _currentEpoch,
+      ),
+      readCatalogSnapshot: () => catalog.snapshot,
+      readGameMode: () => catalog.mode,
+      runtimeDirectory: runtimeDir,
+      timingLog: scanTimingLog,
+      templateLoader: scanTemplatesLoader,
+      visionFactory: scanVisionFactory,
+      decode: scanImageDecoder ?? decodeScanImageOffUi,
+      onReport: scanFeed.consume,
+      resolveItemName: (itemId) => catalog.snapshot?.items[itemId]?.name,
+    );
+    scanner.start();
     _appliedSessionEpoch = mapSession.state.sessionEpoch;
     settings.addListener(_syncMapSettings);
     maps.addListener(_syncMapContext);
@@ -298,8 +313,8 @@ class AppServices {
   /// Owns the Quests workspace's mode-scoped session and graph.
   late final QuestTreeController questTree;
 
-  /// Owns live scanning: the switch, the worker, the hook and the scan flow.
-  late final ScanCoordinator scanner;
+  /// Owns automatic screenshot scanning, the lazy vision reader, and evidence.
+  late final ScreenshotScanner scanner;
 
   /// Carries accepted scans from [scanner] into [selection].
   late final ScanDecisionFeed scanFeed;
@@ -415,9 +430,6 @@ class AppServices {
     await mapSession.initialize();
     _syncMapSession();
     await _modeChange;
-    // Settings are loaded; a saved "on" starts the pipeline. Later calls and
-    // later initialize() runs do nothing.
-    if (!_disposed) scanner.startFromSettings();
   }
 
   void _syncMapSettings() {
@@ -538,7 +550,10 @@ class AppServices {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
-    await releaseAwareness.close();
+    // Detach the feed and stop screenshot admission synchronously before the
+    // first await so no late report can reach selection or start new work.
+    scanFeed.dispose();
+    final scannerClose = scanner.close();
     screenshotCleanup.dispose();
     questTree.dispose();
     manualProgress.dispose();
@@ -546,13 +561,14 @@ class AppServices {
     maps.removeListener(_syncMapContext);
     mapSession.removeListener(_syncMapSession);
     maps.dispose();
+    await releaseAwareness.close();
     await artwork?.close();
     await mapData.close();
     mapData.dispose();
-    scanFeed.dispose();
     try {
       try {
-        await scanner.dispose();
+        await scannerClose;
+        scanner.dispose();
       } finally {
         await scanTimingLog.close();
       }

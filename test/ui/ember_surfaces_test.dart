@@ -149,13 +149,16 @@ void main() {
     },
   );
 
-  testWidgets('section labels are sentence case', (tester) async {
+  testWidgets('sentence case after scan controls leave both rooms', (
+    tester,
+  ) async {
     final h = await pumpM1(tester);
     await tester.tap(find.byKey(const Key('nav-scanner')));
     await tester.pumpAndSettle();
     expect(find.text('Scan evidence'), findsOneWidget);
     expect(find.text('Manual inspection'), findsNothing);
     expect(find.text('Recent scans'), findsNothing);
+    expect(find.text('Live scan'), findsNothing);
     for (final old in [
       'SCAN EVIDENCE',
       'LIVE SCAN',
@@ -169,7 +172,8 @@ void main() {
       await tester.pumpAndSettle();
     });
     await pumpUntilComplete(tester, () => h.services.localProgress.settled);
-    expect(find.byKey(const Key('settings-title-liveScan')), findsOneWidget);
+    expect(find.byKey(const Key('settings-title-liveScan')), findsNothing);
+    expect(find.text('Live scan'), findsNothing);
     expect(find.text('LIVE SCAN'), findsNothing);
     // Recent scans lives in Diagnostics, which starts collapsed.
     expect(find.text('Recent scans'), findsNothing);

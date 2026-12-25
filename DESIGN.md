@@ -580,10 +580,8 @@ No verdict uses Ember: Ember stays on what the player is touching (the One Lamp 
 
 **In Ember's idiom.** A 20px read-only tag with 6px corners (Ember's tag radius) in Label type and Ink Tertiary, with no border. Once a value is older than its freshness limit (one hour for prices), it takes `warn-bg` and `warn-ink` and says so in words ("price 3 h old").
 
-### X4. Live-scan state
-**Need.** Live scan watches the player's clicks and the scan key, and the player must always know whether it is listening.
-
-**In Ember's idiom.** It reuses the Save state pattern: a 6px dot plus words. Off, Starting and Stopping have an Ink Tertiary dot with their own words; Listening ("Live scan on · F9 or click", with the player's key) has an Ink dot; Unavailable has an Error Ink dot and the reason. The word and the dot's strength tell the states apart. Listening used an Ember dot until the 2026-12-01 owner decisions kept amber for the selection and the one primary action. It lives in the status bar, and clicking it turns live scan on or off (X11). When the status bar is short of room, the reason shortens to 24 characters; the on and off words never shorten. The key and the other live-scan options are in Settings (X12). No new token is needed.
+### X4. Live-scan state (retired in M15)
+**Status.** Retired by `change-scan-input-to-screenshots` (ADR-0073). Targrid scans from saved screenshots instead of mouse hooks or a global scan key. The Screenshots slot in the status bar (X11) reports folder readiness.
 
 ### X5. Item frame (`item-frame`)
 **Need.** The game's item picture is the fastest recognition cue, and it needs more room than a 48px monogram.
@@ -641,9 +639,9 @@ Direction B's answer strip (approved 2026-11-06), one full-width strip under the
 - **Search.** The top-bar button and Ctrl K open the same palette (X22). Ctrl F stays the Quests search (X15).
 - **Inspector**, 352px on Panel with a Hairline left edge. Its header holds the area's inspector tabs as a segmented control, a tab's count in Ink Tertiary after its name, 10px vertical and 14px horizontal padding, and a Hairline bottom edge. The body scrolls on its own, with 14px padding and 14px between sections. Each area keeps its own current tab for the session. The current card in an inspector is Ember's current card (Lifted Card, Ember Thread border, 3px inset Ember edge). Map opens on Raid, followed by Plan, Markers and Pins. Raid shows matched extracts above the started-quest objectives on the current map. Plan stays empty until M16. Pins shows the selected map's saved-pin count when it is not zero.
 - **Status bar**, 28px on Canvas with a Hairline top edge and 10px side padding. Items are quiet, 22px tall, 6px radius, Label type in Ink Tertiary, each with an optional 6px state dot: Ink (on, listening), Ink Tertiary (off, starting, stopping), `warn-ink` or `err-ink`. `ok` stays Ember's saved-state dot and is not used here. Hover is the Hover fill with Ink Secondary; an item in error uses Error Ink text.
-  - Left group: screenshots, the game logs, and live scan (X4) until M15 retires it.
+  - Left group: screenshots and the game logs.
   - Right group, after free space: item data status, map data, progress. Item data status comes from the catalog's own status and its last successful download, never from a price's time: "Item data 14 min old" from the download time, "Item data out of date" from the status.
-  - Live scan keeps its click to turn it on or off; every other item opens its Settings section. The game mode is in the top bar, not here.
+  - Every item opens its Settings section. The game mode is in the top bar, not here.
 - **Screenshot words**, by the watcher's status:
 
 | Status | Words | Dot |
@@ -660,7 +658,7 @@ Direction B's answer strip (approved 2026-11-06), one full-width strip under the
 | `error`, checking files failed | "Couldn't check the screenshot folder" | warning |
 
   `redesign-app-shell` passes the cause of an `error` with the status. Separately, the watcher (its sole writer) reports a polling-only flag for the current folder: set when the watch cannot be set up or its stream fails, cleared when a watch is set up again for that folder or the folder changes. A failed stream is not a folder or file status: the watcher sets the flag and keeps its current status instead of reporting `error`, so a readable folder reads "Watching screenshots · polling". `error` stays for an inaccessible folder and a file that cannot be read or checked. `redesign-app-shell` tests a failed stream with a readable folder apart from a missing and an inaccessible folder. The flag never hides a status: `missing` and `error` keep their own words, and while it is set the other statuses gain "· polling" ("Watching screenshots · polling") with a warning dot. Tooltips say what to do next; paths and raw errors stay in Diagnostics.
-- **When the status bar is short of room**: logs, map data and progress shorten with an ellipsis first, in that order; then live scan's reason shortens to 24 characters. Screenshots, item data age and live scan's on and off words never shorten. Each item's full text is its tooltip and its accessible label, so a keyboard user hears it on focus; live scan stays one toggle.
+- **When the status bar is short of room**: logs, map data and progress shorten with an ellipsis first, in that order. Screenshots falls back to its dot with its full tooltip and accessible label when space runs out; item data age never shortens. Each item's full text is its tooltip and its accessible label, so a keyboard user hears it on focus.
 
 ### X12. Settings page
 
@@ -673,15 +671,14 @@ The current sidebar section has a Segment On fill, an 8px radius and Ink text. T
 | Section | Settings |
 |---|---|
 | General | Theme (System, Dark, Light; X8), game mode (PvP, PvE, Seasonal; also in the top bar), the full installed Version, and Check for updates (off by default) |
-| Live scan | Live scan on/off (also in the status bar) and scan key. A click scans whenever live scan is on, as today; there is no separate setting for it |
 | Item and map data | Refresh item data, with its freshness |
 | Local progress | As the `settings-page` spec describes |
 | Game files | Game log folder, screenshot folder, follow logs |
 | Raid timers | Show raid timers; time in raid, run-through and scav cooldown each on or off; run-through length (m:ss); Fence reputation per game mode |
 | Alerts | As the `settings-page` spec describes |
 | Maps | Save marker filters; download map artwork from tarkov.dev and GitHub, with each map's progress and what is available to use |
-| Shortcuts | One Geist key dropdown per Map action: Jump to player, Fit map, Floor up, Floor down, Toggle Auto floor and Focus floor rail. Live scan keeps its own key picker. |
-| Diagnostics | A collapsed section at the end, closed each time Settings opens: the log, screenshot and raid-panel status lines, the folders in use, and the saved screenshot's source and age (Map inputs); the latest scan's evidence, its stage timings and the 10 recent scans (Scans); and the data source URL, UTC times, record counts, cooldown end and age limits (Data sources). It holds the debug detail the Map and Scanner do not show |
+| Shortcuts | One Geist key dropdown per Map action: Jump to player, Fit map, Floor up, Floor down, Toggle Auto floor and Focus floor rail |
+| Diagnostics | A collapsed section at the end, closed each time Settings opens: the log, screenshot and raid-panel status lines, the folders in use, and the saved screenshot's source and age (Map inputs); the latest scan's evidence, its single save-to-answer timing set and the 10 recent scans (Scans); and the data source URL, UTC times, record counts, cooldown end and age limits (Data sources). It holds the debug detail the Map and Scanner do not show |
 
 **Rows and section list.** The Settings sidebar is 220px wide in the desktop layout. Its rows are at least 32px tall, with 14px line icons and 10px between icon and label. A small warning dot marks a current problem, not an empty folder, a check in progress or an unknown mode. Separate settings with a hairline and 12px vertical padding. Keep a setting's extra controls, status and save error on its side of the hairline, with 8px between the row and its extra content and 12px before the hairline. Put field labels above their boxes. Speed and Volume sliders use Ink Secondary and Hairline Strong, not amber. Game files, Item and map data, Shortcuts and Alerts introduce their controls with one muted sentence.
 
@@ -711,7 +708,7 @@ Two controls stay on the work screens because they belong to what is in front of
 ### X14. History rows with pictures
 **Need.** The player recognises a recent item by its picture before its name (owner feedback 2026-11-06).
 
-**In Ember's idiom.** A `history-row` is 38px: a 30px item frame (X5, `rounded.s`) with the item's picture, the name in Ink Secondary (ellipsis when long), a verdict dot, and how long ago in Ink Tertiary. A row has one line and no source subtitle. A row recorded in another game mode than the current one shows that mode ("PvE") as a Label-type tag between the name and the dot, and a row from an imported scan shows an "Imported scan" tag in the same place; rows of the current mode from a live scan or a manual pick show no tag. The dot repeats the plate's language at 8px: solid green for Keep, a green ring for Keep for later, warning ink for Check, Ink Tertiary for Flea and Trader, and a dashed ring for Price unavailable. Current and hover rows follow Ember's Row.
+**In Ember's idiom.** A `history-row` is 38px: a 30px item frame (X5, `rounded.s`) with the item's picture, the name in Ink Secondary (ellipsis when long), a verdict dot, and how long ago in Ink Tertiary. A row has one line and no source subtitle. A row recorded in another game mode than the current one shows that mode ("PvE") as a Label-type tag between the name and the dot, and a row from an imported scan shows an "Imported scan" tag in the same place; rows of the current mode from a screenshot scan or a manual pick show no tag. The dot repeats the plate's language at 8px: solid green for Keep, a green ring for Keep for later, warning ink for Check, Ink Tertiary for Flea and Trader, and a dashed ring for Price unavailable. Current and hover rows follow Ember's Row.
 
 ### X15. Quests area
 
@@ -873,7 +870,7 @@ Quests and Map meet the work column edges, with hairlines between panes and no s
 - **Results** scroll inside at most `min(470px, window height − 72 − 48 − footer − 32)`, so the footer always shows, with 4px 6px 6px padding. They are grouped under Label-type headers in Ink Tertiary (10px 10px 6px padding) in this order: Items, Quests, Maps, Commands; later milestones add Ammo after Items.
   - Each group shows at most 8 rows and ends with a "Show all N" row when it has more. It is a row like the others, reached with Up and Down. Enter expands that group in place to at most 200 rows ("Refine the search to see more" after that) and keeps the palette open, with the keyboard row on the first newly shown row. Changing the query collapses it again.
   - When results refresh (the query changes or a source finishes loading), the keyboard row stays on the same result if it is still listed, else it goes to the first row.
-- **Commands.** List Map, Scanner, Quests, Settings and Inspector when available. Stats and Import show the current area in place of a key cap. In Quests include Find in Quests when available. On Map include enabled Fit, Jump to player, zoom, Browse markers, Add a pin and floor actions with their current keys. Leave out future screens, the Live scan key and All shortcuts; All shortcuts stays in the footer.
+- **Commands.** List Map, Scanner, Quests, Settings and Inspector when available. Stats and Import show the current area in place of a key cap. In Quests include Find in Quests when available. On Map include enabled Fit, Jump to player, zoom, Browse markers, Add a pin and floor actions with their current keys. Leave out future screens and All shortcuts; All shortcuts stays in the footer.
 - **Rows** (`palette-row`), 38px, 8px radius, 10px gaps: a 30px item frame (cached or generic icon), an initials-only trader badge for a named trader (X24), or a 14px icon. The palette never requests pictures. The name is in Ink Secondary with the matched letters in Ink, weight 600, and the kind or trader uses Label type in Ink Tertiary. Put the kind or trader 8px after the name and reserve the right edge for the price and verdict, known map, or key cap; truncate long names before squeezing those details. Compute an item's shown price (X18) in tabular Ink and its compact verdict as for a manual pick (Found in raid reset), so Enter shows the same verdict. The keyboard row is the Hover fill. Matches are never amber.
 - **Footer**, Hairline above, 8px 14px, Label type in Ink Tertiary: the “↑ ↓”, “Enter” and “Tab” key caps sit 5px before “move”, “open” and “next group”. The groups are 14px apart and wrap if needed. All shortcuts stays a text button at the right.
 - **Focus.** Focus is trapped in the palette. It stays in the input while Up and Down move the keyboard row (wrapping) and Tab and Shift Tab jump between groups. Tab from the last group, or from the input when no row can be run, moves focus to "All shortcuts"; Tab from there returns to the input.
@@ -893,8 +890,8 @@ Quests and Map meet the work column edges, with hairlines between panes and no s
   - Map canvas keys (focus on the map): arrows, + and −, Enter, Delete, Escape, N (add pin), C (jump to player) and Home (fit map).
   - Floor rail keys: Page Up, Page Down, A and F (X13).
   - T for the raid clock, once M16 builds its popover. It is a frame key.
-- **Rebinding.** Change Jump to player (C), Fit map (Home) and the four floor keys in Settings → Shortcuts, after Maps and before Diagnostics. Each uses the same Geist dropdown treatment as Scan key. T stays reserved for the raid clock until M16, and 6 stays reserved for Loadout. Settings names the action already using a key instead of saving it twice. This also applies across Live scan and Shortcuts: neither can take the other's key. Help and keyboard handling switch to the new key only after the save succeeds.
-- **The scan key.** The scan key (X4, F9 by default) is not part of this dispatcher. It stays a system hotkey on its existing rebind path (ADR-0019) and is the one key that acts outside Targrid's focus, until M15 retires it. Every other key acts only while Targrid's window has focus and, for single keys, while no text field has it. That guard covers the shortcuts above only. The focused control's and the top layer's own keys are not shortcuts and always act: in the palette's input, Up, Down, Tab, Shift Tab, Enter and Escape work as **Focus** and **Running a row** describe.
+- **Rebinding.** Change Jump to player (C), Fit map (Home) and the four floor keys in Settings → Shortcuts, after Maps and before Diagnostics. Each uses a Geist dropdown. T stays reserved for the raid clock until M16, and 6 stays reserved for Loadout. Settings names the action already using a key instead of saving it twice. Help and keyboard handling switch to the new key only after the save succeeds.
+- **No global scan key.** M15 (`change-scan-input-to-screenshots`, ADR-0073) retired the system scan key. Every shortcut acts only while Targrid's window has focus and, for single keys, while no text field has it. That guard covers the shortcuts above only. The focused control's and the top layer's own keys are not shortcuts and always act: in the palette's input, Up, Down, Tab, Shift Tab, Enter and Escape work as **Focus** and **Running a row** describe.
 
 ### X23. Empty, loading, error and offline states (`empty-state`)
 **Need.** Every empty or failed view has its own reason and next step; one generic "Nothing here" says neither.
@@ -969,7 +966,7 @@ The owner approved the UI pass for the app frame (M13). Where its mockups and th
 | F6 | Market is its own area (X16) |
 | F7 | Areas still to come show dimmed in the rail (X16) |
 | F8 | The player marker is drawn in ink (X21) |
-| F9 | Amber marks only the selection and the one primary action. Unread dots, counts, progress, values, search matches, the live scan dot (X4) and the player marker are not amber; the focus ring and the text caret keep their Ember roles |
+| F9 | Amber marks only the selection and the one primary action. Unread dots, counts, progress, values, search matches, the live scan dot (X4, retired in M15) and the player marker are not amber; the focus ring and the text caret keep their Ember roles |
 | F10 | Ember stays: its shared token values do not change, and the wider rail is a Targrid component (X16) |
 
 **Sizes outside Ember's roles.** They come from the approved pass and apply to Targrid only, like Q1.

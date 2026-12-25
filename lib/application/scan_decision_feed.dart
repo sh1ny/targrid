@@ -2,39 +2,35 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../data/vision/inspection_evidence.dart';
+import '../domain/title_matching.dart';
 import 'catalog_controller.dart';
-import 'scan_coordinator.dart';
-import 'scan_result.dart';
 import 'scan_correction.dart';
 import 'scan_epoch.dart';
+import 'scan_input.dart';
+import 'scan_result.dart';
+import 'screenshot_report.dart';
+import 'screenshot_scanner.dart';
 import 'selection_controller.dart';
 import 'session_scan_state.dart';
 
-/// Carries each accepted scan from the scanner into the selection.
+/// Carries each winning screenshot scan from the scanner into the selection.
 ///
-/// The feed listens to an [AcceptedScanSource] and acts once per accepted
-/// report id. A scan is applied only when it began in the current epoch and
-/// matched the live catalog; otherwise it is dropped from the decision path
-/// and its evidence stays published. The coordinator never imports selection
-/// or history.
+/// Consumes [ScreenshotReport] synchronously and guards every outcome by
+/// `(modifiedAtUtc, arrivalId)` across the entire app run, including folder
+/// rebinds and epoch changes. A scan is applied only when its receipt epoch
+/// matches the current epoch, its matched mode matches the live catalog mode,
+/// and its item exists in the current catalog snapshot.
 class ScanDecisionFeed {
-  /// Creates a feed and starts listening to [source].
+  /// Creates a feed targeting [selection], [catalog], and [scans].
   ///
-  /// The scan already accepted when the feed is built is not applied. [epoch]
-  /// reads the app's current epoch.
+  /// [epoch] reads the app's current mode-transition and session epoch.
   ScanDecisionFeed({
-    required this.source,
     required this.selection,
     required this.catalog,
     required this.scans,
     required this._epoch,
-  }) : _consumed = source.lastAccepted?.id ?? 0,
-       _offered = source.latest?.id ?? 0 {
-    source.addListener(_onSource);
-  }
-
-  /// Where accepted scans come from.
-  final AcceptedScanSource source;
+  });
 
   /// The selection an accepted scan is applied to.
   final SelectionController selection;
@@ -47,109 +43,124 @@ class ScanDecisionFeed {
 
   final ScanEpoch Function() _epoch;
 
-  /// The highest accepted report id seen so far.
-  int _consumed;
+  ScanReceipt? _newestReceipt;
+  bool _disposed = false;
 
-  /// The highest report id considered for a correction offer so far.
-  int _offered;
+  /// Consumes [report] synchronously and returns whether an accepted decision
+  /// took effect on [selection].
+  ///
+  /// Only reports strictly newer than the newest seen `(modifiedAtUtc,
+  /// arrivalId)` pair may alter selection, return history, or correction
+  /// offers. The new pair is claimed before any notification.
+  bool consume(ScreenshotReport report) {
+    if (_disposed) return false;
+    final previous = _newestReceipt;
+    if (previous != null &&
+        compareScanReceipts(report.receipt, previous) <= 0) {
+      return false;
+    }
+    // Claim the new pair before any notification so a later or re-entrant
+    // callback cannot act on an older screenshot.
+    _newestReceipt = report.receipt;
 
-  /// Handles one notification: the accepted scan first, so that it clears any
-  /// offer, then the latest report for a new offer.
-  void _onSource() {
-    _applyAccepted();
-    _offerLatest();
+    return switch (report.end) {
+      ScanAccepted(:final itemId, :final outcome) => _applyAccepted(
+        report,
+        itemId: itemId,
+        outcome: outcome,
+      ),
+      ScanRejected() => _offerRejected(report),
+      ScanFailed() || ScanSuperseded() => false,
+    };
   }
 
-  void _offerLatest() {
-    final report = source.latest;
-    if (report == null || report.id <= _offered) return;
-    // Raised before the fences, so a fenced or dismissed offer never returns.
-    _offered = report.id;
-    final offer = correctionOfferFor(report);
-    if (offer == null) return;
-    if (offer.epoch != _epoch()) {
-      debugPrint(
-        'Offer for scan ${report.id} fenced (epoch): it began in '
-        '${offer.epoch}, now ${_epoch()}.',
-      );
-      return;
-    }
-    if (offer.mode != catalog.mode) {
-      debugPrint(
-        'Offer for scan ${report.id} fenced (mode): matched in '
-        '${offer.mode}, now ${catalog.mode}.',
-      );
-      return;
-    }
-    selection.offerCorrection(offer);
-  }
-
-  void _applyAccepted() {
-    final report = source.lastAccepted;
-    if (report == null || report.id <= _consumed) return;
-    // Raised before the fences, so a fenced scan is never retried.
-    _consumed = report.id;
-    // A newer accepted scan clears an older offer even when it is fenced
+  bool _applyAccepted(
+    ScreenshotReport report, {
+    required String itemId,
+    required OutcomeAccepted<InspectionEvidence> outcome,
+  }) {
+    // A newer accepted screenshot clears an older offer even when it is fenced
     // below, since it is never reconsidered.
-    final offer = selection.correctionOffer;
-    if (offer != null && offer.reportId < report.id) {
+    if (selection.correctionOffer != null) {
       selection.dismissCorrection();
     }
-    if (report.epoch != _epoch()) {
+    final receipt = report.receipt;
+    if (receipt.epoch != _epoch()) {
       debugPrint(
-        'Scan ${report.id} fenced (epoch): it began in ${report.epoch}, '
-        'now ${_epoch()}.',
+        'Scan ${receipt.arrivalId} fenced (epoch): it began in '
+        '${receipt.epoch}, now ${_epoch()}.',
       );
-      return;
+      return false;
     }
     final mode = report.catalogMode;
     if (mode == null || mode != catalog.mode) {
       debugPrint(
-        'Scan ${report.id} fenced (mode): matched in $mode, '
+        'Scan ${receipt.arrivalId} fenced (mode): matched in $mode, '
         'now ${catalog.mode}.',
       );
-      return;
+      return false;
     }
-    if (report case ScanReport(
-      end: ScanAccepted(:final itemId, :final outcome),
-      :final catalogRevision?,
-      :final epoch?,
-    )) {
-      if (catalog.snapshot?.items[itemId] == null) {
-        debugPrint(
-          'Scan ${report.id} fenced (catalog): $itemId is not in the '
-          'current catalog.',
-        );
-        return;
-      }
-      unawaited(
-        selection.selectScan(
-          reportId: report.id,
-          itemId: itemId,
-          mode: mode,
-          catalogRevision: catalogRevision,
-          epoch: epoch,
-          detectedFir: outcome.evidence.fir,
-        ),
+    final catalogRevision = report.catalogRevision;
+    if (catalogRevision == null || catalog.snapshot?.items[itemId] == null) {
+      debugPrint(
+        'Scan ${receipt.arrivalId} fenced (catalog): $itemId is not in the '
+        'current catalog.',
       );
-      // selectScan sets the scan before its first await, so it is readable
-      // here. A scan the projection could not decide leaves none.
-      final scan = selection.scan;
-      if (scan != null && scan.reportId == report.id) {
-        scans.advance(scan);
-        // The decision is applied: the source stamps it before it logs.
-        source.markDecided(report.id);
-      }
+      return false;
     }
+    unawaited(
+      selection.selectScan(
+        reportId: receipt.arrivalId,
+        itemId: itemId,
+        mode: mode,
+        catalogRevision: catalogRevision,
+        epoch: receipt.epoch,
+        detectedFir: outcome.evidence.fir,
+      ),
+    );
+    // selectScan sets the scan before its first await, so it is readable here.
+    // A scan the projection could not decide leaves none.
+    final scan = selection.scan;
+    if (scan != null && scan.reportId == receipt.arrivalId) {
+      scans.advance(scan);
+      return true;
+    }
+    return false;
+  }
+
+  bool _offerRejected(ScreenshotReport report) {
+    final offer = correctionOfferFor(report);
+    if (offer == null) return false;
+    if (offer.epoch != _epoch()) {
+      debugPrint(
+        'Offer for scan ${report.receipt.arrivalId} fenced (epoch): it began '
+        'in ${offer.epoch}, now ${_epoch()}.',
+      );
+      return false;
+    }
+    if (offer.mode != catalog.mode) {
+      debugPrint(
+        'Offer for scan ${report.receipt.arrivalId} fenced (mode): matched in '
+        '${offer.mode}, now ${catalog.mode}.',
+      );
+      return false;
+    }
+    selection.offerCorrection(offer);
+    return false;
   }
 
   /// Retires the scan on selection and clears the latest accepted scan after
   /// a mode transition or a session change.
+  ///
+  /// The newest seen `(modifiedAtUtc, arrivalId)` guard is retained for the
+  /// application run so clearing cannot revive older files.
   void epochChanged() {
     selection.retireScan();
     scans.clear();
   }
 
-  /// Stops listening to the source.
-  void dispose() => source.removeListener(_onSource);
+  /// Detaches the feed so later calls to [consume] have no effect.
+  void dispose() {
+    _disposed = true;
+  }
 }

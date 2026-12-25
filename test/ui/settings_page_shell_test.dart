@@ -345,9 +345,9 @@ void main() {
       final content = tester.widget<SingleChildScrollView>(
         find.byKey(const Key('settings-content-scroll')),
       );
-      final liveScan = tester.renderObject(_title(SettingsSection.liveScan));
-      final threshold = RenderAbstractViewport.of(liveScan)
-          .getOffsetToReveal(liveScan, 0)
+      final itemData = tester.renderObject(_title(SettingsSection.itemData));
+      final threshold = RenderAbstractViewport.of(itemData)
+          .getOffsetToReveal(itemData, 0)
           .offset;
       final semantics = tester.ensureSemantics();
       try {
@@ -360,7 +360,7 @@ void main() {
         expect(position.pixels, greaterThanOrEqualTo(threshold));
         expect(
           tester
-              .getSemantics(_navSection(SettingsSection.liveScan))
+              .getSemantics(_navSection(SettingsSection.itemData))
               .flagsCollection
               .isSelected,
           Tristate.isTrue,
@@ -637,14 +637,16 @@ void main() {
   });
 
   testWidgets('settings-page: Scan while Settings is open', (tester) async {
-    final ports = ScanFakePorts();
+    final ports = ScreenshotScanPorts();
     final h = await pumpM1(tester, scanPorts: ports);
+    final shots = h.createTempDirectory('settings-open-scan-');
     await _open(tester);
 
     await tester.runAsync(
-      () => publishTargetedScan(
-        h.services.scanner,
+      () => publishScreenshotScan(
+        h.services,
         ports,
+        shots,
         text: 'Alternative component',
       ),
     );

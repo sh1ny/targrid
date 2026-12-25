@@ -1,8 +1,8 @@
 import '../domain/catalog.dart';
 import '../domain/title_matching.dart';
-import 'scan_coordinator.dart';
 import 'scan_result.dart';
 import 'scan_epoch.dart';
+import 'screenshot_report.dart';
 
 /// The lowest similarity at which a candidate is offered (.40).
 const correctionCandidateFloor = .40;
@@ -104,23 +104,22 @@ class ScanCorrection {
 /// Only a rejection `ambiguous` or `belowSimilarity` offers one, and only when
 /// its ranked outcome carries both evidence with non-empty text and a match,
 /// so the text and the candidates come from one entry. The report must name
-/// its epoch, mode and catalog revision. The caller fences the offer against
+/// its matched mode and catalog revision. The caller fences the offer against
 /// the current epoch and mode.
-ScanCorrectionOffer? correctionOfferFor(ScanReport report) {
-  if (report case ScanReport(
+ScanCorrectionOffer? correctionOfferFor(ScreenshotReport report) {
+  if (report case ScreenshotReport(
     end: ScanRejected(
       reason: ScanRejectReason.ambiguous || ScanRejectReason.belowSimilarity,
       outcome: OutcomeRejected(evidence: final evidence?, match: final match?),
     ),
-    :final epoch?,
     catalogMode: final mode?,
     :final catalogRevision?,
   )) {
     final text = evidence.text;
     if (text.isEmpty) return null;
     return ScanCorrectionOffer(
-      reportId: report.id,
-      epoch: epoch,
+      reportId: report.receipt.arrivalId,
+      epoch: report.receipt.epoch,
       mode: mode,
       catalogRevision: catalogRevision,
       ocrText: text,

@@ -177,11 +177,7 @@ void main() {
       );
       try {
         await tester.runAsync(() async {
-          edit = settings.setMapShortcut(
-            MapShortcut.fitMap,
-            'F24',
-            scanHolds: h.services.scanner.holdsScanKey,
-          );
+          edit = settings.setMapShortcut(MapShortcut.fitMap, 'F24');
           await db.saveEntered.future;
         });
         await _question(tester);

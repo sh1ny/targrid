@@ -41,7 +41,7 @@ The Settings rail item SHALL open Settings in place of the main column and inspe
 - **THEN** Settings closes and `D:\Shots` is saved as the screenshot folder
 
 #### Scenario: Scan while Settings is open
-- **WHEN** Settings is open and live scan accepts an item
+- **WHEN** Settings is open and a screenshot identifies an item
 - **THEN** Settings stays open, and after Back the Scanner answer block or Map card shows that item if the opening area is Scanner or Map
 
 #### Scenario: Settings action while open
@@ -59,11 +59,11 @@ The Settings rail item SHALL open Settings in place of the main column and inspe
 - **THEN** the inspector is still open, focus returns to the Settings rail item and the scrim-covered map is not in the keyboard order
 
 ### Requirement: Settings sections and their order
-The page SHALL list, in its sidebar and in its scrolling column, the sections General, Live scan, Item and map data, Local progress, Game files, Raid timers, Alerts, Maps, Shortcuts and Diagnostics, in that order. Choosing a section in the sidebar SHALL scroll it into view and move keyboard focus to it. Choosing Diagnostics SHALL also expand it.
+The page SHALL list, in its sidebar and in its scrolling column, the sections General, Item and map data, Local progress, Game files, Raid timers, Alerts, Maps, Shortcuts and Diagnostics, in that order. Choosing a section in the sidebar SHALL scroll it into view and move keyboard focus to it. Choosing Diagnostics SHALL also expand it.
 
 #### Scenario: Sidebar order
 - **WHEN** Settings opens
-- **THEN** the sidebar lists the ten sections in the order above, followed by nothing else, and no section is named Tracker progress
+- **THEN** the sidebar lists the nine sections in the order above, followed by nothing else, and no section is named Tracker progress
 
 #### Scenario: Jump to a section
 - **WHEN** the player chooses Raid timers in the sidebar
@@ -81,6 +81,10 @@ The page SHALL list, in its sidebar and in its scrolling column, the sections Ge
 - **WHEN** Diagnostics is collapsed and the player chooses it in the sidebar
 - **THEN** Diagnostics is expanded and in view
 
+#### Scenario: Old preference present
+- **WHEN** the saved switch is on or the saved key is invalid
+- **THEN** neither sidebar nor page has a Live scan entry, replacement section, message or link
+
 ### Requirement: Diagnostics starts collapsed each time
 Diagnostics SHALL be the last section, and SHALL be collapsed each time the page opens, whatever state it had when the page last closed.
 
@@ -91,57 +95,6 @@ Diagnostics SHALL be the last section, and SHALL be collapsed each time the page
 #### Scenario: Open at a section
 - **WHEN** Settings opens at Local progress from the status bar
 - **THEN** Diagnostics is collapsed
-
-### Requirement: Settings rows
-Each setting SHALL be one row: its name, a one-line explanation, and its control on the right. On/off settings SHALL use the toggle switch of DESIGN.md X13, and the whole row SHALL toggle it. The column SHALL be at most 720px wide, with the page title in the Literata Display role and section titles in the Literata Title role.
-
-#### Scenario: Toggle by row
-- **WHEN** the player clicks the name of the "Follow logs" row
-- **THEN** Follow logs changes and is saved
-
-#### Scenario: Wide window
-- **WHEN** the window is 1920px wide
-- **THEN** the settings column is no wider than 720px
-
-#### Scenario: Setting disabled while saving
-- **WHEN** a scan key rebind is still saving and the player returns to the Live scan section
-- **THEN** the scan key picker stays disabled until the rebind finishes and no recording control appears
-
-#### Scenario: Second switch while saving
-- **GIVEN** a save of Follow logs is still in progress
-- **WHEN** the player toggles Save marker filters and the first save finishes
-- **THEN** both new values are saved without another click
-
-### Requirement: General, Live scan and Map sections
-General SHALL hold the theme choice, the game mode (PvP, PvE, Seasonal), the stamped app version and a separate Check for updates switch beside it. Live scan SHALL hold live scan on or off with its state, the scan key with its state, and any live scan, hotkey or timing log error. Maps SHALL hold Save marker filters and keep its existing effect.
-
-#### Scenario: Game mode
-- **WHEN** the player chooses PvE in General
-- **THEN** the app's mode becomes PvE and the top bar mode chip shows PvE
-
-#### Scenario: General shows version and update consent
-- **WHEN** a stamped build opens General with no update preference
-- **THEN** the build's full version is visible and Check for updates is off; its explanation names GitHub and states that Targrid does not download or install updates
-
-#### Scenario: Saving update consent fails
-- **WHEN** the player changes Check for updates but the save fails
-- **THEN** the switch returns to the previous saved choice, the existing Settings failure is shown and no update check starts from the failed change
-
-#### Scenario: Another instance saves an unrelated setting
-- **WHEN** Check for updates is saved off in one instance and a second instance, still showing it on, then saves a different setting
-- **THEN** the stored preference stays off, the second instance shows it off after that save, and no update request is sent
-
-#### Scenario: Scan key refused
-- **WHEN** the player picks a scan key that cannot be registered
-- **THEN** the Live scan section shows the hotkey error and the key still in force
-
-#### Scenario: Live scan unavailable
-- **WHEN** live scan is unavailable
-- **THEN** the Live scan section says it is unavailable and why
-
-#### Scenario: Ready with a saved key
-- **WHEN** Live scan is ready with F9 registered and the player opens its Settings section
-- **THEN** the section shows "Live scan" above "Scan key", "Live scan is ready" and "F9 scans at the cursor", with no Record scan frames row, counts or folder
 
 ### Requirement: Item and map data section
 Item and map data SHALL show a table with Data, Age, Source and an action column for data whose age Targrid records, including item and map data, with their separate refresh actions. Each refresh SHALL be disabled while it runs or while no game mode is known, and Refresh map data also while no map data is available. The catalog failure banner's "Refresh" SHALL replace that row's ordinary Refresh item data action while the banner is shown. A failed refresh SHALL appear inline in plain words.
@@ -266,17 +219,6 @@ Every setting SHALL save when it is changed, with no Save button. Text fields SH
 - **WHEN** the saved settings could not be read at startup
 - **THEN** the top of the page shows the load notice
 
-### Requirement: Every setting stays reachable
-Each of the following controls SHALL have a row on the page, with the same effect and the same enabled and disabled rules except that saving another preference SHALL NOT disable an otherwise enabled preference edit: theme, game mode, refresh item data, refresh map data, game log folder, screenshot folder, follow logs, save marker filters, every raid timer setting, live scan, scan key, and Diagnostics. No other screen SHALL open the Settings dialog.
-
-#### Scenario: All controls present
-- **WHEN** Settings opens
-- **THEN** each control in the list above is on the page, and no control mentions a Tracker token, Tracker progress or Refresh progress
-
-#### Scenario: Disabled rule kept
-- **WHEN** Live scan is off and no key change is pending
-- **THEN** the player can still choose a scan key and no recording switch appears, even disabled
-
 ### Requirement: Local progress section
 Local progress SHALL hold one row per game mode (PvP, PvE, seasonal) showing its wipe's start date and last log folder read, "No wipe yet", or that the wipe is unavailable. Each row SHALL have "Replay game logs", with a date that defaults to the wipe's start, and "Start a new wipe", with a required start date. The section SHALL show the running read, or the last run's result.
 
@@ -390,37 +332,6 @@ The item data banner SHALL use the catalog's own failure message as its body. Wi
 - **WHEN** the current mode is using a stale snapshot but no request failed
 - **THEN** the section says the item data is out of date without reporting a connection or download failure
 
-### Requirement: Shortcuts saves six map bindings without key conflicts
-The Shortcuts section SHALL use six X12 rows with Geist key dropdowns. The Settings writer SHALL save one action per edit and publish only after success. Both rebind controls SHALL refuse conflicts with a key already assigned or reserved, name the action that holds it, and keep the previous binding. Live scan SHALL refuse an app-owned key before native registration. Invalid stored shortcut values SHALL fall back without losing unrelated preferences.
-
-#### Scenario: Existing preferences retain today's keys
-- **WHEN** preferences without shortcut fields are loaded
-- **THEN** each action has its existing default and all previously saved settings remain in force
-
-#### Scenario: Future keys are reserved without acting
-- **WHEN** the player tries to assign T or 6 to a map action, then presses each key outside Settings
-- **THEN** Settings names Raid clock or Loadout as the action holding the key, and neither key runs an action
-
-#### Scenario: A binding takes effect only after a successful save
-- **WHEN** the player chooses a free key and the write is held, then committed, then the app reopens with those preferences
-- **THEN** only the edited dropdown shows the pending choice, only the old shortcut works before commit, and the new binding is used after commit and reopening
-
-#### Scenario: A failed shortcut write keeps the committed key
-- **WHEN** a write fails after the player selects a free key
-- **THEN** the dropdown returns to the saved key unless a newer edit is pending, the saved key remains in use, and a message at that row reports the failure
-
-#### Scenario: Conflicts name the action in both directions
-- **WHEN** a player tries to bind an occupied fixed, reserved, assigned or scan key to a Map action, or assigns an app-owned function key to Live scan
-- **THEN** the edit is refused, the previous settings remain in effect, the named conflict is visible in that row and the scan refusal never reaches native registration
-
-#### Scenario: Two queued edits cannot claim a single key
-- **WHEN** a map shortcut and another map shortcut or scan rebind try to claim the same available key while a save is in flight
-- **THEN** the first claim that commits owns the key, the later conflicting edit is refused, and the dispatcher and native registration cannot both use it
-
-#### Scenario: Corrupt shortcut data does not corrupt other preferences
-- **WHEN** stored shortcuts include an unknown value, a duplicate or a collision with the saved scan key
-- **THEN** the bad values fall back without introducing a conflict, and unrelated preferences and the saved scan key are preserved
-
 ### Requirement: The sidebar shows the current Settings section
 Settings SHALL mark one current section with the Segment On fill, an 8 px radius, Ink text and selected accessibility semantics. A click or link SHALL select its destination. On ordinary content scroll, select the last title at or above the top edge, General if none, or the last section at the bottom. Do not move keyboard focus on scroll.
 
@@ -478,3 +389,84 @@ The Settings sidebar SHALL be 220 logical pixels wide with a line icon per secti
 #### Scenario: Empty but readable folder
 - **WHEN** a folder exists but has no matching files
 - **THEN** its row says it was found and does not add an attention dot
+
+### Requirement: Settings row layout and controls
+Each setting SHALL be one row: its name, a one-line explanation, and its control on the right. On/off settings SHALL use the toggle switch of DESIGN.md X13, and the whole row SHALL toggle it. The column SHALL be at most 720px wide, with the page title in the Literata Display role and section titles in the Literata Title role.
+
+#### Scenario: Toggle by row
+- **WHEN** the player clicks the name of the "Follow logs" row
+- **THEN** Follow logs changes and is saved
+
+#### Scenario: Wide window
+- **WHEN** the window is 1920px wide
+- **THEN** the settings column is no wider than 720px
+
+#### Scenario: Second switch while saving
+- **GIVEN** a save of Follow logs is still in progress
+- **WHEN** the player toggles Save marker filters and the first save finishes
+- **THEN** both new values are saved without another click
+
+### Requirement: Settings keeps all current controls reachable
+Each of the following controls SHALL have a row on the page, with the same effect and the same enabled and disabled rules except that saving another preference SHALL NOT disable an otherwise enabled preference edit: theme, game mode, refresh item data, refresh map data, game log folder, screenshot folder, follow logs, save marker filters, every raid timer setting, and Diagnostics. No other screen SHALL open the Settings dialog.
+
+#### Scenario: All controls present
+- **WHEN** Settings opens
+- **THEN** each control in the list above is on the page, and no control mentions a Tracker token, Tracker progress or Refresh progress
+
+#### Scenario: Unavailable folder
+- **WHEN** the screenshot folder is missing or inaccessible
+- **THEN** Game files and the Screenshots slot still explain the problem with their existing words; no key, recording or switch row appears
+
+### Requirement: Shortcuts saves six Map bindings without a scan key reservation
+The Shortcuts section SHALL use six X12 rows with Geist key dropdowns. The Settings writer SHALL save one action per edit and publish only after success. Map edits SHALL refuse conflicts with a key already assigned or reserved, name the action that holds it, and keep the previous binding. Keep `Single keys work when no text field has focus. Press ? to see the shortcuts.` No mention of a freed key or screenshot key SHALL appear. Invalid stored shortcut values SHALL fall back without losing unrelated preferences.
+
+#### Scenario: Existing preferences retain today's keys
+- **WHEN** preferences without shortcut fields are loaded
+- **THEN** each action has its existing default and all previously saved settings remain in force
+
+#### Scenario: Future keys are reserved without acting
+- **WHEN** the player tries to assign T or 6 to a map action, then presses each key outside Settings
+- **THEN** Settings names Raid clock or Loadout as the action holding the key, and neither key runs an action
+
+#### Scenario: A binding takes effect only after a successful save
+- **WHEN** the player chooses a free key and the write is held, then committed, then the app reopens with those preferences
+- **THEN** only the edited dropdown shows the pending choice, only the old shortcut works before commit, and the new binding is used after commit and reopening
+
+#### Scenario: A failed shortcut write keeps the committed key
+- **WHEN** a write fails after the player selects a free key
+- **THEN** the dropdown returns to the saved key unless a newer edit is pending, the saved key remains in use, and a message at that row reports the failure
+
+#### Scenario: Conflicts name the action on Map
+- **WHEN** a player tries to bind an occupied fixed, reserved or assigned key to a Map action
+- **THEN** the edit is refused, the previous settings remain in effect, the named conflict is visible in that row and no registration occurs
+
+#### Scenario: Two queued edits cannot claim a single key
+- **WHEN** a map shortcut and another map shortcut try to claim the same available key while a save is in flight
+- **THEN** the first claim that commits owns the key, the later conflicting edit is refused, and the dispatcher uses only the committed assignment
+
+#### Scenario: Corrupt shortcut data does not corrupt other preferences
+- **WHEN** stored shortcuts include an unknown value or a duplicate
+- **THEN** the bad values fall back without introducing a conflict, and unrelated preferences are preserved
+
+#### Scenario: Old reservation released
+- **WHEN** the old key was F9 and it is otherwise available
+- **THEN** a Map action can keep or acquire F9 without conflict or changes to other saved actions
+
+### Requirement: General and Maps sections
+General SHALL hold the theme choice, the game mode (PvP, PvE, Seasonal), the stamped app version and a separate Check for updates switch beside it. Maps SHALL hold Save marker filters and keep its existing effect.
+
+#### Scenario: Game mode
+- **WHEN** the player chooses PvE in General
+- **THEN** the app's mode becomes PvE and the top bar mode chip shows PvE
+
+#### Scenario: General shows version and update consent
+- **WHEN** a stamped build opens General with no update preference
+- **THEN** the build's full version is visible and Check for updates is off; its explanation names GitHub and states that Targrid does not download or install updates
+
+#### Scenario: Saving update consent fails
+- **WHEN** the player changes Check for updates but the save fails
+- **THEN** the switch returns to the previous saved choice, the existing Settings failure is shown and no update check starts from the failed change
+
+#### Scenario: Another instance saves an unrelated setting
+- **WHEN** Check for updates is saved off in one instance and a second instance, still showing it on, then saves a different setting
+- **THEN** the stored preference stays off, the second instance shows it off after that save, and no update request is sent

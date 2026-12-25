@@ -94,11 +94,7 @@ void main() {
   testWidgets('Map help names the committed fit key', (tester) async {
     final h = await pumpMapFixture(tester);
     await tester.runAsync(
-      () => h.services.settings.setMapShortcut(
-        MapShortcut.fitMap,
-        'B',
-        scanHolds: h.services.scanner.holdsScanKey,
-      ),
+      () => h.services.settings.setMapShortcut(MapShortcut.fitMap, 'B'),
     );
     await _openHelp(tester);
     expect(

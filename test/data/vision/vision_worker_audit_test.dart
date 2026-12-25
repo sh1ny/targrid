@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+import '../capture/capture_source_audit_test.dart'
+    show collectReachableDartFiles;
+
 /// An import or export of the vision service or worker library, or of the
 /// inspection recognition job library, in package, relative or absolute form.
 /// Other `data/vision/` imports (the runtime used by `vision_self_check.dart`,
@@ -19,85 +22,81 @@ final _serviceReference = RegExp('VisionService|InspectionRecognitionJob');
 bool startsVisionService(String source) =>
     _serviceImport.hasMatch(source) || _serviceReference.hasMatch(source);
 
-/// The files under `lib/application`, `lib/ui` and `lib/main.dart` that may
-/// reference the vision service or the recognition job during staged switch.
-const allowedVisionReferencers = <String>{
-  'lib/application/scan_coordinator.dart',
-  'lib/application/screenshot_scanner.dart',
-};
+/// The sole reachable application file that may reference the vision service
+/// or recognition job.
+const allowedReachableVisionOwner = 'lib/application/screenshot_scanner.dart';
 
-/// Whether the file at [path] (any separator) is in [allowedVisionReferencers].
-bool mayReferenceVisionService(String path) =>
-    allowedVisionReferencers.contains(path.replaceAll('\\', '/'));
+/// Dormant test-only file isolated from the application graph until part 3.
+const isolatedLegacyCoordinator = 'lib/application/scan_coordinator.dart';
 
 void main() {
   group('vision worker audit', () {
-    test(
-      'only the scan coordinator references the service or recognition job',
-      () {
-        final roots = <FileSystemEntity>[
-          Directory('lib/application'),
-          Directory('lib/ui'),
-          File('lib/main.dart'),
-        ];
-        final files = <File>[];
-        for (final root in roots) {
-          if (root is File && root.existsSync()) files.add(root);
-          if (root is Directory && root.existsSync()) {
-            files.addAll(
-              root
-                  .listSync(recursive: true)
-                  .whereType<File>()
-                  .where((f) => f.path.endsWith('.dart')),
-            );
-          }
-        }
-        expect(files, isNotEmpty, reason: 'audit would be vacuous');
-        final offenders = [
-          for (final file in files)
-            if (!mayReferenceVisionService(file.path) &&
-                startsVisionService(file.readAsStringSync()))
-              file.path,
-        ];
-        expect(offenders, isEmpty);
-        // The allowance is not vacuous: every allowed file really uses the service.
-        for (final path in allowedVisionReferencers) {
-          expect(startsVisionService(File(path).readAsStringSync()), isTrue);
-        }
-      },
-    );
+    test('only the reachable screenshot owner starts vision', () {
+      final uiFiles = Directory('lib/ui')
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((f) => f.path.endsWith('.dart'))
+          .map((f) => f.path.replaceAll('\\', '/'))
+          .toList();
+      final reachable = collectReachableDartFiles([
+        'lib/main.dart',
+        'lib/application/app_services.dart',
+        ...uiFiles,
+      ]);
+      expect(reachable, isNotEmpty, reason: 'audit would be vacuous');
+      expect(reachable, contains(allowedReachableVisionOwner));
+      expect(reachable, isNot(contains(isolatedLegacyCoordinator)));
 
-    test(
-      'any other file is still flagged and only the coordinator is allowed',
-      () {
-        const source = "import '../data/vision/vision_service.dart';";
-        for (final path in const [
-          'lib/ui/scanner_screen.dart',
-          'lib/application/other.dart',
-          'lib/main.dart',
-          'lib/application/scan_coordinator_extra.dart',
-        ]) {
-          expect(mayReferenceVisionService(path), isFalse, reason: path);
-          expect(
-            !mayReferenceVisionService(path) && startsVisionService(source),
-            isTrue,
-            reason: path,
+      final appFiles = reachable.where(
+        (p) =>
+            p == 'lib/main.dart' ||
+            p.startsWith('lib/application/') ||
+            p.startsWith('lib/ui/'),
+      );
+      final offenders = [
+        for (final path in appFiles)
+          if (path != allowedReachableVisionOwner &&
+              startsVisionService(File(path).readAsStringSync()))
+            path,
+      ];
+      expect(offenders, isEmpty);
+      expect(
+        startsVisionService(
+          File(allowedReachableVisionOwner).readAsStringSync(),
+        ),
+        isTrue,
+        reason: 'the allowance would be vacuous',
+      );
+    });
+
+    test('the dormant coordinator is isolated from every app source', () {
+      final appRoots = <FileSystemEntity>[
+        Directory('lib/application'),
+        Directory('lib/ui'),
+        File('lib/main.dart'),
+      ];
+      final files = <File>[];
+      for (final root in appRoots) {
+        if (root is File && root.existsSync()) files.add(root);
+        if (root is Directory && root.existsSync()) {
+          files.addAll(
+            root
+                .listSync(recursive: true)
+                .whereType<File>()
+                .where((f) => f.path.endsWith('.dart')),
           );
         }
-        expect(
-          mayReferenceVisionService('lib/application/scan_coordinator.dart'),
-          isTrue,
-        );
-        expect(
-          mayReferenceVisionService('lib/application/screenshot_scanner.dart'),
-          isTrue,
-        );
-        expect(
-          mayReferenceVisionService('lib\\application\\scan_coordinator.dart'),
-          isTrue,
-        );
-      },
-    );
+      }
+      final importers = <String>[];
+      for (final file in files) {
+        final norm = file.path.replaceAll('\\', '/');
+        if (norm == isolatedLegacyCoordinator) continue;
+        if (file.readAsStringSync().contains('scan_coordinator.dart')) {
+          importers.add(norm);
+        }
+      }
+      expect(importers, isEmpty);
+    });
 
     test('the matcher catches service and recognition job imports and '
         'references only', () {

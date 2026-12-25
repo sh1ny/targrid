@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:targrid/domain/map_shortcuts.dart';
-import 'package:targrid/domain/settings.dart';
 
 import '../application/support/gated_database.dart';
 import '../support/m1_widget_harness.dart';
@@ -96,12 +95,55 @@ void main() {
       ('5', 'Hideout'),
       ('6', 'Loadout'),
     ]) {
-      expect(defaults.conflict(binding, key, scanKey: 'F10'), owner);
-      final restored = MapShortcuts.fromJson({
-        binding.name: key,
-      }, scanKey: 'F10');
+      expect(defaults.conflict(binding, key), owner);
+      final restored = MapShortcuts.fromJson({binding.name: key});
       expect(restored[binding], binding.defaultKey, reason: 'key $key');
     }
+  });
+
+  testWidgets('released F9 keeps real conflicts and queued edit order', (
+    tester,
+  ) async {
+    final h = await pumpM1(tester);
+    await _open(tester, 'shortcuts');
+
+    // F9 is no longer reserved by a scan key; Fit map can claim it cleanly.
+    _choose(tester, 'F9');
+    await pumpUntilComplete(tester, () => h.services.settings.writesSettled);
+    await tester.pump();
+    expect(_value(tester), 'F9');
+    expect(find.textContaining('Scan key'), findsNothing);
+
+    // Real conflict still names the owning Map action.
+    _choose(tester, 'C');
+    await pumpUntilComplete(tester, () => h.services.settings.writesSettled);
+    await tester.pump();
+    expect(find.text('C is already used by Jump to player.'), findsOneWidget);
+    expect(_value(tester), 'F9');
+
+    // Two queued edits trying to claim the same free key: first commits,
+    // second is refused with the named conflict.
+    final results = await tester.runAsync(() {
+      final first = h.services.settings.setMapShortcut(
+        MapShortcut.fitMap,
+        'F10',
+      );
+      final second = h.services.settings.setMapShortcut(
+        MapShortcut.floorUp,
+        'F10',
+      );
+      return Future.wait([first, second]);
+    });
+    expect(results![0], isNull);
+    expect(results[1], 'F10 is already used by Fit map.');
+    expect(
+      h.services.settings.settings.mapShortcuts[MapShortcut.fitMap],
+      'F10',
+    );
+    expect(
+      h.services.settings.settings.mapShortcuts[MapShortcut.floorUp],
+      MapShortcut.floorUp.defaultKey,
+    );
   });
 
   testWidgets('T and 6 name their future actions but do not run them', (
@@ -126,47 +168,4 @@ void main() {
       expect(find.byType(Dialog), findsNothing);
     }
   });
-
-  testWidgets(
-    'Both settings sections name the other owner and leave keys unchanged',
-    (tester) async {
-      final h = await pumpM1(tester);
-      await _open(tester, 'shortcuts');
-      for (final (key, action) in [
-        ('C', 'Jump to player'),
-        ('F9', 'Scan key'),
-      ]) {
-        _choose(tester, key);
-        await pumpUntilComplete(
-          tester,
-          () => h.services.settings.writesSettled,
-        );
-        await tester.pump();
-        expect(_value(tester), 'Home');
-        expect(find.text('$key is already used by $action.'), findsOneWidget);
-      }
-      _choose(tester, 'F10');
-      await pumpUntilComplete(tester, () => h.services.settings.writesSettled);
-      await tester.pump();
-      final liveScan = _key('settings-nav-liveScan');
-      await tester.ensureVisible(liveScan);
-      expect(
-        h.services.settings.settings.mapShortcuts[MapShortcut.fitMap],
-        'F10',
-      );
-      await tester.tap(liveScan);
-      await tester.pumpAndSettle();
-      final scanDropdown = _key('scan-hotkey-picker');
-      await tester.ensureVisible(scanDropdown);
-      await tester.tap(scanDropdown);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('F10').last);
-      await tester.pumpAndSettle();
-      expect(find.text('F10 is already used by Fit map.'), findsOneWidget);
-      expect(
-        tester.widget<EmberPillSelect<ScanHotkey>>(scanDropdown).value?.label,
-        'F9',
-      );
-    },
-  );
 }

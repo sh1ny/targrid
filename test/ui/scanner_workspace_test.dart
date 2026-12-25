@@ -152,7 +152,7 @@ Future<M1Harness> _scannerWithItem(
   WidgetTester tester,
   Size size, {
   double scale = 1,
-  ScanFakePorts? ports,
+  ScreenshotScanPorts? ports,
 }) async {
   final h = await pumpM1(tester, size: size, scale: scale, scanPorts: ports);
   await tester.runAsync(
@@ -438,16 +438,8 @@ void main() {
   testWidgets('Why follows the answer without a recording note', (
     tester,
   ) async {
-    final ports = ScanFakePorts();
-    final h = await _scannerWithItem(
-      tester,
-      const Size(1660, 870),
-      ports: ports,
-    );
-    await tester.runAsync(() async {
-      await h.services.scanner.setLiveScan(true);
-      await h.services.scanner.settled;
-    });
+    final ports = ScreenshotScanPorts();
+    await _scannerWithItem(tester, const Size(1660, 870), ports: ports);
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('recording-stop-note')), findsNothing);
@@ -565,16 +557,18 @@ void main() {
   });
 
   testWidgets('scanner-workspace: Accepted scan', (tester) async {
-    final ports = ScanFakePorts();
+    final ports = ScreenshotScanPorts();
     final h = await _scannerWithItem(
       tester,
       const Size(1660, 870),
       ports: ports,
     );
+    final shots = h.createTempDirectory('scanner-workspace-accept-');
     await tester.runAsync(
-      () => publishTargetedScan(
-        h.services.scanner,
+      () => publishScreenshotScan(
+        h.services,
         ports,
+        shots,
         text: 'Alternative component',
       ),
     );
@@ -610,7 +604,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text('Turn on Live scan in the status bar to start scanning.'),
+      find.text('Choose your screenshot folder in Settings, under Game files.'),
       findsOneWidget,
     );
     expect(
@@ -629,7 +623,7 @@ void main() {
     );
   });
 
-  testWidgets('scanner-workspace: Recent items without clipping', (
+  testWidgets('recent items fills the inspector without a scan note', (
     tester,
   ) async {
     final h = await _scannerWithItem(tester, const Size(1660, 870));
@@ -650,13 +644,8 @@ void main() {
     final scrollable = find
         .descendant(of: inspector, matching: find.byType(Scrollable))
         .first;
-    final note = find.byKey(const Key('live-scan-note'));
-    expect(note, findsOneWidget);
-    expect(
-      find.descendant(of: scrollable, matching: note),
-      findsNothing,
-      reason: 'the Live scan note is pinned, not a sliver',
-    );
+    expect(find.byKey(const Key('live-scan-note')), findsNothing);
+    expect(find.text('Live scan'), findsNothing);
 
     void expectRowsUnclipped() {
       final rows = find.descendant(
@@ -678,16 +667,9 @@ void main() {
       }
     }
 
-    void expectNoteOnScreen(double height) {
-      final rect = tester.getRect(note);
-      expect(rect.top, greaterThanOrEqualTo(0));
-      expect(rect.bottom, lessThanOrEqualTo(height));
-    }
-
     expectRowsUnclipped();
-    expectNoteOnScreen(870);
 
-    // A window too short for all rows scrolls the list, not the note.
+    // A shorter window scrolls the full inspector list to the last row.
     tester.view.physicalSize = const Size(1660, 560);
     await tester.pumpAndSettle();
     final position = tester.state<ScrollableState>(scrollable).position;
@@ -695,7 +677,6 @@ void main() {
     position.jumpTo(position.maxScrollExtent);
     await tester.pumpAndSettle();
     expectRowsUnclipped();
-    expectNoteOnScreen(560);
     expect(find.text('row-l'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -713,9 +694,16 @@ void main() {
     expect(
       find.descendant(
         of: inspector,
-        matching: find.byKey(const Key('live-scan-note')),
+        matching: find.text('Pick or scan an item to add it here.'),
       ),
       findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: inspector,
+        matching: find.byKey(const Key('live-scan-note')),
+      ),
+      findsNothing,
     );
     expect(tester.takeException(), isNull);
   });

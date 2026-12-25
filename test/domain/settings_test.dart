@@ -76,7 +76,6 @@ void main() {
       final base = AppSettings(
         selectedMap: 'customs',
         followGameLogs: false,
-        liveScan: true,
         themeMode: ThemeChoice.dark,
       ).toJson();
       for (final bad in <Object?>[null, 7, 'sepia', true]) {
@@ -85,7 +84,6 @@ void main() {
         expect(read.themeMode, ThemeChoice.system, reason: '$bad');
         expect(read.selectedMap, 'customs');
         expect(read.followGameLogs, isFalse);
-        expect(read.liveScan, isTrue);
       }
       final missing = {...base}..remove('themeMode');
       final read = AppSettings.fromJson(missing);
@@ -120,25 +118,6 @@ void main() {
     });
   });
 
-  group('AppSettings.liveScan', () {
-    test('defaults to off', () {
-      expect(AppSettings().liveScan, isFalse);
-    });
-
-    test('round-trips through toJson and fromJson', () {
-      final on = AppSettings().copyWith(liveScan: true);
-      expect(on.liveScan, isTrue);
-      expect(AppSettings.fromJson(on.toJson()).liveScan, isTrue);
-      expect(AppSettings.fromJson(AppSettings().toJson()).liveScan, isFalse);
-    });
-
-    test('payload without liveScan reads as off', () {
-      final json = AppSettings().copyWith(liveScan: true).toJson()
-        ..remove('liveScan');
-      expect(AppSettings.fromJson(json).liveScan, isFalse);
-    });
-  });
-
   group('AppSettings.mapShortcuts', () {
     test(
       'Old preferences restore six shortcut defaults and keep other settings',
@@ -158,28 +137,45 @@ void main() {
       },
     );
 
-    test('Invalid and duplicate saved tokens fall back without touching scan or unrelated preferences', () {
-      final json =
-          AppSettings(selectedMap: 'woods', scanHotkey: ScanHotkey.f11).toJson()
-            ..['mapShortcuts'] = {
-              'jumpToPlayer': 'F11',
-              'fitMap': 'Q',
-              'floorUp': 'Q',
-              'floorDown': 'A',
-              'toggleAutoFloor': 'T',
-              'focusFloorRail': 9,
-            };
-      final restored = AppSettings.fromJson(json);
-      expect(restored.selectedMap, 'woods');
-      expect(restored.scanHotkey, ScanHotkey.f11);
-      expect(restored.toJson()['mapShortcuts'], {
-        'jumpToPlayer': 'C',
-        'fitMap': 'Q',
-        'floorUp': 'Page Up',
-        'floorDown': 'Page Down',
-        'toggleAutoFloor': 'A',
-        'focusFloorRail': 'F',
-      });
+    test('obsolete keys never reserve actions or survive saves', () {
+      for (final (badLive, badKey) in const <(Object?, Object?)>[
+        (true, 'F9'),
+        ('yes', 9),
+        (42, ['Ctrl+Q']),
+        (null, 'F25'),
+      ]) {
+        final json =
+            AppSettings(selectedMap: 'woods', followGameLogs: false).toJson()
+              ..['liveScan'] = badLive
+              ..['scanHotkey'] = badKey
+              ..['mapShortcuts'] = {
+                'jumpToPlayer': 'F9',
+                'fitMap': 'Q',
+                'floorUp': 'Q',
+                'floorDown': 'A',
+                'toggleAutoFloor': 'T',
+                'focusFloorRail': 9,
+              };
+        final restored = AppSettings.fromJson(json);
+        expect(restored.selectedMap, 'woods');
+        expect(restored.followGameLogs, isFalse);
+        expect(restored.toJson().containsKey('liveScan'), isFalse);
+        expect(restored.toJson().containsKey('scanHotkey'), isFalse);
+        // F9 is free (not reserved by obsolete scanHotkey), duplicate Q and
+        // reserved T fall back without corrupting valid actions.
+        expect(restored.toJson()['mapShortcuts'], {
+          'jumpToPlayer': 'F9',
+          'fitMap': 'Q',
+          'floorUp': 'Page Up',
+          'floorDown': 'Page Down',
+          'toggleAutoFloor': 'A',
+          'focusFloorRail': 'F',
+        });
+        final edited = restored.copyWith(selectedMap: 'customs').toJson();
+        expect(edited.containsKey('liveScan'), isFalse);
+        expect(edited.containsKey('scanHotkey'), isFalse);
+        expect(edited['selectedMap'], 'customs');
+      }
     });
 
     test('valid saved swaps and vacated keys survive import and restart', () {
@@ -209,41 +205,8 @@ void main() {
     });
   });
 
-  group('AppSettings.scanHotkey', () {
-    test('scanHotkey: no saved value', () {
-      final saved = AppSettings(
-        selectedMap: 'customs',
-        followGameLogs: false,
-        liveScan: true,
-      );
-      final json = saved.toJson()..remove('scanHotkey');
-      final loaded = AppSettings.fromJson(json);
-      expect(loaded.scanHotkey, ScanHotkey.f9);
-      expect(loaded.selectedMap, 'customs');
-      expect(loaded.followGameLogs, isFalse);
-      expect(loaded.liveScan, isTrue);
-    });
-
-    test('scanHotkey: saved off', () {
-      final saved = AppSettings().copyWith(scanHotkey: ScanHotkey.off);
-      expect(saved.toJson()['scanHotkey'], 'off');
-      expect(AppSettings.fromJson(saved.toJson()).scanHotkey, ScanHotkey.off);
-    });
-
-    test('scanHotkey: malformed value', () {
-      for (final bad in <Object?>['Ctrl+Q', 9, 'F25', null]) {
-        final json = AppSettings(
-          selectedMap: 'customs',
-          liveScan: true,
-        ).toJson()..['scanHotkey'] = bad;
-        final loaded = AppSettings.fromJson(json);
-        expect(loaded.scanHotkey, ScanHotkey.f9, reason: '$bad');
-        expect(loaded.selectedMap, 'customs');
-        expect(loaded.liveScan, isTrue);
-      }
-    });
-
-    test('every key round-trips and maps to its virtual-key code', () {
+  group('dormant ScanHotkey enum', () {
+    test('retains virtual-key codes for dormant trigger tests', () {
       expect(ScanHotkey.values, hasLength(25));
       expect(ScanHotkey.off.vk, 0);
       expect(ScanHotkey.off.label, 'Off');
@@ -251,12 +214,6 @@ void main() {
       expect(ScanHotkey.f9.vk, 0x78);
       expect(ScanHotkey.f24.vk, 0x87);
       expect(ScanHotkey.f24.label, 'F24');
-      for (final key in ScanHotkey.values) {
-        final loaded = AppSettings.fromJson(
-          AppSettings().copyWith(scanHotkey: key).toJson(),
-        );
-        expect(loaded.scanHotkey, key);
-      }
     });
   });
 }
