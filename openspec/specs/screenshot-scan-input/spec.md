@@ -32,7 +32,7 @@ Fixture and intake adapters SHALL supply identical owned full-resolution images 
 
 #### Scenario: Matching sources
 - **WHEN** both adapters consume the same PNG or JPEG with an off-center window
-- **THEN** each submits one full-frame request with identical pixels and dimensions and returns the same result, while a simulated live hotkey still uses its existing targeted and fallback passes
+- **THEN** each submits one full-frame request with identical pixels and dimensions and returns the same result, without using a capture ticket or a second recognition pass
 
 #### Scenario: Invalid image
 - **WHEN** a corrupt or unsupported image or one beyond the vision dimensions precedes a valid image
@@ -88,7 +88,7 @@ Qualification SHALL compare labeled full-frame outcomes by case ID against a fro
 
 ### Requirement: Pending encoded byte measurement
 
-Offline qualification SHALL measure the encoded payload waiting behind the active arrival separately from the active input, without copying, discarding or reordering arrivals. It SHALL distinguish pending bytes from total process memory.
+Offline qualification with already admitted synthetic arrivals SHALL measure the encoded payload waiting behind the active arrival separately from the active input, without copying, discarding or reordering arrivals. It SHALL distinguish pending bytes from total process memory.
 
 #### Scenario: A burst waits for the reader
 - **WHEN** an 8-byte head blocks while two more arrivals of 3 and 5 bytes wait
@@ -100,7 +100,7 @@ Offline qualification SHALL measure the encoded payload waiting behind the activ
 
 ### Requirement: Receipt precedes queueing
 
-Each delivery SHALL keep its own ID, UTC file modification time, UTC receipt time, monotonic receipt stamp and scan epoch (mode transition and map session) from admission, before it waits or decodes. A change of scan epoch SHALL NOT relabel queued or active work. A folder change or close SHALL still suppress stale results and errors.
+Each delivery SHALL keep its own ID, UTC file modification time, UTC receipt time, monotonic receipt stamp and scan epoch (mode transition and map session) from admission, before it waits or decodes. Receipt, processing and decision SHALL use one required time source for the run, with an explicit epoch source and no implicit zero or fresh per-stage origin. A change of scan epoch SHALL NOT relabel queued or active work. A folder change or close SHALL still suppress stale results and errors.
 
 #### Scenario: Reader falls behind
 - **WHEN** B arrives during A in epoch (2,7) and the session or mode changes before B decodes

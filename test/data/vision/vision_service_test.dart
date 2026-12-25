@@ -4,8 +4,6 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:targrid/data/capture/capture_frame.dart';
-import 'package:targrid/data/capture/capture_service.dart'
-    show FrameRegistryFactory;
 import 'package:targrid/data/capture/capture_snapshot.dart';
 import 'package:targrid/data/vision/vision_job.dart';
 import 'package:targrid/data/vision/vision_runtime.dart';
@@ -1041,6 +1039,37 @@ void main() {
       expect(delivered.submittedQpc, greaterThan(0));
       expect(delivered.submittedQpc, lessThanOrEqualTo(delivered.startedQpc));
       expect(delivered.startedQpc, lessThanOrEqualTo(delivered.finishedQpc));
+      expect(await service.close(), VisionCloseResult.closed);
+    });
+
+    test('owned-only service refuses tickets and releases once', () async {
+      final service = VisionService<int, Probe>(
+        runtimeDirectory: rig.directory.path,
+        jobFactory: probeJob,
+        opener: holdableVisionOpener(rig.control.address),
+      );
+      addTearDown(service.close);
+
+      expect(await service.start(), isNull);
+      expect(service.state, VisionServiceState.ready);
+
+      // Owned image succeeds without a frame registry.
+      final owned = await service.submit(sample(), scriptOk);
+      expect(owned, isA<VisionDelivered<Probe>>());
+
+      // Capture ticket is refused as invalidInput and released exactly once.
+      final frame = rig.newFrame();
+      expect(rig.frames.liveCount, 1);
+      final refused = await service.submitFrame(frame, scriptOk);
+      expect(refused, isA<VisionInvalidInput<Probe>>());
+      expect(frame.isReleased, isTrue);
+      expect(rig.frames.effectiveReleases, 1);
+      expect(rig.frames.liveCount, 0);
+      expect(service.state, VisionServiceState.ready);
+
+      // Service remains healthy for subsequent owned images.
+      final after = await service.submit(sample(), scriptOk);
+      expect(after, isA<VisionDelivered<Probe>>());
       expect(await service.close(), VisionCloseResult.closed);
     });
 

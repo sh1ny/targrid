@@ -98,6 +98,12 @@ abstract interface class FrameRegistry {
   void detach(Finalizable owner);
 }
 
+/// Builds a [FrameRegistry] used to adopt and release capture frame tickets.
+///
+/// Must be a top-level function or a closure over sendable values when passed
+/// to a worker isolate.
+typedef FrameRegistryFactory = FrameRegistry Function();
+
 /// Sendable ownership token for one frame: the id plus its metadata. Exactly
 /// one `CaptureFrame` may be adopted from it.
 final class CaptureFrameTicket {

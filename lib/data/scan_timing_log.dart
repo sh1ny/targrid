@@ -76,7 +76,8 @@ final class DirectoryScanTimingSink implements ScanTimingFileSink {
 ///
 /// [append] never waits for the disk. One async loop writes lines one at a
 /// time in append order. At most [maxQueued] lines wait; further lines are
-/// dropped and counted, and the next written line carries `droppedLines`.
+/// dropped and counted in memory. Legacy lines (`v != 4`) carry `droppedLines`
+/// on the next written line; strict v4 lines never carry overflow metadata.
 /// Before a write would grow the file past [maxBytes], the file is renamed to
 /// `scan-timings.1.jsonl`, replacing any earlier one. A line longer than
 /// [maxBytes] on its own, or one JSON cannot encode, is dropped and counted.
@@ -125,6 +126,10 @@ class ScanTimingLog {
   /// Whether the last write worked. Notifies when it changes.
   ValueListenable<ScanTimingStatus> get status => _status;
 
+  /// Number of lines currently dropped due to queue overflow, oversized
+  /// payloads, or unencodable values (not yet drained onto a legacy line).
+  int get droppedCount => _dropped;
+
   /// Completes when the write loop has nothing left to do.
   @visibleForTesting
   Future<void> get idle => _loop ?? Future<void>.value();
@@ -165,7 +170,8 @@ class ScanTimingLog {
     try {
       while (_queue.isNotEmpty && !_discard) {
         final entry = _queue.removeFirst();
-        final carried = _dropped;
+        final isV4 = entry['v'] == 4;
+        final carried = isV4 ? 0 : _dropped;
         final line = carried == 0 ? entry : {...entry, 'droppedLines': carried};
         final List<int> bytes;
         try {

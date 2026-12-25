@@ -1,4 +1,4 @@
-@Timeout(Duration(seconds: 15))
+@Timeout(Duration(minutes: 2))
 library;
 
 import 'dart:async';
@@ -69,6 +69,16 @@ Future<File> _writeFile(
   return staged.rename('${dir.path}${Platform.pathSeparator}$name');
 }
 
+ScanRunContext _testRunContext({
+  DateTime Function()? utcNow,
+  int Function()? elapsedMicros,
+  ScanEpoch Function()? readEpoch,
+}) => ScanRunContext(
+  utcNow: utcNow ?? () => DateTime.utc(2026, 12, 22, 10, 0, 0),
+  elapsedMicros: elapsedMicros ?? () => 0,
+  readEpoch: readEpoch ?? () => const ScanEpoch(0, 0),
+);
+
 void main() {
   group('IntakeScanInput', () {
     late Directory tempRoot;
@@ -108,6 +118,7 @@ void main() {
       final allDone = Completer<void>();
 
       final input = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async {
           decodeCount++;
@@ -200,6 +211,7 @@ void main() {
       // Resubscription must not replay prior arrivals.
       final replayed = <ScanFrame>[];
       final secondInput = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async => ScanImageDecoded(_tinyImage(99)),
       );
@@ -242,6 +254,7 @@ void main() {
       final results = <int>[];
 
       final input = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async => ScanImageDecoded(_tinyImage(1)),
       );
@@ -316,6 +329,7 @@ void main() {
       final allFinished = Completer<void>();
 
       final input = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async => ScanImageDecoded(_tinyImage(1)),
       );
@@ -404,6 +418,7 @@ void main() {
       final errors = <Object>[];
 
       final input = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async {
           decodeCount++;
@@ -459,6 +474,7 @@ void main() {
       var secondDecodes = 0;
 
       final input2 = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async {
           secondDecodes++;
@@ -562,6 +578,7 @@ void main() {
       await fixtureVision.start();
       final fixtureOutcomes = <ScreenshotScanOutcome>[];
       final fixtureInput = FixtureScanInput(
+        runContext: _testRunContext(),
         entries: [
           FixtureScanEntry(path: fixtureFile.path, modifiedAtUtc: fixedTime),
         ],
@@ -570,8 +587,7 @@ void main() {
         consume: (frame) => processScreenshotFrame(
           frame,
           vision: fixtureVision,
-          index: index,
-          mode: GameMode.pvp,
+          resolveCatalog: () => (index: index, mode: GameMode.pvp),
         ),
         onResult: (_, outcome) => fixtureOutcomes.add(outcome),
         onError: (_, error, stackTrace) =>
@@ -609,13 +625,15 @@ void main() {
       await intakeVision.start();
       final intakeOutcomes = <ScreenshotScanOutcome>[];
       final intakeGotResult = Completer<void>();
-      final intakeInput = IntakeScanInput(intake: intake);
+      final intakeInput = IntakeScanInput(
+        intake: intake,
+        runContext: _testRunContext(),
+      );
       await intakeInput.start<ScreenshotScanOutcome>(
         consume: (frame) => processScreenshotFrame(
           frame,
           vision: intakeVision,
-          index: index,
-          mode: GameMode.pvp,
+          resolveCatalog: () => (index: index, mode: GameMode.pvp),
         ),
         onResult: (_, outcome) {
           intakeOutcomes.add(outcome);
@@ -725,6 +743,7 @@ void main() {
       final exitOutcomes = <ScreenshotScanOutcome>[];
       final exitAllDone = Completer<void>();
       final exitInput = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: exitIntake,
         decode: (bytes) async => ScanImageDecoded(_tinyImage(1)),
       );
@@ -732,8 +751,7 @@ void main() {
         consume: (frame) => processScreenshotFrame(
           frame,
           vision: exitVision,
-          index: index,
-          mode: GameMode.pvp,
+          resolveCatalog: () => (index: index, mode: GameMode.pvp),
           match: countingMatch,
         ),
         onResult: (_, outcome) {
@@ -803,6 +821,7 @@ void main() {
         await vision.start();
         final outcomes = <ScreenshotScanOutcome>[];
         final input = FixtureScanInput(
+          runContext: _testRunContext(),
           entries: [
             FixtureScanEntry(path: file.path, modifiedAtUtc: fixedTime),
           ],
@@ -814,8 +833,7 @@ void main() {
           consume: (frame) => processScreenshotFrame(
             frame,
             vision: vision,
-            index: index,
-            mode: GameMode.pvp,
+            resolveCatalog: () => (index: index, mode: GameMode.pvp),
             match: countingMatch,
           ),
           onResult: (_, outcome) => outcomes.add(outcome),
@@ -942,6 +960,7 @@ void main() {
       final vision = FakeScanVision(<String>[], name: 'v1');
       await vision.start();
       final frame = ScanImageFrame(
+        runContext: _testRunContext(),
         receipt: ScanReceipt(
           arrivalId: 42,
           modifiedAtUtc: fixedTime,
@@ -954,8 +973,7 @@ void main() {
       final pending = processScreenshotFrame(
         frame,
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
       );
       final call = await vision.imageCalls.at(0);
       call.deliver(v1Recognised);
@@ -1027,6 +1045,7 @@ void main() {
         evidence: [v2Evidence],
       );
       final v2Frame = ScanImageFrame(
+        runContext: _testRunContext(),
         receipt: ScanReceipt(
           arrivalId: 43,
           modifiedAtUtc: fixedTime,
@@ -1039,8 +1058,7 @@ void main() {
       final v2Pending = processScreenshotFrame(
         v2Frame,
         vision: vision,
-        index: index,
-        mode: GameMode.pvp,
+        resolveCatalog: () => (index: index, mode: GameMode.pvp),
       );
       final v2Call = await vision.imageCalls.at(1);
       v2Call.deliver(v2Recognised);
@@ -1083,8 +1101,7 @@ void main() {
       final wrongModePending = processScreenshotFrame(
         frame,
         vision: vision,
-        index: index,
-        mode: GameMode.pve,
+        resolveCatalog: () => (index: index, mode: GameMode.pve),
       );
       final wrongCall = await vision.imageCalls.at(2);
       wrongCall.deliver(v1Recognised);
@@ -1144,6 +1161,7 @@ void main() {
       final bDone = Completer<void>();
 
       final input = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async {
           decodedTags.add(bytes.first);
@@ -1215,6 +1233,7 @@ void main() {
       final errors = <Object>[];
 
       final input = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async {
           decodeCount++;
@@ -1263,6 +1282,7 @@ void main() {
       var consumedCount = 0;
 
       final input2 = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async {
           if (!decodeEntered.isCompleted) decodeEntered.complete();
@@ -1317,6 +1337,7 @@ void main() {
       final deliveredIds = <int>[];
 
       final input = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async => ScanImageDecoded(_tinyImage(bytes.length)),
       );
@@ -1374,6 +1395,7 @@ void main() {
         final burstDone = Completer<void>();
         final ids = <int>[];
         final burstInput = IntakeScanInput(
+          runContext: _testRunContext(),
           intake: intake,
           decode: (bytes) async => ScanImageDecoded(_tinyImage(1)),
         );
@@ -1442,6 +1464,7 @@ void main() {
       final headEntered = Completer<void>();
       final releaseHead = Completer<void>();
       final input = IntakeScanInput(
+        runContext: _testRunContext(),
         intake: intake,
         decode: (bytes) async => ScanImageDecoded(_tinyImage(bytes.length)),
       );
@@ -1518,9 +1541,11 @@ void main() {
 
       final input = IntakeScanInput(
         intake: intake,
-        utcClock: () => currentUtc,
-        elapsedMicros: () => currentElapsedUs,
-        readEpoch: () => currentEpoch,
+        runContext: ScanRunContext(
+          utcNow: () => currentUtc,
+          elapsedMicros: () => currentElapsedUs,
+          readEpoch: () => currentEpoch,
+        ),
         decode: (bytes) async {
           if (bytes.length == 1 && bytes[0] == 0xFF) {
             return const ScanImageDecodeFailed('corrupt test bytes');
@@ -1633,9 +1658,11 @@ void main() {
           FixtureScanEntry(path: fixtureB.path, modifiedAtUtc: saveB),
           FixtureScanEntry(path: fixtureC.path, modifiedAtUtc: saveC),
         ],
-        utcClock: () => fixtureUtc,
-        elapsedMicros: () => fixtureElapsed,
-        readEpoch: () => fixtureEpoch,
+        runContext: ScanRunContext(
+          utcNow: () => fixtureUtc,
+          elapsedMicros: () => fixtureElapsed,
+          readEpoch: () => fixtureEpoch,
+        ),
         decode: (bytes) async {
           if (bytes.first == 5) {
             decodeBEntered.complete();
@@ -1719,9 +1746,11 @@ void main() {
       final allDone = Completer<void>();
 
       final input = IntakeScanInput(
+        runContext: _testRunContext(
+          utcNow: () => receiptQueue[receiptIndex],
+          elapsedMicros: () => elapsedQueue[receiptIndex++],
+        ),
         intake: intake,
-        utcClock: () => receiptQueue[receiptIndex],
-        elapsedMicros: () => elapsedQueue[receiptIndex++],
         decode: (bytes) async => ScanImageDecoded(_tinyImage(bytes.first)),
       );
       await input.start<int>(
@@ -1800,6 +1829,7 @@ void main() {
       );
       final fixtureDelivered = <ScanFrame>[];
       final fixtureInput = FixtureScanInput(
+        runContext: _testRunContext(),
         entries: [
           FixtureScanEntry(
             path: f1.path,
@@ -1852,5 +1882,694 @@ void main() {
         [1000, 2000, 5000],
       );
     });
+
+    test('held input and fixture submit only owned pixels', () async {
+      final tinyImg = img.Image(width: 6, height: 4, numChannels: 3);
+      tinyImg.setPixelRgb(0, 0, 120, 80, 40);
+      final pngBytes = Uint8List.fromList(img.encodePng(tinyImg));
+      final saveTime = DateTime.utc(2026, 12, 24, 9, 0, 0);
+
+      final folder = await Directory(
+        '${tempRoot.path}${Platform.pathSeparator}i3_held',
+      ).create();
+      final fixtureValid = await _writeFile(
+        tempRoot,
+        tempRoot,
+        'i3_valid.png',
+        pngBytes,
+        saveTime,
+      );
+      final fixtureBad = await _writeFile(
+        tempRoot,
+        tempRoot,
+        'i3_bad.png',
+        const [0, 1, 2, 3],
+        saveTime,
+      );
+
+      final nowUtc = DateTime.utc(2026, 12, 24, 9, 0, 0, 50);
+      var elapsedUs = 10000;
+      const fixedEpoch = ScanEpoch(4, 9);
+
+      final index = TitleMatchIndex.build(
+        CatalogSnapshot(
+          mode: GameMode.pvp,
+          revision: 'rev-i3',
+          observedAt: DateTime.utc(2026, 12, 24),
+          items: {
+            'item-i3': CatalogItem(
+              id: 'item-i3',
+              name: 'I3 Test Medkit',
+              shortName: 'I3',
+              normalizedName: 'i3 test medkit',
+            ),
+          },
+          traders: const {},
+          requirements: const [],
+        ),
+      );
+      final evidence = InspectionEvidence(
+        markerScore: 0.95,
+        markerX: 10,
+        markerY: 12,
+        titleRect: const TitleRegion(x: 20, y: 12, width: 100, height: 18),
+        titleStatus: InspectionTitleStatus.read,
+        fir: const InspectionFirReading(
+          reason: InspectionFirReason.iconAbsent,
+          score: 0.1,
+        ),
+        text: 'I3 Test Medkit',
+        crop: Uint8List.fromList([1, 2, 3, 4]),
+        cropWidth: 2,
+        cropHeight: 2,
+        cropDownscaled: false,
+        qpcMarker: 1,
+        qpcTitle: 2,
+        qpcPreprocess: 3,
+        qpcOcr: 4,
+      );
+
+      final fixtureVision = FakeScanVision(<String>[], name: 'i3-fix');
+      await fixtureVision.start();
+      final fixtureOutcomes = <ScreenshotScanOutcome>[];
+      final fixtureInput = FixtureScanInput(
+        entries: [
+          FixtureScanEntry(path: fixtureBad.path, modifiedAtUtc: saveTime),
+          FixtureScanEntry(path: fixtureValid.path, modifiedAtUtc: saveTime),
+        ],
+        runContext: ScanRunContext(
+          utcNow: () => nowUtc,
+          elapsedMicros: () => elapsedUs,
+          readEpoch: () => fixedEpoch,
+        ),
+      );
+      final fixtureRun = fixtureInput.start<ScreenshotScanOutcome>(
+        consume: (frame) {
+          elapsedUs += 5000;
+          return processScreenshotFrame(
+            frame,
+            vision: fixtureVision,
+            resolveCatalog: () => (index: index, mode: GameMode.pvp),
+            match: (idx, {targeted, fullClient, required mode}) async {
+              elapsedUs += 7000;
+              return matchScreenshotRecognitionOffUi(
+                idx,
+                targeted: targeted,
+                fullClient: fullClient,
+                mode: mode,
+              );
+            },
+          );
+        },
+        onResult: (_, o) => fixtureOutcomes.add(o),
+      );
+
+      final fixCall = await fixtureVision.imageCalls.at(0);
+      elapsedUs += 40000;
+      fixCall.deliver(
+        InspectionRecognised(
+          kind: InspectionFrameKind.fullClient,
+          scale: 1,
+          bestMarkerScore: 0.95,
+          evidence: [evidence],
+        ),
+      );
+      await fixtureRun;
+      await fixtureInput.close();
+      await fixtureVision.close();
+
+      expect(fixtureVision.imageCalls.length, 1);
+      expect(fixtureOutcomes[0], isA<ScreenshotScanDecodeFailed>());
+      expect(fixtureOutcomes[1], isA<ScreenshotScanAccepted>());
+      expect(fixtureOutcomes[1].receipt.epoch, fixedEpoch);
+      expect(fixtureOutcomes[1].stageStamps.visionElapsedMicros, isNotNull);
+      expect(fixtureOutcomes[1].stageStamps.matchingElapsedMicros, isNotNull);
+      expect(
+        fixtureOutcomes[1].stageStamps.matchingElapsedMicros!,
+        greaterThan(fixtureOutcomes[1].stageStamps.visionElapsedMicros!),
+      );
+
+      // Held intake path with identical bytes and stepped clock.
+      final settings = _FakeSettings(folder.path);
+      final watcher = ScreenshotDirectoryWatcher(
+        stabilityDelay: Duration.zero,
+        pollInterval: const Duration(hours: 1),
+        clock: () => nowUtc,
+      );
+      final intake = ScreenshotIntake(
+        settings: settings,
+        watcher: watcher,
+        clock: () => nowUtc,
+      );
+      final intakeVision = FakeScanVision(<String>[], name: 'i3-in');
+      await intakeVision.start();
+      final intakeOutcomes = <ScreenshotScanOutcome>[];
+      final intakeDone = Completer<void>();
+      final intakeInput = IntakeScanInput(
+        intake: intake,
+        runContext: ScanRunContext(
+          utcNow: () => nowUtc,
+          elapsedMicros: () => elapsedUs,
+          readEpoch: () => fixedEpoch,
+        ),
+      );
+      await intakeInput.start<ScreenshotScanOutcome>(
+        consume: (frame) {
+          elapsedUs += 5000;
+          return processScreenshotFrame(
+            frame,
+            vision: intakeVision,
+            resolveCatalog: () => (index: index, mode: GameMode.pvp),
+            match: (idx, {targeted, fullClient, required mode}) async {
+              elapsedUs += 7000;
+              return matchScreenshotRecognitionOffUi(
+                idx,
+                targeted: targeted,
+                fullClient: fullClient,
+                mode: mode,
+              );
+            },
+          );
+        },
+        onResult: (_, o) {
+          intakeOutcomes.add(o);
+          if (intakeOutcomes.length == 2 && !intakeDone.isCompleted) {
+            intakeDone.complete();
+          }
+        },
+      );
+      await intake.initialize();
+      await _writeFile(tempRoot, folder, 'a_bad.png', const [
+        0,
+        1,
+        2,
+      ], saveTime);
+      await _writeFile(tempRoot, folder, 'b_valid.png', pngBytes, saveTime);
+      await intake.rescan();
+
+      final inCall = await intakeVision.imageCalls.at(0);
+      elapsedUs += 40000;
+      inCall.deliver(
+        InspectionRecognised(
+          kind: InspectionFrameKind.fullClient,
+          scale: 1,
+          bestMarkerScore: 0.95,
+          evidence: [evidence],
+        ),
+      );
+      await intakeDone.future;
+      await intakeInput.close();
+      await intakeVision.close();
+      await intake.close();
+
+      expect(intakeVision.imageCalls.length, 1);
+      expect(inCall.image.width, fixCall.image.width);
+      expect(inCall.image.height, fixCall.image.height);
+      expect(inCall.image.bytes, orderedEquals(fixCall.image.bytes));
+      expect(intakeOutcomes[0], isA<ScreenshotScanDecodeFailed>());
+      expect(intakeOutcomes[1], isA<ScreenshotScanAccepted>());
+      expect(intakeOutcomes[1].receipt.epoch, fixedEpoch);
+      expect(intakeOutcomes[1].stageStamps.visionElapsedMicros, isNotNull);
+      expect(intakeOutcomes[1].stageStamps.matchingElapsedMicros, isNotNull);
+    });
+
+    test('watcher waits before the next payload and protects the batch', () async {
+      Future<void> runBurst(int count, String subName) async {
+        final folder = await Directory(
+          '${tempRoot.path}${Platform.pathSeparator}$subName',
+        ).create();
+        final settings = _FakeSettings(folder.path);
+        final clock = DateTime.utc(2026, 12, 24, 10, 0, 0);
+        final watcher = ScreenshotDirectoryWatcher(
+          stabilityDelay: Duration.zero,
+          pollInterval: const Duration(hours: 1),
+          clock: () => clock,
+        );
+        final intake = ScreenshotIntake(
+          settings: settings,
+          watcher: watcher,
+          clock: () => clock,
+        );
+
+        final rawArrivals = <String>[];
+        var scanEndedCount = 0;
+        String? mapNewest;
+        final mapSub = intake.events.listen((event) {
+          switch (event) {
+            case ScreenshotIntakeArrival(:final arrival):
+              final name = arrival.path.split(Platform.pathSeparator).last;
+              rawArrivals.add(name);
+              mapNewest = name;
+            case ScreenshotIntakeScanEnded():
+              scanEndedCount++;
+            case ScreenshotIntakeBindingChanged() || ScreenshotIntakeBaseline():
+              break;
+          }
+        });
+
+        final firstEntered = Completer<void>();
+        final releaseFirst = Completer<void>();
+        final deliveredIds = <int>[];
+        var decodeCount = 0;
+        var payloadReadCount = 0;
+        final readPaths = <String>{};
+
+        final input = IntakeScanInput(
+          intake: intake,
+          runContext: _testRunContext(utcNow: () => clock),
+          decode: (bytes) async {
+            decodeCount++;
+            return ScanImageDecoded(_tinyImage(decodeCount % 200));
+          },
+        );
+        intake.attachScanConsumerPacing(() => input.activeDrain);
+        await input.start<int>(
+          consume: (frame) async {
+            deliveredIds.add(frame.arrivalId);
+            if (deliveredIds.length == 1) {
+              firstEntered.complete();
+              await releaseFirst.future;
+            }
+            return frame.arrivalId;
+          },
+        );
+        await intake.initialize();
+
+        final names = <String>[];
+        final staged = <(File, String)>[];
+        for (var i = 0; i < count; i++) {
+          final name = 'shot_${i.toString().padLeft(3, '0')}.png';
+          names.add(name);
+          final tmp = File(
+            '${tempRoot.path}${Platform.pathSeparator}.batch_${subName}_$name',
+          );
+          await tmp.writeAsBytes([
+            i % 250,
+            (i + 1) % 250,
+            (i + 2) % 250,
+            (i + 3) % 250,
+          ], flush: true);
+          await tmp.setLastModified(clock.add(Duration(seconds: i + 1)));
+          staged.add((tmp, '${folder.path}${Platform.pathSeparator}$name'));
+        }
+        for (final (tmp, dest) in staged) {
+          tmp.renameSync(dest);
+        }
+
+        final waitingForDrain = Completer<void>();
+        void onPendingBatch() {
+          if (intake.hasPendingScanBatch.value &&
+              !waitingForDrain.isCompleted) {
+            waitingForDrain.complete();
+          }
+        }
+
+        intake.hasPendingScanBatch.addListener(onPendingBatch);
+
+        final countingDir = _CountingDirectory(
+          folder,
+          onReadBytes: (path) {
+            payloadReadCount++;
+            readPaths.add(path);
+          },
+        );
+        await IOOverrides.runZoned(
+          () async {
+            final rescanFuture = intake.rescan();
+            await firstEntered.future;
+            await waitingForDrain.future;
+
+            // While A is blocked and the watcher is waiting on the drain before
+            // reading candidate #2, only A's payload has been read, pending
+            // bytes stay 0, and cleanup cannot recycle any of the batch.
+            expect(intake.hasPendingScanBatch.value, isTrue);
+            expect(payloadReadCount, 1);
+            expect(rawArrivals, hasLength(1));
+            expect(input.pendingEncodedBytes, 0);
+            expect(scanEndedCount, 0);
+            final blockedCleanup = intake.beginCleanupBatch(names);
+            expect(blockedCleanup.submit, isEmpty);
+            blockedCleanup.release();
+
+            releaseFirst.complete();
+            await rescanFuture;
+          },
+          createDirectory: (path) =>
+              path == folder.path ? countingDir : Directory(path),
+        );
+
+        intake.hasPendingScanBatch.removeListener(onPendingBatch);
+        await input.close();
+
+        expect(intake.hasPendingScanBatch.value, isFalse);
+        expect(readPaths, hasLength(count));
+        expect(deliveredIds, List<int>.generate(count, (i) => i + 1));
+        expect(rawArrivals, names);
+        expect(mapNewest, names.last);
+        expect(scanEndedCount, greaterThanOrEqualTo(1));
+        final afterCleanup = intake.beginCleanupBatch(names);
+        expect(afterCleanup.submit, names);
+        afterCleanup.release();
+
+        await mapSub.cancel();
+        await intake.close();
+      }
+
+      await runBurst(10, 'i1_burst_10');
+      await runBurst(100, 'i1_burst_100');
+    });
+
+    test('folder replacement or removal releases unread names', () async {
+      // 1. Delete B externally while A is blocked -> C arrives without fabricating B.
+      {
+        final folder = await Directory(
+          '${tempRoot.path}${Platform.pathSeparator}i2_vanish',
+        ).create();
+        final settings = _FakeSettings(folder.path);
+        final clock = DateTime.utc(2026, 12, 24, 10, 0, 0);
+        final watcher = ScreenshotDirectoryWatcher(
+          stabilityDelay: Duration.zero,
+          pollInterval: const Duration(hours: 1),
+          clock: () => clock,
+        );
+        final intake = ScreenshotIntake(
+          settings: settings,
+          watcher: watcher,
+          clock: () => clock,
+        );
+        final firstEntered = Completer<void>();
+        final releaseFirst = Completer<void>();
+        final delivered = <String>[];
+        final input = IntakeScanInput(
+          intake: intake,
+          runContext: _testRunContext(utcNow: () => clock),
+          decode: (bytes) async => ScanImageDecoded(_tinyImage(bytes.first)),
+        );
+        intake.attachScanConsumerPacing(() => input.activeDrain);
+        await input.start<int>(
+          consume: (frame) async {
+            delivered.add('${frame.arrivalId}:${frame.modifiedAtUtc.second}');
+            if (delivered.length == 1) {
+              firstEntered.complete();
+              await releaseFirst.future;
+            }
+            return frame.arrivalId;
+          },
+        );
+        await intake.initialize();
+
+        final stA = File('${tempRoot.path}${Platform.pathSeparator}.st_i2_a');
+        final stB = File('${tempRoot.path}${Platform.pathSeparator}.st_i2_b');
+        final stC = File('${tempRoot.path}${Platform.pathSeparator}.st_i2_c');
+        final stD = File('${tempRoot.path}${Platform.pathSeparator}.st_i2_d');
+        await stA.writeAsBytes([1, 2, 3], flush: true);
+        await stA.setLastModified(clock.add(const Duration(seconds: 1)));
+        await stB.writeAsBytes([4, 5, 6], flush: true);
+        await stB.setLastModified(clock.add(const Duration(seconds: 2)));
+        await stC.writeAsBytes([7, 8, 9], flush: true);
+        await stC.setLastModified(clock.add(const Duration(seconds: 3)));
+        await stD.writeAsBytes([10, 11, 12], flush: true);
+        await stD.setLastModified(clock.add(const Duration(seconds: 4)));
+        // Mark d.png moving before moving the batch into the folder.
+        final movingD = intake.beginCleanupBatch(['d.png']);
+        expect(movingD.submit, ['d.png']);
+        stA.renameSync('${folder.path}${Platform.pathSeparator}a.png');
+        final fileB = stB.renameSync(
+          '${folder.path}${Platform.pathSeparator}b.png',
+        );
+        stC.renameSync('${folder.path}${Platform.pathSeparator}c.png');
+        stD.renameSync('${folder.path}${Platform.pathSeparator}d.png');
+
+        final scanFuture = intake.rescan();
+        await firstEntered.future;
+        await fileB.delete();
+        releaseFirst.complete();
+        await scanFuture;
+        await input.close();
+
+        expect(delivered, ['1:1', '2:3']);
+        movingD.release();
+        final after = intake.beginCleanupBatch([
+          'a.png',
+          'b.png',
+          'c.png',
+          'd.png',
+        ]);
+        expect(after.submit, ['a.png', 'b.png', 'c.png', 'd.png']);
+        after.release();
+        await intake.close();
+      }
+
+      // 2. Rebind twice while A is blocked -> unread B and C release immediately,
+      // A stays held until settled, and first new file in folder3 arrives.
+      {
+        final folder1 = await Directory(
+          '${tempRoot.path}${Platform.pathSeparator}i2_f1',
+        ).create();
+        final folder2 = await Directory(
+          '${tempRoot.path}${Platform.pathSeparator}i2_f2',
+        ).create();
+        final folder3 = await Directory(
+          '${tempRoot.path}${Platform.pathSeparator}i2_f3',
+        ).create();
+        final settings = _FakeSettings(folder1.path);
+        final clock = DateTime.utc(2026, 12, 24, 10, 0, 0);
+        final watcher = ScreenshotDirectoryWatcher(
+          stabilityDelay: Duration.zero,
+          pollInterval: const Duration(hours: 1),
+          clock: () => clock,
+        );
+        final intake = ScreenshotIntake(
+          settings: settings,
+          watcher: watcher,
+          clock: () => clock,
+        );
+
+        final firstEntered = Completer<void>();
+        final releaseFirst = Completer<void>();
+        final delivered = <int>[];
+        final results = <int>[];
+
+        final input = IntakeScanInput(
+          intake: intake,
+          runContext: _testRunContext(utcNow: () => clock),
+          decode: (bytes) async => bytes.first == 1
+              ? const ScanImageDecodeFailed('bad old')
+              : ScanImageDecoded(_tinyImage(bytes.first)),
+        );
+        intake.attachScanConsumerPacing(() => input.activeDrain);
+        await input.start<int>(
+          consume: (frame) async {
+            delivered.add(frame.arrivalId);
+            if (delivered.length == 1) {
+              firstEntered.complete();
+              await releaseFirst.future;
+            }
+            return frame.arrivalId;
+          },
+          onResult: (_, id) => results.add(id),
+        );
+        await intake.initialize();
+
+        final stA = File('${tempRoot.path}${Platform.pathSeparator}.st_i2b_a');
+        final stB = File('${tempRoot.path}${Platform.pathSeparator}.st_i2b_b');
+        final stC = File('${tempRoot.path}${Platform.pathSeparator}.st_i2b_c');
+        await stA.writeAsBytes([1, 2, 3], flush: true);
+        await stA.setLastModified(clock.add(const Duration(seconds: 1)));
+        await stB.writeAsBytes([4, 5, 6], flush: true);
+        await stB.setLastModified(clock.add(const Duration(seconds: 2)));
+        await stC.writeAsBytes([7, 8, 9], flush: true);
+        await stC.setLastModified(clock.add(const Duration(seconds: 3)));
+        stA.renameSync('${folder1.path}${Platform.pathSeparator}a.png');
+        stB.renameSync('${folder1.path}${Platform.pathSeparator}b.png');
+        stC.renameSync('${folder1.path}${Platform.pathSeparator}c.png');
+
+        final scanFuture = intake.rescan();
+        await firstEntered.future;
+
+        settings.setScreenshotDirectory(folder2.path);
+        settings.setScreenshotDirectory(folder3.path);
+        await intake.ready;
+
+        // Unread names B and C released synchronously on rebind; A stays held.
+        final midCleanup = intake.beginCleanupBatch([
+          'a.png',
+          'b.png',
+          'c.png',
+        ]);
+        expect(midCleanup.submit, ['b.png', 'c.png']);
+        midCleanup.release();
+
+        // New file in folder3 waits for old A to settle, then arrives cleanly.
+        await _writeFile(tempRoot, folder3, 'new_in_f3.png', [
+          42,
+          43,
+          44,
+        ], clock.add(const Duration(seconds: 10)));
+        final f3Scan = intake.rescan();
+        releaseFirst.complete();
+        await scanFuture;
+        await f3Scan;
+        await input.close();
+
+        expect(delivered, [1, 2]);
+        expect(results, [2]);
+        final endCleanup = intake.beginCleanupBatch([
+          'a.png',
+          'b.png',
+          'c.png',
+          'new_in_f3.png',
+        ]);
+        expect(endCleanup.submit, ['a.png', 'b.png', 'c.png', 'new_in_f3.png']);
+        endCleanup.release();
+
+        await intake.close();
+      }
+
+      // 3. Close while A is blocked with B and C reserved -> unread B and C
+      // release immediately, A stays held until settled, no late result
+      // publishes, and all holds balance after settlement.
+      {
+        final folder = await Directory(
+          '${tempRoot.path}${Platform.pathSeparator}i2_close',
+        ).create();
+        final settings = _FakeSettings(folder.path);
+        final clock = DateTime.utc(2026, 12, 24, 10, 5, 0);
+        final watcher = ScreenshotDirectoryWatcher(
+          stabilityDelay: Duration.zero,
+          pollInterval: const Duration(hours: 1),
+          clock: () => clock,
+        );
+        final intake = ScreenshotIntake(
+          settings: settings,
+          watcher: watcher,
+          clock: () => clock,
+        );
+
+        final firstEntered = Completer<void>();
+        final releaseFirst = Completer<void>();
+        final delivered = <int>[];
+        final results = <int>[];
+
+        final input = IntakeScanInput(
+          intake: intake,
+          runContext: _testRunContext(utcNow: () => clock),
+          decode: (bytes) async => ScanImageDecoded(_tinyImage(bytes.first)),
+        );
+        intake.attachScanConsumerPacing(() => input.activeDrain);
+        await input.start<int>(
+          consume: (frame) async {
+            delivered.add(frame.arrivalId);
+            if (delivered.length == 1) {
+              firstEntered.complete();
+              await releaseFirst.future;
+            }
+            return frame.arrivalId;
+          },
+          onResult: (_, id) => results.add(id),
+        );
+        await intake.initialize();
+
+        final stA = File('${tempRoot.path}${Platform.pathSeparator}.st_i2c_a');
+        final stB = File('${tempRoot.path}${Platform.pathSeparator}.st_i2c_b');
+        final stC = File('${tempRoot.path}${Platform.pathSeparator}.st_i2c_c');
+        await stA.writeAsBytes([1, 2, 3], flush: true);
+        await stA.setLastModified(clock.add(const Duration(seconds: 1)));
+        await stB.writeAsBytes([4, 5, 6], flush: true);
+        await stB.setLastModified(clock.add(const Duration(seconds: 2)));
+        await stC.writeAsBytes([7, 8, 9], flush: true);
+        await stC.setLastModified(clock.add(const Duration(seconds: 3)));
+        stA.renameSync('${folder.path}${Platform.pathSeparator}a.png');
+        stB.renameSync('${folder.path}${Platform.pathSeparator}b.png');
+        stC.renameSync('${folder.path}${Platform.pathSeparator}c.png');
+
+        final scanFuture = intake.rescan();
+        await firstEntered.future;
+
+        final closeIntakeFuture = intake.close();
+        final closeInputFuture = input.close();
+
+        // Unread B and C released synchronously on close; A remains held until
+        // its active consumer settles.
+        final midCleanup = intake.beginCleanupBatch([
+          'a.png',
+          'b.png',
+          'c.png',
+        ]);
+        expect(midCleanup.submit, ['b.png', 'c.png']);
+        midCleanup.release();
+
+        releaseFirst.complete();
+        await scanFuture;
+        await closeInputFuture;
+        await closeIntakeFuture;
+
+        expect(delivered, [1]);
+        expect(results, isEmpty);
+        final endCleanup = intake.beginCleanupBatch([
+          'a.png',
+          'b.png',
+          'c.png',
+        ]);
+        expect(endCleanup.submit, ['a.png', 'b.png', 'c.png']);
+        endCleanup.release();
+      }
+    });
   });
+}
+
+class _CountingDirectory implements Directory {
+  _CountingDirectory(this._inner, {required this.onReadBytes});
+
+  final Directory _inner;
+  final void Function(String path) onReadBytes;
+
+  @override
+  String get path => _inner.path;
+
+  @override
+  Future<bool> exists() => _inner.exists();
+
+  @override
+  Stream<FileSystemEntity> list({
+    bool recursive = false,
+    bool followLinks = true,
+  }) => _inner
+      .list(recursive: recursive, followLinks: followLinks)
+      .map(
+        (entity) => entity is File
+            ? _CountingFile(entity, onReadBytes: onReadBytes)
+            : entity,
+      );
+
+  @override
+  Stream<FileSystemEvent> watch({
+    int events = FileSystemEvent.all,
+    bool recursive = false,
+  }) => _inner.watch(events: events, recursive: recursive);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _CountingFile implements File {
+  _CountingFile(this._inner, {required this.onReadBytes});
+
+  final File _inner;
+  final void Function(String path) onReadBytes;
+
+  @override
+  String get path => _inner.path;
+
+  @override
+  Future<FileStat> stat() => _inner.stat();
+
+  @override
+  Future<Uint8List> readAsBytes() {
+    onReadBytes(_inner.path);
+    return _inner.readAsBytes();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

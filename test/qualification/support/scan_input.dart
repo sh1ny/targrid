@@ -46,39 +46,21 @@ final class FixtureScanEntry {
 /// text, and reports stay local and uncommitted. Committed test pictures must
 /// be generated.
 final class FixtureScanInput implements ScanInput {
-  /// Creates a fixture adapter over [entries].
-  ///
-  /// When [elapsedMicros] is omitted, a single running [Stopwatch] provides
-  /// monotonic readings for the adapter's lifetime.
+  /// Creates a fixture adapter over [entries] using [runContext] for admission
+  /// and stage clock readings.
   FixtureScanInput({
     required List<FixtureScanEntry> entries,
+    required this._runContext,
     this._decode = decodeScanImageOffUi,
     this._onRetain,
     this._onRelease,
-    DateTime Function()? utcClock,
-    int Function()? elapsedMicros,
-    ScanEpoch Function()? readEpoch,
-  }) : _entries = List.unmodifiable(entries),
-       _utcClock = utcClock ?? _defaultUtcClock,
-       _elapsedMicros = elapsedMicros ?? _startStopwatchReader(),
-       _readEpoch = readEpoch ?? _defaultEpoch;
-
-  static DateTime _defaultUtcClock() => DateTime.now().toUtc();
-
-  static ScanEpoch _defaultEpoch() => const ScanEpoch(0, 0);
-
-  static int Function() _startStopwatchReader() {
-    final stopwatch = Stopwatch()..start();
-    return () => stopwatch.elapsedMicroseconds;
-  }
+  }) : _entries = List.unmodifiable(entries);
 
   final List<FixtureScanEntry> _entries;
+  final ScanRunContext _runContext;
   final ScanImageDecoder _decode;
   final void Function(String path)? _onRetain;
   final void Function(String path)? _onRelease;
-  final DateTime Function() _utcClock;
-  final int Function() _elapsedMicros;
-  final ScanEpoch Function() _readEpoch;
 
   bool _closed = false;
   Future<void>? _activeRun;
@@ -109,9 +91,10 @@ final class FixtureScanInput implements ScanInput {
       final receipt = ScanReceipt(
         arrivalId: ++arrivalId,
         modifiedAtUtc: entry.modifiedAtUtc,
-        receivedAtUtc: entry.receivedAtUtc ?? _utcClock(),
-        receivedElapsedMicros: entry.receivedElapsedMicros ?? _elapsedMicros(),
-        epoch: entry.epoch ?? _readEpoch(),
+        receivedAtUtc: entry.receivedAtUtc ?? _runContext.utcNow(),
+        receivedElapsedMicros:
+            entry.receivedElapsedMicros ?? _runContext.elapsedMicros(),
+        epoch: entry.epoch ?? _runContext.readEpoch(),
       );
       _onRetain?.call(entry.path);
       try {
@@ -126,10 +109,12 @@ final class FixtureScanInput implements ScanInput {
         final frame = switch (decoded) {
           ScanImageDecoded(:final image) => ScanImageFrame(
             receipt: receipt,
+            runContext: _runContext,
             image: image,
           ),
           ScanImageDecodeFailed(:final reason) => ScanDecodeFailedFrame(
             receipt: receipt,
+            runContext: _runContext,
             reason: reason,
           ),
         };

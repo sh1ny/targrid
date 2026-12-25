@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
 
 import '../domain/map_session.dart';
 
@@ -155,15 +156,69 @@ class ScreenshotDirectoryWatcher {
   final Set<Future<void>> _bindings = {};
   bool Function(String path)? _tryEnterRead;
   void Function(String path)? _exitRead;
+  Future<void>? Function()? _activeConsumerDrain;
+  List<String>? _activeSuffix;
+  Completer<void>? _waitCancel;
+  final ValueNotifier<bool> _waitingForConsumer = ValueNotifier<bool>(false);
+
+  /// Whether a paced watch scan is currently waiting for the attached scan
+  /// consumer to finish its active delivery before reading the next candidate.
+  ///
+  /// Never turns `true` merely because the folder was listed.
+  ValueListenable<bool> get waitingForConsumer => _waitingForConsumer;
 
   /// Attaches an in-process read coordination gate used before stability waits
   /// and released after synchronous delivery or read exit.
+  ///
+  /// Optional [activeConsumerDrain] enables one-way producer pacing: the
+  /// watcher awaits a non-null drain future before reading the next eligible
+  /// candidate into memory. The consumer must never await a watch scan,
+  /// explicit read, Map, cleanup, history, or log flush.
   void attachReadGate({
     required bool Function(String path) tryEnter,
     required void Function(String path) exit,
+    Future<void>? Function()? activeConsumerDrain,
   }) {
     _tryEnterRead = tryEnter;
     _exitRead = exit;
+    if (activeConsumerDrain != null) {
+      _activeConsumerDrain = activeConsumerDrain;
+    }
+  }
+
+  /// Attaches or clears one-way producer pacing for automatic watch scans.
+  ///
+  /// When non-null, [_scan] awaits the returned active consumer drain future
+  /// before reading each eligible candidate into memory while holding unread
+  /// candidate names against internal cleanup. The wait is strictly one-way:
+  /// the consumer never awaits the watcher.
+  void attachConsumerPacing(Future<void>? Function()? activeConsumerDrain) {
+    _activeConsumerDrain = activeConsumerDrain;
+  }
+
+  void _setWaitingForConsumer(bool value) {
+    if (_waitingForConsumer.value != value) {
+      _waitingForConsumer.value = value;
+    }
+  }
+
+  void _releaseSuffix(List<String>? suffix) {
+    if (suffix == null || suffix.isEmpty) return;
+    final exit = _exitRead;
+    if (exit != null) {
+      for (final path in suffix) {
+        exit(path);
+      }
+    }
+    suffix.clear();
+  }
+
+  void _releaseActiveSuffix() {
+    _releaseSuffix(_activeSuffix);
+    _activeSuffix = null;
+    final cancel = _waitCancel;
+    _waitCancel = null;
+    if (cancel != null && !cancel.isCompleted) cancel.complete();
   }
 
   /// Binds an already resolved folder.
@@ -188,6 +243,8 @@ class ScreenshotDirectoryWatcher {
   Future<void> _bind(FutureOr<String> Function() resolve) async {
     if (_closed) return;
     final generation = ++_generation;
+    _releaseActiveSuffix();
+    _setWaitingForConsumer(false);
     _directory = '';
     _timer?.cancel();
     final oldWatch = _watch;
@@ -590,6 +647,8 @@ class ScreenshotDirectoryWatcher {
       }
       return;
     }
+    final listedDirty = Set<String>.of(_dirty);
+    final candidates = <({int index, _Entry entry, bool wasDirty})>[];
     for (final (index, entry) in entries.indexed) {
       final path = entry.file.path;
       final stampMatches = _fileStamps[path] == entry.stamp;
@@ -604,34 +663,73 @@ class ScreenshotDirectoryWatcher {
       }
       if (_tryEnterRead != null && !_tryEnterRead!(path)) continue;
       final wasDirty = _dirty.remove(path);
-      try {
-        final (read, failure) = await _stableRead(entry, generation);
-        if (!_current(generation)) return;
-        if (read case ScreenshotFound(:final screenshot)) {
-          _succeeded(entry);
-          _fileStamps[path] = entry.stamp;
-          if (_seen[path] != screenshot.contentId) {
-            _seen[path] = screenshot.contentId;
-            _screenshots.add(screenshot);
-            if (!_current(generation)) return;
-            _events.add(ScreenshotWatchArrival(screenshot));
-            if (!_current(generation)) return;
+      candidates.add((index: index, entry: entry, wasDirty: wasDirty));
+    }
+
+    final suffix = <String>[for (final c in candidates) c.entry.file.path];
+    _activeSuffix = suffix;
+    try {
+      for (final candidate in candidates) {
+        while (true) {
+          if (!_current(generation)) return;
+          final drain = _activeConsumerDrain?.call();
+          if (drain == null) break;
+          _setWaitingForConsumer(true);
+          final cancel = Completer<void>();
+          _waitCancel = cancel;
+          try {
+            await Future.any<void>([
+              drain.then<void>((_) {}, onError: (Object _) {}),
+              cancel.future,
+            ]);
+          } finally {
+            if (identical(_waitCancel, cancel)) _waitCancel = null;
           }
-        } else {
-          if (wasDirty) _dirty.add(path);
-          if (index == entries.length - 1 && failure != null) {
-            _failed(entry, failure);
-          }
+          if (!_current(generation)) return;
         }
-      } finally {
-        _exitRead?.call(path);
+        if (!_current(generation)) return;
+
+        final entry = candidate.entry;
+        final path = entry.file.path;
+        // Transfer this candidate's hold from the unread suffix to the active
+        // read before awaiting, so rebind/close releases only unread names.
+        final removed = suffix.remove(path);
+        if (!removed) return;
+        try {
+          final (read, failure) = await _stableRead(entry, generation);
+          if (!_current(generation)) return;
+          if (read case ScreenshotFound(:final screenshot)) {
+            _succeeded(entry);
+            _fileStamps[path] = entry.stamp;
+            if (_seen[path] != screenshot.contentId) {
+              _seen[path] = screenshot.contentId;
+              _screenshots.add(screenshot);
+              if (!_current(generation)) return;
+              _events.add(ScreenshotWatchArrival(screenshot));
+              if (!_current(generation)) return;
+            }
+          } else {
+            if (candidate.wasDirty) _dirty.add(path);
+            if (candidate.index == entries.length - 1 && failure != null) {
+              _failed(entry, failure);
+            }
+          }
+        } finally {
+          _exitRead?.call(path);
+        }
       }
+    } finally {
+      _releaseSuffix(suffix);
+      if (identical(_activeSuffix, suffix)) _activeSuffix = null;
+      if (_current(generation)) _setWaitingForConsumer(false);
     }
     if (!_current(generation)) return;
     final paths = {for (final entry in entries) entry.file.path};
     _seen.removeWhere((path, _) => !paths.contains(path));
     _fileStamps.removeWhere((path, _) => !paths.contains(path));
-    _dirty.removeWhere((path) => !paths.contains(path));
+    _dirty.removeWhere(
+      (path) => listedDirty.contains(path) && !paths.contains(path),
+    );
     _publish(_fileIssue?.result ?? result);
     if (!_current(generation)) return;
     _events.add(const ScreenshotWatchScanEnded());
@@ -695,6 +793,8 @@ class ScreenshotDirectoryWatcher {
     if (_closed) return;
     _closed = true;
     ++_generation;
+    _releaseActiveSuffix();
+    _setWaitingForConsumer(false);
     _timer?.cancel();
     await _watch?.cancel();
     await Future.wait(_scans.toList());

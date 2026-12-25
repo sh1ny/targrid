@@ -129,6 +129,12 @@ void main() {
   });
 
   group('screenshot explanations', () {
+    ScanRunContext sampleContext() => ScanRunContext(
+      utcNow: () => DateTime.utc(2026, 12, 23, 16, 0, 1),
+      elapsedMicros: () => 1000,
+      readEpoch: () => const ScanEpoch(0, 0),
+    );
+
     ScanReceipt sampleReceipt([int id = 1]) => ScanReceipt(
       arrivalId: id,
       modifiedAtUtc: DateTime.utc(2026, 12, 23, 16, 0, 0),
@@ -147,10 +153,16 @@ void main() {
       final vision = FakeScanVision(<String>[], name: 'p1');
       await vision.start();
       final pending = processScreenshotFrame(
-        ScanImageFrame(receipt: sampleReceipt(), image: tinyVisionImage(1)),
+        ScanImageFrame(
+          receipt: sampleReceipt(),
+          runContext: sampleContext(),
+          image: tinyVisionImage(1),
+        ),
         vision: vision,
-        index: syntheticTitleIndex({'kit': 'Field Medkit'}),
-        mode: GameMode.pvp,
+        resolveCatalog: () => (
+          index: syntheticTitleIndex({'kit': 'Field Medkit'}),
+          mode: GameMode.pvp,
+        ),
       );
       (await vision.imageCalls.at(0))
           .deliver(syntheticRecognised(evidence: const []));
@@ -196,10 +208,16 @@ void main() {
       final vision = FakeScanVision(<String>[], name: 'p2');
       await vision.start();
       final pending = processScreenshotFrame(
-        ScanImageFrame(receipt: sampleReceipt(), image: tinyVisionImage(2)),
+        ScanImageFrame(
+          receipt: sampleReceipt(),
+          runContext: sampleContext(),
+          image: tinyVisionImage(2),
+        ),
         vision: vision,
-        index: syntheticTitleIndex({'kit': 'Field Medkit'}),
-        mode: GameMode.pvp,
+        resolveCatalog: () => (
+          index: syntheticTitleIndex({'kit': 'Field Medkit'}),
+          mode: GameMode.pvp,
+        ),
       );
       (await vision.imageCalls.at(0)).deliver(
         const InspectionRejected(
@@ -232,10 +250,16 @@ void main() {
       await vision.start();
       var matchCalls = 0;
       final pending = processScreenshotFrame(
-        ScanImageFrame(receipt: sampleReceipt(), image: tinyVisionImage(3)),
+        ScanImageFrame(
+          receipt: sampleReceipt(),
+          runContext: sampleContext(),
+          image: tinyVisionImage(3),
+        ),
         vision: vision,
-        index: syntheticTitleIndex({'kit': 'Field Medkit'}),
-        mode: GameMode.pvp,
+        resolveCatalog: () => (
+          index: syntheticTitleIndex({'kit': 'Field Medkit'}),
+          mode: GameMode.pvp,
+        ),
         match: (idx, {targeted, fullClient, required mode}) async {
           matchCalls++;
           return matchScreenshotRecognitionOffUi(
@@ -301,6 +325,7 @@ void main() {
           FixtureScanEntry(path: badFile.path, modifiedAtUtc: saveTime),
           FixtureScanEntry(path: goodFile.path, modifiedAtUtc: saveTime),
         ],
+        runContext: sampleContext(),
         decode: (bytes) async {
           if (bytes.length == 3) {
             return const ScanImageDecodeFailed(secretDetail);
@@ -314,8 +339,7 @@ void main() {
           await processScreenshotFrame(
             frame,
             vision: vision,
-            index: index,
-            mode: GameMode.pvp,
+            resolveCatalog: () => (index: index, mode: GameMode.pvp),
           ),
         ),
         onResult: (_, report) => reports.add(report),

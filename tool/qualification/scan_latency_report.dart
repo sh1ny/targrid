@@ -155,11 +155,16 @@ final class ScreenshotScanLine extends ParsedLine {
   final double? total;
 }
 
+const _v4TopLevelKeys = {'v', 'utc', 'end', 'futureSave', 'ms'};
 const _v4StageKeys = {'received', 'vision', 'matching', 'total'};
 const _v4AllowedEnds = {'accepted', 'rejected', 'failed'};
 
 ParsedLine _parseScreenshotLine(Map<Object?, Object?> decoded, DateTime utc) {
   const malformed = SkippedLine(SkipReason.malformed);
+  if (decoded.length != _v4TopLevelKeys.length ||
+      !decoded.keys.every(_v4TopLevelKeys.contains)) {
+    return malformed;
+  }
   final end = decoded['end'];
   if (end is! String || !_v4AllowedEnds.contains(end)) return malformed;
   final futureSave = decoded['futureSave'];
