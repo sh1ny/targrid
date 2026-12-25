@@ -48,8 +48,6 @@ final class FakeVisionImageCall {
   final Completer<VisionAnswer<InspectionRecognition>> _answer =
       Completer<VisionAnswer<InspectionRecognition>>();
 
-  bool get isAnswered => _answer.isCompleted;
-
   /// Answers with [answer].
   void answer(VisionAnswer<InspectionRecognition> answer) {
     if (_answer.isCompleted) return;
@@ -151,10 +149,6 @@ final class FakeScanVision implements ScreenshotVisionPort {
   int startCalls = 0;
   int closeCalls = 0;
   int invalidations = 0;
-
-  /// Whether `invalidate` answers the waiting requests at once. A test turns
-  /// this off to keep an invalidated job running past the invalidation.
-  bool answerOnInvalidate = true;
   ScanWorkerState _state = ScanWorkerState.idle;
   final Completer<void> _exit = Completer<void>();
 
@@ -207,7 +201,6 @@ final class FakeScanVision implements ScreenshotVisionPort {
   void invalidate() {
     invalidations++;
     events.add('$name.invalidate');
-    if (!answerOnInvalidate) return;
     for (final call in imageCalls.items) {
       call.answer(const VisionInvalidated<InspectionRecognition>(0));
     }
