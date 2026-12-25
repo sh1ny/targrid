@@ -299,10 +299,64 @@ void main() {
     await tester.pumpAndSettle();
     expect(_status('Screenshot folder not found'), findsOneWidget);
 
-    // Narrow to 560 px: Screenshots reduces to dot-only while preserving full
-    // tooltip, button semantics, and accessible label + hint.
-    tester.view.physicalSize = const Size(560, 720);
-    await tester.pumpAndSettle();
+    double widthOf(String id) => tester.getSize(_key('status-$id')).width;
+    bool hasText(String id) => find
+        .descendant(of: _key('status-$id'), matching: find.byType(Text))
+        .evaluate()
+        .isNotEmpty;
+
+    final fullShots = widthOf('screenshots');
+    final fullLogs = widthOf('logs');
+    final fullMap = widthOf('map-data');
+    final fullProgress = widthOf('progress');
+    expect(hasText('screenshots'), isTrue);
+
+    // Step width down and record the first width at which each action shrinks
+    // or drops its text, proving the exact order: Logs -> Map data -> Progress
+    // -> Screenshots dot-only.
+    double? logsShrankAt;
+    double? mapShrankAt;
+    double? progressShrankAt;
+    double? shotsDotOnlyAt;
+    for (var w = 640.0; w >= 320.0; w -= 20.0) {
+      tester.view.physicalSize = Size(w, 720);
+      await tester.pump();
+      if (logsShrankAt == null && widthOf('logs') < fullLogs - 1) {
+        logsShrankAt = w;
+        expect(widthOf('map-data'), closeTo(fullMap, 1));
+        expect(widthOf('progress'), closeTo(fullProgress, 1));
+        expect(widthOf('screenshots'), closeTo(fullShots, 1));
+        expect(hasText('screenshots'), isTrue);
+      }
+      if (mapShrankAt == null && widthOf('map-data') < fullMap - 1) {
+        mapShrankAt = w;
+        expect(logsShrankAt, isNotNull);
+        expect(widthOf('progress'), closeTo(fullProgress, 1));
+        expect(hasText('screenshots'), isTrue);
+      }
+      if (progressShrankAt == null && widthOf('progress') < fullProgress - 1) {
+        progressShrankAt = w;
+        expect(mapShrankAt, isNotNull);
+        expect(hasText('screenshots'), isTrue);
+      }
+      if (shotsDotOnlyAt == null && !hasText('screenshots')) {
+        shotsDotOnlyAt = w;
+        expect(progressShrankAt, isNotNull);
+        break;
+      }
+    }
+    expect(logsShrankAt, isNotNull);
+    expect(mapShrankAt, isNotNull);
+    expect(progressShrankAt, isNotNull);
+    expect(shotsDotOnlyAt, isNotNull);
+    expect(logsShrankAt!, greaterThanOrEqualTo(mapShrankAt!));
+    expect(mapShrankAt, greaterThanOrEqualTo(progressShrankAt!));
+    expect(progressShrankAt, greaterThanOrEqualTo(shotsDotOnlyAt!));
+
+    // At the dot-only width, Screenshots hides its Text while keeping its dot,
+    // full tooltip, button semantics, and accessible label + hint.
+    expect(hasText('screenshots'), isFalse);
+    expect(widthOf('screenshots'), greaterThan(0));
     final semantics = tester.ensureSemantics();
     try {
       final data = tester

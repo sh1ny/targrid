@@ -351,6 +351,18 @@ void main() {
       expect(scans.latest?.acceptedAt, now.toUtc());
     });
 
+    test('refresh and age tick leave the latest scan unchanged', () async {
+      expect(acceptScan(1, 'item-b'), isTrue);
+      await scanLanded('item-b');
+      final before = scans.latest!;
+
+      now = now.add(const Duration(minutes: 10));
+      await h.services.catalog.refresh();
+
+      expect(scans.latest, same(before));
+      expect(scans.latest!.acceptedAt, before.acceptedAt);
+    });
+
     test('epochChanged clears the latest scan', () async {
       expect(acceptScan(1, 'item-b'), isTrue);
       await scanLanded('item-b');

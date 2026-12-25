@@ -184,12 +184,11 @@ final class ScreenshotExplanation {
       'ScreenshotExplanation($headline | $nextStep | $shortLabel)';
 }
 
-/// Returns the approved offline screenshot explanation for [report], or `null`
-/// when [report] is not one of the four specified non-item screenshot cases.
+/// Returns the approved screenshot explanation for [report], or `null` when
+/// [report] is not one of the four specified non-item screenshot cases.
 ///
 /// Returns `null` for `scaleOutOfRange` and `markerPeaksOverflow` (which have
-/// no approved wording) and for genuine catalog ties (`ambiguous`), without
-/// changing the live [scanRejectReasonLabel] wording.
+/// no approved wording) and for genuine catalog ties (`ambiguous`).
 ScreenshotExplanation? screenshotExplanation(ScreenshotReport report) {
   if (report.jobRejection == InspectionRejection.scaleOutOfRange ||
       report.jobRejection == InspectionRejection.markerPeaksOverflow) {
