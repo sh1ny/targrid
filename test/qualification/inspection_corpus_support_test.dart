@@ -1,74 +1,16 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
-import 'package:targrid/application/recognition_matcher.dart';
 import 'package:targrid/application/scan_epoch.dart';
 import 'package:targrid/application/scan_input.dart';
 import 'package:targrid/application/scan_result.dart';
-import 'package:targrid/data/capture/capture_snapshot.dart';
 import 'package:targrid/data/vision/inspection_evidence.dart';
-import 'package:targrid/data/vision/inspection_geometry.dart';
-import 'package:targrid/domain/catalog.dart';
 import 'package:targrid/domain/title_matching.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/inspection_corpus.dart';
 
 /// Offline tests of the corpus runner's pure parts. No bundle is needed.
-
-CatalogItem _item(String id, String name) => CatalogItem(
-  id: id,
-  name: name,
-  normalizedName: name.toLowerCase().replaceAll(RegExp(r'\s+'), '-'),
-);
-
-CatalogSnapshot _snapshot() => CatalogSnapshot(
-  mode: GameMode.pvp,
-  revision: 'r1',
-  observedAt: DateTime.utc(2026, 1, 1),
-  items: {
-    for (final i in [
-      _item('kit', 'Salewa First Aid Kit'),
-      _item('bolts', 'Steel Hex Bolts'),
-    ])
-      i.id: i,
-  },
-  traders: const {},
-  requirements: const [],
-);
-
-InspectionEvidence _evidence(String text, {double score = 0.9}) =>
-    InspectionEvidence(
-      fir: const InspectionFirReading(
-        reason: InspectionFirReason.cornerUnreadable,
-      ),
-      markerScore: score,
-      markerX: 1,
-      markerY: 2,
-      titleRect: const TitleRegion(x: 0, y: 0, width: 4, height: 2),
-      titleStatus: InspectionTitleStatus.read,
-      text: text,
-      crop: Uint8List.fromList([0, 255, 0, 255, 255, 0, 255, 0]),
-      cropWidth: 4,
-      cropHeight: 2,
-      cropDownscaled: false,
-      qpcMarker: 0,
-      qpcTitle: 0,
-      qpcPreprocess: 0,
-      qpcOcr: 0,
-    );
-
-InspectionRecognised _read(
-  InspectionFrameKind kind,
-  String text, {
-  double best = 0.9,
-}) => InspectionRecognised(
-  kind: kind,
-  scale: 1,
-  bestMarkerScore: best,
-  evidence: [_evidence(text, score: best)],
-);
 
 String _corpusJson({List<Map<String, Object?>>? cases}) => jsonEncode({
   'cases':
@@ -92,13 +34,24 @@ String _corpusJson({List<Map<String, Object?>>? cases}) => jsonEncode({
       ],
 });
 
-CaseReport _report(String id, String expected, String outcome) => CaseReport(
+ScreenshotCaseReport _shotReport(
+  String id,
+  String expected,
+  String outcome, {
+  bool failed = false,
+  int clientWidth = 1920,
+  int clientHeight = 1080,
+  int? imageWidth,
+  int? imageHeight,
+}) => ScreenshotCaseReport(
   caseId: id,
-  family: '1920x1080',
-  kind: InspectionFrameKind.targeted,
   expected: expected,
   outcome: outcome,
-  usedFallback: false,
+  failed: failed,
+  clientWidth: clientWidth,
+  clientHeight: clientHeight,
+  imageWidth: imageWidth ?? clientWidth,
+  imageHeight: imageHeight ?? clientHeight,
 );
 
 void main() {
@@ -108,7 +61,6 @@ void main() {
       expect(cases, hasLength(2));
       expect(cases[0].kind, InspectionFrameKind.targeted);
       expect((cases[0].cursorX, cases[0].cursorY), (500, 300));
-      expect(cases[0].family, '1920x1080');
       expect(cases[1].kind, InspectionFrameKind.fullClient);
       expect(cases[1].cursorX, isNull);
       expect(cases[1].expected, rejectOutcome);
@@ -154,114 +106,38 @@ void main() {
     });
   });
 
-  group('targetedRegion', () {
-    test(
-      'is the centred band (cx - f(440), 0, f(440) + f(700), cy + f(400))',
-      () {
-        expect(
-          targetedRegion(
-            clientWidth: 1920,
-            clientHeight: 1080,
-            cursorX: 500,
-            cursorY: 300,
-          ),
-          const CaptureRect(520, 0, 1140, 940),
-        );
-      },
-    );
-
-    test('does not move with the cursor', () {
-      for (final (x, y) in const [(0, 0), (1919, 1079), (960, 540)]) {
-        expect(
-          targetedRegion(
-            clientWidth: 1920,
-            clientHeight: 1080,
-            cursorX: x,
-            cursorY: y,
-          ),
-          const CaptureRect(520, 0, 1140, 940),
-          reason: '($x, $y)',
-        );
-      }
-    });
-
-    test('scales with the smaller axis', () {
-      expect(
-        targetedRegion(
-          clientWidth: 3840,
-          clientHeight: 2160,
-          cursorX: 10,
-          cursorY: 10,
-        ),
-        const CaptureRect(1040, 0, 2280, 1880),
-      );
-      expect(
-        targetedRegion(
-          clientWidth: 3440,
-          clientHeight: 1440,
-          cursorX: 10,
-          cursorY: 10,
-        ),
-        const CaptureRect(1134, 0, 1519, 1253),
-      );
-    });
-
-    test('is null when the cursor lies outside the client', () {
-      expect(
-        targetedRegion(
-          clientWidth: 1920,
-          clientHeight: 1080,
-          cursorX: 1920,
-          cursorY: 10,
-        ),
-        isNull,
-      );
-    });
-  });
-
-  group('image helpers', () {
-    test('crop copies the rows of a BGRX sub-rectangle', () {
-      final bytes = Uint8List.fromList([for (var i = 0; i < 3 * 2 * 4; i++) i]);
-      final cropped = BgrxImage(
-        bytes,
-        3,
-        2,
-      ).crop(const CaptureRect(1, 1, 2, 1));
-      expect(cropped.width, 2);
-      expect(cropped.height, 1);
-      expect(cropped.bytes, bytes.sublist(16, 24));
-    });
-
-    test('cropToPng produces a grayscale PNG that decodes to BGRX', () {
-      final png = cropToPng(Uint8List.fromList([0, 255, 10, 200]), 2, 2);
-      final back = decodePngBgrx(png);
-      expect((back.width, back.height), (2, 2));
-      expect(back.bytes.sublist(0, 8), [0, 0, 0, 255, 255, 255, 255, 255]);
-      expect(back.bytes.sublist(8, 12), [10, 10, 10, 255]);
-    });
-
+  group('dimensionMismatch', () {
     test('an image matching the declared client size is accepted', () {
       final c = parseCorpus(_corpusJson()).first;
-      final image = BgrxImage(Uint8List(0), c.clientWidth, c.clientHeight);
-      expect(clientSizeMismatch(c, image), isNull);
+      final report = _shotReport(
+        c.id,
+        c.expected,
+        'kit',
+        clientWidth: c.clientWidth,
+        clientHeight: c.clientHeight,
+        imageWidth: c.clientWidth,
+        imageHeight: c.clientHeight,
+      );
+      expect(report.dimensionMismatch, isFalse);
     });
 
-    test('an image whose size contradicts the declared client is named', () {
+    test('an image whose size contradicts the declared client is flagged', () {
       final c = parseCorpus(_corpusJson()).first;
       for (final (w, h) in [
         (c.clientWidth + 1, c.clientHeight),
         (c.clientWidth, c.clientHeight - 1),
       ]) {
-        final message = clientSizeMismatch(c, BgrxImage(Uint8List(0), w, h));
-        expect(message, allOf(contains(c.id), contains('${w}x$h')));
+        final report = _shotReport(
+          c.id,
+          c.expected,
+          'kit',
+          clientWidth: c.clientWidth,
+          clientHeight: c.clientHeight,
+          imageWidth: w,
+          imageHeight: h,
+        );
+        expect(report.dimensionMismatch, isTrue, reason: '${w}x$h');
       }
-    });
-
-    test('decodePngBgrx rejects bytes that are not a PNG', () {
-      expect(
-        () => decodePngBgrx(Uint8List.fromList([1, 2, 3])),
-        throwsFormatException,
-      );
     });
   });
 
@@ -285,29 +161,27 @@ void main() {
     });
 
     test('lower coverage fails and names the regression', () {
-      final comparison = compareWithBaseline([
-        _report('a', 'kit', rejectOutcome),
-        _report('b', 'bolts', 'bolts'),
+      final comparison = compareScreenshotWithBaseline([
+        _shotReport('a', 'kit', rejectOutcome),
+        _shotReport('b', 'bolts', 'bolts'),
       ], const Baseline({'a': 'kit', 'b': 'bolts'}));
       expect(comparison.passed, isFalse);
       expect(comparison.regressions, ['a']);
     });
 
     test('more false positives fails and names the case', () {
-      final comparison = compareWithBaseline([
-        _report('a', 'kit', 'kit'),
-        _report('b', rejectOutcome, 'bolts'),
+      final comparison = compareScreenshotWithBaseline([
+        _shotReport('a', 'kit', 'kit'),
+        _shotReport('b', rejectOutcome, 'bolts'),
       ], const Baseline({'a': 'kit', 'b': rejectOutcome}));
       expect(comparison.passed, isFalse);
       expect(comparison.newFalsePositives, ['b']);
     });
 
-    test('equal results pass, improvements are listed and unknown cases '
-        'are ignored', () {
-      final comparison = compareWithBaseline([
-        _report('a', 'kit', 'kit'),
-        _report('b', 'bolts', 'bolts'),
-        _report('extra', 'kit', rejectOutcome),
+    test('equal or improved results pass and improvements are listed', () {
+      final comparison = compareScreenshotWithBaseline([
+        _shotReport('a', 'kit', 'kit'),
+        _shotReport('b', 'bolts', 'bolts'),
       ], const Baseline({'a': 'kit', 'b': rejectOutcome}));
       expect(comparison.passed, isTrue);
       expect(comparison.improvements, ['b']);
@@ -315,34 +189,14 @@ void main() {
     });
 
     test('gains cannot offset new errors', () {
-      ScreenshotCaseReport shotReport(
-        String id,
-        String expected,
-        String outcome, {
-        bool failed = false,
-        int clientWidth = 1920,
-        int clientHeight = 1080,
-        int? imageWidth,
-        int? imageHeight,
-      }) => ScreenshotCaseReport(
-        caseId: id,
-        expected: expected,
-        outcome: outcome,
-        failed: failed,
-        clientWidth: clientWidth,
-        clientHeight: clientHeight,
-        imageWidth: imageWidth ?? clientWidth,
-        imageHeight: imageHeight ?? clientHeight,
-      );
-
       // 1. Swapping one old false positive for a new one while improving
       // another case keeps aggregate counts equal or better, yet must fail.
       final swapped = compareScreenshotWithBaseline(
         [
-          shotReport('c1', 'kit', 'kit'), // improved from reject
-          shotReport('c2', rejectOutcome, rejectOutcome), // fixed old FP
-          shotReport('c3', rejectOutcome, 'bolts'), // NEW FP
-          shotReport('c4', 'bolts', rejectOutcome), // lost correct case
+          _shotReport('c1', 'kit', 'kit'), // improved from reject
+          _shotReport('c2', rejectOutcome, rejectOutcome), // fixed old FP
+          _shotReport('c3', rejectOutcome, 'bolts'), // NEW FP
+          _shotReport('c4', 'bolts', rejectOutcome), // lost correct case
         ],
         const Baseline({
           'c1': rejectOutcome,
@@ -358,21 +212,21 @@ void main() {
 
       // 2. Omitting a run case or omitting a baseline row both fail.
       final missingRunCase = compareScreenshotWithBaseline([
-        shotReport('c1', 'kit', 'kit'),
+        _shotReport('c1', 'kit', 'kit'),
       ], const Baseline({'c1': 'kit', 'c2': 'bolts'}));
       expect(missingRunCase.passed, isFalse);
       expect(missingRunCase.missingBaselineCases, ['c2']);
 
       final missingBaselineRow = compareScreenshotWithBaseline([
-        shotReport('c1', 'kit', 'kit'),
-        shotReport('c2', rejectOutcome, 'bolts'),
+        _shotReport('c1', 'kit', 'kit'),
+        _shotReport('c2', rejectOutcome, 'bolts'),
       ], const Baseline({'c1': 'kit'}));
       expect(missingBaselineRow.passed, isFalse);
       expect(missingBaselineRow.unbaselinedCases, ['c2']);
 
       // 3. Mismatched image dimensions fail.
       final badDim = compareScreenshotWithBaseline([
-        shotReport(
+        _shotReport(
           'c1',
           'kit',
           'kit',
@@ -388,7 +242,7 @@ void main() {
       // 4. A failed job on a negative (reject) case never counts as a valid
       // rejection and fails the comparison.
       final failedNeg = compareScreenshotWithBaseline([
-        shotReport('neg1', rejectOutcome, failedOutcome, failed: true),
+        _shotReport('neg1', rejectOutcome, failedOutcome, failed: true),
       ], const Baseline({'neg1': rejectOutcome}));
       expect(failedNeg.passed, isFalse);
       expect(failedNeg.failedCases, ['neg1']);
@@ -534,153 +388,6 @@ void main() {
       );
       expect(withFailure.passed, isFalse);
       expect(withFailure.failedCases, ['n1']);
-    });
-  });
-
-  group('two-case synthetic corpus', () {
-    test('a fake recogniser produces a complete report', () async {
-      final cases = parseCorpus(
-        _corpusJson(
-          cases: [
-            {
-              'id': 'hit',
-              'image': 'hit.png',
-              'client': {'width': 1920, 'height': 1080},
-              'kind': 'targeted',
-              'cursor': {'x': 500, 'y': 300},
-              'expected': 'kit',
-            },
-            {
-              'id': 'miss',
-              'image': 'miss.png',
-              'client': {'width': 1920, 'height': 1080},
-              'kind': 'targeted',
-              'cursor': {'x': 700, 'y': 400},
-              'expected': rejectOutcome,
-            },
-          ],
-        ),
-      );
-      final index = await buildTitleMatchIndexOffUi(_snapshot());
-      final calls = <String>[];
-      final written = <String>[];
-
-      Future<TimedRecognition> recognise(
-        CorpusCase c,
-        InspectionFrameKind kind,
-      ) async {
-        calls.add('${c.id}:${kind.name}');
-        final text = c.id == 'hit' ? 'Salewa First Aid Kit' : 'zzzz qqqq';
-        return (
-          result: _read(kind, text, best: 0.93),
-          elapsed: const Duration(milliseconds: 420),
-        );
-      }
-
-      final reports = [
-        for (final c in cases)
-          await evaluateCase(
-            c,
-            recognise: recognise,
-            match: ({required targeted, fullClient}) => matchRecognitionOffUi(
-              index,
-              targeted: targeted,
-              fullClient: fullClient,
-              mode: GameMode.pvp,
-            ),
-            writeCrop: (id, evidence) async {
-              written.add(id);
-              return 'crops/$id.png';
-            },
-          ),
-      ];
-
-      expect(calls, ['hit:targeted', 'miss:targeted', 'miss:fullClient']);
-      expect(written, ['hit', 'miss']);
-      final hit = reports[0];
-      expect(hit.outcome, 'kit');
-      expect(hit.correct, isTrue);
-      expect(hit.usedFallback, isFalse);
-      expect(hit.text, 'Salewa First Aid Kit');
-      expect(hit.cropPath, 'crops/hit.png');
-      expect(hit.targetedMarkerScore, 0.93);
-      expect(hit.fullClientMs, isNull);
-      final miss = reports[1];
-      expect(miss.outcome, rejectOutcome);
-      expect(miss.rejectReason, isNotNull);
-      expect(miss.usedFallback, isTrue);
-      expect(miss.fallbackMarkerScore, 0.93);
-      expect(miss.fullClientMs, 420);
-      expect(miss.falsePositive, isFalse);
-
-      final report = buildReport(
-        reports,
-        baseline: const Baseline({'hit': 'kit', 'miss': rejectOutcome}),
-      );
-      final summary = report['summary']! as Map<String, Object?>;
-      expect(summary['coverage'], 1.0);
-      expect(summary['falsePositives'], 0);
-      final families = report['families']! as List;
-      expect(families.single, {
-        'client': '1920x1080',
-        'fullClientRuns': 1,
-        'fullClientMs': [420],
-        'maxMs': 420,
-        'deadlineMs': fullClientDeadlineMs,
-        'withinDeadline': true,
-      });
-      expect((report['cases']! as List), hasLength(2));
-      expect((report['baseline']! as Map)['passed'], isTrue);
-      expect(() => jsonEncode(report), returnsNormally);
-    });
-
-    test('a full-client case ranks every peak, not the first', () async {
-      final c = parseCorpus(
-        _corpusJson(
-          cases: [
-            {
-              'id': 'full',
-              'image': 'full.png',
-              'client': {'width': 1920, 'height': 1080},
-              'kind': 'fullClient',
-              'expected': 'kit',
-            },
-          ],
-        ),
-      ).single;
-      final index = await buildTitleMatchIndexOffUi(_snapshot());
-      final calls = <String>[];
-      final report = await evaluateCase(
-        c,
-        recognise: (c, kind) async {
-          calls.add(kind.name);
-          return (
-            result: InspectionRecognised(
-              kind: kind,
-              scale: 1,
-              bestMarkerScore: 0.95,
-              evidence: [
-                _evidence('Steel Hex Boltz', score: 0.95),
-                _evidence('Salewa First Aid Kit', score: 0.85),
-              ],
-            ),
-            elapsed: const Duration(milliseconds: 300),
-          );
-        },
-        match: ({required targeted, fullClient}) => matchRecognitionOffUi(
-          index,
-          targeted: targeted,
-          fullClient: fullClient,
-          mode: GameMode.pvp,
-        ),
-        writeCrop: (id, evidence) async => null,
-      );
-      expect(calls, ['fullClient']);
-      expect(report.outcome, 'kit');
-      expect(report.text, 'Salewa First Aid Kit');
-      expect(report.correct, isTrue);
-      expect(report.usedFallback, isFalse);
-      expect(report.fullClientMs, 300);
     });
   });
 

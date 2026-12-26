@@ -27,7 +27,7 @@
 | release-bundle-integrity / Runtime bindings and third-party pins remain mandatory | Third-party file differs from pin | test/tool/vision/check_bundle_test.dart | pin step fails when bound file diverges from lock | green |
 | continuous-integration / Only hosted qualification may set the no-games confirmation | Shared hosted qualification | test/tool/ci/workflow_test.dart | the qualification step of the gates workflow alone sets the no-games confirmation and the bundle inputs | green |
 | continuous-integration / Only hosted qualification may set the no-games confirmation | Another step or file sets the confirmation | test/tool/ci/workflow_test.dart | no other tracked file, including ci.yml and release.yml, sets the no-games confirmation | green |
-| continuous-integration / Qualification skips are audited against a committed allowlist | Only allowlisted tests skip | test/tool/ci/qualification_audit_test.dart | allowlisted private-input skips pass and are listed | red |
+| continuous-integration / Qualification skips are audited against a committed allowlist | Only allowlisted tests skip | test/tool/ci/qualification_audit_test.dart | allowlisted private-input skips pass and are listed | green |
 | continuous-integration / Qualification skips are audited against a committed allowlist | A host-platform skip is covered on CI | test/tool/ci/qualification_audit_test.dart | passes when the covering test ran and succeeded | green |
 | continuous-integration / Qualification skips are audited against a committed allowlist | An unlisted skip | test/tool/ci/qualification_audit_test.dart | an unlisted skip fails naming the file and reason | green |
 | continuous-integration / Qualification skips are audited against a committed allowlist | The report is missing or unreadable | test/tool/ci/qualification_audit_test.dart | a missing report fails the audit | green |
@@ -37,10 +37,10 @@ Green means existing coverage to rerun, not a local execution claim. Red means a
 
 ## 1. Remove replay and keep full screenshot comparisons
 
-- [ ] 1.1 Recheck L, R and B against tracked imports, symbols, tests, CI and package inputs. Confirm the frozen collector can use the retained full-image helpers. Read only the hash inventory at this step. Do not run native capture, launch an app or view private content.
-- [ ] 1.2 Apply R to the two qualification runners and their support. Remove targeted_region_replay and the obsolete first corpus case, not Q1 or Q2. Port dimension, baseline and ranking assertions before dropping old helpers. Run inspection_corpus_support_test and scan_image_test. Keep path safety, malformed input, missing catalog and strict per-ID checks.
-- [ ] 1.3 Apply R to recognition_matcher, scan_input and their tests. Remove the unused adapter and correct both live-path comments. Run recognition_matcher_test, scan_input_test and title_matching_test, including real isolates, recovered and ambiguous titles, error scores and wrong mode. Confirm no call to the old adapter remains.
-- [ ] 1.4 Remove the two obsolete private skips and related synthetic entries per C. Prove matching on both file and exact reason, including rejected old reasons and missing prerequisites. Run qualification_audit_test and qualification_runner_test.
+- [x] 1.1 Recheck L, R and B against tracked imports, symbols, tests, CI and package inputs. Confirm the frozen collector can use the retained full-image helpers. Read only the hash inventory at this step. Do not run native capture, launch an app or view private content.
+- [x] 1.2 Apply R to the two qualification runners and their support. Remove targeted_region_replay and the obsolete first corpus case, not Q1 or Q2. Port dimension, baseline and ranking assertions before dropping old helpers. Run inspection_corpus_support_test and scan_image_test. Keep path safety, malformed input, missing catalog and strict per-ID checks.
+- [x] 1.3 Apply R to recognition_matcher, scan_input and their tests. Remove the unused adapter and correct both live-path comments. Run recognition_matcher_test, scan_input_test and title_matching_test, including real isolates, recovered and ambiguous titles, error scores and wrong mode. Confirm no call to the old adapter remains.
+- [x] 1.4 Remove the two obsolete private skips and related synthetic entries per C. Prove matching on both file and exact reason, including rejected old reasons and missing prerequisites. Run qualification_audit_test and qualification_runner_test.
 
 ## 2. Keep only the owned vision path
 

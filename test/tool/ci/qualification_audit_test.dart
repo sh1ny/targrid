@@ -7,18 +7,12 @@ import '../../../tool/ci/src/audit.dart';
 import '../../data/capture/support/native_guard.dart';
 
 // Verbatim from the qualification tests that may skip on private inputs.
-const _corpusReason =
-    'Requires BLACKGRID_CORPUS_DIR (a corpus directory, see '
-    'docs/qualification/m2/CORPUS.md).';
 const _fullScreenshotCorpusReason =
     'Unverified: requires BLACKGRID_CORPUS_DIR (a corpus directory, see '
     'docs/qualification/m2/CORPUS.md).';
 const _shapeManifestReason =
     'Unverified: requires BLACKGRID_SHAPE_MANIFEST (local private shape '
     'manifest outside the repo).';
-const _replayReason =
-    'Requires BLACKGRID_RECORDING_DIRS (;-separated recording session '
-    'folders, see docs/qualification/m2/REPLAY.md).';
 const _ocrReason =
     'Requires the explicitly authorized Shoreline image and built OCR DLL.';
 
@@ -36,7 +30,6 @@ const _selfCheckTest =
     'self-check from bundle copied under Cyrillic path exits 0';
 
 const _corpusFile = 'test/qualification/inspection_corpus_test.dart';
-const _replayFile = 'test/qualification/targeted_region_replay_test.dart';
 const _ocrFile = 'test/qualification/m5_panel_ocr_test.dart';
 const _bundleFile = 'test/qualification/m2_vision_runtime_test.dart';
 const _captureFile = 'test/data/capture/capture_native_test.dart';
@@ -47,14 +40,14 @@ const _allowlist = [
   AllowedSkip(
     kind: SkipKind.privateInput,
     file: _corpusFile,
-    reason: _corpusReason,
+    reason: _fullScreenshotCorpusReason,
     why: 'private corpus',
   ),
   AllowedSkip(
     kind: SkipKind.privateInput,
-    file: _replayFile,
-    reason: _replayReason,
-    why: 'recordings',
+    file: _corpusFile,
+    reason: _shapeManifestReason,
+    why: 'private shape manifest',
   ),
   AllowedSkip(
     kind: SkipKind.privateInput,
@@ -131,13 +124,12 @@ void main() {
     final result = _audit([
       _suite(1, '$_root\\$_corpusFile'.replaceAll('/', r'\')),
       ..._loading(1, 1, _corpusFile),
-      ..._test(2, 1, 'corpus', skipReason: _corpusReason),
-      _suite(2, '$_root\\${_replayFile.replaceAll('/', r'\')}'),
-      ..._test(3, 2, 'replay', skipReason: _replayReason),
-      _suite(3, _ocrFile),
-      ..._test(4, 3, 'ocr', skipReason: _ocrReason),
-      _suite(4, 'test/qualification/m2_bundle_integrity_test.dart'),
-      ..._test(5, 4, 'bundle integrity'),
+      ..._test(2, 1, 'corpus', skipReason: _fullScreenshotCorpusReason),
+      ..._test(3, 1, 'shape', skipReason: _shapeManifestReason),
+      _suite(2, _ocrFile),
+      ..._test(4, 2, 'ocr', skipReason: _ocrReason),
+      _suite(3, 'test/qualification/m2_bundle_integrity_test.dart'),
+      ..._test(5, 3, 'bundle integrity'),
       _done,
     ]);
 
@@ -145,10 +137,10 @@ void main() {
     expect(result.findings, isEmpty);
     expect(result.accepted.map((s) => s.file), [
       _corpusFile,
-      _replayFile,
+      _corpusFile,
       _ocrFile,
     ]);
-    expect(result.accepted.map((s) => s.testName), ['corpus', 'replay', 'ocr']);
+    expect(result.accepted.map((s) => s.testName), ['corpus', 'shape', 'ocr']);
   });
 
   test('an unlisted skip fails naming the file and reason', () {
@@ -305,7 +297,7 @@ void main() {
       final result = _audit([
         _suite(1, _corpusFile),
         ..._loading(1, 1, _corpusFile),
-        ..._test(2, 1, 'corpus', skipReason: _corpusReason),
+        ..._test(2, 1, 'corpus', skipReason: _fullScreenshotCorpusReason),
         _done,
       ]);
 
@@ -336,7 +328,7 @@ void main() {
       final result = _audit([
         _suite(1, _corpusFile),
         ..._test(2, 1, '(setUpAll)', hidden: true),
-        ..._test(3, 1, 'corpus', skipReason: _corpusReason),
+        ..._test(3, 1, 'corpus', skipReason: _fullScreenshotCorpusReason),
         ..._test(4, 1, '(tearDownAll)', hidden: true),
         _done,
       ]);
@@ -635,6 +627,38 @@ void main() {
 
       expect(missingBaseline.passed, isFalse);
       expect(missingBaseline.findings.single, isA<UnlistedSkip>());
+
+      final retiredSkips = auditReport(
+        [
+          _suite(1, _corpusFile),
+          ..._test(
+            2,
+            1,
+            'retired corpus',
+            skipReason:
+                'Requires BLACKGRID_CORPUS_DIR (a corpus directory, see '
+                'docs/qualification/m2/CORPUS.md).',
+          ),
+          _suite(2, 'test/qualification/targeted_region_replay_test.dart'),
+          ..._test(
+            3,
+            2,
+            'retired replay',
+            skipReason:
+                'Requires BLACKGRID_RECORDING_DIRS (;-separated recording '
+                'session folders, see docs/qualification/m2/REPLAY.md).',
+          ),
+          _suite(3, 'test/qualification/other_test.dart'),
+          ..._test(4, 3, 'ran'),
+          _done,
+        ],
+        _committed(),
+        repoRoot: _root,
+      );
+
+      expect(retiredSkips.passed, isFalse);
+      expect(retiredSkips.findings, hasLength(2));
+      expect(retiredSkips.findings, everyElement(isA<UnlistedSkip>()));
     });
 
     test('the committed allowlist holds no capture-guard or missing-input '
