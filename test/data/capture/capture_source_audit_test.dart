@@ -11,10 +11,13 @@ const _banned = <String>[
   'PostMessage',
   'SendMessage',
   'PrintWindow',
-  // Keyboard hooks and key-state reads exceed the hotkey's footprint (D10).
-  // Each is its own identifier: the pattern needs a word boundary after it.
+  'SetWindowsHookEx',
+  'WH_MOUSE_LL',
+  'WH_MOUSE',
   'WH_KEYBOARD_LL',
   'WH_KEYBOARD',
+  'RegisterHotKey',
+  'UnregisterHotKey',
   'GetAsyncKeyState',
   'GetKeyState',
   'GetKeyboardState',
@@ -22,15 +25,26 @@ const _banned = <String>[
   'RegisterRawInputDevices',
   'GetRawInputData',
   'GetRawInputBuffer',
+  'GetForegroundWindow',
+  'GetWindowDC',
+  'BitBlt',
+  'StretchBlt',
+  'IDXGIOutputDuplication',
+  'DuplicateOutput',
+  'GraphicsCaptureItem',
+  'IGraphicsCaptureItemInterop',
+  'CreateForWindow',
+  'CreateForMonitor',
 ];
 
 final _rawPrefix = RegExp(r'(?:^|[^A-Za-z0-9_])(?:u8|[LuU])?R$');
 final _numberStart = RegExp(r'(?:^|[^A-Za-z0-9_.])[0-9][A-Za-z0-9_.]*$');
 
-/// Removes C/C++ comments so prose such as "never calls OpenProcess" does not
-/// count as a call. It lexes string, character and raw string literals, so a
-/// comment marker inside a literal cannot hide the code after it, and keeps
-/// their contents, so `GetProcAddress("OpenProcess")` is still caught.
+/// Removes C/C++ and Dart comments so prose such as "never calls OpenProcess"
+/// does not count as a call. It lexes string, character and raw string
+/// literals, so a comment marker inside a literal cannot hide the code after
+/// it, and keeps their contents, so `GetProcAddress("OpenProcess")` or
+/// `DynamicLibrary.open('blackgrid_capture.dll')` is still caught.
 String stripComments(String source) {
   final out = StringBuffer();
   final n = source.length;
@@ -74,38 +88,185 @@ String stripComments(String source) {
   return out.toString();
 }
 
-final _bannedPattern = RegExp(r'\b(' + _banned.join('|') + r')[AW]?\b');
+final _bannedPattern = RegExp(
+  r'\b(?:' +
+      _banned.join('|') +
+      r')[AW]?\b|\bbgc_[A-Za-z0-9_]+\b|blackgrid_capture(?:\.dll)?',
+  caseSensitive: true,
+);
 
-/// The banned identifiers (and A/W variants) in [source], outside comments.
-List<String> bannedIdentifiers(String source) => [
-  for (final m in _bannedPattern.allMatches(stripComments(source))) m.group(0)!,
-];
+final _captureDllInsensitive = RegExp(
+  r'blackgrid_capture(?:\.dll)?',
+  caseSensitive: false,
+);
 
-/// Returns `file: identifier` findings for the banned APIs (and their A/W
-/// variants) in the C++ sources of [dir]. `null` means no source was found.
-List<String>? auditSources(Directory dir) {
+/// The two internal UI-thread notifications in the Windows runner, allowed
+/// only in their own file with their own message constant and window target.
+final _allowedInternalPostMessage = <String, RegExp>{
+  'windows/runner/audio_channel.cpp': RegExp(
+    r'^\s*\(\s*shared->window\s*,\s*kAudioChannelMessage\s*,',
+  ),
+  'windows/runner/recycle_channel.cpp': RegExp(
+    r'^\s*\(\s*shared->window\s*,\s*kRecycleChannelMessage\s*,',
+  ),
+};
+
+/// The banned identifiers (and A/W variants), retired `bgc_*` ABI identifiers,
+/// and retired `blackgrid_capture` references in [source], outside comments.
+List<String> bannedIdentifiers(String source, {String? relativePath}) {
+  final stripped = stripComments(source);
+  final normalizedPath = relativePath?.replaceAll('\\', '/');
+  final allowedPost = normalizedPath == null
+      ? null
+      : _allowedInternalPostMessage[normalizedPath];
+  final hits = <String>[];
+  for (final m in _bannedPattern.allMatches(stripped)) {
+    final token = m.group(0)!;
+    if (token == 'PostMessage' &&
+        allowedPost != null &&
+        allowedPost.hasMatch(stripped.substring(m.end))) {
+      continue;
+    }
+    hits.add(token);
+  }
+  for (final m in _captureDllInsensitive.allMatches(stripped)) {
+    final token = m.group(0)!;
+    if (token != token.toLowerCase()) {
+      hits.add(token);
+    }
+  }
+  return hits;
+}
+
+/// Returns `file: identifier` findings for banned APIs and retired capture
+/// lookups in the C/C++ sources under [dir]. `null` means no source was found.
+List<String>? auditSources(Directory dir, {String? rootPath}) {
   if (!dir.existsSync()) return null;
-  final files = dir
-      .listSync()
-      .whereType<File>()
-      .where((f) => f.path.endsWith('.h') || f.path.endsWith('.cpp'))
-      .toList();
-  if (!files.any((f) => f.path.endsWith('.cpp'))) return null;
+  final base = (rootPath ?? dir.path).replaceAll('\\', '/');
+  final files = <File>[];
+  void walk(Directory current) {
+    for (final entity in current.listSync(followLinks: false)) {
+      if (entity is Link) continue;
+      final norm = entity.path.replaceAll('\\', '/');
+      if (entity is Directory) {
+        if (norm.endsWith('/ephemeral') || norm.endsWith('/build')) continue;
+        walk(entity);
+      } else if (entity is File) {
+        final lower = norm.toLowerCase();
+        if (lower.endsWith('.c') ||
+            lower.endsWith('.cc') ||
+            lower.endsWith('.cpp') ||
+            lower.endsWith('.h') ||
+            lower.endsWith('.hpp')) {
+          files.add(entity);
+        }
+      }
+    }
+  }
+
+  walk(dir);
+  if (!files.any((f) {
+    final lower = f.path.toLowerCase();
+    return lower.endsWith('.cpp') ||
+        lower.endsWith('.cc') ||
+        lower.endsWith('.c');
+  })) {
+    return null;
+  }
   final findings = <String>[];
   for (final file in files) {
-    for (final name in bannedIdentifiers(file.readAsStringSync())) {
-      findings.add('${file.uri.pathSegments.last}: $name');
+    final norm = file.path.replaceAll('\\', '/');
+    final rel = norm.startsWith('$base/')
+        ? norm.substring(base.length + 1)
+        : file.uri.pathSegments.last;
+    for (final name in bannedIdentifiers(
+      file.readAsStringSync(),
+      relativePath: rel,
+    )) {
+      findings.add('$rel: $name');
     }
   }
   return findings;
 }
 
-/// Data-only capture types still permitted transitively until part 4.
-const permittedDataOnlyCaptureFiles = <String>{
-  'lib/data/capture/capture_frame.dart',
-  'lib/data/capture/capture_failure.dart',
-  'lib/data/capture/capture_snapshot.dart',
-};
+/// Audits all first-party product sources (`windows/` C/C++, `lib/` Dart),
+/// build configuration (`windows/CMakeLists.txt`, `mise.toml`), and absence of
+/// retired capture directories under [rootDir]. Fails closed on missing roots.
+List<String> auditProductTree(String rootDir) {
+  final root = rootDir.replaceAll('\\', '/');
+  final findings = <String>[];
+
+  final windowsDir = Directory('$root/windows');
+  final libDir = Directory('$root/lib');
+  final cmakeFile = File('$root/windows/CMakeLists.txt');
+  final miseFile = File('$root/mise.toml');
+
+  if (!windowsDir.existsSync()) findings.add('missing root: windows/');
+  if (!libDir.existsSync()) findings.add('missing root: lib/');
+  if (!cmakeFile.existsSync()) {
+    findings.add('missing root: windows/CMakeLists.txt');
+  }
+  if (!miseFile.existsSync()) findings.add('missing root: mise.toml');
+  if (findings.isNotEmpty) return findings;
+
+  if (Directory('$root/windows/capture').existsSync()) {
+    findings.add('retired directory still present: windows/capture');
+  }
+  if (Directory('$root/lib/data/capture').existsSync()) {
+    findings.add('retired directory still present: lib/data/capture');
+  }
+
+  final nativeFindings = auditSources(windowsDir, rootPath: root);
+  if (nativeFindings == null) {
+    findings.add('no C/C++ sources found under windows/');
+  } else {
+    findings.addAll(nativeFindings);
+  }
+
+  final dartFiles = <File>[];
+  for (final entity in libDir.listSync(recursive: true, followLinks: false)) {
+    if (entity is File && entity.path.endsWith('.dart')) {
+      dartFiles.add(entity);
+    }
+  }
+  if (dartFiles.isEmpty) {
+    findings.add('no Dart sources found under lib/');
+  } else {
+    for (final file in dartFiles) {
+      final norm = file.path.replaceAll('\\', '/');
+      final rel = norm.substring(root.length + 1);
+      for (final name in bannedIdentifiers(
+        file.readAsStringSync(),
+        relativePath: rel,
+      )) {
+        findings.add('$rel: $name');
+      }
+    }
+  }
+
+  final cmakeText = cmakeFile.readAsStringSync();
+  for (final pattern in [
+    RegExp(r'add_subdirectory\s*\(\s*"?capture"?\s*\)', caseSensitive: false),
+    RegExp(r'blackgrid_capture', caseSensitive: false),
+  ]) {
+    if (pattern.hasMatch(cmakeText)) {
+      findings.add('windows/CMakeLists.txt: ${pattern.pattern}');
+    }
+  }
+
+  final miseText = miseFile.readAsStringSync();
+  for (final token in [
+    'capture:selftest',
+    'capture:unittest',
+    'windows/capture',
+  ]) {
+    if (miseText.contains(token)) {
+      findings.add('mise.toml: $token');
+    }
+  }
+
+  return findings;
+}
 
 /// Disallowed activation/native capture files and symbols that must never be
 /// reachable from `lib/main.dart`, UI, bootstrap, or `AppServices`.
@@ -188,20 +349,32 @@ String? _resolveLocalUri(String uri, String fromDir, String packageName) {
   return normalized.join('/');
 }
 
+Directory _createCleanProductTree() {
+  final tmp = Directory.systemTemp.createTempSync('targrid_src_audit_');
+  File('${tmp.path}/windows/CMakeLists.txt')
+    ..createSync(recursive: true)
+    ..writeAsStringSync('add_subdirectory("runner")\n');
+  File('${tmp.path}/windows/runner/main.cpp')
+    ..createSync(recursive: true)
+    ..writeAsStringSync('int main() { return 0; }\n');
+  File('${tmp.path}/lib/main.dart')
+    ..createSync(recursive: true)
+    ..writeAsStringSync('void main() {}\n');
+  File('${tmp.path}/mise.toml')
+    ..createSync(recursive: true)
+    ..writeAsStringSync('[tasks.test]\nrun = "flutter test"\n');
+  return tmp;
+}
+
 void main() {
   group('capture source audit', () {
-    test('capture sources call no process-access or input APIs', () {
-      final findings = auditSources(Directory('windows/capture'));
-      expect(
-        findings,
-        isNotNull,
-        reason: 'no .cpp source under windows/capture: audit would be vacuous',
-      );
+    test('no capture code or build targets remain', () {
+      final findings = auditProductTree('.');
       expect(findings, isEmpty);
     });
 
     test('the audit is not vacuous and detects a banned call', () {
-      final tmp = Directory.systemTemp.createTempSync('bgc_audit_');
+      final tmp = Directory.systemTemp.createTempSync('targrid_audit_');
       addTearDown(() => tmp.deleteSync(recursive: true));
       expect(auditSources(tmp), isNull);
       File('${tmp.path}/a.cpp').writeAsStringSync(
@@ -211,16 +384,38 @@ void main() {
       File('${tmp.path}/a.cpp')
           .writeAsStringSync('void f(){ PostThreadMessageW(0,0,0,0); }');
       expect(auditSources(tmp), isEmpty);
+
+      // Missing roots fail closed.
+      final empty = Directory.systemTemp.createTempSync('targrid_missing_');
+      addTearDown(() => empty.deleteSync(recursive: true));
+      expect(auditProductTree(empty.path), isNotEmpty);
     });
 
-    test('keyboard hooks and key-state reads are reported (D10)', () {
+    test('unused hook or hotkey fails the source audit', () {
+      final tmp = _createCleanProductTree();
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      expect(auditProductTree(tmp.path), isEmpty);
+
+      // Unreferenced C++ file in an unused subdirectory.
+      final dormant = File('${tmp.path}/windows/dormant/hook.cpp')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          'HHOOK h = SetWindowsHookExW(WH_MOUSE_LL, proc, mod, 0);\n'
+          'RegisterHotKey(0, 1, MOD_NOREPEAT, VK_F9);\n',
+        );
       expect(
-        bannedIdentifiers(
-          'HHOOK h = SetWindowsHookExW(WH_KEYBOARD_LL, proc, mod, 0);',
-        ),
-        ['WH_KEYBOARD_LL'],
+        auditProductTree(tmp.path),
+        containsAll([
+          'windows/dormant/hook.cpp: SetWindowsHookExW',
+          'windows/dormant/hook.cpp: WH_MOUSE_LL',
+          'windows/dormant/hook.cpp: RegisterHotKey',
+        ]),
       );
+      dormant.deleteSync();
+
+      // Keyboard hooks, key-state reads, and raw input remain banned.
       const calls = <String>[
+        'WH_KEYBOARD_LL',
         'WH_KEYBOARD',
         'GetAsyncKeyState',
         'GetKeyState',
@@ -229,38 +424,77 @@ void main() {
         'RegisterRawInputDevices',
         'GetRawInputData',
         'GetRawInputBuffer',
+        'SendInput',
       ];
       for (final name in calls) {
         expect(bannedIdentifiers('x = $name(1);'), [name], reason: name);
       }
-      expect(bannedIdentifiers('keybd_event(0, 0, 0, 0);'), ['keybd_event']);
-      // The hotkey registration, the cursor read and the mouse hook stay
-      // allowed; SendInput stays banned.
+    });
+
+    test('unreachable pixel copy and DLL lookup fail the audit', () {
+      final tmp = _createCleanProductTree();
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      expect(auditProductTree(tmp.path), isEmpty);
+
+      // Unreferenced C++ file with pixel copy and foreground probe.
+      File('${tmp.path}/windows/unused/grab.cpp')
+        ..createSync(recursive: true)
+        ..writeAsStringSync(
+          'HWND w = GetForegroundWindow();\n'
+          'HDC dc = GetWindowDC(w);\n'
+          'BitBlt(dst, 0, 0, 10, 10, dc, 0, 0, SRCCOPY);\n',
+        );
+      // Unreferenced Dart file loading the retired DLL and ABI prefix.
+      File('${tmp.path}/lib/dormant_loader.dart').writeAsStringSync(
+        "final lib = DynamicLibrary.open('BLACKGRID_CAPTURE.DLL');\n"
+        "final fn = lib.lookup('bgc_capture');\n",
+      );
+
+      final findings = auditProductTree(tmp.path);
+      expect(
+        findings,
+        containsAll([
+          'windows/unused/grab.cpp: GetForegroundWindow',
+          'windows/unused/grab.cpp: GetWindowDC',
+          'windows/unused/grab.cpp: BitBlt',
+          'lib/dormant_loader.dart: BLACKGRID_CAPTURE.DLL',
+          'lib/dormant_loader.dart: bgc_capture',
+        ]),
+      );
+
+      // Bare 'bgc' or unrelated words are not flagged; full bgc_* prefix is.
+      expect(bannedIdentifiers('final bgc = 1; final subgc_x = 2;'), isEmpty);
+      expect(bannedIdentifiers('bgc_hook_start();'), ['bgc_hook_start']);
+
+      // Internal PostMessage is permitted only in its two files and messages.
       expect(
         bannedIdentifiers(
-          'RegisterHotKey(0, 1, MOD_NOREPEAT, VK_F9); UnregisterHotKey(0, 1); '
-          'GetCursorPos(&p); SetWindowsHookExW(WH_MOUSE_LL, p, m, 0);',
+          '::PostMessage(shared->window, kAudioChannelMessage, 0, 0);',
+          relativePath: 'windows/runner/audio_channel.cpp',
         ),
         isEmpty,
       );
-      expect(bannedIdentifiers('SendInput(1, &i, 40);'), ['SendInput']);
-    });
-
-    test('the native unit test touches no real window, hook or capture', () {
-      final file = File('windows/capture/unittest.cpp');
-      expect(file.existsSync(), isTrue);
-      final text = file.readAsStringSync();
-      const forbidden = <String>[
-        'hook_real_installer',
-        'bgc_hook_start',
-        'RegisterHotKey',
-        'SetWindowsHookEx',
-        'BitBlt',
-        'GetForegroundWindow',
-      ];
-      for (final name in forbidden) {
-        expect(text.contains(name), isFalse, reason: name);
-      }
+      expect(
+        bannedIdentifiers(
+          'PostMessage(shared->window, kRecycleChannelMessage, 0, 0);',
+          relativePath: 'windows/runner/recycle_channel.cpp',
+        ),
+        isEmpty,
+      );
+      expect(
+        bannedIdentifiers(
+          'PostMessage(otherWindow, WM_USER, 0, 0);',
+          relativePath: 'windows/runner/audio_channel.cpp',
+        ),
+        ['PostMessage'],
+      );
+      expect(
+        bannedIdentifiers(
+          'PostMessage(shared->window, kAudioChannelMessage, 0, 0);',
+          relativePath: 'windows/runner/other.cpp',
+        ),
+        ['PostMessage'],
+      );
     });
 
     test('comment markers inside literals do not hide a banned call', () {
@@ -309,13 +543,12 @@ void main() {
       expect(reachable, contains('lib/data/vision/vision_service.dart'));
       expect(reachable, contains('lib/data/vision/vision_image.dart'));
 
-      // No disallowed file or capture file outside the data-only allowlist.
+      // No disallowed file or any lib/data/capture/ file is reachable.
       final badFiles = <String>[];
       final badSymbols = <String>[];
       for (final path in reachable) {
         if (disallowedReachableFiles.contains(path) ||
-            (path.startsWith('lib/data/capture/') &&
-                !permittedDataOnlyCaptureFiles.contains(path))) {
+            path.startsWith('lib/data/capture/')) {
           badFiles.add(path);
         }
         final source = stripComments(File(path).readAsStringSync());
@@ -328,7 +561,7 @@ void main() {
 
       // Planted synthetic transitive export violation proves the graph check
       // catches hidden re-exports.
-      final tmp = Directory.systemTemp.createTempSync('bgc_graph_audit_');
+      final tmp = Directory.systemTemp.createTempSync('targrid_graph_audit_');
       addTearDown(() => tmp.deleteSync(recursive: true));
       File('${tmp.path}/lib/main.dart')
         ..createSync(recursive: true)

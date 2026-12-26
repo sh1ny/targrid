@@ -94,17 +94,17 @@ void main() {
           'final env = {noGamesRunningVariable: "1"};\n',
         );
         ignores(
-          'test/data/capture/native_guard_test.dart',
-          "const confirmed = {noGamesRunningVariable: '1'};\n",
+          'test/tool/ci/qualification_audit_test.dart',
+          "const forbidden = '$v';\n",
         );
         ignores(
-          'test/data/capture/support/native_guard.dart',
-          "const noGamesRunningVariable = '$v';\n",
+          'test/tool/ci/support/no_games_scan.dart',
+          "const noGamesVariable = '$v';\n",
         );
         expect(
           findNoGamesSetters(
-            'test/data/capture/native_guard_test.dart',
-            "const c = {noGamesRunningVariable: '1'};\n"
+            'test/tool/ci/qualification_audit_test.dart',
+            "const c = {'$v': '1'};\n"
                 "$p.runSync('a.exe', [], environment: c);\n",
           ),
           [contains('starts a process')],
@@ -113,30 +113,30 @@ void main() {
     );
 
     test('an exempt file may import only pure libraries', () {
-      const guardTest = 'test/data/capture/native_guard_test.dart';
-      const confirmed = "const c = {noGamesRunningVariable: '1'};\n";
+      const auditTest = 'test/tool/ci/qualification_audit_test.dart';
+      const mention = "const forbidden = '$v';\n";
       ignores(
-        guardTest,
+        auditTest,
         "import 'dart:io';\n"
         "import 'package:flutter_test/flutter_test.dart';\n"
-        "import 'support/native_guard.dart';\n"
-        '$confirmed',
+        "import '../../../tool/ci/src/audit.dart';\n"
+        '$mention',
       );
       ignores(
-        'test/tool/ci/qualification_audit_test.dart',
-        "import '../../../tool/ci/src/audit.dart';\n"
-            "import '../../data/capture/support/native_guard.dart';\n"
-            '$confirmed',
+        'test/tool/ci/no_games_scan_test.dart',
+        "import 'package:flutter_test/flutter_test.dart';\n"
+            "import 'support/no_games_scan.dart';\n"
+            '$mention',
       );
       expect(
         findNoGamesSetters(
-          guardTest,
-          "import 'support/spawner.dart';\n$confirmed",
+          auditTest,
+          "import 'support/spawner.dart';\n$mention",
         ),
         [contains('imports support/spawner.dart')],
       );
-      detects(guardTest, "import 'package:targrid/x.dart';\n$confirmed");
-      detects(guardTest, 'import "dart:isolate";\n$confirmed');
+      detects(auditTest, "import 'package:targrid/x.dart';\n$mention");
+      detects(auditTest, 'import "dart:isolate";\n$mention');
     });
 
     test('flags shell setters in yaml run and script blocks', () {

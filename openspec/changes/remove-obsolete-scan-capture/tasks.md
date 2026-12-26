@@ -4,10 +4,10 @@
 
 | Requirement | Scenario | Test file | Test name | State |
 |---|---|---|---|---|
-| scan-triggers / No global scan input | Screenshot input only | test/data/capture/capture_source_audit_test.dart | every app route excludes trigger and capture activation | red |
-| scan-triggers / No global scan input | A hook returns | test/data/capture/capture_source_audit_test.dart | unused hook or hotkey fails the source audit | red |
-| inspection-capture / No window acquisition | Saved images only | test/data/capture/capture_source_audit_test.dart | no capture code or build targets remain | red |
-| inspection-capture / No window acquisition | Acquisition returns outside the application entry graph | test/data/capture/capture_source_audit_test.dart | unreachable pixel copy and DLL lookup fail the audit | red |
+| scan-triggers / No global scan input | Screenshot input only | test/data/capture/capture_source_audit_test.dart | every app route excludes trigger and capture activation | green |
+| scan-triggers / No global scan input | A hook returns | test/data/capture/capture_source_audit_test.dart | unused hook or hotkey fails the source audit | green |
+| inspection-capture / No window acquisition | Saved images only | test/data/capture/capture_source_audit_test.dart | no capture code or build targets remain | green |
+| inspection-capture / No window acquisition | Acquisition returns outside the application entry graph | test/data/capture/capture_source_audit_test.dart | unreachable pixel copy and DLL lookup fail the audit | green |
 | vision-worker / Requests take an owned image snapshot | Caller changes its pixels | test/data/vision/vision_service_test.dart | pending image retains submitted pixels | green |
 | vision-worker / Requests take an owned image snapshot | Malformed owned image | test/data/vision/vision_service_test.dart | malformed owned image leaves the pending job intact | green |
 | vision-worker / Worker loss ends admission | Worker dies during a request | test/data/vision/vision_service_test.dart | worker exit makes active pending and later requests unavailable | green |
@@ -16,11 +16,11 @@
 | vision-worker / Answers carry monotonic stage timestamps | Request answered without running | test/data/vision/vision_service_test.dart | superseded answer reports submission only | green |
 | vision-worker / Answers carry monotonic stage timestamps | Owned images without capture installed | test/data/vision/vision_service_test.dart | owned images complete without capture | green |
 | vision-worker / Answers carry monotonic stage timestamps | Vision fails on an owned image | test/data/vision/vision_service_test.dart | failed owned jobs retain clock stamps | green |
-| release-bundle-integrity / Release inventory excludes capture files | Complete bundle passes inventory | test/tool/vision/check_bundle_test.dart | inventory passes on synthetic complete bundle | red |
+| release-bundle-integrity / Release inventory excludes capture files | Complete bundle passes inventory | test/tool/vision/check_bundle_test.dart | inventory passes on synthetic complete bundle | green |
 | release-bundle-integrity / Release inventory excludes capture files | Unexpected DLL | test/tool/vision/check_bundle_test.dart | inventory fails naming unexpected dll | green |
 | release-bundle-integrity / Release inventory excludes capture files | Previous executable left in the bundle | test/tool/vision/check_bundle_test.dart | inventory fails naming the stale Blackgrid executable | green |
 | release-bundle-integrity / Release inventory excludes capture files | Missing expected file | test/tool/vision/check_bundle_test.dart | inventory fails naming missing model | green |
-| release-bundle-integrity / Release inventory excludes capture files | Either obsolete file remains | test/tool/vision/check_bundle_test.dart | inventory rejects either retired capture file anywhere | red |
+| release-bundle-integrity / Release inventory excludes capture files | Either obsolete file remains | test/tool/vision/check_bundle_test.dart | inventory rejects either retired capture file anywhere | green |
 | release-bundle-integrity / Release inventory excludes capture files | Marker template missing | test/tool/vision/check_bundle_test.dart | inventory fails naming missing marker template or metadata | green |
 | release-bundle-integrity / Runtime bindings and third-party pins remain mandatory | Bindings and pins agree | test/tool/vision/check_bundle_test.dart | hash step passes when manifest, sidecar and lock agree | green |
 | release-bundle-integrity / Runtime bindings and third-party pins remain mandatory | Binding disagrees with file | test/tool/vision/check_bundle_test.dart | hash step fails naming file and both hashes | green |
@@ -51,10 +51,10 @@ Green means existing coverage to rerun, not a local execution claim. Red means a
 
 ## 3. Delete capture and exclude it from the build
 
-- [ ] 3.1 Strengthen A and B first. Exercise synthetic clean and contaminated trees and bundles including nested mixed-case files, the lone sidecar, both files together, lookup strings and a dormant source. Confirm the new exclusions catch the old inputs without running them. Keep existing process safety and graph positives.
-- [ ] 3.2 Complete C, keeping the hosted-only restriction. Delete guard imports and exemptions, then all T files and L. Keep the two source audits. Run no_games_scan_test, workflow_test, qualification_audit_test, qualification_runner_test and release_workflow_test. Confirm the self-check still refuses unsafe launches and a skip cannot turn that refusal into a pass.
-- [ ] 3.3 Remove all ten windows/capture files and B's targets, exports, tasks and install entries. Drop both inventory rows and the obsolete hash fixture. Keep all other binding checks. Run capture_source_audit_test, vision_worker_audit_test and check_bundle_test. Confirm there is no executable capture code or loader, not merely an unreachable path.
-- [ ] 3.4 Repeat the final A tracked-file and dependency audit. Build a fresh Windows Release with the pinned tools and verified inputs, no app launch. Run mise run bundle:check -- build/windows/x64/runner/Release and the offline m2_bundle_integrity_test and m2_vision_worker_test against it. Check the target inputs, both package inputs and PE report. Inspect ZIP entries and Setup source selection from that checked bundle. Neither obsolete basename may occur. Keep installer_script_test and package tests green. Do not publish or install locally.
+- [x] 3.1 Strengthen A and B first. Exercise synthetic clean and contaminated trees and bundles including nested mixed-case files, the lone sidecar, both files together, lookup strings and a dormant source. Confirm the new exclusions catch the old inputs without running them. Keep existing process safety and graph positives.
+- [x] 3.2 Complete C, keeping the hosted-only restriction. Delete guard imports and exemptions, then all T files and L. Keep the two source audits. Run no_games_scan_test, workflow_test, qualification_audit_test, qualification_runner_test and release_workflow_test. Confirm the self-check still refuses unsafe launches and a skip cannot turn that refusal into a pass.
+- [x] 3.3 Remove all ten windows/capture files and B's targets, exports, tasks and install entries. Drop both inventory rows and the obsolete hash fixture. Keep all other binding checks. Run capture_source_audit_test, vision_worker_audit_test and check_bundle_test. Confirm there is no executable capture code or loader, not merely an unreachable path.
+- [x] 3.4 Repeat the final A tracked-file and dependency audit. Build a fresh Windows Release with the pinned tools and verified inputs, no app launch. Run mise run bundle:check -- build/windows/x64/runner/Release and the offline m2_bundle_integrity_test and m2_vision_worker_test against it. Check the target inputs, both package inputs and PE report. Inspect ZIP entries and Setup source selection from that checked bundle. Neither obsolete basename may occur. Keep installer_script_test and package tests green. Do not publish or install locally.
 
 ## 4. Correct the current contracts
 

@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../tool/ci/src/audit.dart';
-import '../../data/capture/support/native_guard.dart';
 
 // Verbatim from the qualification tests that may skip on private inputs.
 const _fullScreenshotCorpusReason =
@@ -32,7 +31,6 @@ const _selfCheckTest =
 const _corpusFile = 'test/qualification/inspection_corpus_test.dart';
 const _ocrFile = 'test/qualification/m5_panel_ocr_test.dart';
 const _bundleFile = 'test/qualification/m2_vision_runtime_test.dart';
-const _captureFile = 'test/data/capture/capture_native_test.dart';
 
 const _root = r'F:\Dev\Dart\blackgrid';
 
@@ -213,40 +211,6 @@ void main() {
 
     expect(result.findings.single, isA<UnlistedSkip>());
   });
-
-  test(
-    'the capture guard\'s refused and unconfirmed reasons are not allowlisted',
-    () {
-      final result = _audit([
-        _suite(1, _captureFile),
-        ..._test(
-          2,
-          1,
-          'refused',
-          skipReason: 'refused: escapefromtarkov.exe is running (AGENTS.md)',
-        ),
-        ..._test(
-          3,
-          1,
-          'unconfirmed',
-          skipReason:
-              'set BLACKGRID_NO_GAMES_RUNNING=1 after confirming no game is '
-              'running',
-        ),
-        _suite(2, 'test/qualification/other_test.dart'),
-        ..._test(4, 2, 'ran'),
-        _done,
-      ]);
-
-      expect(result.passed, isFalse);
-      expect(result.findings, hasLength(2));
-      expect(result.findings, everyElement(isA<UnlistedSkip>()));
-      expect(
-        result.findings.map((f) => (f as UnlistedSkip).reason),
-        contains(startsWith('refused:')),
-      );
-    },
-  );
 
   group('report problems', () {
     test('a missing report fails the audit', () {
@@ -661,38 +625,15 @@ void main() {
       expect(retiredSkips.findings, everyElement(isA<UnlistedSkip>()));
     });
 
-    test('the committed allowlist holds no capture-guard or missing-input '
+    test('the committed allowlist holds no game-running or missing-input '
         'reason', () {
-      ProcessResult tasklist(int exitCode, String stdout) =>
-          ProcessResult(0, exitCode, stdout, '');
-      String? guard({
-        bool isWindows = true,
-        Map<String, String> environment = const {noGamesRunningVariable: '1'},
-        required ProcessResult result,
-      }) => nativeCaptureSkipReason(
-        isWindows: isWindows,
-        environment: environment,
-        listProcesses: () => result,
-      );
-
-      final ok = tasklist(0, '"explorer.exe","1"\n');
-      final forbidden = <String>{
-        ?guard(isWindows: false, result: ok),
-        ?guard(environment: const {}, result: ok),
-        ?guard(result: tasklist(1, '')),
-        for (final game in ['escapefromtarkov.exe', 'escapefromtarkov_be.exe'])
-          ?guard(result: tasklist(0, '"$game","123","Console","1","1 K"\n')),
-        _selfCheckSkipReason,
-      };
-      expect(forbidden, hasLength(6));
-
       for (final entry in _committed()) {
-        expect(forbidden, isNot(contains(entry.reason)));
+        expect(entry.reason, isNot(_selfCheckSkipReason));
         for (final variable in [
           'BLACKGRID_RELEASE_BUNDLE',
           'BLACKGRID_PANEL_OCR_RUNTIME',
           'BLACKGRID_CMAKE',
-          noGamesRunningVariable,
+          'BLACKGRID_NO_GAMES_RUNNING',
         ]) {
           expect(entry.reason, isNot(contains(variable)));
         }

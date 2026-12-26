@@ -39,12 +39,8 @@ const _noGamesIdentifier = 'noGamesRunningVariable';
 /// [_exemptImports] or another exempt file, so none of them can hand the
 /// confirmation to a child process, directly or through a helper.
 const _testDartExemptions = {
-  'test/data/capture/support/native_guard.dart':
-      'defines the constant and reads it in the pure guard',
-  'test/data/capture/native_guard_test.dart':
-      'fake environments for the pure guard, with a fake process listing',
   'test/tool/ci/qualification_audit_test.dart':
-      'fake guard inputs that build the forbidden skip reasons',
+      'checks that the committed allowlist never names the no-games variable',
   'test/tool/ci/support/no_games_scan.dart': 'this scanner',
   'test/tool/ci/no_games_scan_test.dart': 'the fixtures of this scanner',
 };
@@ -94,9 +90,9 @@ final _shSetter = RegExp('^\\s*(export\\s+)?$_v=|^\\s*export\\s+$_v\\b');
 /// - Python: an `os.environ` assignment or update, `putenv`, or a dict key.
 /// - Dart: any non-comment mention of [noGamesVariable] or of the
 ///   `noGamesRunningVariable` identifier, since code has no reason to name
-///   it. The exceptions are the named files under `test/` that use it as fake
-///   input to the pure guard `nativeCaptureSkipReason`, and only while they
-///   start no process and import nothing but [_exemptImports] and each other.
+///   it. The exceptions are the named files under `test/` that check the
+///   allowlist or test this scanner, and only while they start no process and
+///   import nothing but [_exemptImports] and each other.
 List<String> findNoGamesSetters(String path, String content) {
   final lower = path.toLowerCase();
   final lines = content.split(RegExp(r'\r?\n'));
