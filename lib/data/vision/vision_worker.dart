@@ -62,7 +62,6 @@ final class _WorkerInit {
     required this.runtimeDirectory,
     required this.opener,
     required this.clockFactory,
-    required this.registryFactory,
     required this.jobFactory,
     required this.templates,
   });
@@ -71,7 +70,6 @@ final class _WorkerInit {
   final String runtimeDirectory;
   final VisionNativeOpener opener;
   final VisionClockFactory clockFactory;
-  final FrameRegistryFactory? registryFactory;
 
   // Covariant on purpose: the service only sends parameters of its own `P`.
   final VisionJob<Object?, Object?> Function() jobFactory;
@@ -79,15 +77,11 @@ final class _WorkerInit {
 }
 
 final class _Run {
-  const _Run(this.seq, this.params, this.image, this.ticket);
+  const _Run(this.seq, this.params, this.image);
 
   final int seq;
   final Object? params;
-
-  /// Exactly one of [image] and [ticket] is set. A ticket's frame belongs to
-  /// the worker from the moment it is sent.
-  final _OwnedImageInit? image;
-  final CaptureFrameTicket? ticket;
+  final _OwnedImageInit image;
 }
 
 final class _Close {
@@ -120,9 +114,8 @@ final class _OpenFailed {
   }
 }
 
-/// The worker's answer to one [_Run]. The input was released before it was
-/// sent, and [startedQpc] and [finishedQpc] bracket the job on the worker's
-/// clock.
+/// The worker's answer to one [_Run]. [startedQpc] and [finishedQpc] bracket
+/// the job on the worker's clock.
 sealed class _Reply {
   const _Reply(this.seq, this.startedQpc, this.finishedQpc);
 
@@ -202,26 +195,15 @@ void _visionWorkerMain(_WorkerInit init) {
     templates: templates,
     qpcNow: qpcNow,
   );
-  FrameRegistry? registry;
   final commands = RawReceivePort();
   commands.handler = (Object? message) {
     switch (message) {
       case _Run():
-        final ticket = message.ticket;
-        CaptureFrame? frame;
         final int started;
         try {
-          frame = ticket == null
-              ? null
-              : CaptureFrame.adopt(
-                  ticket,
-                  registry ??= init.registryFactory!(),
-                );
           started = qpcNow();
         } on Object {
-          // Fatal: the error ends the worker. Release what it holds first; the
-          // service releases a ticket that was never adopted by id on exit.
-          frame?.release();
+          // Fatal: the error ends the worker. Dispose the runtime first.
           runtime.dispose();
           commands.close();
           rethrow;
@@ -231,9 +213,7 @@ void _visionWorkerMain(_WorkerInit init) {
         try {
           final result = job.run(
             context,
-            frame != null
-                ? VisionJobInput.frame(frame)
-                : VisionJobInput.image(message.image!.materialize()),
+            VisionJobInput.image(message.image.materialize()),
             message.params,
           );
           reply = _ResultReply(seq, result, started, qpcNow());
@@ -241,9 +221,6 @@ void _visionWorkerMain(_WorkerInit init) {
           reply = _FailureReply(seq, abort.failure, started, qpcNow());
         } on Object catch (error) {
           reply = _JobFailedReply(seq, '$error', started, qpcNow());
-        } finally {
-          // Released before the reply on every path.
-          frame?.release();
         }
         try {
           init.replyTo.send(reply);

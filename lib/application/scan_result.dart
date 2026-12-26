@@ -279,8 +279,7 @@ enum ScanWorkerState {
 /// Narrow image-facing vision contract shared by screenshot scanning and
 /// offline screenshot processing.
 abstract interface class ScanImageReader {
-  /// Submits an owned [image] for recognition without using native capture
-  /// frames.
+  /// Submits an owned [image] for recognition.
   Future<VisionAnswer<InspectionRecognition>> submitImage(
     VisionImage image,
     InspectionRequest request,

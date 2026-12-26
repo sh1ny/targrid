@@ -216,6 +216,10 @@ BundleReport checkBundle({
       inv.add('${e.path} is missing (expected ${e.role} file)');
     }
   }
+  const retiredCaptureFiles = <String>{
+    'blackgrid_capture.dll',
+    'blackgrid_capture.dll.sha256',
+  };
   final expectedLower = {for (final p in expected.keys) p.toLowerCase()};
   final bundleDlls = <String>{};
   final allFiles = bundleDir.listSync(recursive: true, followLinks: false);
@@ -225,9 +229,14 @@ BundleReport checkBundle({
         .replaceAll('\\', '/')
         .substring(prefix.length + 1);
     final lower = rel.toLowerCase();
+    final basename = lower.split('/').last;
     final isDll = lower.endsWith('.dll');
-    if (isDll) bundleDlls.add(lower.split('/').last);
-    if ((isDll || lower.endsWith('.exe') || lower.endsWith('.traineddata')) &&
+    if (isDll) bundleDlls.add(basename);
+    if (retiredCaptureFiles.contains(basename)) {
+      inv.add('$rel is unexpected (retired capture file)');
+    } else if ((isDll ||
+            lower.endsWith('.exe') ||
+            lower.endsWith('.traineddata')) &&
         !expectedLower.contains(lower)) {
       inv.add('$rel is unexpected');
     }
@@ -235,8 +244,8 @@ BundleReport checkBundle({
   steps.add(StepResult('inventory', inv));
 
   // Step 2: bindings (sidecars and vision manifest). Every library whose role
-  // has a '<role>-binding' inventory entry (panel-ocr, capture) is bound to a
-  // sha256 sidecar.
+  // has a '<role>-binding' inventory entry (panel-ocr) is bound to a sha256
+  // sidecar.
   final bind = <String>[];
   final sidecarBound = {
     for (final e in entries)

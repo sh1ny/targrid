@@ -4,21 +4,14 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../../tool/ci/src/audit.dart';
-import '../../data/capture/support/native_guard.dart';
 
 // Verbatim from the qualification tests that may skip on private inputs.
-const _corpusReason =
-    'Requires BLACKGRID_CORPUS_DIR (a corpus directory, see '
-    'docs/qualification/m2/CORPUS.md).';
 const _fullScreenshotCorpusReason =
     'Unverified: requires BLACKGRID_CORPUS_DIR (a corpus directory, see '
     'docs/qualification/m2/CORPUS.md).';
 const _shapeManifestReason =
     'Unverified: requires BLACKGRID_SHAPE_MANIFEST (local private shape '
     'manifest outside the repo).';
-const _replayReason =
-    'Requires BLACKGRID_RECORDING_DIRS (;-separated recording session '
-    'folders, see docs/qualification/m2/REPLAY.md).';
 const _ocrReason =
     'Requires the explicitly authorized Shoreline image and built OCR DLL.';
 
@@ -36,10 +29,8 @@ const _selfCheckTest =
     'self-check from bundle copied under Cyrillic path exits 0';
 
 const _corpusFile = 'test/qualification/inspection_corpus_test.dart';
-const _replayFile = 'test/qualification/targeted_region_replay_test.dart';
 const _ocrFile = 'test/qualification/m5_panel_ocr_test.dart';
 const _bundleFile = 'test/qualification/m2_vision_runtime_test.dart';
-const _captureFile = 'test/data/capture/capture_native_test.dart';
 
 const _root = r'F:\Dev\Dart\blackgrid';
 
@@ -47,14 +38,14 @@ const _allowlist = [
   AllowedSkip(
     kind: SkipKind.privateInput,
     file: _corpusFile,
-    reason: _corpusReason,
+    reason: _fullScreenshotCorpusReason,
     why: 'private corpus',
   ),
   AllowedSkip(
     kind: SkipKind.privateInput,
-    file: _replayFile,
-    reason: _replayReason,
-    why: 'recordings',
+    file: _corpusFile,
+    reason: _shapeManifestReason,
+    why: 'private shape manifest',
   ),
   AllowedSkip(
     kind: SkipKind.privateInput,
@@ -131,13 +122,12 @@ void main() {
     final result = _audit([
       _suite(1, '$_root\\$_corpusFile'.replaceAll('/', r'\')),
       ..._loading(1, 1, _corpusFile),
-      ..._test(2, 1, 'corpus', skipReason: _corpusReason),
-      _suite(2, '$_root\\${_replayFile.replaceAll('/', r'\')}'),
-      ..._test(3, 2, 'replay', skipReason: _replayReason),
-      _suite(3, _ocrFile),
-      ..._test(4, 3, 'ocr', skipReason: _ocrReason),
-      _suite(4, 'test/qualification/m2_bundle_integrity_test.dart'),
-      ..._test(5, 4, 'bundle integrity'),
+      ..._test(2, 1, 'corpus', skipReason: _fullScreenshotCorpusReason),
+      ..._test(3, 1, 'shape', skipReason: _shapeManifestReason),
+      _suite(2, _ocrFile),
+      ..._test(4, 2, 'ocr', skipReason: _ocrReason),
+      _suite(3, 'test/qualification/m2_bundle_integrity_test.dart'),
+      ..._test(5, 3, 'bundle integrity'),
       _done,
     ]);
 
@@ -145,10 +135,10 @@ void main() {
     expect(result.findings, isEmpty);
     expect(result.accepted.map((s) => s.file), [
       _corpusFile,
-      _replayFile,
+      _corpusFile,
       _ocrFile,
     ]);
-    expect(result.accepted.map((s) => s.testName), ['corpus', 'replay', 'ocr']);
+    expect(result.accepted.map((s) => s.testName), ['corpus', 'shape', 'ocr']);
   });
 
   test('an unlisted skip fails naming the file and reason', () {
@@ -222,40 +212,6 @@ void main() {
     expect(result.findings.single, isA<UnlistedSkip>());
   });
 
-  test(
-    'the capture guard\'s refused and unconfirmed reasons are not allowlisted',
-    () {
-      final result = _audit([
-        _suite(1, _captureFile),
-        ..._test(
-          2,
-          1,
-          'refused',
-          skipReason: 'refused: escapefromtarkov.exe is running (AGENTS.md)',
-        ),
-        ..._test(
-          3,
-          1,
-          'unconfirmed',
-          skipReason:
-              'set BLACKGRID_NO_GAMES_RUNNING=1 after confirming no game is '
-              'running',
-        ),
-        _suite(2, 'test/qualification/other_test.dart'),
-        ..._test(4, 2, 'ran'),
-        _done,
-      ]);
-
-      expect(result.passed, isFalse);
-      expect(result.findings, hasLength(2));
-      expect(result.findings, everyElement(isA<UnlistedSkip>()));
-      expect(
-        result.findings.map((f) => (f as UnlistedSkip).reason),
-        contains(startsWith('refused:')),
-      );
-    },
-  );
-
   group('report problems', () {
     test('a missing report fails the audit', () {
       final result = _audit(null);
@@ -305,7 +261,7 @@ void main() {
       final result = _audit([
         _suite(1, _corpusFile),
         ..._loading(1, 1, _corpusFile),
-        ..._test(2, 1, 'corpus', skipReason: _corpusReason),
+        ..._test(2, 1, 'corpus', skipReason: _fullScreenshotCorpusReason),
         _done,
       ]);
 
@@ -336,7 +292,7 @@ void main() {
       final result = _audit([
         _suite(1, _corpusFile),
         ..._test(2, 1, '(setUpAll)', hidden: true),
-        ..._test(3, 1, 'corpus', skipReason: _corpusReason),
+        ..._test(3, 1, 'corpus', skipReason: _fullScreenshotCorpusReason),
         ..._test(4, 1, '(tearDownAll)', hidden: true),
         _done,
       ]);
@@ -635,40 +591,49 @@ void main() {
 
       expect(missingBaseline.passed, isFalse);
       expect(missingBaseline.findings.single, isA<UnlistedSkip>());
-    });
 
-    test('the committed allowlist holds no capture-guard or missing-input '
-        'reason', () {
-      ProcessResult tasklist(int exitCode, String stdout) =>
-          ProcessResult(0, exitCode, stdout, '');
-      String? guard({
-        bool isWindows = true,
-        Map<String, String> environment = const {noGamesRunningVariable: '1'},
-        required ProcessResult result,
-      }) => nativeCaptureSkipReason(
-        isWindows: isWindows,
-        environment: environment,
-        listProcesses: () => result,
+      final retiredSkips = auditReport(
+        [
+          _suite(1, _corpusFile),
+          ..._test(
+            2,
+            1,
+            'retired corpus',
+            skipReason:
+                'Requires BLACKGRID_CORPUS_DIR (a corpus directory, see '
+                'docs/qualification/m2/CORPUS.md).',
+          ),
+          _suite(2, 'test/qualification/targeted_region_replay_test.dart'),
+          ..._test(
+            3,
+            2,
+            'retired replay',
+            skipReason:
+                'Requires BLACKGRID_RECORDING_DIRS (;-separated recording '
+                'session folders, see docs/qualification/m2/REPLAY.md).',
+          ),
+          _suite(3, 'test/qualification/other_test.dart'),
+          ..._test(4, 3, 'ran'),
+          _done,
+        ],
+        _committed(),
+        repoRoot: _root,
       );
 
-      final ok = tasklist(0, '"explorer.exe","1"\n');
-      final forbidden = <String>{
-        ?guard(isWindows: false, result: ok),
-        ?guard(environment: const {}, result: ok),
-        ?guard(result: tasklist(1, '')),
-        for (final game in ['escapefromtarkov.exe', 'escapefromtarkov_be.exe'])
-          ?guard(result: tasklist(0, '"$game","123","Console","1","1 K"\n')),
-        _selfCheckSkipReason,
-      };
-      expect(forbidden, hasLength(6));
+      expect(retiredSkips.passed, isFalse);
+      expect(retiredSkips.findings, hasLength(2));
+      expect(retiredSkips.findings, everyElement(isA<UnlistedSkip>()));
+    });
 
+    test('the committed allowlist holds no game-running or missing-input '
+        'reason', () {
       for (final entry in _committed()) {
-        expect(forbidden, isNot(contains(entry.reason)));
+        expect(entry.reason, isNot(_selfCheckSkipReason));
         for (final variable in [
           'BLACKGRID_RELEASE_BUNDLE',
           'BLACKGRID_PANEL_OCR_RUNTIME',
           'BLACKGRID_CMAKE',
-          noGamesRunningVariable,
+          'BLACKGRID_NO_GAMES_RUNNING',
         ]) {
           expect(entry.reason, isNot(contains(variable)));
         }

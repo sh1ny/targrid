@@ -131,12 +131,13 @@ void main() {
 
   group('off-UI adapters', () {
     test(
-      'builds an index and accepts a targeted title in real isolates',
+      'builds an index and accepts a full-screenshot title in real isolates',
       () async {
         final index = await buildTitleMatchIndexOffUi(_snapshot());
-        final outcome = await matchRecognitionOffUi(
+        final outcome = await matchScreenshotRecognitionOffUi(
           index,
-          targeted: _recognised(InspectionFrameKind.targeted, [
+          targeted: null,
+          fullClient: _recognised(InspectionFrameKind.fullClient, [
             _evidence('Salewa First Aid Kit'),
           ]),
           mode: GameMode.pvp,
@@ -148,30 +149,10 @@ void main() {
     );
 
     test(
-      'falls back to the full-client result when targeted is rejected',
-      () async {
-        final index = await buildTitleMatchIndexOffUi(_snapshot());
-        final outcome = await matchRecognitionOffUi(
-          index,
-          targeted: _recognised(InspectionFrameKind.targeted, [
-            _evidence('zzzz qqqq'),
-          ]),
-          fullClient: _recognised(InspectionFrameKind.fullClient, [
-            _evidence('zzzz qqqq', score: 0.86),
-            _evidence('Steel Hex Bolts', score: 0.85),
-          ]),
-          mode: GameMode.pvp,
-        );
-        final accepted = outcome as OutcomeAccepted<InspectionEvidence>;
-        expect(accepted.match.bestId, 'bolts');
-      },
-    );
-
-    test(
       'ranks every full-client peak when there is no targeted result',
       () async {
         final index = await buildTitleMatchIndexOffUi(_snapshot());
-        final outcome = await matchRecognitionOffUi(
+        final outcome = await matchScreenshotRecognitionOffUi(
           index,
           targeted: null,
           fullClient: _recognised(InspectionFrameKind.fullClient, [
@@ -189,7 +170,7 @@ void main() {
     test('no targeted result and no peaks is noMarker with no targeted '
         'score', () async {
       final index = await buildTitleMatchIndexOffUi(_snapshot());
-      final outcome = await matchRecognitionOffUi(
+      final outcome = await matchScreenshotRecognitionOffUi(
         index,
         targeted: null,
         fullClient: _recognised(InspectionFrameKind.fullClient, [], best: 0.4),
@@ -201,29 +182,11 @@ void main() {
       expect(rejected.fallbackBestMarkerScore, 0.4);
     });
 
-    test('a rejected targeted result with no fallback is noMarker with its '
-        'score', () async {
-      final index = await buildTitleMatchIndexOffUi(_snapshot());
-      final outcome = await matchRecognitionOffUi(
-        index,
-        targeted: const InspectionRejected(
-          kind: InspectionFrameKind.targeted,
-          scale: 1,
-          reason: InspectionRejection.scaleOutOfRange,
-          bestMarkerScore: 0.3,
-        ),
-        mode: GameMode.pvp,
-      );
-      final rejected = outcome as OutcomeRejected<InspectionEvidence>;
-      expect(rejected.reason, OutcomeRejectReason.noMarker);
-      expect(rejected.targetedBestMarkerScore, 0.3);
-    });
-
     test(
       'an isolate error is matcherFailed carrying both marker scores',
       () async {
         final index = TitleMatchIndex.build(_snapshot());
-        final outcome = await matchRecognitionOffUi(
+        final outcome = await matchScreenshotRecognitionOffUi(
           index,
           targeted: _recognised(InspectionFrameKind.targeted, [
             _evidence('x'),
@@ -241,6 +204,26 @@ void main() {
         expect(rejected.reason, OutcomeRejectReason.matcherFailed);
         expect(rejected.targetedBestMarkerScore, 0.61);
         expect(rejected.fallbackBestMarkerScore, 0.72);
+      },
+    );
+
+    test(
+      'a full-only isolate error is matcherFailed with null targeted score',
+      () async {
+        final index = TitleMatchIndex.build(_snapshot());
+        final outcome = await matchScreenshotRecognitionOffUi(
+          index,
+          targeted: null,
+          fullClient: _recognised(InspectionFrameKind.fullClient, [
+            _evidence('Salewa First Aid Kit', score: 0.88),
+          ], best: 0.88),
+          mode: GameMode.pvp,
+          runner: _throwingRunner,
+        );
+        final rejected = outcome as OutcomeRejected<InspectionEvidence>;
+        expect(rejected.reason, OutcomeRejectReason.matcherFailed);
+        expect(rejected.targetedBestMarkerScore, isNull);
+        expect(rejected.fallbackBestMarkerScore, 0.88);
       },
     );
 
@@ -279,7 +262,7 @@ void main() {
       final index = await buildTitleMatchIndexOffUi(tiedCatalog);
 
       // Intact catalog name tie remains ambiguous (not incompleteName).
-      final tieOutcome = await matchRecognitionOffUi(
+      final tieOutcome = await matchScreenshotRecognitionOffUi(
         index,
         targeted: null,
         fullClient: _recognised(InspectionFrameKind.fullClient, [
@@ -294,7 +277,7 @@ void main() {
       );
 
       // Blurred / unreadable intact text stays rejected by the matcher.
-      final blurredOutcome = await matchRecognitionOffUi(
+      final blurredOutcome = await matchScreenshotRecognitionOffUi(
         index,
         targeted: null,
         fullClient: _recognised(InspectionFrameKind.fullClient, [

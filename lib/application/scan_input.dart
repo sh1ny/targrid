@@ -619,7 +619,7 @@ final class ScreenshotScanWorkerFailed extends ScreenshotScanOutcome {
   final VisionAnswer<InspectionRecognition>? answer;
 }
 
-/// Matcher callback matching [matchRecognitionOffUi].
+/// Matcher callback matching [matchScreenshotRecognitionOffUi].
 typedef ScreenshotRecognitionMatcher =
     Future<RecognitionOutcome<InspectionEvidence>> Function(
       TitleMatchIndex index, {

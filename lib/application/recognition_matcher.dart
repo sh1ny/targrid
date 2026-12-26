@@ -62,54 +62,20 @@ RecognitionResultInput<InspectionEvidence> recognitionInputFor(
     ),
 };
 
-/// Matches and ranks the evidence of [targeted] and [fullClient] for a caller
-/// in [mode], in one isolate.
-///
-/// A null [targeted] means no targeted frame was recognised: the full-client
-/// evidence is then ranked as a whole rather than through the targeted fast
-/// path, which would accept its best-ranked entry alone. An error from
-/// [runner] yields [OutcomeRejectReason.matcherFailed] carrying both
-/// results' best marker scores.
-Future<RecognitionOutcome<InspectionEvidence>> matchRecognitionOffUi(
-  TitleMatchIndex index, {
-  required InspectionRecognition? targeted,
-  InspectionRecognition? fullClient,
-  required GameMode mode,
-  OffUiRunner runner = _isolateRun,
-}) => _matchRecognitionOffUi(
-  index,
-  targeted: targeted,
-  fullClient: fullClient,
-  mode: mode,
-  runner: runner,
-  screenshotRecovery: false,
-);
-
 /// Matches and ranks full-screenshot evidence for a caller in [mode], in one
 /// isolate, enabling the bounded screenshot recovery rules for a single read
 /// title.
+///
+/// A null [targeted] means no targeted frame was recognised: the full-client
+/// evidence is then ranked as a whole. An error from [runner] yields
+/// [OutcomeRejectReason.matcherFailed] carrying both results' best marker
+/// scores.
 Future<RecognitionOutcome<InspectionEvidence>> matchScreenshotRecognitionOffUi(
   TitleMatchIndex index, {
   required InspectionRecognition? targeted,
   InspectionRecognition? fullClient,
   required GameMode mode,
   OffUiRunner runner = _isolateRun,
-}) => _matchRecognitionOffUi(
-  index,
-  targeted: targeted,
-  fullClient: fullClient,
-  mode: mode,
-  runner: runner,
-  screenshotRecovery: true,
-);
-
-Future<RecognitionOutcome<InspectionEvidence>> _matchRecognitionOffUi(
-  TitleMatchIndex index, {
-  required InspectionRecognition? targeted,
-  InspectionRecognition? fullClient,
-  required GameMode mode,
-  required OffUiRunner runner,
-  required bool screenshotRecovery,
 }) async {
   final targetedInput = targeted == null
       ? RecognitionResultInput<InspectionEvidence>(
@@ -127,7 +93,7 @@ Future<RecognitionOutcome<InspectionEvidence>> _matchRecognitionOffUi(
         targeted: targetedInput,
         fallback: fallbackInput,
         mode: mode,
-        screenshotRecovery: screenshotRecovery,
+        screenshotRecovery: true,
       ),
     );
   } on Object {

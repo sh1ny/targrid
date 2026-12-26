@@ -2,22 +2,24 @@
 
 ## Scope
 
-`test/qualification/inspection_corpus_test.dart` (tag `qualification`) runs the inspection recognition pipeline over a directory of user-supplied screenshots. It starts a real `VisionService` over the built Release bundle, runs `InspectionRecognitionJob` and `matchRecognitionOffUi` per case, and writes a report. It compares the run with an optional baseline of reference outcomes and fails when coverage is lower or false positives are higher.
+`test/qualification/inspection_corpus_test.dart` (tag `qualification`) runs two full-screenshot qualification checks over user-supplied screenshots:
 
-The corpus is never committed: the images are game screenshots with unresolved redistribution status. The runner reads saved PNG files only. It does not touch the game, a game process or a live window.
+1. **Labeled corpus comparison (`full screenshots preserve labeled outcomes`):** runs `FixtureScanInput` and `processScreenshotFrame` through a real `VisionService` over the built Release bundle, compares every case strictly against a required `baseline.json`, and fails on any regression, new false positive, failed decode or job, dimension mismatch, missing baseline case, or unbaselined case.
+2. **Local shape set (`local shape set distinguishes inspection counts`):** runs a local shape manifest (`BLACKGRID_SHAPE_MANIFEST`) of single-inspection, multi-inspection, and negative screenshots through the same full-screenshot pipeline and checks exact shape counts plus optional provisional per-case IDs.
 
-The pure parts (corpus and baseline parsing, the targeted region, PNG conversion, per-case evaluation, report building and baseline comparison) live in `test/qualification/support/inspection_corpus.dart`. They are unit-tested offline in `test/qualification/inspection_corpus_support_test.dart`, which needs no bundle and runs in `mise run test`.
+The corpus and shape screenshots are never committed: they are game screenshots with unresolved redistribution status. Both runs read saved image files only and never touch the game, a game process, or a live window.
 
-To replay recorded live scans against the targeted band without labels, see [REPLAY.md](REPLAY.md).
+The pure parts (corpus and baseline parsing, output-path checks, and strict full-screenshot and provisional comparisons) live in `test/qualification/support/inspection_corpus.dart`. They are unit-tested offline in `test/qualification/inspection_corpus_support_test.dart`, which needs no bundle and runs in `mise run test`.
 
 ## Running
 
-Set both variables, then run the tagged test:
+Set the required variables for the run you want, then run the tagged test:
 
 | Variable | Meaning |
 | --- | --- |
 | `BLACKGRID_RELEASE_BUNDLE` | A built Release bundle, for example `build/windows/x64/runner/Release`. |
-| `BLACKGRID_CORPUS_DIR` | The corpus directory described below. |
+| `BLACKGRID_CORPUS_DIR` | The labeled corpus directory described below (for the corpus comparison). |
+| `BLACKGRID_SHAPE_MANIFEST` | Path to a local shape manifest JSON file outside the repo (for the shape run). |
 
 ```powershell
 $env:BLACKGRID_RELEASE_BUNDLE = 'build\windows\x64\runner\Release'
@@ -25,9 +27,9 @@ $env:BLACKGRID_CORPUS_DIR = 'D:\corpus\inspection'
 mise exec -- flutter test --tags qualification test/qualification/inspection_corpus_test.dart
 ```
 
-With either variable absent the test skips and prints the reason, before any library is loaded.
+With a required variable absent, the corresponding test skips and prints its allowlisted reason before any library is loaded.
 
-Per design D8, run it only while the game is not running: the vision worker loads the bundle's native libraries.
+Run it only while Escape from Tarkov is not running: the vision worker loads the bundle's native libraries.
 
 ## Corpus layout
 
@@ -35,14 +37,11 @@ Per design D8, run it only while the game is not running: the vision worker load
 <BLACKGRID_CORPUS_DIR>/
   corpus.json      required: the cases
   catalog.json     required: the catalog snapshot to match against
-  baseline.json    optional: reference per-case outcomes
+  baseline.json    required: reference per-case outcomes
   <images>         PNG files named by the cases, relative to this directory
-  out/             written by the run
-    report.json
-    crops/<case id>.png
 ```
 
-The run writes nothing outside `out/` and refuses before its first write if a case image lies inside `out/`, if a write would overwrite an input, or if an output path passes through a symbolic link or junction. `report.json` is replaced through a temporary sibling, so a failed run leaves the previous report intact.
+The runner refuses before starting if any input lies inside `out/` or passes through a symbolic link or junction.
 
 ### `corpus.json`
 
@@ -68,10 +67,10 @@ The run writes nothing outside `out/` and refuses before its first write if a ca
 }
 ```
 
-- `id`: case name, unique without regard to case; it also names the crop file, so it uses only letters, digits, `.`, `_` and `-`, starts with a letter or digit, does not end with `.`, and is not a Windows device name such as `CON` or `AUX`.
+- `id`: case name, unique without regard to case; uses only letters, digits, `.`, `_` and `-`, starts with a letter or digit, does not end with `.`, and is not a Windows device name such as `CON` or `AUX`.
 - `image`: a PNG of the whole game client area, `client.width` by `client.height`.
-- `kind`: `targeted` or `fullClient`.
-- `cursor`: required for `targeted`; the cursor point in client pixels. The cursor must lie inside the client but does not move the crop. The runner crops the centred band with the capture spec's rule, `(cx - f(440), 0, f(440) + f(700), cy + f(400))` with `cx = W div 2`, `cy = H div 2`, `f(k) = floor(k s)` and `s = min(W/1920, H/1080)`, clipped to the client; 1920x1080 gives (520, 0, 1140, 940). It uses the same `planTargeted` as the app. The lower edge extends the band described in [ADR-0016](../../adr/0016-centred-targeted-region.md); results measured before that change used the ADR-0010 cursor strip.
+- `kind`: `targeted` or `fullClient` (legacy manifest field retained for compatibility; the runner processes every case as a full screenshot).
+- `cursor`: required in the schema when `kind` is `targeted` and must lie inside `client` (retained for manifest compatibility; not used for cropping).
 - `expected`: the catalog item ID that must be accepted, or `reject` when nothing may be accepted.
 
 A malformed corpus (duplicate IDs, an unknown kind, a missing cursor, a cursor outside the client) fails the run with a `FormatException` naming the case.
@@ -86,27 +85,12 @@ A `CatalogSnapshot` in the app's own cache format (`CatalogSnapshot.toJson`, sch
 { "cases": { "kit-1080p": "5755356824597772cb798962", "empty-4k": "reject" } }
 ```
 
-Reference per-case outcomes: an item ID, or `reject`. Cases absent from the baseline are not compared. Outcomes are judged against each case's `expected`.
+Reference per-case outcomes: an item ID, or `reject`. Every case in `corpus.json` must appear in `baseline.json`, and every baseline row must appear in the run.
 
-## Flow per case
+## Pass rules
 
-1. A `targeted` case runs the targeted job on the cropped region and matches it. When the outcome is not accepted, the full-client job also runs on the whole image as the fallback, and both results are matched together (targeted evidence ranks first), as in the app's flow.
-2. A `fullClient` case runs the full-client job once and matches its evidence. The best accepted peak wins.
-
-## Report
-
-`out/report.json` holds:
-
-- `summary`: `expectedItemCases`, `correct`, `coverage` (correct over expected; 1 with no item cases) and `falsePositives` (an item accepted that was not the expected one, including any acceptance on a `reject` case).
-- `families`: per client size, the full-client job times in milliseconds, the maximum, the 1500 ms deadline and `withinDeadline`. The deadline is reported, not enforced.
-- `cases`: per case, `expected`, `outcome` (item ID or `reject`), `rejectReason`, `correct`, `falsePositive`, `usedFallback`, `targetedMarkerScore`, `fallbackMarkerScore`, the deciding `text` (OCR) and `cropPath`, the best and runner-up candidate IDs and scores, and `fullClientMs`.
-- `baseline`: present with a baseline file: `passed`, both tallies, and the lists `regressions`, `newFalsePositives` and `improvements`.
-
-Each thresholded title crop of the deciding evidence is written as a grayscale PNG under `out/crops/`. A crop may be a downscaled preview when the job capped it.
-
-## Pass rule
-
-Without a baseline the run only reports. With one, the test fails when the number of correct cases is below the baseline's or the number of false positives is above it, over the cases present in both.
+- **Corpus comparison:** strict per-case comparison. Any lost correct case, new false positive, decode or vision failure (including on a `reject` case), dimension mismatch, missing baseline case, or unbaselined case fails the test, even if aggregate totals improve.
+- **Shape run:** verifies exact single, multi-window refusal, and negative counts with zero false finds. When the manifest includes complete provisional labels, every case must match its provisional item ID or exact refusal reason with no duplicates, missing cases, unexpected cases, or failures.
 
 ## Existing recordings (retired producer)
 

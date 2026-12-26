@@ -1,4 +1,3 @@
-import '../capture/capture_frame.dart';
 import 'vision_primitives.dart';
 import 'vision_runtime.dart';
 
@@ -9,7 +8,7 @@ typedef VisionJobFactory<P, R> = VisionJob<P, R> Function();
 /// One unit of work that runs synchronously inside the vision worker.
 ///
 /// The returned `R` must be sendable plain data: it must hold no native
-/// resource, frame, [VisionJobInput] view or runtime handle. A job that throws is
+/// resource, [VisionJobInput] view or runtime handle. A job that throws is
 /// answered [VisionJobFailed]; a job that throws [VisionJobAbort] is answered
 /// [VisionFailureAnswer].
 abstract interface class VisionJob<P, R> {
@@ -55,8 +54,7 @@ final class VisionJobContext {
   /// Templates by name.
   final Map<String, VisionTemplate> templates;
 
-  /// Monotonic Windows performance counter tick reader (`QueryPerformanceCounter`),
-  /// on the same time base as capture and trigger timestamps.
+  /// Monotonic Windows performance counter tick reader (`QueryPerformanceCounter`).
   final int Function() qpcNow;
 
   /// See [VisionRuntime.recognise].
@@ -108,48 +106,19 @@ final class VisionJobContext {
   ) => _runtime.findInRangeRow(image, row, startX, lo, hi);
 }
 
-/// The image a job works on. Pixels are only reachable inside [withImage], so
-/// a lent frame's memory cannot outlive its lending scope.
+/// The owned image a job works on.
 final class VisionJobInput {
-  /// A lent capture frame; its pixels are viewed as BGRX, 4 channels.
-  VisionJobInput.frame(CaptureFrame frame) : _frame = frame, _image = null;
-
   /// An image the worker owns outright.
-  VisionJobInput.image(VisionImage image) : _frame = null, _image = image;
+  VisionJobInput.image(VisionImage image) : _image = image;
 
-  final CaptureFrame? _frame;
-  final VisionImage? _image;
+  final VisionImage _image;
 
-  /// Provenance of the frame, or null for an owned image.
-  CaptureFrameMetadata? get frameMetadata => _frame?.metadata;
-
-  /// Runs [use] over the image. For a frame the [VisionImage] views the lent
-  /// native pixels (BGRX, 4 channels, the frame's stride); it is valid only
-  /// until [use] returns, and [use] must be synchronous and must not keep the
-  /// image or its bytes. Copy anything that must survive.
-  R withImage<R>(R Function(VisionImage image) use) {
-    final frame = _frame;
-    if (frame != null) {
-      final metadata = frame.metadata;
-      return frame.withPixels(
-        (pixels) => use(
-          VisionImage(
-            pixels,
-            width: metadata.width,
-            height: metadata.height,
-            stride: metadata.stride,
-            channels: 4,
-          ),
-        ),
-      );
-    }
-    return use(_image!);
-  }
+  /// Runs [use] over the owned image. [use] must be synchronous.
+  R withImage<R>(R Function(VisionImage image) use) => use(_image);
 }
 
 /// What a submitter receives for one request. Timestamps are monotonic Windows
-/// performance counter ticks on the same time base as capture and trigger
-/// timestamps.
+/// performance counter ticks.
 sealed class VisionAnswer<R> {
   const VisionAnswer(this.submittedQpc);
 

@@ -986,28 +986,32 @@ void main() {
       expect(acc.outcome.evidence.crop, orderedEquals(cropBytes));
       expect(acc.outcome.evidence.fir, v1Evidence.fir);
 
-      // Live targeted and full-only calls via matchRecognitionOffUi stay ambiguous.
-      final liveTargeted = await matchRecognitionOffUi(
+      // Pure rankOutcome controls without screenshot recovery stay ambiguous.
+      final v1Input = recognitionInputFor(v1Recognised);
+      final pureTargeted = rankOutcome<InspectionEvidence>(
         index,
-        targeted: v1Recognised,
+        targeted: v1Input,
         mode: GameMode.pvp,
       );
       expect(
-        liveTargeted,
+        pureTargeted,
         isA<OutcomeRejected<InspectionEvidence>>().having(
           (o) => o.reason,
           'reason',
           OutcomeRejectReason.ambiguous,
         ),
       );
-      final liveFullOnly = await matchRecognitionOffUi(
+      final pureFullOnly = rankOutcome<InspectionEvidence>(
         index,
-        targeted: null,
-        fullClient: v1Recognised,
+        targeted: const RecognitionResultInput<InspectionEvidence>(
+          bestMarkerScore: null,
+          entries: [],
+        ),
+        fallback: v1Input,
         mode: GameMode.pvp,
       );
       expect(
-        liveFullOnly,
+        pureFullOnly,
         isA<OutcomeRejected<InspectionEvidence>>().having(
           (o) => o.reason,
           'reason',
@@ -1071,22 +1075,26 @@ void main() {
       expect(v2Acc.outcome.evidence.crop, orderedEquals(cropBytes));
       expect(v2Acc.outcome.evidence.fir, v2Evidence.fir);
 
-      // Live targeted and full-only calls via matchRecognitionOffUi stay ambiguous for V2 too.
-      for (final liveOutcome in [
-        await matchRecognitionOffUi(
+      // Pure rankOutcome controls without screenshot recovery stay ambiguous for V2 too.
+      final v2Input = recognitionInputFor(v2Recognised);
+      for (final pureOutcome in [
+        rankOutcome<InspectionEvidence>(
           index,
-          targeted: v2Recognised,
+          targeted: v2Input,
           mode: GameMode.pvp,
         ),
-        await matchRecognitionOffUi(
+        rankOutcome<InspectionEvidence>(
           index,
-          targeted: null,
-          fullClient: v2Recognised,
+          targeted: const RecognitionResultInput<InspectionEvidence>(
+            bestMarkerScore: null,
+            entries: [],
+          ),
+          fallback: v2Input,
           mode: GameMode.pvp,
         ),
       ]) {
         expect(
-          liveOutcome,
+          pureOutcome,
           isA<OutcomeRejected<InspectionEvidence>>().having(
             (o) => o.reason,
             'reason',

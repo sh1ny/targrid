@@ -9,8 +9,8 @@ const _allowlistPath = 'tool/ci/qualification_skips.yaml';
 /// CI-only qualification gate (`mise run ci:qualification`).
 ///
 /// Runs the qualification tests against the CI-built bundle and audits the
-/// skips. It has no local mode: qualification tests touch the capture
-/// library, so a local run needs the user's own no-game confirmation.
+/// skips. It has no local mode: qualification tests include app self-checks
+/// that require the hosted no-game confirmation.
 Future<void> main() async {
   exitCode = await runQualification(
     runner: const ProcessCommandRunner(),

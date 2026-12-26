@@ -103,10 +103,6 @@ class _Fixture {
     write('sqlite3.dll', _pe(['KERNEL32.dll']));
     write('blackgrid_panel_ocr.dll', _pe(['KERNEL32.dll', 'VCRUNTIME140.dll']));
     write(
-      'blackgrid_capture.dll',
-      _pe(['KERNEL32.dll', 'USER32.dll', 'GDI32.dll']),
-    );
-    write(
       'blackgrid_vision.dll',
       _pe(['KERNEL32.dll', 'api-ms-win-crt-runtime-l1-1-0.dll']),
     );
@@ -164,10 +160,6 @@ class _Fixture {
     write(
       'blackgrid_panel_ocr.dll.sha256',
       utf8.encode(_sha(read('blackgrid_panel_ocr.dll'))),
-    );
-    write(
-      'blackgrid_capture.dll.sha256',
-      utf8.encode(_sha(read('blackgrid_capture.dll'))),
     );
     writeManifest();
     writeLockAndNotices();
@@ -610,22 +602,34 @@ void main() {
     expect(text, contains('missing'));
   });
 
-  test('inventory fails naming missing capture library or binding', () async {
-    File('${fx.bundle.path}/blackgrid_capture.dll').deleteSync();
-    final r = await fx.run();
-    expect(r.code, isNot(0));
-    final text = _failures(r.report!, 'inventory');
-    expect(text, contains('blackgrid_capture.dll'));
-    expect(text, contains('missing'));
-
-    final fx2 = _Fixture();
-    addTearDown(fx2.dispose);
-    File('${fx2.bundle.path}/blackgrid_capture.dll.sha256').deleteSync();
-    final r2 = await fx2.run();
-    expect(r2.code, isNot(0));
-    final text2 = _failures(r2.report!, 'inventory');
-    expect(text2, contains('blackgrid_capture.dll.sha256'));
-    expect(text2, contains('missing'));
+  test('inventory rejects either retired capture file anywhere', () async {
+    final cases = <String, List<String>>{
+      'dll alone': ['blackgrid_capture.dll'],
+      'sidecar alone': ['blackgrid_capture.dll.sha256'],
+      'both at root': ['blackgrid_capture.dll', 'blackgrid_capture.dll.sha256'],
+      'nested mixed case': [
+        'data/sub/BLACKGRID_CAPTURE.DLL',
+        'data/sub/BlackGrid_Capture.DLL.SHA256',
+      ],
+    };
+    for (final MapEntry(:key, :value) in cases.entries) {
+      final dirty = _Fixture();
+      addTearDown(dirty.dispose);
+      for (final rel in value) {
+        dirty.write(
+          rel,
+          rel.toLowerCase().endsWith('.dll')
+              ? dirty.read('flutter_windows.dll')
+              : utf8.encode('0' * 64),
+        );
+      }
+      final r = await dirty.run();
+      expect(r.code, isNot(0), reason: key);
+      final text = _failures(r.report!, 'inventory');
+      for (final rel in value) {
+        expect(text, contains('$rel is unexpected'), reason: '$key: $rel');
+      }
+    }
   });
 
   test('inventory fails naming missing marker template or metadata', () async {
@@ -681,16 +685,6 @@ void main() {
       _failures(result.report!, 'notices'),
       allOf(contains(_firJson), contains('crop')),
     );
-  });
-
-  test('hash step fails naming capture library and both hashes', () async {
-    fx.write('blackgrid_capture.dll.sha256', utf8.encode('0' * 64));
-    final r = await fx.run();
-    expect(r.code, isNot(0));
-    final text = _failures(r.report!, 'bindings');
-    expect(text, contains('blackgrid_capture.dll'));
-    expect(text, contains('0' * 64));
-    expect(text, contains(_sha(fx.read('blackgrid_capture.dll'))));
   });
 
   test('hash step passes when manifest, sidecar and lock agree', () async {

@@ -3,22 +3,21 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:targrid/data/capture/capture_frame.dart';
-import 'package:targrid/data/capture/capture_snapshot.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:targrid/data/vision/vision_job.dart';
 import 'package:targrid/data/vision/vision_runtime.dart';
 import 'package:targrid/data/vision/vision_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../capture/support/fake_capture_platform.dart';
 import 'support/holdable_vision_native.dart';
-import 'support/shared_frame_registry.dart';
 
-/// What the probe job reports: the isolate it ran in, the recognised text and
-/// the template bytes it saw. All plain sendable data.
+/// What the probe job reports: the isolate it ran in, the recognised text,
+/// the first pixel byte it saw and the template bytes it saw. All plain
+/// sendable data.
 typedef Probe = ({
   String isolate,
   String text,
+  int firstByte,
   Map<String, List<int>> templates,
 });
 
@@ -27,15 +26,18 @@ final class _ProbeJob implements VisionJob<int, Probe> {
 
   @override
   Probe run(VisionJobContext context, VisionJobInput input, int params) {
-    final text = input.withImage(
-      (image) => switch (context.recognise(image)) {
+    var firstByte = 0;
+    final text = input.withImage((image) {
+      firstByte = image.bytes[0];
+      return switch (context.recognise(image)) {
         VisionOk(:final value) => value.text,
         VisionFailed(:final failure) => failure.message,
-      },
-    );
+      };
+    });
     return (
       isolate: Isolate.current.debugName ?? '',
       text: text,
+      firstByte: firstByte,
       templates: {
         for (final entry in context.templates.entries)
           entry.key: entry.value.image.bytes.toList(),
@@ -47,13 +49,8 @@ final class _ProbeJob implements VisionJob<int, Probe> {
 /// Top-level so it can be sent to the worker at spawn.
 VisionJob<int, Probe> probeJob() => const _ProbeJob();
 
-/// Top-level registry factory that throws if called, proving owned-image jobs
-/// never resolve a frame registry.
-FrameRegistry _forbidRegistry() =>
-    throw StateError('owned-image job must not open a frame registry');
-
 /// Top-level clock factory that fails on open, proving unavailable clock
-/// startup fails without running jobs or falling back to capture.
+/// startup fails without running jobs.
 int Function() _failingClock() =>
     throw StateError('synthetic clock unavailable');
 
@@ -85,7 +82,7 @@ final class _ScriptedJob implements VisionJob<int, Probe> {
         VisionFailed(:final failure) => failure.message,
       },
     );
-    return (isolate: '', text: text, templates: const {});
+    return (isolate: '', text: text, firstByte: 0, templates: const {});
   }
 }
 
@@ -121,18 +118,24 @@ VisionJob<Object?, Object?> echoJob() => const _EchoJob();
 /// A job factory that fails in the worker, after the runtime opened.
 VisionJob<int, Probe> throwingJobFactory() => throw StateError('no job');
 
-/// The shared registry at [address], except inside the worker isolate, where
-/// it throws: the worker then dies of an uncaught error while adopting its
-/// first frame, before it can release it.
-FrameRegistryFactory workerFailingRegistryFactory(int address) => () {
+/// The fake clock at [address] on the caller isolate, and a throwing reader
+/// inside the worker isolate so the worker dies of an uncaught error while
+/// stamping its first job start.
+VisionClockFactory workerFailingClockFactory(int address) => () {
+  final clock = FakeVisionClock.fromAddress(address);
   if (Isolate.current.debugName == 'bgv_worker') {
-    throw StateError('no registry in the worker');
+    return () => throw StateError('worker clock failed at job start');
   }
-  return FakeFrameRegistry.fromAddress(address);
+  return clock.now;
 };
 
-VisionImage sample() =>
-    VisionImage(Uint8List(16), width: 4, height: 4, stride: 4, channels: 1);
+VisionImage sample({int fill = 0}) => VisionImage(
+  Uint8List.fromList(List.filled(16, fill)),
+  width: 4,
+  height: 4,
+  stride: 4,
+  channels: 1,
+);
 
 VisionTemplate template(String name, {int seed = 1}) => VisionTemplate(
   name,
@@ -145,37 +148,26 @@ VisionTemplate template(String name, {int seed = 1}) => VisionTemplate(
   ),
 );
 
-CaptureFrameMetadata frameMetadata() => CaptureFrameMetadata(
-  width: 4,
-  height: 4,
-  stride: 16,
-  desktopLeft: 0,
-  desktopTop: 0,
-  requested: CaptureRect(0, 0, 4, 4),
-  captured: CaptureRect(0, 0, 4, 4),
-  clipped: false,
-  clientWidth: 1920,
-  clientHeight: 1080,
-  dpi: 96,
-  hwnd: 1,
-  pid: 2,
-  tid: 3,
-  exeName: 'EscapeFromTarkov.exe',
-  qpcBefore: 10,
-  qpcAfter: 20,
-  capturedAtUtc: DateTime.utc(2026, 10, 9),
-  requestId: 1,
-);
+/// Applies allocation pressure until [done] holds or [attempts] run out.
+Future<void> collectGarbageUntil(
+  bool Function() done, {
+  int attempts = 400,
+}) async {
+  final garbage = <List<int>>[];
+  for (var round = 0; round < attempts && !done(); round++) {
+    garbage.add(List<int>.filled(1 << 18, round));
+    if (garbage.length > 8) garbage.clear();
+    await Future<void>.delayed(Duration.zero);
+  }
+}
 
-/// Submits [frame] to a service that is dropped on return. Separate from the
-/// test body so no local keeps the service reachable.
-void submitAndDrop(Rig rig, FrameRegistry registry) {
-  final frame = CaptureFrame(
-    rig.frames.createFrame(4, 4),
-    frameMetadata(),
-    registry,
-  );
-  unawaited(rig.newService().submitFrame(frame, 1));
+/// Submits an owned image to a new service during warm start and drops the
+/// service on return. Separate from the test body so no local keeps the
+/// service reachable; the weak reference tells the test when it is collected.
+WeakReference<Object> submitDuringStartAndDrop(Rig rig) {
+  final service = rig.newService();
+  unawaited(service.submit(sample(), 1));
+  return WeakReference(service);
 }
 
 /// Starts a new service on [rig], leaves a held job running in its worker and
@@ -198,8 +190,7 @@ final class Rig {
     this._closeDrain = const Duration(seconds: 5),
     this._jobFactory = probeJob,
   }) : control = VisionControlBlock(),
-       directory = createFakeRuntimeDirectory(),
-       frames = FakeFrameRegistry.create() {
+       directory = createFakeRuntimeDirectory() {
     // Built now: the service copies its templates at construction.
     service = newService();
   }
@@ -210,9 +201,6 @@ final class Rig {
   final VisionJobFactory<int, Probe> _jobFactory;
   final VisionControlBlock control;
   final Directory directory;
-
-  /// The frame slots shared with the worker isolate.
-  final FakeFrameRegistry frames;
   late final VisionService<int, Probe> service;
 
   VisionService<int, Probe> newService() => VisionService<int, Probe>(
@@ -221,22 +209,15 @@ final class Rig {
     templates: _templates,
     opener: holdableVisionOpener(control.address),
     clockFactory: fakeVisionClockFactory(control.address),
-    registryFactory: sharedFrameRegistryFactory(frames.address),
     deadline: _deadline,
     closeDrain: _closeDrain,
   );
-
-  /// A live frame owned by the caller, 4x4 BGRX.
-  CaptureFrame newFrame() =>
-      CaptureFrame(frames.createFrame(4, 4), frameMetadata(), frames);
 
   File get model =>
       File('${directory.path}/data/vision/tessdata/eng.traineddata');
 
   Future<void> dispose() async {
     await service.close();
-    // Every frame this rig made is released on every outcome.
-    expect(frames.liveCount, 0, reason: 'live frames at teardown');
     control.free();
     directory.deleteSync(recursive: true);
   }
@@ -734,49 +715,59 @@ void main() {
 
     tearDown(() => rig.control.held = false);
 
-    test('frame input is released exactly once after success', () async {
-      final frame = rig.newFrame();
-      expect(rig.frames.liveCount, 1);
+    test('pending image retains submitted pixels', () async {
+      final manualClock = FakeAsync();
+      Future<VisionAnswer<Probe>> submitWithManualDeadline(
+        VisionImage image,
+        int param,
+      ) {
+        var captured = false;
+        return runZoned(
+          () => rig.service.submit(image, param),
+          zoneSpecification: ZoneSpecification(
+            createTimer: (self, parent, zone, duration, callback) {
+              if (captured || duration != rig.service.deadline) {
+                return parent.createTimer(zone, duration, callback);
+              }
+              captured = true;
+              return manualClock.run(
+                (_) => Timer(duration, () => zone.run(callback)),
+              );
+            },
+          ),
+        );
+      }
 
-      final answer = await rig.service.submitFrame(frame, 1);
-
-      expect(answer, isA<VisionDelivered<Probe>>());
-      expect((answer as VisionDelivered<Probe>).result.text, 'hello');
-      expect(rig.frames.effectiveReleases, 1);
-      expect(rig.frames.liveCount, 0);
-      expect(frame.isReleased, isTrue, reason: 'the submitter lost the frame');
-    });
-
-    test('superseded pending frame is released before the newer request is '
-        'acknowledged', () async {
       rig.control.held = true;
-      final first = rig.service.submit(sample(), 1);
+      final first = submitWithManualDeadline(sample(fill: 11), 1);
       await eventually(() => rig.control.concurrent == 1);
-      final older = rig.service.submitFrame(rig.newFrame(), 2);
-      expect(rig.frames.liveCount, 1);
 
-      final newer = rig.service.submitFrame(rig.newFrame(), 3);
-
-      // Released by the time submit returns, while the native call is held.
-      expect(rig.frames.effectiveReleases, 1);
-      expect(rig.frames.liveCount, 1, reason: 'only the newer frame is held');
-      expect(await older, isA<VisionSuperseded<Probe>>());
-      expect(rig.control.concurrent, 1);
+      final pendingBytes = Uint8List.fromList(List.filled(16, 42));
+      final pendingImage = VisionImage(
+        pendingBytes,
+        width: 4,
+        height: 4,
+        stride: 4,
+        channels: 1,
+      );
+      final pending = submitWithManualDeadline(pendingImage, 2);
+      pendingBytes.fillRange(0, pendingBytes.length, 99);
 
       rig.control.held = false;
-      expect(await first, isA<VisionDelivered<Probe>>());
-      expect(await newer, isA<VisionDelivered<Probe>>());
-      expect(rig.frames.effectiveReleases, 2);
-      expect(rig.frames.liveCount, 0);
+      final firstAnswer = await first as VisionDelivered<Probe>;
+      final pendingAnswer = await pending as VisionDelivered<Probe>;
+      expect(firstAnswer.result.firstByte, 11);
+      expect(pendingAnswer.result.firstByte, 42);
+      expect(rig.control.operationCount, 2);
+      expect(rig.control.maxConcurrent, 1);
+      expect(rig.service.state, VisionServiceState.ready);
     });
 
-    test('malformed owned image is rejected at submit and keeps the pending '
-        'request', () async {
+    test('malformed owned image leaves the pending job intact', () async {
       rig.control.held = true;
-      final first = rig.service.submit(sample(), 1);
+      final first = rig.service.submit(sample(fill: 10), 1);
       await eventually(() => rig.control.concurrent == 1);
-      final pendingFrame = rig.newFrame();
-      final pending = rig.service.submitFrame(pendingFrame, 2);
+      final pending = rig.service.submit(sample(fill: 77), 2);
 
       final malformed = VisionImage(
         Uint8List(16),
@@ -788,15 +779,13 @@ void main() {
       final answer = await rig.service.submit(malformed, 3);
 
       expect(answer, isA<VisionInvalidInput<Probe>>());
-      expect(pendingFrame.isReleased, isFalse);
-      expect(rig.frames.liveCount, 1, reason: 'the pending frame is kept');
       expect(rig.control.operationCount, 1, reason: 'no job ran');
 
       rig.control.held = false;
       expect(await first, isA<VisionDelivered<Probe>>());
-      expect(await pending, isA<VisionDelivered<Probe>>());
+      final delivered = await pending as VisionDelivered<Probe>;
+      expect(delivered.result.firstByte, 77);
       expect(rig.control.operationCount, 2);
-      expect(rig.frames.liveCount, 0);
     });
   });
 
@@ -808,46 +797,40 @@ void main() {
       addTearDown(rig.dispose);
     });
 
-    test('worker error before the frame is released still releases it on '
-        'exit', () async {
+    test('worker clock failure at job start disposes runtime and makes '
+        'service unavailable', () async {
       final service = VisionService<int, Probe>(
         runtimeDirectory: rig.directory.path,
         jobFactory: probeJob,
         opener: holdableVisionOpener(rig.control.address),
-        clockFactory: fakeVisionClockFactory(rig.control.address),
-        registryFactory: workerFailingRegistryFactory(rig.frames.address),
+        clockFactory: workerFailingClockFactory(rig.control.address),
       );
       addTearDown(service.close);
       expect(await service.start(), isNull);
 
-      // The error reaches the service before the exit and answers the
-      // request; the exit must still find the ticket to release.
-      final answer = await service.submitFrame(rig.newFrame(), 1);
+      final answer = await service.submit(sample(), 1);
       expect(answer, isA<VisionUnavailableAnswer<Probe>>());
       await service.workerExit;
-      expect(rig.frames.liveCount, 0, reason: 'sent frame released on exit');
-      expect(rig.frames.effectiveReleases, 1);
       expect(service.state, VisionServiceState.unavailable);
       expect(rig.control.engineDisposeCount, 1, reason: 'runtime disposed');
       expect(rig.control.nativeCloseCount, 1);
     });
 
-    test('unsendable parameters are answered invalidInput, the frame is '
-        'released and the next request runs', () async {
+    test('unsendable parameters are answered invalidInput and the next '
+        'request runs', () async {
       final service = VisionService<Object?, Object?>(
         runtimeDirectory: rig.directory.path,
         jobFactory: echoJob,
         opener: holdableVisionOpener(rig.control.address),
         clockFactory: fakeVisionClockFactory(rig.control.address),
-        registryFactory: sharedFrameRegistryFactory(rig.frames.address),
       );
       addTearDown(service.close);
       final unsendable = RawReceivePort()..close();
 
       // Both wait through warm start: the unsendable one in the unsent slot,
       // the next one pending, so the failed send must start the pending one.
-      final bad = service.submitFrame(rig.newFrame(), unsendable);
-      final next = service.submitFrame(rig.newFrame(), 1);
+      final bad = service.submit(sample(), unsendable);
+      final next = service.submit(sample(), 1);
 
       expect(
         await bad,
@@ -860,8 +843,6 @@ void main() {
       final delivered = await next;
       expect(delivered, isA<VisionDelivered<Object?>>());
       expect((delivered as VisionDelivered<Object?>).result, 'ran');
-      expect(rig.frames.liveCount, 0);
-      expect(rig.frames.effectiveReleases, 2);
       expect(service.state, VisionServiceState.ready);
       expect(
         rig.control.operationCount,
@@ -883,8 +864,7 @@ void main() {
     tearDown(() => rig.control.held = false);
 
     test('throwing job answers jobFailed and the worker stays ready', () async {
-      final frame = rig.newFrame();
-      final failed = await rig.service.submitFrame(frame, scriptThrow);
+      final failed = await rig.service.submit(sample(), scriptThrow);
 
       expect(
         failed,
@@ -897,8 +877,6 @@ void main() {
       final timed = failed as VisionJobFailed<Probe>;
       expect(timed.submittedQpc, lessThanOrEqualTo(timed.startedQpc));
       expect(timed.startedQpc, lessThanOrEqualTo(timed.finishedQpc));
-      expect(frame.isReleased, isTrue);
-      expect(rig.frames.liveCount, 0, reason: 'input released');
       expect(rig.service.state, VisionServiceState.ready);
 
       // The next request runs on the same warm engine.
@@ -913,8 +891,7 @@ void main() {
 
     test('native failure inside a job reaches the caller typed', () async {
       rig.control.nativeStatus = -3;
-      final frame = rig.newFrame();
-      final answer = await rig.service.submitFrame(frame, scriptAbortOnFailure);
+      final answer = await rig.service.submit(sample(), scriptAbortOnFailure);
 
       expect(answer, isNot(isA<VisionDelivered<Probe>>()));
       expect(
@@ -928,8 +905,6 @@ void main() {
       final typed = answer as VisionFailureAnswer<Probe>;
       expect(typed.submittedQpc, lessThanOrEqualTo(typed.startedQpc));
       expect(typed.startedQpc, lessThanOrEqualTo(typed.finishedQpc));
-      expect(frame.isReleased, isTrue);
-      expect(rig.frames.liveCount, 0);
       expect(rig.service.state, VisionServiceState.ready);
 
       // Once the native side recovers, the same worker succeeds.
@@ -996,13 +971,11 @@ void main() {
         jobFactory: unsendableJob,
         opener: holdableVisionOpener(rig.control.address),
         clockFactory: fakeVisionClockFactory(rig.control.address),
-        registryFactory: sharedFrameRegistryFactory(rig.frames.address),
       );
       addTearDown(service.close);
       expect(await service.start(), isNull);
 
-      final frame = rig.newFrame();
-      final answer = await service.submitFrame(frame, scriptOk);
+      final answer = await service.submit(sample(), scriptOk);
       expect(
         answer,
         isA<VisionJobFailed<Object?>>().having(
@@ -1011,8 +984,6 @@ void main() {
           contains('not sendable'),
         ),
       );
-      expect(frame.isReleased, isTrue);
-      expect(rig.frames.liveCount, 0);
       expect(service.state, VisionServiceState.ready);
 
       final next = await service.submit(sample(), scriptThrow);
@@ -1025,7 +996,6 @@ void main() {
         runtimeDirectory: rig.directory.path,
         jobFactory: probeJob,
         opener: holdableVisionOpener(rig.control.address),
-        registryFactory: _forbidRegistry,
       );
       addTearDown(service.close);
 
@@ -1039,37 +1009,7 @@ void main() {
       expect(delivered.submittedQpc, greaterThan(0));
       expect(delivered.submittedQpc, lessThanOrEqualTo(delivered.startedQpc));
       expect(delivered.startedQpc, lessThanOrEqualTo(delivered.finishedQpc));
-      expect(await service.close(), VisionCloseResult.closed);
-    });
-
-    test('owned-only service refuses tickets and releases once', () async {
-      final service = VisionService<int, Probe>(
-        runtimeDirectory: rig.directory.path,
-        jobFactory: probeJob,
-        opener: holdableVisionOpener(rig.control.address),
-      );
-      addTearDown(service.close);
-
-      expect(await service.start(), isNull);
       expect(service.state, VisionServiceState.ready);
-
-      // Owned image succeeds without a frame registry.
-      final owned = await service.submit(sample(), scriptOk);
-      expect(owned, isA<VisionDelivered<Probe>>());
-
-      // Capture ticket is refused as invalidInput and released exactly once.
-      final frame = rig.newFrame();
-      expect(rig.frames.liveCount, 1);
-      final refused = await service.submitFrame(frame, scriptOk);
-      expect(refused, isA<VisionInvalidInput<Probe>>());
-      expect(frame.isReleased, isTrue);
-      expect(rig.frames.effectiveReleases, 1);
-      expect(rig.frames.liveCount, 0);
-      expect(service.state, VisionServiceState.ready);
-
-      // Service remains healthy for subsequent owned images.
-      final after = await service.submit(sample(), scriptOk);
-      expect(after, isA<VisionDelivered<Probe>>());
       expect(await service.close(), VisionCloseResult.closed);
     });
 
@@ -1078,7 +1018,6 @@ void main() {
         runtimeDirectory: rig.directory.path,
         jobFactory: scriptedJob,
         opener: holdableVisionOpener(rig.control.address),
-        registryFactory: _forbidRegistry,
       );
       addTearDown(service.close);
 
@@ -1100,7 +1039,6 @@ void main() {
         jobFactory: probeJob,
         opener: holdableVisionOpener(rig.control.address),
         clockFactory: _failingClock,
-        registryFactory: _forbidRegistry,
       );
       addTearDown(service.close);
 
@@ -1142,12 +1080,6 @@ void main() {
       expect(rig.control.engineDisposeCount, 1);
       expect(rig.control.nativeCloseCount, 1);
       expect(await rig.service.submit(sample(), 1), isA<VisionClosed<Probe>>());
-      final frame = rig.newFrame();
-      expect(
-        await rig.service.submitFrame(frame, 1),
-        isA<VisionClosed<Probe>>(),
-      );
-      expect(frame.isReleased, isTrue);
       expect(await rig.service.close(), VisionCloseResult.closed);
       expect(rig.control.engineDisposeCount, 1);
     });
@@ -1157,15 +1089,12 @@ void main() {
       rig = Rig();
       addTearDown(rig.dispose);
       rig.control.openHeld = true;
-      final frame = rig.newFrame();
-      final request = rig.service.submitFrame(frame, 1);
+      final request = rig.service.submit(sample(), 1);
       await eventually(() => rig.control.openCount == 1);
       expect(rig.service.state, VisionServiceState.starting);
 
       final closing = rig.service.close();
       expect(await request, isA<VisionClosed<Probe>>());
-      expect(frame.isReleased, isTrue);
-      expect(rig.frames.liveCount, 0);
       expect(rig.service.state, VisionServiceState.closing);
       expect(rig.control.engineDisposeCount, 0);
 
@@ -1215,19 +1144,15 @@ void main() {
       expect(await rig.service.start(), isNull);
       rig.control.held = true;
       final answers = <VisionAnswer<Probe>>[];
-      final activeFrame = rig.newFrame();
-      final active = rig.service.submitFrame(activeFrame, 1)..then(answers.add);
+      final active = rig.service.submit(sample(), 1)..then(answers.add);
       await eventually(() => rig.control.concurrent == 1);
-      final pendingFrame = rig.newFrame();
-      final pending = rig.service.submitFrame(pendingFrame, 2)
-        ..then(answers.add);
+      final pending = rig.service.submit(sample(), 2)..then(answers.add);
 
       final closing = rig.service.close();
 
       // Answered while the native call is still held.
       expect(await active, isA<VisionClosed<Probe>>());
       expect(await pending, isA<VisionClosed<Probe>>());
-      expect(pendingFrame.isReleased, isTrue);
       expect(rig.service.state, VisionServiceState.closing);
       expect(rig.control.engineDisposeCount, 0, reason: 'call still running');
 
@@ -1239,7 +1164,6 @@ void main() {
       expect(rig.control.engineDisposeCount, 1);
       expect(rig.control.nativeCloseCount, 1);
       expect(rig.service.workerRunning, isFalse);
-      expect(rig.frames.liveCount, 0);
     });
 
     test('close reports shutdownIncomplete without disposing under a held '
@@ -1249,8 +1173,7 @@ void main() {
       expect(await rig.service.start(), isNull);
       rig.control.held = true;
       final answers = <VisionAnswer<Probe>>[];
-      final frame = rig.newFrame();
-      final request = rig.service.submitFrame(frame, 1)..then(answers.add);
+      final request = rig.service.submit(sample(), 1)..then(answers.add);
       await eventually(() => rig.control.concurrent == 1);
 
       expect(await rig.service.close(), VisionCloseResult.shutdownIncomplete);
@@ -1266,47 +1189,40 @@ void main() {
         reason: 'repeated calls share one result',
       );
 
-      // The call returns: the input is released, nothing is delivered, and the
-      // worker then disposes and exits on its own.
+      // The call returns: nothing is delivered, and the worker then disposes
+      // and exits on its own.
       rig.control.held = false;
       await rig.service.workerExit;
       expect(answers, hasLength(1));
-      expect(rig.frames.liveCount, 0);
       expect(rig.control.engineDisposeCount, 1);
       expect(rig.control.nativeCloseCount, 1);
     });
 
-    test('worker exit answers outstanding requests unavailable and releases '
-        'their frames', () async {
-      rig = Rig(jobFactory: scriptedJob);
-      addTearDown(rig.dispose);
-      expect(await rig.service.start(), isNull);
-      rig.control.held = true;
-      final activeFrame = rig.newFrame();
-      final active = rig.service.submitFrame(activeFrame, scriptHoldThenDie);
-      await eventually(() => rig.control.concurrent == 1);
-      final pendingFrame = rig.newFrame();
-      final pending = rig.service.submitFrame(pendingFrame, scriptOk);
-      expect(rig.frames.liveCount, 2);
+    test(
+      'worker exit makes active pending and later requests unavailable',
+      () async {
+        rig = Rig(jobFactory: scriptedJob);
+        addTearDown(rig.dispose);
+        expect(await rig.service.start(), isNull);
+        rig.control.held = true;
+        final active = rig.service.submit(sample(), scriptHoldThenDie);
+        await eventually(() => rig.control.concurrent == 1);
+        final pending = rig.service.submit(sample(), scriptOk);
 
-      rig.control.held = false;
+        rig.control.held = false;
 
-      expect(await active, isA<VisionUnavailableAnswer<Probe>>());
-      expect(await pending, isA<VisionUnavailableAnswer<Probe>>());
-      expect(rig.frames.liveCount, 0, reason: 'both frames released');
-      expect(pendingFrame.isReleased, isTrue);
-      expect(rig.service.state, VisionServiceState.unavailable);
-      expect(rig.service.workerRunning, isFalse);
+        expect(await active, isA<VisionUnavailableAnswer<Probe>>());
+        expect(await pending, isA<VisionUnavailableAnswer<Probe>>());
+        expect(rig.service.state, VisionServiceState.unavailable);
+        expect(rig.service.workerRunning, isFalse);
 
-      final late = rig.newFrame();
-      expect(
-        await rig.service.submitFrame(late, scriptOk),
-        isA<VisionUnavailableAnswer<Probe>>(),
-      );
-      expect(late.isReleased, isTrue);
-      expect(rig.control.openCount, 1, reason: 'no respawn');
-      expect(rig.frames.liveCount, 0);
-    });
+        expect(
+          await rig.service.submit(sample(), scriptOk),
+          isA<VisionUnavailableAnswer<Probe>>(),
+        );
+        expect(rig.control.openCount, 1, reason: 'no respawn');
+      },
+    );
   });
 
   test('a service dropped while its job runs stops the worker on the '
@@ -1324,25 +1240,21 @@ void main() {
     expect(rig.control.engineDisposeCount, 1);
   });
 
-  test('pending frame keeps its finalizer until it is sent', () async {
+  test('a service dropped during warm start stops the worker when it becomes '
+      'ready', () async {
     final rig = Rig();
     addTearDown(rig.dispose);
-    // The worker stays in the opener, so the frame stays unsent.
     rig.control.openHeld = true;
     addTearDown(() => rig.control.openHeld = false);
-    final registry = FinalizingFrameRegistry(rig.frames);
-    expect(rig.frames.liveCount, 0);
 
-    submitAndDrop(rig, registry);
-    expect(rig.frames.liveCount, 1);
+    final dropped = submitDuringStartAndDrop(rig);
+    await eventually(() => rig.control.openCount == 1);
+    await collectGarbageUntil(() => dropped.target == null);
+    expect(dropped.target, isNull, reason: 'the service was collected');
 
-    await collectGarbageUntil(() => rig.frames.liveCount == 0);
-
-    expect(rig.frames.liveCount, 0);
-    expect(rig.frames.effectiveReleases, 1);
-
-    // The orphaned worker closes itself when it becomes ready.
     rig.control.openHeld = false;
     await eventually(() => rig.control.nativeCloseCount == 1);
+    expect(rig.control.engineDisposeCount, 1);
+    expect(rig.control.operationCount, 0);
   });
 }

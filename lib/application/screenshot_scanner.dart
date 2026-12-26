@@ -58,8 +58,8 @@ ScreenshotVisionPort scanImageReader(
   VisionService<InspectionRequest, InspectionRecognition> service,
 ) => _OwnedVisionImageReader(service);
 
-/// Opens the default owned-image-only [ScreenshotVisionPort] running the
-/// inspection recognition job over [templates] with no capture frame registry.
+/// Opens the default [ScreenshotVisionPort] running the inspection recognition
+/// job over [templates].
 ScreenshotVisionPort openDefaultScreenshotVision(
   List<VisionTemplate> templates,
   String runtimeDirectory,

@@ -808,6 +808,20 @@ void main() {
       expect(o.evidence, 'accepted');
     });
 
+    test('falls back to accepted fallback entry when targeted is rejected', () {
+      final o = won(
+        rank(
+          result([entry('targeted', 'qqqqqqqq', marker: 0.9)]),
+          fallback: result([
+            entry('unaccepted', 'qqqqqqqq', marker: 0.86, order: 0),
+            entry('accepted', 'Salewa first aid kit', marker: 0.85, order: 1),
+          ]),
+        ),
+      );
+      expect(o.evidence, 'accepted');
+      expect(o.match.bestId, 'k1');
+    });
+
     test(
       'nothing accepted is a rejection with top evidence and no accepted id',
       () {

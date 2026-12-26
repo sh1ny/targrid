@@ -35,7 +35,7 @@ These rules apply to every agent that writes or changes Dart, including subagent
   - a bounded `eventually`-style condition poll, and only for state that crosses an isolate.
 - Keep fixtures only as large as the invariant needs. Use small synthetic images and buffers, not production-sized ones, unless size is what the test proves.
 - Use hand-written fakes injected through constructor or factory parameters. The repo has no mocking package.
-- Build fakes that must block inside another isolate from top-level factories over shared native control memory, following `test/data/capture/support/holdable_capture_platform.dart`.
+- Build fakes that must block inside another isolate from top-level factories over shared native control memory, following `test/data/vision/support/holdable_vision_native.dart`.
 - Tag tests that need a built bundle, native DLLs or long runtimes `@Tags(['qualification'])`, so that `mise run test` stays a fast offline loop. A tag protects the loop; it does not excuse a slow test.
 - Never weaken an integrity, ownership or safety check to make a test faster.
 - Verify with `mise run analyze` and `mise run test`, which use the Flutter version pinned in `mise.toml`, not a bare `dart`/`flutter` from `PATH`. Format with `dart format`.
