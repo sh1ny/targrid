@@ -271,6 +271,8 @@ final class ScanUiRig {
     required this.db,
     required this.settings,
     required this.catalog,
+    required this._tempRoot,
+    required this._stageDir,
     required this.screenshotsDir,
     required this.clock,
     required this.intake,
@@ -289,9 +291,14 @@ final class ScanUiRig {
     CatalogSnapshot? snapshot,
   }) async {
     final db = BlackgridDatabase(NativeDatabase.memory());
-    final screenshotsDir = Directory.systemTemp.createTempSync(
+    final tempRoot = Directory.systemTemp.createTempSync(
       'targrid-scan-ui-rig-',
     );
+    final stageDir = Directory('${tempRoot.path}${Platform.pathSeparator}stage')
+      ..createSync();
+    final screenshotsDir = Directory(
+      '${tempRoot.path}${Platform.pathSeparator}shots',
+    )..createSync();
     await db.saveSettings(
       AppSettings(screenshotDirectory: screenshotsDir.path),
     );
@@ -335,6 +342,8 @@ final class ScanUiRig {
       db: db,
       settings: settings,
       catalog: catalog,
+      tempRoot: tempRoot,
+      stageDir: stageDir,
       screenshotsDir: screenshotsDir,
       clock: clock,
       intake: intake,
@@ -350,6 +359,8 @@ final class ScanUiRig {
   final BlackgridDatabase db;
   final SettingsController settings;
   final CatalogController catalog;
+  final Directory _tempRoot;
+  final Directory _stageDir;
   final Directory screenshotsDir;
   final ControlledScanClock clock;
   final ScreenshotIntake intake;
@@ -363,19 +374,25 @@ final class ScanUiRig {
 
   static final _unusedDirectory = Directory.systemTemp;
 
-  /// Writes a tiny synthetic screenshot file into [screenshotsDir] and starts
-  /// one deterministic rescan.
+  /// Stages a tiny synthetic screenshot file outside [screenshotsDir], sets
+  /// its UTC modification time, and renames it atomically into
+  /// [screenshotsDir] so the live directory watcher never observes the OS
+  /// wall-clock write timestamp before [setLastModified].
   Future<File> writeScreenshot({
     String? name,
     DateTime? modifiedAtUtc,
     List<int> bytes = const [1, 2, 3, 4],
   }) async {
     final fileName = name ?? 'shot_${++_fileIndex}.png';
-    final file = File('${screenshotsDir.path}/$fileName');
-    await file.writeAsBytes(bytes, flush: true);
+    final staged = File(
+      '${_stageDir.path}${Platform.pathSeparator}.st_${_fileIndex}_$fileName',
+    );
+    await staged.writeAsBytes(bytes, flush: true);
     final mtime = (modifiedAtUtc ?? clock.utc).toUtc();
-    await file.setLastModified(mtime);
-    return file;
+    await staged.setLastModified(mtime);
+    return staged.rename(
+      '${screenshotsDir.path}${Platform.pathSeparator}$fileName',
+    );
   }
 
   /// Completes when [timingLog] reports an unavailable status.
@@ -411,8 +428,8 @@ final class ScanUiRig {
     settings.dispose();
     catalog.dispose();
     await db.close();
-    if (screenshotsDir.existsSync()) {
-      screenshotsDir.deleteSync(recursive: true);
+    if (_tempRoot.existsSync()) {
+      _tempRoot.deleteSync(recursive: true);
     }
   }
 }
@@ -459,12 +476,21 @@ Future<ScreenshotReport> publishScreenshotScan(
     );
     await services.screenshotIntake.ready;
   }
-  final shot = File(
-    '${screenshotDir.path}/${fileName ?? 'scan_${index + 1}.png'}',
-  );
-  await shot.writeAsBytes(const [1, 2, 3, 4], flush: true);
-  final mtime = (modifiedAtUtc ?? services.clock()).toUtc();
-  await shot.setLastModified(mtime);
+  final targetName = fileName ?? 'scan_${index + 1}.png';
+  final stageDir = await screenshotDir.parent.createTemp('targrid-scan-stage-');
+  try {
+    final staged = File('${stageDir.path}${Platform.pathSeparator}$targetName');
+    await staged.writeAsBytes(const [1, 2, 3, 4], flush: true);
+    final mtime = (modifiedAtUtc ?? services.clock()).toUtc();
+    await staged.setLastModified(mtime);
+    await staged.rename(
+      '${screenshotDir.path}${Platform.pathSeparator}$targetName',
+    );
+  } finally {
+    if (stageDir.existsSync()) {
+      stageDir.deleteSync(recursive: true);
+    }
+  }
   final rescan = services.screenshotIntake.rescan();
   final answer =
       recognition ??
