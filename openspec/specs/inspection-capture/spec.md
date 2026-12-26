@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Captures the physical pixels of the game's inspection area, or of the whole game client as a fallback, for exactly the window a trigger named. It returns owned, immutable frames or typed failures, and it never touches the target process or blocks the UI isolate.
+Keep window acquisition and the native capture interface out of the product. Scanner reads owned screenshot images.
 
 ## Requirements
 

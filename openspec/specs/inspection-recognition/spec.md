@@ -1,7 +1,7 @@
 # inspection-recognition Specification
 
 ## Purpose
-Find and read inspections in owned screenshots inside the vision worker. Retain targeted and full-client fixture coverage during retirement.
+Find and read inspections in owned screenshots. Exercise both full and cropped images as offline recognition fixtures.
 
 ## Requirements
 

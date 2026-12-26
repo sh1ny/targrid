@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Describe the dormant native input interface. It can queue events for an explicit native caller, but Targrid does not start it or consume its events.
+Keep global hooks and hotkeys out of item scanning. Only saved screenshot arrivals initiate automatic scans.
 
 ## Requirements
 

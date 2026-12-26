@@ -79,7 +79,7 @@ Targrid never connects to the game. It does not read or change the game's memory
 - the log files the game writes to disk;
 - the screenshots you take.
 
-Game logs remain read-only. The opt-in [screenshot cleanup](#screenshot-cleanup-is-optional) is the only exception to read-only screenshot access: it moves selected screenshots to the Windows Recycle Bin, never permanently deletes them. Targrid does not modify the game's installation files. A test in this repository fails if the capture code calls any Windows function that could open or control another program.
+Game logs remain read-only. The opt-in [screenshot cleanup](#screenshot-cleanup-is-optional) is the only exception to read-only screenshot access: it moves selected screenshots to the Windows Recycle Bin, never permanently deletes them. Targrid does not modify the game's installation files. An offline test in this repository checks Targrid's own sources and fails if they call any Windows function that could hook input, capture the screen, or open or control another program.
 
 > **Note:** Targrid is a fan-made tool, not affiliated with Battlestate Games. Only Battlestate Games decides what its anti-cheat allows. Targrid keeps well away from the game, but no third-party tool can promise how anti-cheat will treat it.
 
@@ -93,9 +93,11 @@ Game logs remain read-only. The opt-in [screenshot cleanup](#screenshot-cleanup-
 
 Targrid downloads data and never uploads yours. There is no Targrid account, server or telemetry. Your settings, pins and history stay on your PC in `%LOCALAPPDATA%\Targrid\`. Your quest and hideout progress comes from your own game logs and what you enter in Settings, never from another service. To see a map on a new profile, choose **Download maps** on first run or use **Settings → Maps → Download maps** later. Targrid downloads map artwork from tarkov.dev and GitHub. A map opens offline if its installed artwork passes verification and is compatible with your version of Targrid. [Data sources and credits](#data-sources-and-credits) lists the artwork sources.
 
-### Coming from Blackgrid
+### Upgrading and coming from Blackgrid
 
-Targrid installs separately. Download the `Targrid-…-windows-x64-setup.exe` installer or the `Targrid-…-windows-x64.zip` from [Releases](https://github.com/sh1ny/targrid/releases). Setup defaults to `%LOCALAPPDATA%\Programs\Targrid`. If you use the ZIP, extract it into a new folder; do not overwrite the Blackgrid folder.
+Targrid installs separately from Blackgrid. Download the `Targrid-…-windows-x64-setup.exe` installer or the `Targrid-…-windows-x64.zip` from [Releases](https://github.com/sh1ny/targrid/releases). Setup defaults to `%LOCALAPPDATA%\Programs\Targrid`. If you use the ZIP, extract it into a new folder; do not overwrite the Blackgrid folder.
+
+New installs no longer include `blackgrid_capture.dll` or `blackgrid_capture.dll.sha256`. Updating over an older Targrid version leaves both files unused in the program folder. To remove them, uninstall Targrid through Windows **Settings → Apps → Installed apps** and reinstall it. If you use the ZIP, extract the new release into a fresh folder and discard the old program folder. Your settings, pins, item history, and progress stay in `%LOCALAPPDATA%\Targrid\`.
 
 Close Blackgrid before starting Targrid. Your settings, pins, item history and progress are not copied. Targrid uses `%LOCALAPPDATA%\Targrid\targrid.sqlite` and leaves `%LOCALAPPDATA%\Blackgrid` untouched, including any old credentials. You can remove Blackgrid through Windows **Settings → Apps → Installed apps**, or delete only its extracted program folder if you used the ZIP. Neither removes the old profile.
 
@@ -209,7 +211,7 @@ Check or change the watched screenshot folder under **Settings → Game files**.
 | `analyze` | `flutter analyze` |
 | `test` | The fast suite, without tests tagged `qualification` |
 | `test:qualification` | Only the slow offline qualification tests |
-| `ci:qualification` | The qualification run for CI, with a check of every skipped test. It fails locally on purpose unless you confirm that no game is running. Developers use `test:qualification` instead |
+| `ci:qualification` | The qualification run for hosted CI, with a check of every skipped test. Developers use `test:qualification` locally |
 | `test:all` | Every test |
 | `format` / `format:check` | `dart format`, or a check that writes nothing |
 | `release-notes` | [`tool/changelog.dart`](tool/changelog.dart). Previews the next release's notes from archived proposals. With `-- --check <proposal.md>`, it validates the `## Release Notes` section of one proposal |
@@ -219,8 +221,7 @@ Check or change the watched screenshot folder under **Settings → Game files**.
 | `maps:rebuild` | Rebuilds from the active pack's pinned artwork and frozen metadata, publishes the validated controls, and rewrites the map asset list in `pubspec.yaml` |
 | `maps:artwork:refresh` | Builds an art-free candidate without publishing it. Pass `--packs`, `--pubspec` and `--stage` after `--` |
 | `maps:artwork:publish` | Rebuilds independently, then publishes the exact staged controls if they match. Pass `--candidate`, `--packs` and `--pubspec` after `--` |
-| `bundle:check` | Checks a built Release bundle offline and rejects bundled map artwork |
-| `capture:selftest` | The native capture self-test ([`selftest.ps1`](windows/capture/selftest.ps1)). It refuses to run unless `BLACKGRID_NO_GAMES_RUNNING=1` confirms that no game is running |
+| `bundle:check` | Checks a built Release bundle offline and rejects bundled map artwork and retired capture files |
 | `qualification:freeze` / `:validate` / `:report` | M0 reference evidence tools in [`tool/qualification/`](tool/qualification/m0.dart) |
 
 ### Tools (`tool/`)
@@ -552,7 +553,7 @@ mise run release:prepare -- 0.7.0 --summary-file ../release-summary.txt
 | Command | What it covers |
 |---|---|
 | `mise run test` | Domain, data, controllers, widgets and map logic, plus the untagged M0 contract, statistics, comparison, export and CLI tests. All offline. Use it while you develop |
-| `mise run test:qualification` | Tests tagged `qualification` ([`dart_test.yaml`](dart_test.yaml)): map pack preparation, the M0 collector and fixture integrity, panel OCR, the vision runtime, CMake and bundle checks. The native capture test is skipped unless `BLACKGRID_NO_GAMES_RUNNING=1` confirms that no game is running |
+| `mise run test:qualification` | Tests tagged `qualification` ([`dart_test.yaml`](dart_test.yaml)): map pack preparation, the M0 collector and fixture integrity, panel OCR, the vision runtime, CMake and bundle checks |
 | `mise run test:all` | Both of the above. Run it before you merge |
 | [`m1_windows_smoke_test.dart`](integration_test/m1_windows_smoke_test.dart) | The real catalog and reopening SQLite, on Windows |
 
@@ -577,10 +578,10 @@ The gates run on a GitHub-hosted `windows-2025` runner ([installed software](htt
 
 A hosted runner cannot run every qualification test. The committed list [`tool/ci/qualification_skips.yaml`](tool/ci/qualification_skips.yaml) allows two kinds of skip, and any other skip fails the run.
 
-- **Private input** (`private_input`). Three tests need inputs that are not committed: the inspection corpus, the targeted-region replay and the supplied panel image.
+- **Private input** (`private_input`). Three test files need inputs that are not committed: the full screenshot corpus and local shape manifest (`inspection_corpus_test.dart`), the FIR template fixtures (`inspection_fir_test.dart`), and the supplied panel image (`m5_panel_ocr_test.dart`).
 - **Host platform** (`host_platform`). The runner lacks a host setting the test needs, and a test that does run on CI covers the same behaviour (`covered_by`). There is one such entry, the in-process vision runtime test with a Cyrillic path. It needs a UTF-8 system code page, and the runner uses code page 1252. The `targrid.exe` self-check under a Cyrillic path covers it.
 
-`mise run ci:qualification` is for CI. Locally it fails on purpose unless you confirm that no game is running, so developers use `mise run test:qualification`. Requiring the check before merge is a branch protection setting that the repository owner controls on GitHub.
+`mise run ci:qualification` is for hosted CI only; developers use `mise run test:qualification` locally. Requiring the check before merge is a branch protection setting that the repository owner controls on GitHub.
 
 ## Uninstall
 
