@@ -77,25 +77,6 @@ Each request SHALL have a deadline measured from its submission, 1.5 s by defaul
 - **WHEN** a pending request's deadline passes while the active request is still held
 - **THEN** the pending request is answered `visionTimeout`, its input is released, and it never runs
 
-### Requirement: Request inputs are owned and released exactly once
-A request's image SHALL be either a capture frame or an owned image. The submitter SHALL lose access to it on submission. Each input SHALL be released exactly once on every outcome, including success, failure, supersession, invalidation, deadline, worker failure and close. A frame not yet sent to the worker SHALL keep its finalizer. A malformed owned image SHALL be answered `invalidInput` at submission, without being admitted.
-
-#### Scenario: Frame released after success
-- **WHEN** a request with a handed-off capture frame completes
-- **THEN** the frame has been released exactly once and the live frame count has returned to its value before the capture
-
-#### Scenario: Superseded frame released at once
-- **WHEN** a pending request holding a capture frame is superseded
-- **THEN** its frame is released before the superseding request is acknowledged, so the four-frame budget is not held by work that will never run
-
-#### Scenario: Malformed owned image
-- **WHEN** an owned image whose stride is smaller than width × channels is submitted while another request is pending
-- **THEN** the request is answered `invalidInput`, no job or native call runs, and the pending request is kept
-
-#### Scenario: Service dropped with a pending frame
-- **WHEN** a service holding a pending frame request is dropped without being closed
-- **THEN** the frame is released by its finalizer, and the live frame count returns to its value before the capture
-
 ### Requirement: A failing job does not break the worker
 If a request's job throws or reports a native failure, the request SHALL be answered with a typed failure (`jobFailed` with the error description, or the runtime's `VisionFailure`), its input SHALL be released, and the worker SHALL stay `ready` for the next request.
 
@@ -108,7 +89,7 @@ If a request's job throws or reports a native failure, the request SHALL be answ
 - **THEN** that failure reaches the caller as a typed failure, not as a successful result
 
 ### Requirement: Answers carry monotonic stage timestamps
-Every answer that ran a job SHALL include the monotonic timestamps of submission, job start and job end, on the same clock as capture and trigger timestamps, so that queueing and run time can be measured.
+Every answer that ran a job SHALL include the monotonic timestamps of submission, job start and job end, on the same Windows performance counter, so that queueing and run time can be measured.
 
 #### Scenario: Timestamps of a completed request
 - **WHEN** a request completes after waiting behind another
@@ -120,7 +101,7 @@ Every answer that ran a job SHALL include the monotonic timestamps of submission
 
 #### Scenario: Owned images without capture installed
 - **WHEN** vision starts with a working runtime and no capture library and processes an owned image
-- **THEN** the job completes with positive, ordered submission, start and end stamps on the Windows performance counter, without opening the capture library or requesting a frame registry
+- **THEN** the job completes with positive, ordered submission, start and end stamps on the Windows performance counter, without opening the capture library
 
 #### Scenario: Vision fails on an owned image
 - **WHEN** the job reports a failure for an owned image without capture installed
@@ -145,13 +126,6 @@ Closing the service SHALL stop admission at once, advance the generation, answer
 - **WHEN** the service is closed while a job stays held past the 2 s drain
 - **THEN** close reports `shutdownIncomplete`, the runtime's dispose has not run, and when the call later returns, its input is released and nothing is delivered
 
-### Requirement: Worker failure makes the service unavailable
-If the worker isolate exits or reports an uncaught error, the service SHALL answer every outstanding request `unavailable`, release their inputs, and stay `unavailable` without respawning.
-
-#### Scenario: Worker dies during a request
-- **WHEN** the worker isolate exits while a request is active and another is pending
-- **THEN** both are answered `unavailable`, both frames are released, and later submissions are answered `unavailable`
-
 ### Requirement: The first decodable screenshot starts the vision worker
 Starting the application SHALL NOT start the vision service or its worker at startup. Only the scan pipeline SHALL start it in the application, and only on the first decodable screenshot; tests, explicit test harnesses and the self-check may also start it. No other startup or UI source SHALL import or start the vision service.
 
@@ -170,3 +144,25 @@ Starting the application SHALL NOT start the vision service or its worker at sta
 #### Scenario: Decode fails
 - **WHEN** the first arrival cannot be decoded
 - **THEN** no job, worker or runtime is opened for it
+
+### Requirement: Requests take an owned image snapshot
+The service SHALL accept only owned images. It SHALL validate the descriptor before admission and take a private copy at submission. The caller retains its original bytes. The service SHALL drop its input when transferred or discarded, including on failure, supersession, invalidation, timeout and close.
+
+#### Scenario: Caller changes its pixels
+- **WHEN** the caller changes its original bytes while a valid image waits behind an active job
+- **THEN** the worker sees the pixels as they were at submission
+
+#### Scenario: Malformed owned image
+- **WHEN** an owned image whose stride is smaller than width × channels is submitted while another request is pending
+- **THEN** the request is answered `invalidInput`, no job or native call runs, and the pending request is kept
+
+### Requirement: Worker loss ends admission
+If the worker isolate exits or reports an uncaught error, the service SHALL answer every outstanding request `unavailable`, release their inputs, and stay `unavailable` without respawning.
+
+#### Scenario: Worker dies during a request
+- **WHEN** the worker isolate exits while a request is active and another is pending
+- **THEN** both are answered `unavailable`, neither publishes a result and later submissions are answered `unavailable`
+
+#### Scenario: Normal completion
+- **WHEN** the worker replies successfully to a current request and no work is pending
+- **THEN** the result is delivered and the service returns to ready

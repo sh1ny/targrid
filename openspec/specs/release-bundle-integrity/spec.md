@@ -21,52 +21,6 @@ Every third-party native input (OpenCV source archive, OCR engine library, its i
 - **WHEN** the build starts and a locked input has not been fetched
 - **THEN** the build fails with an error naming the input and the fetch command to run
 
-### Requirement: Bundle inventory is exact
-The integrity check SHALL compare the bundle's application executable, native libraries and models against the expected inventory. The inventory is `targrid.exe`, the vision files, the panel OCR library, the capture library and its hash binding, the Flutter engine, the native-asset libraries, and the app-local Visual C++ runtime libraries. The vision files SHALL include the inspection marker template and its metadata. The check SHALL fail on any missing expected file and on any unexpected `.exe`, `.dll` or `.traineddata`.
-
-#### Scenario: Complete bundle passes inventory
-- **WHEN** the check runs on a Release bundle produced by this build
-- **THEN** the inventory step passes and the report lists every expected file with its SHA-256
-
-#### Scenario: Unexpected DLL
-- **WHEN** an extra `.dll` is present in the bundle directory
-- **THEN** the check fails, naming that file as unexpected
-
-#### Scenario: Previous executable left in the bundle
-- **WHEN** the checked directory contains both `targrid.exe` and `blackgrid.exe`
-- **THEN** the check fails and names `blackgrid.exe` as unexpected
-
-#### Scenario: Missing expected file
-- **WHEN** the OCR model has been removed from the bundle
-- **THEN** the check fails, naming the model as missing
-
-#### Scenario: Capture library missing
-- **WHEN** `blackgrid_capture.dll` or its `.sha256` binding has been removed from the bundle
-- **THEN** the check fails, naming the removed file as missing
-
-#### Scenario: Marker template missing
-- **WHEN** the inspection marker template or its metadata has been removed from the bundle
-- **THEN** the check fails, naming the removed file as missing
-
-### Requirement: Each runtime-verified file matches its binding and pin
-For each file the app verifies at runtime (vision files, panel OCR library and capture library), the check SHALL confirm that the file matches its build binding. For each third-party file, it SHALL also confirm that the file's SHA-256 equals the lock file's pinned value. The check SHALL record the SHA-256 of build-bound files that are not verified at runtime (Flutter engine, native-asset libraries, Visual C++ runtime) in its report.
-
-#### Scenario: Bindings and pins agree
-- **WHEN** every runtime-verified file matches its binding, and every third-party file matches its pin
-- **THEN** the hash step passes
-
-#### Scenario: Binding disagrees with file
-- **WHEN** a vision file's binding does not match the file's bytes
-- **THEN** the check fails, naming the file and both hashes
-
-#### Scenario: Third-party file differs from pin
-- **WHEN** the bundled OCR engine library has a valid binding, but its SHA-256 differs from the lock file
-- **THEN** the check fails, naming the file as diverging from its pinned source
-
-#### Scenario: Capture binding disagrees with file
-- **WHEN** `blackgrid_capture.dll.sha256` does not match the bytes of `blackgrid_capture.dll`
-- **THEN** the check fails, naming the capture library and both hashes
-
 ### Requirement: Bundle needs no system installation
 For the executable and every DLL in the bundle, the check SHALL read the import table and confirm that each imported DLL is either present in the bundle or is a Windows system library on the check's allow-list. Anything else is a failure. The allow-list SHALL be committed and SHALL NOT contain any Visual C++ redistributable or third-party library.
 
@@ -198,3 +152,45 @@ The integrity check's `app-icon` step SHALL also compare the bundle's `data/flut
 #### Scenario: Required download data is absent or mismatched
 - **WHEN** a required carried control file is absent or mismatched: the pointer, manifest, attribution notice, frozen terms, source index, PNG pins, calibration, interactive metadata or one of the six frozen marker data files
 - **THEN** the gate exits non-zero and names the missing or mismatched file
+
+### Requirement: Release inventory excludes capture files
+The bundle SHALL contain `targrid.exe`, the vision files including the inspection marker template and metadata, panel OCR and its binding, Flutter, native assets and the app-local Visual C++ runtime. The check SHALL fail on any missing inventory file or unexpected `.exe`, `.dll` or `.traineddata`. It SHALL reject `blackgrid_capture.dll` and `blackgrid_capture.dll.sha256` anywhere in the bundle, ignoring case.
+
+#### Scenario: Complete bundle passes inventory
+- **WHEN** the check runs on a Release bundle produced by this build
+- **THEN** the inventory step passes and the report lists every expected file with its SHA-256
+
+#### Scenario: Unexpected DLL
+- **WHEN** an extra `.dll` is present in the bundle directory
+- **THEN** the check fails, naming that file as unexpected
+
+#### Scenario: Previous executable left in the bundle
+- **WHEN** the checked directory contains both `targrid.exe` and `blackgrid.exe`
+- **THEN** the check fails and names `blackgrid.exe` as unexpected
+
+#### Scenario: Missing expected file
+- **WHEN** the OCR model has been removed from the bundle
+- **THEN** the check fails, naming the model as missing
+
+#### Scenario: Either obsolete file remains
+- **WHEN** the old capture DLL or its hash sidecar appears alone or together, even under a nested path with different casing
+- **THEN** inventory fails and names each unexpected file
+
+#### Scenario: Marker template missing
+- **WHEN** the inspection marker template or its metadata has been removed from the bundle
+- **THEN** the check fails, naming the removed file as missing
+
+### Requirement: Runtime bindings and third-party pins remain mandatory
+For each file the app verifies at runtime (vision files and panel OCR library), the check SHALL confirm that the file matches its build binding. For each third-party file, it SHALL also confirm that the file's SHA-256 equals the lock file's pinned value. The check SHALL record the SHA-256 of build-bound files that are not verified at runtime (Flutter engine, native-asset libraries, Visual C++ runtime) in its report.
+
+#### Scenario: Bindings and pins agree
+- **WHEN** every runtime-verified file matches its binding, and every third-party file matches its pin
+- **THEN** the hash step passes
+
+#### Scenario: Binding disagrees with file
+- **WHEN** a vision file's binding does not match the file's bytes
+- **THEN** the check fails, naming the file and both hashes
+
+#### Scenario: Third-party file differs from pin
+- **WHEN** the bundled OCR engine library has a valid binding, but its SHA-256 differs from the lock file
+- **THEN** the check fails, naming the file as diverging from its pinned source
