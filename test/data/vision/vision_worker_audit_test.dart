@@ -26,8 +26,12 @@ bool startsVisionService(String source) =>
 /// or recognition job.
 const allowedReachableVisionOwner = 'lib/application/screenshot_scanner.dart';
 
-/// Dormant test-only file isolated from the application graph until part 3.
-const isolatedLegacyCoordinator = 'lib/application/scan_coordinator.dart';
+/// Retired Dart coordinator path removed in M15 change 5 part 3.
+const retiredScanCoordinatorPath = 'lib/application/scan_coordinator.dart';
+
+/// Retired Dart trigger stream path removed in M15 change 5 part 3.
+const retiredInputTriggerSourcePath =
+    'lib/data/capture/input_trigger_source.dart';
 
 void main() {
   group('vision worker audit', () {
@@ -45,7 +49,8 @@ void main() {
       ]);
       expect(reachable, isNotEmpty, reason: 'audit would be vacuous');
       expect(reachable, contains(allowedReachableVisionOwner));
-      expect(reachable, isNot(contains(isolatedLegacyCoordinator)));
+      expect(reachable, isNot(contains(retiredScanCoordinatorPath)));
+      expect(reachable, isNot(contains(retiredInputTriggerSourcePath)));
 
       final appFiles = reachable.where(
         (p) =>
@@ -69,7 +74,19 @@ void main() {
       );
     });
 
-    test('the dormant coordinator is isolated from every app source', () {
+    test('retired scan coordinator and trigger stream are absent and never '
+        'imported by app sources', () {
+      expect(
+        File(retiredScanCoordinatorPath).existsSync(),
+        isFalse,
+        reason: '$retiredScanCoordinatorPath must stay deleted',
+      );
+      expect(
+        File(retiredInputTriggerSourcePath).existsSync(),
+        isFalse,
+        reason: '$retiredInputTriggerSourcePath must stay deleted',
+      );
+
       final appRoots = <FileSystemEntity>[
         Directory('lib/application'),
         Directory('lib/ui'),
@@ -90,8 +107,9 @@ void main() {
       final importers = <String>[];
       for (final file in files) {
         final norm = file.path.replaceAll('\\', '/');
-        if (norm == isolatedLegacyCoordinator) continue;
-        if (file.readAsStringSync().contains('scan_coordinator.dart')) {
+        final text = file.readAsStringSync();
+        if (text.contains('scan_coordinator.dart') ||
+            text.contains('input_trigger_source.dart')) {
           importers.add(norm);
         }
       }

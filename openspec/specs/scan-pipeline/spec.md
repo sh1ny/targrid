@@ -26,7 +26,7 @@ The pipeline SHALL match off the UI isolate against a title index built off that
 - **THEN** scans matched against that snapshot end `rejected` with `catalogUnavailable`, and the next snapshot change retries the build
 
 ### Requirement: Timing log is bounded and never blocks scanning
-Log writes SHALL run asynchronously, one at a time and in scan order. At most 32 lines SHALL wait to be written. Further lines SHALL be dropped and counted in memory. The next written v3 line SHALL carry this count; a v4 line SHALL NOT include it. Before a write would grow the file past 1 MiB, it SHALL be renamed to `scan-timings.1.jsonl`, replacing any earlier one. A failed write SHALL make the log status `unavailable` with the error, and scanning SHALL go on.
+Log writes SHALL run asynchronously, one at a time and in scan order. At most 32 lines SHALL wait to be written. Further lines SHALL be dropped and counted in memory. New scans SHALL write only v4 lines, without this count. Before a write would grow the file past 1 MiB, it SHALL be renamed to `scan-timings.1.jsonl`, replacing any earlier one. A failed write SHALL make the log status `unavailable` with the error, and scanning SHALL go on.
 
 #### Scenario: Rotation
 - **WHEN** the log file holds 1 MiB minus 10 bytes and a 200-byte line is written

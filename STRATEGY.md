@@ -42,7 +42,7 @@ _Resist a change when:_ it weakens raid-time decision trust, diverts initial sco
 
 ## Key metrics
 
-- **Decision latency** — trigger to actionable result in local benchmark traces; initial goals ≤300 ms p95 targeted, fallback visibly underway by approximately 300 ms and ≤1.5 s p95 total, after recording the reference baseline
+- **Decision latency** — screenshot save to actionable answer in local benchmark traces; target ≤300 ms p95
 - **Recognition accuracy and coverage** — correct automatic identity matches, readable-item coverage, and false positives on a fixed screenshot corpus; coverage at least the reference, false positives no worse
 - **Recommendation correctness** — keep/later/check/Flea/trader decisions on fixture cases covering quest, hideout, FIR, restrictions, market, and trader edge cases; local regression reports
 - **Uncertainty safety** — unknown or stale decision-critical inputs block unsafe Sell, yielding Check / May Need when no confirmed keep reason decides the outcome; local safety-fixture reports

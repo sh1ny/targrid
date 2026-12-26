@@ -129,24 +129,7 @@ String scanFailureCodeLabel(ScanFailureCode code) => switch (code) {
   ScanFailureCode.visionFailed ||
   ScanFailureCode.visionRuntimeUnavailable ||
   ScanFailureCode.visionStartFailed ||
-  ScanFailureCode.targetGone ||
-  ScanFailureCode.targetNotForeground ||
-  ScanFailureCode.targetMinimised ||
-  ScanFailureCode.wrongTarget ||
-  ScanFailureCode.roiOutsideClient ||
-  ScanFailureCode.captureTooLarge ||
-  ScanFailureCode.targetChanged ||
-  ScanFailureCode.blankCapture ||
-  ScanFailureCode.frameBudgetExceeded ||
-  ScanFailureCode.captureFailed ||
-  ScanFailureCode.captureBusy ||
-  ScanFailureCode.captureTimeout ||
-  ScanFailureCode.captureClosed ||
-  ScanFailureCode.captureUnavailable ||
   ScanFailureCode.shutdownIncomplete ||
-  ScanFailureCode.alreadyStarted ||
-  ScanFailureCode.triggerUnavailable ||
-  ScanFailureCode.stopTimedOut ||
   ScanFailureCode.visionSuperseded ||
   ScanFailureCode.visionInvalidated => 'item reader error',
 };

@@ -9,7 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:targrid/application/recognition_matcher.dart';
-import 'package:targrid/application/scan_coordinator.dart';
+import 'package:targrid/application/screenshot_scanner.dart';
 import 'package:targrid/application/scan_epoch.dart';
 import 'package:targrid/application/scan_input.dart';
 import 'package:targrid/application/scan_result.dart';
@@ -24,6 +24,7 @@ import 'package:targrid/data/vision/vision_failure.dart';
 import 'package:targrid/data/vision/vision_job.dart';
 import 'package:targrid/data/vision/vision_service.dart';
 import 'package:targrid/domain/catalog.dart';
+import 'package:targrid/domain/inspection_context.dart';
 import 'package:targrid/domain/settings.dart';
 import 'package:targrid/domain/title_matching.dart';
 import 'package:targrid/ui/labels.dart';
@@ -285,6 +286,56 @@ void main() {
         expect(end.outcome.evidence.fir, fir);
         expect(end.outcome.evidence.crop, orderedEquals(cropBytes));
       }
+
+      // Unreadable FIR corner accepts with FirState.unknown and the exact
+      // reason from a single owned image submission.
+      const unreadableFir = InspectionFirReading(
+        reason: InspectionFirReason.cornerUnreadable,
+      );
+      final unreadableVision = FakeScanVision(<String>[], name: 'r1-fir');
+      await unreadableVision.start();
+      final unreadableReports = <ScreenshotReport>[];
+      final unreadableFixture = FixtureScanInput(
+        entries: [
+          FixtureScanEntry(path: fixturePng.path, modifiedAtUtc: savePng),
+        ],
+        runContext: clock.runContext,
+      );
+      final unreadableRun = unreadableFixture.start<ScreenshotReport>(
+        consume: (frame) async {
+          final outcome = await processScreenshotFrame(
+            frame,
+            vision: unreadableVision,
+            resolveCatalog: () => (index: originalIndex, mode: GameMode.pvp),
+          );
+          return screenshotReportFromOutcome(outcome);
+        },
+        onResult: (_, report) => unreadableReports.add(report),
+      );
+      (await unreadableVision.imageCalls.at(0)).deliver(
+        syntheticRecognised(
+          evidence: [
+            syntheticEvidence(
+              text: 'Alpha Field Medkit',
+              fir: unreadableFir,
+              crop: cropBytes,
+            ),
+          ],
+        ),
+      );
+      await unreadableRun;
+      await unreadableFixture.close();
+      await unreadableVision.close();
+
+      expect(unreadableVision.imageCalls.length, 1);
+      expect(unreadableReports, hasLength(1));
+      final unreadableEnd = unreadableReports.single.end as ScanAccepted;
+      expect(unreadableEnd.itemId, 'item-alpha');
+      expect(unreadableEnd.outcome.evidence.fir.value, FirState.unknown);
+      expect(
+        unreadableEnd.outcome.evidence.fir.reason,
+        InspectionFirReason.cornerUnreadable,
+      );
     });
 
     test('reader faults survive conversion and release', () async {

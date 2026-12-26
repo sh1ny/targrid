@@ -70,7 +70,7 @@ class ScanDecisionFeed {
         outcome: outcome,
       ),
       ScanRejected() => _offerRejected(report),
-      ScanFailed() || ScanSuperseded() => false,
+      ScanFailed() => false,
     };
   }
 

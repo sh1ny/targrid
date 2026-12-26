@@ -46,6 +46,14 @@ class _FakeSink implements ScanTimingFileSink {
 Map<String, Object?> _decode(String line) =>
     jsonDecode(line) as Map<String, Object?>;
 
+Map<String, Object?> _v4Entry(int totalMs) => {
+  'v': 4,
+  'utc': '2026-12-24T10:00:00.000Z',
+  'end': 'accepted',
+  'futureSave': false,
+  'ms': {'received': 10, 'vision': 40, 'matching': 50, 'total': totalMs},
+};
+
 void main() {
   group('ScanTimingLog', () {
     test('defaults are 1 MiB and 32 queued lines', () {
@@ -57,12 +65,18 @@ void main() {
       final sink = _FakeSink();
       final log = ScanTimingLog(Directory.systemTemp, sink: sink);
       for (var i = 0; i < 5; i++) {
-        log.append({'v': 1, 'n': i});
+        log.append(_v4Entry(100 + i));
       }
       await log.close();
 
       expect(sink.written, everyElement(endsWith('\n')));
-      expect(sink.written.map((l) => _decode(l)['n']), [0, 1, 2, 3, 4]);
+      expect(sink.written.map((l) => (_decode(l)['ms'] as Map)['total']), [
+        100,
+        101,
+        102,
+        103,
+        104,
+      ]);
       expect(log.status.value, isA<ScanTimingAvailable>());
     });
 
@@ -70,11 +84,11 @@ void main() {
       final sink = _FakeSink();
       final log = ScanTimingLog(
         Directory.systemTemp,
-        maxBytes: 100,
+        maxBytes: 200,
         sink: sink,
       );
-      log.append({'v': 1, 'pad': 'a' * 40});
-      log.append({'v': 1, 'pad': 'b' * 40});
+      log.append(_v4Entry(101));
+      log.append(_v4Entry(102));
       await log.close();
 
       expect(sink.written, hasLength(2));
@@ -89,8 +103,8 @@ void main() {
         maxBytes: 1000,
         sink: sink,
       );
-      log.append({'v': 1});
-      log.append({'v': 1});
+      log.append(_v4Entry(101));
+      log.append(_v4Entry(102));
       await log.close();
 
       expect(sink.rotations, 0);
@@ -106,14 +120,14 @@ void main() {
         await current.writeAsString('x' * 90);
         await previous.writeAsString('older');
 
-        final log = ScanTimingLog(dir, maxBytes: 100);
-        log.append({'v': 1, 'pad': 'c' * 30});
+        final log = ScanTimingLog(dir, maxBytes: 200);
+        log.append(_v4Entry(123));
         await log.close();
 
         expect(await previous.readAsString(), 'x' * 90);
         final lines = await current.readAsLines();
         expect(lines, hasLength(1));
-        expect(_decode(lines.single)['pad'], 'c' * 30);
+        expect((_decode(lines.single)['ms'] as Map)['total'], 123);
       },
     );
 
@@ -121,10 +135,10 @@ void main() {
       final sink = _FakeSink()..hold = Completer<void>();
       final log = ScanTimingLog(Directory.systemTemp, sink: sink);
 
-      log.append({'v': 1, 'n': -1});
+      log.append(_v4Entry(99));
       await sink.appendStarted.future;
       for (var i = 0; i < 40; i++) {
-        log.append({'v': 1, 'n': i});
+        log.append(_v4Entry(100 + i));
       }
 
       sink.hold!.complete();
@@ -135,63 +149,32 @@ void main() {
       final lines = sink.written.map(_decode).toList();
       expect(lines, hasLength(1 + 32));
       expect(
-        lines.map((l) => l['n']).skip(1),
-        List<int>.generate(32, (i) => i),
+        lines.map((l) => (l['ms'] as Map)['total']).skip(1),
+        List<int>.generate(32, (i) => 100 + i),
       );
-      expect(lines.first.containsKey('droppedLines'), isFalse);
+      expect(lines.every((l) => !l.containsKey('droppedLines')), isTrue);
+      expect(log.droppedCount, 8);
     });
-
-    test(
-      'next line written after the queue drains reports the drops',
-      () async {
-        final sink = _FakeSink()..hold = Completer<void>();
-        final log = ScanTimingLog(Directory.systemTemp, sink: sink);
-
-        log.append({'v': 1, 'n': -1});
-        await sink.appendStarted.future;
-        for (var i = 0; i < 40; i++) {
-          log.append({'v': 1, 'n': i});
-        }
-        sink.hold!.complete();
-        sink.hold = null;
-        await log.close();
-
-        // Drops were counted while the queue was full; the first line written
-        // after that carries the count and the count then resets.
-        final lines = sink.written.map(_decode).toList();
-        final withDrops = lines.where((l) => l.containsKey('droppedLines'));
-        expect(withDrops, hasLength(1));
-        expect(withDrops.single['droppedLines'], 8);
-
-        final more = _FakeSink();
-        final log2 = ScanTimingLog(Directory.systemTemp, sink: more);
-        log2.append({'v': 1});
-        await log2.close();
-        expect(
-          _decode(more.written.single).containsKey('droppedLines'),
-          isFalse,
-        );
-      },
-    );
 
     test('a line larger than maxBytes is dropped and counted', () async {
       for (final existing in [0, 10]) {
         final sink = _FakeSink()..size = existing;
         final log = ScanTimingLog(
           Directory.systemTemp,
-          maxBytes: 100,
+          maxBytes: 200,
           sink: sink,
         );
 
-        log.append({'v': 1, 'pad': 'x' * 200});
-        log.append({'v': 1, 'n': 2});
+        log.append({..._v4Entry(1), 'utc': 'x' * 250});
+        log.append(_v4Entry(2));
         await log.close();
 
         expect(sink.rotations, 0, reason: 'existing $existing: no rotation');
         expect(sink.written, hasLength(1), reason: 'existing $existing');
         final line = _decode(sink.written.single);
-        expect(line['n'], 2);
-        expect(line['droppedLines'], 1);
+        expect((line['ms'] as Map)['total'], 2);
+        expect(line.containsKey('droppedLines'), isFalse);
+        expect(log.droppedCount, 1);
       }
     });
 
@@ -199,14 +182,26 @@ void main() {
       final sink = _FakeSink();
       final log = ScanTimingLog(Directory.systemTemp, sink: sink);
 
-      log.append({'v': 1, 'score': double.nan});
-      log.append({'v': 1, 'n': 2});
+      log.append({
+        'v': 4,
+        'utc': '2026-12-24T10:00:00.000Z',
+        'end': 'accepted',
+        'futureSave': false,
+        'ms': {
+          'received': 10,
+          'vision': 40,
+          'matching': 50,
+          'total': double.nan,
+        },
+      });
+      log.append(_v4Entry(2));
       await log.close();
 
       expect(sink.written, hasLength(1));
       final line = _decode(sink.written.single);
-      expect(line['n'], 2);
-      expect(line['droppedLines'], 1);
+      expect((line['ms'] as Map)['total'], 2);
+      expect(line.containsKey('droppedLines'), isFalse);
+      expect(log.droppedCount, 1);
       expect(log.status.value, isA<ScanTimingAvailable>());
     });
 
@@ -217,7 +212,7 @@ void main() {
       File(logs.path).writeAsStringSync('x');
       final log = ScanTimingLog(logs);
 
-      log.append({'v': 1});
+      log.append(_v4Entry(1));
       await log.close();
 
       expect(log.status.value, isA<ScanTimingUnavailable>());
@@ -229,7 +224,7 @@ void main() {
       var notified = 0;
       log.status.addListener(() => notified++);
 
-      log.append({'v': 1, 'n': 1});
+      log.append(_v4Entry(1));
       await _settle(log);
       expect(
         log.status.value,
@@ -242,18 +237,18 @@ void main() {
       expect(notified, 1);
 
       sink.failWith = null;
-      log.append({'v': 1, 'n': 2});
+      log.append(_v4Entry(2));
       await log.close();
 
       expect(log.status.value, isA<ScanTimingAvailable>());
-      expect(sink.written.map((l) => _decode(l)['n']), [2]);
+      expect(sink.written.map((l) => (_decode(l)['ms'] as Map)['total']), [2]);
     });
 
     test('close flushes what is queued', () async {
       final sink = _FakeSink();
       final log = ScanTimingLog(Directory.systemTemp, sink: sink);
-      log.append({'v': 1, 'n': 1});
-      log.append({'v': 1, 'n': 2});
+      log.append(_v4Entry(1));
+      log.append(_v4Entry(2));
       await log.close();
 
       expect(sink.written, hasLength(2));
@@ -268,36 +263,30 @@ void main() {
           sink: sink,
           closeTimeout: const Duration(milliseconds: 1),
         );
-        log.append({'v': 1, 'n': 1});
+        log.append(_v4Entry(1));
         await sink.appendStarted.future;
-        log.append({'v': 1, 'n': 2});
+        log.append(_v4Entry(2));
 
         await log.close();
-        log.append({'v': 1, 'n': 3});
+        log.append(_v4Entry(3));
         sink.hold!.complete();
         sink.hold = null;
         await log.idle;
 
-        expect(sink.written.map((l) => _decode(l)['n']), [1]);
+        expect(sink.written.map((l) => (_decode(l)['ms'] as Map)['total']), [
+          1,
+        ]);
       },
     );
 
     test('v4 overflow never decorates the next line', () async {
-      Map<String, Object?> v4Entry(int totalMs) => {
-        'v': 4,
-        'utc': '2026-12-24T10:00:00.000Z',
-        'end': 'accepted',
-        'futureSave': false,
-        'ms': {'received': 10, 'vision': 40, 'matching': 50, 'total': totalMs},
-      };
-
       final sink = _FakeSink()..hold = Completer<void>();
       final log = ScanTimingLog(Directory.systemTemp, sink: sink);
 
-      log.append(v4Entry(100));
+      log.append(_v4Entry(100));
       await sink.appendStarted.future;
       for (var i = 0; i < 40; i++) {
-        log.append(v4Entry(101 + i));
+        log.append(_v4Entry(101 + i));
       }
 
       sink.hold!.complete();
@@ -305,7 +294,7 @@ void main() {
       await _settle(log);
 
       // Append one more after recovery.
-      log.append(v4Entry(200));
+      log.append(_v4Entry(200));
       await log.close();
 
       // 1 held + 32 queued + 1 after recovery = 34 written, 8 dropped.

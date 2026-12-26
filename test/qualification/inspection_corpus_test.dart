@@ -6,7 +6,7 @@ import 'dart:io';
 
 import 'package:targrid/application/output_path_guard.dart';
 import 'package:targrid/application/recognition_matcher.dart';
-import 'package:targrid/application/scan_coordinator.dart';
+import 'package:targrid/application/screenshot_scanner.dart';
 import 'package:targrid/application/scan_epoch.dart';
 import 'package:targrid/application/scan_input.dart';
 import 'package:targrid/data/vision/inspection_recognition.dart';
@@ -280,7 +280,7 @@ void main() {
         jobFactory: inspectionRecognitionJobFactory,
         templates: loaded.templates,
       );
-      final port = scanVisionPort(service);
+      final port = scanImageReader(service);
       final reports = <ScreenshotCaseReport>[];
       try {
         final startFailure = await port.start().timeout(
@@ -400,7 +400,7 @@ void main() {
         jobFactory: inspectionRecognitionJobFactory,
         templates: loaded.templates,
       );
-      final port = scanVisionPort(service);
+      final port = scanImageReader(service);
 
       var singlesMatched = 0;
       var singlesAccepted = 0;
