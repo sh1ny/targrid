@@ -68,9 +68,9 @@ Green means existing coverage to rerun, not a local execution claim. Red means a
 
 ## 5. Prove the final behavior
 
-- [ ] 5.1 Check every map disposition and row. Run mise run analyze then the full offline mise run test. Run scan_latency_report_test and scan_latency_cli_test explicitly, including mixed files: v1 counted unsupported, v2 proxies, v3 verdicts and recording exclusions, v4 screenshot results. No v1 samples. Check diff size including projected sync and archive.
-- [ ] 5.2 On final code run Q1 and Q2 below once each. Compare every case to the frozen before-files, not just totals. Report sanitized counts and equality only. Any missing proof or changed outcome blocks delivery.
-- [ ] 5.3 Record the final source and clean bundle audit results for the PR. Confirm no old DLL, sidecar, loader, target or hooks remain. Check private and offline results refer to the final code. If code changes, stop and re-establish affected proof, never retry a flaky check for green.
+- [x] 5.1 Check every map disposition and row. Run mise run analyze then the full offline mise run test. Run scan_latency_report_test and scan_latency_cli_test explicitly, including mixed files: v1 counted unsupported, v2 proxies, v3 verdicts and recording exclusions, v4 screenshot results. No v1 samples. Check diff size including projected sync and archive.
+- [x] 5.2 On final code run Q1 and Q2 below once each. Compare every case to the frozen before-files, not just totals. Report sanitized counts and equality only. Any missing proof or changed outcome blocks delivery.
+- [x] 5.3 Record the final source and clean bundle audit results for the PR. Confirm no old DLL, sidecar, loader, target or hooks remain. Check private and offline results refer to the final code. If code changes, stop and re-establish affected proof, never retry a flaky check for green.
 
 ## Builder and gates
 
