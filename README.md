@@ -41,7 +41,7 @@ Press **?** outside a text field to see the keyboard shortcuts.
 
 Targrid never asks the game where you are. It reads two kinds of files that the game already writes to your disk.
 
-1. **Log files.** When you load into a raid, the game writes the map name and the game mode (PvP or PvE) to its log. Targrid reads the log and opens the right map. If you prefer to pick the map yourself, turn off **Follow logs**.
+1. **Log files.** When you load into a raid, the game writes the map name and the game mode (PvP, PvE or Seasonal) to its log. Targrid reads the log and opens the right map. This setting, **Follow logs**, starts on. Choosing a map yourself turns it off.
 2. **Screenshots.** When you take a screenshot in game (Print Screen by default), the game puts your position and facing direction in the file name. Targrid watches your screenshot folder and places a marker where you stood, pointing the way you faced.
 
 Your position changes on the map only when you take a screenshot. Targrid does not track you live.
@@ -87,7 +87,7 @@ Game logs remain read-only. The opt-in [screenshot cleanup](#screenshot-cleanup-
 
 | Service | What Targrid gets from it | Needed? |
 |---|---|---|
-| [tarkov.dev](https://tarkov.dev) | Items, prices, traders, quests, hideout, crafts and barters. Targrid downloads them at start and when you change game mode | Yes, for item advice |
+| [tarkov.dev](https://tarkov.dev) | Items, prices, traders, quests, hideout, crafts and barters. Once the game mode is known, Targrid checks for new data at start and when the mode changes, and downloads what changed | Yes, for item advice |
 | GitHub | Map artwork and a daily release check when **Settings → General → Check for updates** is on | The update check does not download or install updates |
 | Windows text recognition | Reads extract names from your O screenshots, on your PC | Built into Windows |
 
@@ -111,10 +111,10 @@ The rest of this page covers building and working on Targrid. Targrid is a Dart/
 
 - **Cautious keep/sell advice.** One pure-Dart [`DecisionEngine`](lib/domain/decision_engine.dart) picks the first answer that applies, in this order: Keep, Keep for later, Check / May Need, Flea, Trader, Price unavailable. It answers Check when the catalog or progress data is missing, when found-in-raid status is unknown, when a requirement is unresolved, or when the price quote is more than one hour old.
 - **Native map, no WebView.** All 13 maps render from downloaded artwork. The pack in [`assets/maps/`](assets/maps/active.json) contains the download plan and map metadata, not the artwork. Targrid compiles downloaded SVGs to `vector_graphics` before rendering them. The [scene](lib/maps/native_map_scene.dart) keeps decoded tiles and pictures in a 192 MiB LRU cache.
-- **Session data from files only.** [`SessionLogReader`](lib/data/session_log_reader.dart) reads the newest game log every 250 ms for the map and mode. [Screenshot file names](lib/domain/screenshot_filename.dart) give position and heading. A DLL ([`panel_ocr.cpp`](windows/ocr/panel_ocr.cpp)) reads saved extract panels with Windows `Windows.Media.Ocr`, and the app checks the DLL's hash before loading it.
+- **Session data from files only.** [`SessionLogReader`](lib/data/session_log_reader.dart) reads the newest game logs every 250 ms for the map, mode, raid events and task notifications. [Screenshot file names](lib/domain/screenshot_filename.dart) give position and heading. A DLL ([`panel_ocr.cpp`](windows/ocr/panel_ocr.cpp)) reads saved extract panels with Windows `Windows.Media.Ocr`, and the app checks the DLL's hash before loading it.
 - **Progress from local files only.** [`ProgressAuthority`](lib/application/progress_authority.dart) gives the decision engine the effective mode's local progress: the game-log replay plus what you enter in Settings. Anything unrecorded counts as not started, so Keep stays on until you record it. Targrid makes no request to a progress service and stores no account token ([ADR-0046](docs/adr/0046-local-progress-is-the-only-progress-authority.md)).
 - **One local database.** A single Drift SQLite file ([`database.dart`](lib/data/database.dart)) holds settings, pins, item history and one catalog snapshot per mode. [`drift_schemas/`](drift_schemas/) records every schema version. If the file on disk has a newer version than the app knows, the app refuses to open it instead of resetting it.
-- **Local progress history.** [`TaskLogProgressController`](lib/application/task_log_progress_controller.dart) records started, failed and finished tasks from the game logs into the [`LocalProgressStore`](lib/domain/local_progress_store.dart) ledger. Schema 9 keeps one active local wipe per mode; the first task creates it automatically. Startup catches up missed folders outside a raid. In **Settings → Local progress**, replay from a date into the same wipe, or confirm a new wipe while keeping old history. Replay never duplicates events or deletes manual corrections. Runs stop between folders if a raid starts, and report skipped records, unreadable folders and storage failures. Deleted game logs and task failures not logged during raids cannot be recovered from logs. There is no automatic wipe reset. Advice, requirement rows, Flea eligibility and raid-timer hideout bonuses read this progress; no quest checklist is introduced here ([ADR-0044](docs/adr/0044-log-task-progress-active-wipes.md), extending [ADR-0041](docs/adr/0041-local-progress-event-ledger.md)).
+- **Local progress history.** [`TaskLogProgressController`](lib/application/task_log_progress_controller.dart) records started, failed and finished tasks from the game logs into the [`LocalProgressStore`](lib/domain/local_progress_store.dart) ledger. Schema 9 keeps one active local wipe per mode; the first task creates it automatically. Startup catches up missed folders outside a raid. In **Settings → Local progress**, replay from a date into the same wipe, or confirm a new wipe while keeping old history. Replay never duplicates events or deletes manual corrections. Runs stop between folders if a raid starts, and report skipped records, unreadable folders and storage failures. Deleted game logs and task failures not logged during raids cannot be recovered from logs. There is no automatic wipe reset. The Quests views, advice, requirement rows, Flea eligibility and raid-timer hideout bonuses read this progress ([ADR-0044](docs/adr/0044-log-task-progress-active-wipes.md), extending [ADR-0041](docs/adr/0041-local-progress-event-ledger.md)).
   Closing Targrid stops replay. Replay again from the same selected date to finish; failed or interrupted results show that retry date. Startup catch-up does not resume an earlier replay below its existing folder watermark.
 - **Native code checked by hash.** At install, CMake writes the SHA-256 of the panel OCR DLL and a manifest of every vision file. The app refuses to load a file that does not match. [`third_party.lock.json`](windows/vision/third_party.lock.json) pins the third-party vision inputs (OpenCV 4.13, Tesseract engine 5.0.0, Leptonica 1.82.0, `eng.traineddata`), and [`check_bundle.dart`](tool/vision/check_bundle.dart) checks them offline.
 - **Explicit legacy import.** [`LegacyImport`](lib/data/legacy_import.dart) reads only the settings and history JSON files you name. It shows a preview that lists every collision. Accepting the preview writes everything in one transaction, and the same files cannot be imported twice.
@@ -171,12 +171,12 @@ To check the toolchain, run `mise exec -- flutter doctor -v`. Warnings about And
 ## First steps
 
 1. Close Escape from Tarkov, then run `mise exec -- flutter run -d windows`.
-2. Under **Settings → General → Game mode**, choose PvP, PvE or Seasonal. Your choice lasts until the game reports its mode again. Choose **Use game log** to clear it. If the catalog refresh fails, try **Settings → Item and map data → Refresh item data**.
+2. Under **Settings → General → Game mode**, choose PvP, PvE or Seasonal. Your choice lasts until the game reports its mode again. Choose **Use game log** to clear it. If the catalog refresh fails, open **Settings → Item and map data** and choose **Refresh** in the failure message.
 3. Press **2** for Scanner, then **Ctrl K**. Type an item name and select a result. Read **Why** for requirements and **Prices** for offers. Press **I** if the inspector is closed to see **Recent items**.
-4. In **Settings → Game files**, set the game log and screenshot folders or leave them empty for automatic detection. Turn on **Follow logs** to switch maps automatically. Review **Settings → Local progress**.
+4. In **Settings → Game files**, set the game log and screenshot folders or leave them empty for automatic detection. **Follow logs** starts on and switches maps automatically. If you turned it off or chose a map yourself, turn it back on here. Review **Settings → Local progress**.
 5. Press **1** for Map. To use a screenshot you already saved, choose **Read latest screenshot** in the map picker.
 
-To build a Release bundle, run `mise exec -- flutter build windows`. Ship the whole `build/windows/x64/runner/Release/` folder, not only `targrid.exe`.
+To build a Release bundle for local use, run `mise exec -- flutter build windows`. To build one for distribution, commit your changes, then run `mise run build:release` and `mise run package:release`. Share the zip or the installer from `build/release/`, not only `targrid.exe`.
 
 ---
 
@@ -293,11 +293,11 @@ Prices are gross RUB, before Flea fees. Accepted scans supply detected found-in-
 
 | Source | Endpoint | Current for | On failure |
 |---|---|---|---|
-| Catalog | `json.tarkov.dev/{regular\|pve\|pvp-season}/{items,traders,tasks,hideout,crafts,barters}`, plus optional `*_en` translations | 24 h from download. The source's own timestamps are shown but not used | Targrid keeps the last good snapshot and shows the status `stale` or `failed` |
+| Catalog | `json.tarkov.dev/{regular\|pve\|pvp-season}/{items,traders,tasks,hideout,crafts,barters}`, plus optional `*_en` translations | 24 h from the last successful download or check that found no change. The source's own timestamps are shown but not used | Targrid keeps the last good snapshot and shows the status `stale` or `failed` |
 | Map markers | `json.tarkov.dev/{regular\|pve\|pvp-season}/{maps,maps_en,tasks,tasks_en,traders,traders_en}` | A compatible last good snapshot never expires | Targrid uses the selected mode's last good snapshot. Without one, it uses the bundled regular-mode markers and labels them as such |
 | Flea quote | Inside the catalog | 1 h | The decision falls back to Check |
 
-Every request is a GET with a 30 s deadline, and Targrid follows no redirects. The catalog refreshes once at launch and again on each mode switch. Targrid does not retry a failed refresh by itself. Use Refresh, or select the mode again.
+Every request is a GET with a 30 s deadline, and Targrid follows no redirects. Once the game mode is known, the catalog refreshes at launch and on each mode switch. Targrid does not retry a failed refresh by itself. Choose **Refresh** in the failure message. Selecting the same mode again does not refresh.
 </details>
 
 <details>
@@ -307,13 +307,13 @@ Every request is a GET with a 30 s deadline, and Targrid follows no redirects. T
 |---|---|
 | `%LOCALAPPDATA%\Targrid\targrid.sqlite` | Settings, pins, one history row per item and mode, catalog snapshots, the import ledger and map data snapshots per mode |
 
-History stores only the item ID, mode, source, UTC time and revision. Targrid has no telemetry, account or backend.
+History stores only the item ID, mode, source, UTC time, revision and, when available, the verdict shown at that time. Targrid has no telemetry, account or backend.
 </details>
 
 <details>
 <summary><b>Map controls</b></summary>
 
-These are the default keys. In **Settings → Shortcuts**, you can change **Jump to player**, **Fit map**, **Floor up**, **Floor down**, **Toggle Auto floor** and **Focus floor rail**.
+These are the default keys. In **Settings → Shortcuts**, you can change **Jump to player**, **Fit map**, **Floor up**, **Floor down**, **Toggle Auto floor** and **Focus floor rail**. Map keys work while the map has focus. The last four also work while the floor rail has focus.
 
 | Input | Action |
 |---|---|
@@ -341,8 +341,8 @@ The supported maps, as the app labels them, are Factory, Customs, Woods, Shoreli
 
 | Input | Limits | What Targrid reads |
 |---|---|---|
-| Game log | Checked every 250 ms. Lines up to 64 KiB | `scene preset path:` for the map and `Session mode:` for the mode, in the newest `log_*` folder |
-| Screenshot folder | Checked every 1 s. A file must stay unchanged for 80 ms. Files up to 64 MiB | Position (XYZ) and heading (quaternion) from the file name |
+| Game log | Checked every 250 ms. Lines up to 64 KiB | The application, backend and push notification logs in the newest `log_*` folder. `scene preset path:` gives the map and `Session mode:` the mode. Other records give raid events, task notifications and Flea sales |
+| Screenshot folder | Checked every 1 s. A file must stay unchanged for 80 ms. Files up to 64 MiB | Position (XYZ) and heading (quaternion) from the file name. From the picture, the item name and **Found in raid** state in an open inspect window |
 | Saved panel OCR | Up to 64 MiB, at most 8192 px per side and 24 × 1024² pixels in total. One request at a time | Extract and transit names. If the worker is busy, it returns `unavailable` |
 
 When Targrid has data but no confirmed raid or map, it marks the data as assumed. When data is missing or unreadable, Targrid says so instead of showing an empty panel. To test one image offline, run `mise exec -- dart run tool/ocr/read_saved_panel.dart <image>`.
