@@ -1,5 +1,38 @@
 # Targrid Changelog
 
+## v0.14.0 - 2026-12-26
+
+Targrid now reads items only from screenshots you take in the game. Open an item's inspect window with the full name visible and take a screenshot, and Targrid reads the saved image from your watched screenshot folder with no switch to turn on. Live scan, mouse scanning, the scan key, frame recording, and the old capture library are gone, while any recordings you already made stay on disk.
+
+**Updating over v0.13.0.** New installs no longer include `blackgrid_capture.dll` or `blackgrid_capture.dll.sha256`, but updating over v0.13.0 leaves both files behind unused. Uninstall Targrid from Windows Settings under Apps, Installed apps and reinstall it to remove them, or extract the ZIP into a fresh folder and discard the old program folder. Your settings, pins, item history, and progress in `%LOCALAPPDATA%\Targrid\` stay in place (#295).
+
+**Known limits**
+
+- The item name must be fully visible in the screenshot (#287, #292).
+- Keep one inspect window per screenshot. Targrid refuses screenshots with competing inspect windows (#287, #292).
+- Items that share an exact name with another item, such as Weapon case and Medicine case, still require you to choose (#288).
+- A screenshot with a saved time in the future blocks later scan results until the PC clock passes that time or Targrid restarts (#296).
+- New downloads of the Icebreaker map fail because tarkov.dev removed the artwork this version uses. Icebreaker maps you already downloaded keep working, and the other maps still download.
+
+### Changed
+
+- Scanner reads items from new screenshots saved in the folder configured under Settings, Game files, with no switch to turn on (#287, #292).
+- When Targrid cannot match an item from a screenshot, Scan evidence explains what to try next (#292).
+- Diagnostics in Settings measures scan times from when the screenshot file was saved (#292).
+- Screenshot cleanup leaves files alone while Targrid is reading them (#286).
+
+### Fixed
+
+- Screenshot title matching distinguishes clearly printed model numbers and recognizes rifles with an added name. Items with identical names still ask you to choose (#288).
+
+### Removed
+
+- Live scan, mouse scanning, and the scan key are gone, along with their Settings controls and the old Live scan switch (#292).
+- Record scan frames is gone. Recordings you already made stay in the `scan-frames` folder inside `%LOCALAPPDATA%\Targrid\`, and you can delete that folder (#289).
+- `blackgrid_capture.dll` and `blackgrid_capture.dll.sha256` are no longer shipped in new installs (#295).
+
+**Full Changelog**: [v0.13.0...v0.14.0](https://github.com/sh1ny/targrid/compare/v0.13.0...v0.14.0)
+
 ## v0.13.0 - 2026-12-18
 
 Targrid moves to a single app frame with a labelled left navigation rail, a shared top bar, and a bottom status bar. This release adds a command palette, configurable Map shortcuts, offline What's New notes with an optional daily update check, and a redesigned Quests area with List, Tree views, zoom, next-raid map suggestions, trader portraits, and a Collector checklist.
