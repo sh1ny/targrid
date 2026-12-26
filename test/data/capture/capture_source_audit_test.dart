@@ -26,6 +26,10 @@ const _banned = <String>[
   'GetRawInputData',
   'GetRawInputBuffer',
   'GetForegroundWindow',
+  'FindWindow',
+  'EnumWindows',
+  'GetWindowThreadProcessId',
+  'SetWinEventHook',
   'GetWindowDC',
   'BitBlt',
   'StretchBlt',
@@ -436,11 +440,15 @@ void main() {
       addTearDown(() => tmp.deleteSync(recursive: true));
       expect(auditProductTree(tmp.path), isEmpty);
 
-      // Unreferenced C++ file with pixel copy and foreground probe.
+      // Unreferenced C++ file with pixel copy and window-inspection probes.
       File('${tmp.path}/windows/unused/grab.cpp')
         ..createSync(recursive: true)
         ..writeAsStringSync(
           'HWND w = GetForegroundWindow();\n'
+          'HWND f = FindWindowW(nullptr, L"EscapeFromTarkov");\n'
+          'EnumWindows(cb, 0);\n'
+          'GetWindowThreadProcessId(f, &pid);\n'
+          'SetWinEventHook(EVENT_MIN, EVENT_MAX, nullptr, cb, 0, 0, 0);\n'
           'HDC dc = GetWindowDC(w);\n'
           'BitBlt(dst, 0, 0, 10, 10, dc, 0, 0, SRCCOPY);\n',
         );
@@ -455,6 +463,10 @@ void main() {
         findings,
         containsAll([
           'windows/unused/grab.cpp: GetForegroundWindow',
+          'windows/unused/grab.cpp: FindWindowW',
+          'windows/unused/grab.cpp: EnumWindows',
+          'windows/unused/grab.cpp: GetWindowThreadProcessId',
+          'windows/unused/grab.cpp: SetWinEventHook',
           'windows/unused/grab.cpp: GetWindowDC',
           'windows/unused/grab.cpp: BitBlt',
           'lib/dormant_loader.dart: BLACKGRID_CAPTURE.DLL',

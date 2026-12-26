@@ -79,7 +79,7 @@ Targrid never connects to the game. It does not read or change the game's memory
 - the log files the game writes to disk;
 - the screenshots you take.
 
-Game logs remain read-only. The opt-in [screenshot cleanup](#screenshot-cleanup-is-optional) is the only exception to read-only screenshot access: it moves selected screenshots to the Windows Recycle Bin, never permanently deletes them. Targrid does not modify the game's installation files. An offline test in this repository checks Targrid's own sources and fails if they call any Windows function that could hook input, capture the screen, or open or control another program.
+Game logs remain read-only. The opt-in [screenshot cleanup](#screenshot-cleanup-is-optional) is the only exception to read-only screenshot access: it moves selected screenshots to the Windows Recycle Bin, never permanently deletes them. Targrid does not modify the game's installation files. An offline test in this repository checks Targrid's own sources and fails if they call the Windows functions it lists for hooking input, capturing the screen, or reading or controlling another process.
 
 > **Note:** Targrid is a fan-made tool, not affiliated with Battlestate Games. Only Battlestate Games decides what its anti-cheat allows. Targrid keeps well away from the game, but no third-party tool can promise how anti-cheat will treat it.
 
