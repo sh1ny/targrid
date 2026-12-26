@@ -5,7 +5,6 @@ import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
 
-import '../capture/capture_frame.dart';
 import 'vision_job.dart';
 import 'vision_native.dart' show openVisionNative;
 import 'vision_runtime.dart';
@@ -28,9 +27,9 @@ int Function(Pointer<Int64>) _windowsQueryPerformanceCounter() =>
         >('QueryPerformanceCounter');
 
 /// Opens the isolate-local Windows performance counter tick reader directly
-/// from `kernel32.dll`, without opening the capture library.
+/// from `kernel32.dll`.
 ///
-/// Uses the same monotonic QPC tick scale as capture and trigger timestamps.
+/// Uses the monotonic QPC tick scale for request and stage timestamps.
 int Function() openDefaultVisionClock() {
   if (!Platform.isWindows) {
     throw UnsupportedError(
@@ -149,18 +148,17 @@ final class VisionService<P, R> {
   /// Copies [templates] now, so later changes to the callers' bytes do not
   /// reach the worker.
   ///
-  /// [jobFactory], [opener], [clockFactory] and [registryFactory] are sent to
-  /// the worker, so each must be a top-level function or a closure over
-  /// sendable values. [clockFactory] builds the tick reader used for
-  /// caller-side submission times, worker job bounds and [VisionJobContext];
-  /// tests share one fake clock through its control address.
+  /// [jobFactory], [opener] and [clockFactory] are sent to the worker, so each
+  /// must be a top-level function or a closure over sendable values.
+  /// [clockFactory] builds the tick reader used for caller-side submission
+  /// times, worker job bounds and [VisionJobContext]; tests share one fake
+  /// clock through its control address.
   VisionService({
     required this.runtimeDirectory,
     required this.jobFactory,
     List<VisionTemplate> templates = const [],
     this.opener = openVisionNative,
     this.clockFactory = openDefaultVisionClock,
-    this.registryFactory,
     this.deadline = const Duration(milliseconds: 1500),
     this.closeDrain = const Duration(seconds: 2),
   }) : _templates = [for (final t in templates) _TemplateInit.copy(t)];
@@ -176,15 +174,6 @@ final class VisionService<P, R> {
 
   /// Builds the isolate-local QPC tick reader for both caller and worker.
   final VisionClockFactory clockFactory;
-
-  /// Builds the frame registry inside the worker, which adopts each frame
-  /// ticket with it. Called on the first frame request.
-  ///
-  /// Omit (`null`) for owned-image-only services; [submitFrame] refuses capture
-  /// frames when this is absent. Must be a top-level function or a closure over
-  /// sendable values. Tests pass a factory over shared state so both isolates
-  /// see the same frames.
-  final FrameRegistryFactory? registryFactory;
 
   /// How long a request may take, measured from its submission.
   final Duration deadline;
@@ -213,13 +202,6 @@ final class VisionService<P, R> {
   _Request<R>? _active;
   _Request<R>? _pending;
   Future<VisionCloseResult>? _closing;
-  FrameRegistry? _registry;
-
-  /// Id of the frame ticket sent to the worker and not yet seen answered.
-  /// Held here, not on the request: answering the active request early (the
-  /// worker's error arrives before its exit) must not lose the id the exit
-  /// still has to release.
-  int? _sentFrameId;
 
   /// Completes when the active request's reply (or the worker's exit) arrives.
   /// Only set while [close] waits for the active call.
@@ -263,47 +245,12 @@ final class VisionService<P, R> {
     if (invalid != null) {
       return Future.value(VisionInvalidInput<R>(submitted, invalid.reason));
     }
-    return _admit(submitted, params, image: image);
+    return _admit(submitted, params, image);
   }
 
-  /// Runs the job over the capture [frame] with [params], viewed as a BGRX
-  /// 4-channel image. Admission is as for [submit].
-  ///
-  /// The service takes ownership: the caller must not use [frame] again. The
-  /// service keeps it, finalizer attached, while the request waits, and hands
-  /// it to the worker only when sending, so a service dropped without
-  /// [close] cannot strand the frame. The frame is released exactly once on
-  /// every outcome: by the worker once sent, by the service otherwise
-  /// (superseded, invalidated, expired, closed or unavailable). A frame that
-  /// is already released is answered [VisionInvalidInput].
-  Future<VisionAnswer<R>> submitFrame(CaptureFrame frame, P params) {
-    final submitted = _clock();
-    if (frame.isReleased) {
-      return Future.value(
-        VisionInvalidInput<R>(submitted, 'frame is already released'),
-      );
-    }
-    if (registryFactory == null) {
-      frame.release();
-      return Future.value(
-        VisionInvalidInput<R>(
-          submitted,
-          'frame registry factory is required for capture frames',
-        ),
-      );
-    }
-    return _admit(submitted, params, frame: frame);
-  }
-
-  Future<VisionAnswer<R>> _admit(
-    int submitted,
-    P params, {
-    VisionImage? image,
-    CaptureFrame? frame,
-  }) {
+  Future<VisionAnswer<R>> _admit(int submitted, P params, VisionImage image) {
     switch (_state) {
       case VisionServiceState.unavailable:
-        frame?.release();
         return Future.value(
           VisionUnavailableAnswer<R>(
             submitted,
@@ -315,7 +262,6 @@ final class VisionService<P, R> {
           ),
         );
       case VisionServiceState.closing || VisionServiceState.closed:
-        frame?.release();
         return Future.value(VisionClosed<R>(submitted));
       case VisionServiceState.idle ||
           VisionServiceState.starting ||
@@ -327,12 +273,11 @@ final class VisionService<P, R> {
     final request = _Request<R>(
       submitted,
       _generation,
-      image == null ? null : _OwnedImageInit.copy(image),
-      frame,
+      _OwnedImageInit.copy(image),
       params,
     );
-    // The timer holds the service and request weakly: a pending frame must
-    // stay collectable (and so finalized) if the owner drops the service.
+    // The timer holds the service and request weakly so a dropped service can
+    // still be collected.
     request.timer = Timer(
       deadline,
       _expireWeakly(WeakReference(this), WeakReference(request)),
@@ -386,23 +331,16 @@ final class VisionService<P, R> {
 
   /// Sends [request] to the worker. Only called when nothing is in flight.
   void _dispatch(_Request<R> request) {
-    final image = request.image;
+    final image = request.image!;
     request.image = null;
-    // Ownership of a frame moves out here, and only here: its finalizer is
-    // detached and the worker adopts the ticket. The id stays on the request
-    // until the reply, so a dead worker's ticket can be released by id.
-    final ticket = request.frame?.handOff();
-    request.frame = null;
-    _sentFrameId = ticket?.frameId;
     request.seq = ++_nextSeq;
     _active = request;
     _state = VisionServiceState.active;
     try {
-      _commands!.send(_Run(request.seq, request.params, image, ticket));
+      _commands!.send(_Run(request.seq, request.params, image));
     } on Object catch (error) {
       // The parameters cannot cross the isolate boundary. Nothing reached the
-      // worker, so the service takes the ticket back and stays ready.
-      _releaseSentFrame();
+      // worker, so the service stays ready.
       _active = null;
       _state = VisionServiceState.ready;
       _finish(
@@ -452,9 +390,6 @@ final class VisionService<P, R> {
     request.overrunTimer?.cancel();
     request.overrunTimer = null;
     request.image = null;
-    // A frame that was never sent is released here, before the answer.
-    request.frame?.release();
-    request.frame = null;
     if (!request.completer.isCompleted) request.completer.complete(answer);
   }
 
@@ -493,7 +428,7 @@ final class VisionService<P, R> {
     final active = _active;
     if (active != null) {
       // Stays tracked until the worker replies, so its late result is
-      // discarded and its frame (released by the worker) is not touched.
+      // discarded.
       _finish(active, VisionClosed<R>(active.submittedQpc));
     }
     if (!_spawned || _exited) {
@@ -552,7 +487,7 @@ final class VisionService<P, R> {
     _spawned = true;
     final port = RawReceivePort();
     _port = port;
-    // Weak, so an abandoned service (and the frame it holds) can be collected.
+    // Weak, so an abandoned service can be collected.
     port.handler = _forwardWeakly(WeakReference(this), port);
     Isolate.spawn(
       _visionWorkerMain,
@@ -561,7 +496,6 @@ final class VisionService<P, R> {
         runtimeDirectory: runtimeDirectory,
         opener: opener,
         clockFactory: clockFactory,
-        registryFactory: registryFactory,
         jobFactory: jobFactory,
         templates: _templates,
       ),
@@ -612,11 +546,10 @@ final class VisionService<P, R> {
     final active = _active;
     if (active == null || active.seq != reply.seq) return;
     _active = null;
-    _sentFrameId = null; // the worker released it before replying
     _signalActiveDone();
     // Delivered only while the caller still waits and the generation is
     // current. A late or stale result is discarded: the caller was already
-    // answered, and the worker released the input before replying.
+    // answered.
     if (!active.completer.isCompleted && active.generation == _generation) {
       _finish(active, switch (reply) {
         _ResultReply(:final result) => VisionDelivered<R>(
@@ -678,7 +611,6 @@ final class VisionService<P, R> {
     _port?.close();
     _port = null;
     _commands = null;
-    _releaseSentFrame();
     _markUnavailable(
       const VisionWorkerStartFailure('Vision worker exited unexpectedly.'),
     );
@@ -704,22 +636,6 @@ final class VisionService<P, R> {
     if (done != null && !done.isCompleted) done.complete();
   }
 
-  /// Releases the ticket of a request the worker never answered, by id. The
-  /// release is generation-checked, so a frame the worker already released is
-  /// a no-op.
-  void _releaseSentFrame() {
-    final id = _sentFrameId;
-    if (id == null) return;
-    _sentFrameId = null;
-    final factory = registryFactory;
-    if (factory == null) return;
-    try {
-      (_registry ??= factory()).release(id);
-    } on Object {
-      // No registry, no live slot to release.
-    }
-  }
-
   void _answerAll(VisionAnswer<R> Function(int submittedQpc) answer) {
     final active = _active;
     final pending = _pending;
@@ -734,15 +650,9 @@ final class VisionService<P, R> {
 }
 
 /// One submitted request: in flight at the worker, or waiting in the pending
-/// slot (then [image] or [frame] is still held).
+/// slot (then [image] is still held).
 final class _Request<R> {
-  _Request(
-    this.submittedQpc,
-    this.generation,
-    this.image,
-    this.frame,
-    this.params,
-  );
+  _Request(this.submittedQpc, this.generation, this.image, this.params);
 
   final int submittedQpc;
   final int generation;
@@ -751,9 +661,6 @@ final class _Request<R> {
   final Stopwatch age = Stopwatch()..start();
   final Object? params;
   _OwnedImageInit? image;
-
-  /// The adopted frame while the request is unsent; null once sent.
-  CaptureFrame? frame;
 
   int seq = 0;
   Timer? timer;

@@ -6,7 +6,6 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'package:targrid/data/capture/capture_native.dart';
 import 'package:targrid/data/vision/vision_job.dart';
 import 'package:targrid/data/vision/vision_runtime.dart';
 import 'package:targrid/data/vision/vision_service.dart';
@@ -42,8 +41,7 @@ T _ok<T>(VisionResult<T> result) => switch (result) {
 };
 
 /// Starts the warm vision worker against the real Release bundle in the test
-/// process; no app is launched. The capture DLL comes from the bundle too,
-/// because the test runner is not the bundle's executable.
+/// process; no app is launched.
 void main() {
   // e.g. build/windows/x64/runner/Release
   final bundleEnv = Platform.environment['BLACKGRID_RELEASE_BUNDLE'];
@@ -53,16 +51,8 @@ void main() {
   final bundle = bundleEnv == null
       ? ''
       : Directory(bundleEnv).resolveSymbolicLinksSync();
-  final captureDll = '$bundle\\$captureLibraryName';
 
   // Each stage fails on its own instead of at the 2-minute tag timeout.
-  test('capture platform opens in a worker isolate', () async {
-    final qpc = await Isolate.run(
-      () => NativeCapturePlatform.open(captureDll).qpcNow(),
-    ).timeout(_stageLimit);
-    expect(qpc, greaterThan(0));
-  }, skip: skip);
-
   test('vision runtime opens in a worker isolate', () async {
     final status = await Isolate.run(() {
       final runtime = VisionRuntime.open(runtimeDirectory: bundle);
@@ -138,6 +128,7 @@ void main() {
         expect(result.score, greaterThanOrEqualTo(0.99));
         expect((result.x, result.y), (x, y));
         expect(result.text, sample['text']);
+        expect(answer.submittedQpc, greaterThan(0));
         expect(answer.submittedQpc, lessThanOrEqualTo(answer.startedQpc));
         expect(answer.startedQpc, lessThanOrEqualTo(answer.finishedQpc));
         expect(service.state, VisionServiceState.ready);

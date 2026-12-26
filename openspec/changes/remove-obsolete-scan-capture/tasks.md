@@ -8,9 +8,9 @@
 | scan-triggers / No global scan input | A hook returns | test/data/capture/capture_source_audit_test.dart | unused hook or hotkey fails the source audit | red |
 | inspection-capture / No window acquisition | Saved images only | test/data/capture/capture_source_audit_test.dart | no capture code or build targets remain | red |
 | inspection-capture / No window acquisition | Acquisition returns outside the application entry graph | test/data/capture/capture_source_audit_test.dart | unreachable pixel copy and DLL lookup fail the audit | red |
-| vision-worker / Requests take an owned image snapshot | Caller changes its pixels | test/data/vision/vision_service_test.dart | pending image retains submitted pixels | red |
-| vision-worker / Requests take an owned image snapshot | Malformed owned image | test/data/vision/vision_service_test.dart | malformed owned image leaves the pending job intact | red |
-| vision-worker / Worker loss ends admission | Worker dies during a request | test/data/vision/vision_service_test.dart | worker exit makes active pending and later requests unavailable | red |
+| vision-worker / Requests take an owned image snapshot | Caller changes its pixels | test/data/vision/vision_service_test.dart | pending image retains submitted pixels | green |
+| vision-worker / Requests take an owned image snapshot | Malformed owned image | test/data/vision/vision_service_test.dart | malformed owned image leaves the pending job intact | green |
+| vision-worker / Worker loss ends admission | Worker dies during a request | test/data/vision/vision_service_test.dart | worker exit makes active pending and later requests unavailable | green |
 | vision-worker / Worker loss ends admission | Normal completion | test/data/vision/vision_service_test.dart | owned images complete without capture | green |
 | vision-worker / Answers carry monotonic stage timestamps | Timestamps of a completed request | test/data/vision/vision_service_test.dart | completed answer reports ordered submit, start and end timestamps | green |
 | vision-worker / Answers carry monotonic stage timestamps | Request answered without running | test/data/vision/vision_service_test.dart | superseded answer reports submission only | green |
@@ -44,10 +44,10 @@ Green means existing coverage to rerun, not a local execution claim. Red means a
 
 ## 2. Keep only the owned vision path
 
-- [ ] 2.1 Apply D4 to the inspection rig. Use the existing QPC fake plus manual deadline, not a larger value. Check the no-peak case and the complete inspection_job_test after conversion. Mention Windows CI rule 3 in the commit or PR. If an app change is needed for the timer, stop and ask instead.
-- [ ] 2.2 Move live cases in V to owned inputs before deleting transport. Use an explicit signal for the held first request, prove pending copy isolation, preserve failure and teardown assertions including worker-only clock failure. Move the collection helper, not the registry. Keep both dropped-service proofs, during warm start and while a job runs. Retain the five inspection job cases, independent FIR geometry and real clock proof. Remove the capture-only worker qualification case.
-- [ ] 2.3 Remove the ticket API, service fields, worker alternative and job view from V together. Keep only required owned wire data. Preserve admission, generation, overrun and close handling. Remove shared_frame_registry.dart. Check no registry import or submitFrame caller survives outside the pending cut.
-- [ ] 2.4 Run vision_service_test, inspection_job_test, screenshot_scanner_test, screenshot_report_test, scan_decision_feed_test and vision_worker_audit_test. Verify invalid input, supersession, worker loss, timeouts, drain, FIR, result copies and QPC order. Check that the retained real worker and FIR qualification tests compile. Never run private pictures as a substitute for these synthetic tests.
+- [x] 2.1 Apply D4 to the inspection rig. Use the existing QPC fake plus manual deadline, not a larger value. Check the no-peak case and the complete inspection_job_test after conversion. Mention Windows CI rule 3 in the commit or PR. If an app change is needed for the timer, stop and ask instead.
+- [x] 2.2 Move live cases in V to owned inputs before deleting transport. Use an explicit signal for the held first request, prove pending copy isolation, preserve failure and teardown assertions including worker-only clock failure. Move the collection helper, not the registry. Keep both dropped-service proofs, during warm start and while a job runs. Retain the five inspection job cases, independent FIR geometry and real clock proof. Remove the capture-only worker qualification case.
+- [x] 2.3 Remove the ticket API, service fields, worker alternative and job view from V together. Keep only required owned wire data. Preserve admission, generation, overrun and close handling. Remove shared_frame_registry.dart. Check no registry import or submitFrame caller survives outside the pending cut.
+- [x] 2.4 Run vision_service_test, inspection_job_test, screenshot_scanner_test, screenshot_report_test, scan_decision_feed_test and vision_worker_audit_test. Verify invalid input, supersession, worker loss, timeouts, drain, FIR, result copies and QPC order. Check that the retained real worker and FIR qualification tests compile. Never run private pictures as a substitute for these synthetic tests.
 
 ## 3. Delete capture and exclude it from the build
 

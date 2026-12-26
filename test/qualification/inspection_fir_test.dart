@@ -5,7 +5,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:targrid/data/capture/capture_frame.dart';
 import 'package:targrid/data/vision/inspection_geometry.dart';
 import 'package:targrid/data/vision/inspection_recognition.dart';
 import 'package:targrid/data/vision/marker_template.dart';
@@ -24,8 +23,6 @@ const _manifestPath = 'test/fixtures/vision/fir/manifest.json';
 const _privateSkip =
     'Requires the twelve private found-in-raid JPGs and their expected hashes.';
 const _limit = Duration(seconds: 60);
-
-FrameRegistry _noFrames() => throw UnsupportedError('No captured frames');
 
 bool _gameNotRunningConfirmed() {
   if (!Platform.isWindows) return false;
@@ -416,14 +413,12 @@ void main() {
         runtimeDirectory: bundle,
         jobFactory: inspectionRecognitionJobFactory,
         templates: loaded.templates,
-        registryFactory: _noFrames,
         deadline: _limit,
       );
       final probe = VisionService<_ProbeRequest, InspectionFirReading>(
         runtimeDirectory: bundle,
         jobFactory: _probeFactory,
         templates: loaded.templates,
-        registryFactory: _noFrames,
         deadline: _limit,
       );
       try {

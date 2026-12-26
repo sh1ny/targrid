@@ -1,10 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:targrid/data/capture/capture_frame.dart';
-import 'package:targrid/data/capture/capture_snapshot.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:targrid/data/vision/inspection_geometry.dart';
 import 'package:targrid/data/vision/inspection_recognition.dart';
 import 'package:targrid/data/vision/marker_template.dart';
@@ -16,9 +16,7 @@ import 'package:targrid/data/vision/vision_service.dart';
 import 'package:targrid/domain/inspection_context.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../capture/support/fake_capture_platform.dart';
 import 'support/holdable_vision_native.dart';
-import 'support/shared_frame_registry.dart';
 
 /// The .82 marker gate as the native single-precision value.
 final double gate = (Float32List(1)..[0] = 0.82)[0];
@@ -78,38 +76,6 @@ VisionImage frameImage({int width = frameWidth, int height = frameHeight}) =>
       channels: 4,
     );
 
-CaptureFrameMetadata frameMetadata({
-  int width = frameWidth,
-  int height = frameHeight,
-  int originX = 0,
-  int originY = 0,
-  bool clipped = false,
-}) => CaptureFrameMetadata(
-  width: width,
-  height: height,
-  stride: width * 4,
-  desktopLeft: originX,
-  desktopTop: originY,
-  requested: clipped
-      ? CaptureRect(0, 0, width + 10, height)
-      : CaptureRect(0, 0, width, height),
-  captured: clipped
-      ? CaptureRect(10, 0, width, height)
-      : CaptureRect(0, 0, width, height),
-  clipped: clipped,
-  clientWidth: 1920,
-  clientHeight: 1080,
-  dpi: 96,
-  hwnd: 1,
-  pid: 2,
-  tid: 3,
-  exeName: 'EscapeFromTarkov.exe',
-  qpcBefore: 10,
-  qpcAfter: 20,
-  capturedAtUtc: DateTime.utc(2026, 10, 9),
-  requestId: 1,
-);
-
 typedef Answer = VisionAnswer<InspectionRecognition>;
 
 /// A real [VisionService] running the real job in a worker over the scripted
@@ -126,8 +92,7 @@ final class Rig {
     bool withFirTemplate = true,
     bool withTemplate = true,
   }) : control = VisionControlBlock(),
-       directory = createFakeRuntimeDirectory(),
-       frames = FakeFrameRegistry.create() {
+       directory = createFakeRuntimeDirectory() {
     service = VisionService<InspectionRequest, InspectionRecognition>(
       runtimeDirectory: directory.path,
       jobFactory: jobFactory,
@@ -142,13 +107,13 @@ final class Rig {
               ? firVisionOpener(control.address, script, constantFirResize)
               : holdableVisionOpener(control.address, script)),
       clockFactory: fakeVisionClockFactory(control.address),
-      registryFactory: sharedFrameRegistryFactory(frames.address),
     );
   }
 
   final VisionControlBlock control;
   final Directory directory;
-  final FakeFrameRegistry frames;
+  final FakeAsync deadlineClock = FakeAsync();
+  Timer? lastDeadlineTimer;
   late final VisionService<InspectionRequest, InspectionRecognition> service;
 
   Future<Answer> run(
@@ -156,10 +121,28 @@ final class Rig {
     int width = frameWidth,
     int height = frameHeight,
     VisionImage? image,
-  }) => service.submit(
-    image ?? frameImage(width: width, height: height),
-    request,
-  );
+  }) {
+    var captured = false;
+    return runZoned(
+      () => service.submit(
+        image ?? frameImage(width: width, height: height),
+        request,
+      ),
+      zoneSpecification: ZoneSpecification(
+        createTimer: (self, parent, zone, duration, callback) {
+          if (captured || duration != service.deadline) {
+            return parent.createTimer(zone, duration, callback);
+          }
+          captured = true;
+          final timer = deadlineClock.run(
+            (_) => Timer(duration, () => zone.run(callback)),
+          );
+          lastDeadlineTimer = timer;
+          return timer;
+        },
+      ),
+    );
+  }
 
   /// The recognition of a delivered answer; fails the test otherwise.
   Future<InspectionRecognition> recognition(
@@ -180,7 +163,6 @@ final class Rig {
 
   Future<void> dispose() async {
     await service.close();
-    expect(frames.liveCount, 0, reason: 'live frames at teardown');
     control.free();
     directory.deleteSync(recursive: true);
   }
@@ -463,81 +445,54 @@ void main() {
     ]);
   });
 
+  test('intact corner is invariant to frame kind', () async {
+    for (final request in [targeted, fullClient]) {
+      final rig = newRig(
+        firFake: true,
+        script: const VisionScript(peaks: [TemplatePeak(20, 10, 0.9)]),
+      );
+      final answer = await rig.run(request, image: firFrame([(20, 10, true)]));
+      final fir = recognised(
+        (answer as VisionDelivered<InspectionRecognition>).result,
+      ).evidence.single.fir;
+      expect(fir.value, FirState.yes, reason: '${request.kind}');
+      expect(
+        fir.searchedRegion,
+        const TitleRegion(x: 12, y: 285, width: 88, height: 55),
+      );
+    }
+  });
+
   test(
-    'intact corner is invariant to frame kind and captured origin',
+    'FIR reading and title survive caller mutation and isolate transfer',
     () async {
-      for (final request in [targeted, fullClient]) {
-        for (final origin in [(0, 0), (-80, -40)]) {
-          final rig = newRig(
-            firFake: true,
-            script: const VisionScript(peaks: [TemplatePeak(20, 10, 0.9)]),
-          );
-          final id = rig.frames.createFrame(260, 350, zeros: true);
-          final frame = CaptureFrame(
-            id,
-            frameMetadata(
-              width: 260,
-              height: 350,
-              originX: origin.$1,
-              originY: origin.$2,
-              clipped: origin.$1 != 0,
-            ),
-            rig.frames,
-          );
-          frame.withPixels(
-            (bytes) => bytes.setAll(0, firFrame([(20, 10, true)]).bytes),
-          );
-          final answer = await rig.service.submitFrame(frame, request);
-          expect(frame.isReleased, isTrue);
-          expect(rig.frames.liveCount, 0);
-          final fir = recognised(
-            (answer as VisionDelivered<InspectionRecognition>).result,
-          ).evidence.single.fir;
-          expect(fir.value, FirState.yes, reason: '${request.kind} $origin');
-          expect(
-            fir.searchedRegion,
-            const TitleRegion(x: 12, y: 285, width: 88, height: 55),
-          );
-        }
-      }
+      final rig = newRig(
+        firFake: true,
+        script: const VisionScript(
+          peaks: [TemplatePeak(20, 10, 0.9)],
+          ocrTexts: ['TITLE'],
+        ),
+      );
+      final image = firFrame([(20, 10, true)]);
+      final pending = rig.run(targeted, image: image);
+      image.bytes.fillRange(0, image.bytes.length, 0);
+      final answer = await pending;
+      final e = recognised(
+        (answer as VisionDelivered<InspectionRecognition>).result,
+      ).evidence.single;
+      expect(e.text, 'TITLE');
+      expect(e.crop, isNotEmpty);
+      expect(e.fir.value, FirState.yes);
+      expect(e.fir.reason, InspectionFirReason.iconFound);
+      expect(
+        e.fir.searchedRegion,
+        const TitleRegion(x: 12, y: 285, width: 88, height: 55),
+      );
+      expect(e.fir.score, 0.9);
     },
   );
 
-  test('FIR reading and title survive release and isolate transfer', () async {
-    final rig = newRig(
-      firFake: true,
-      script: const VisionScript(
-        peaks: [TemplatePeak(20, 10, 0.9)],
-        ocrTexts: ['TITLE'],
-      ),
-    );
-    final id = rig.frames.createFrame(260, 350, zeros: true);
-    final frame = CaptureFrame(
-      id,
-      frameMetadata(width: 260, height: 350),
-      rig.frames,
-    );
-    frame.withPixels(
-      (bytes) => bytes.setAll(0, firFrame([(20, 10, true)]).bytes),
-    );
-    final answer = await rig.service.submitFrame(frame, targeted);
-    expect(frame.isReleased, isTrue);
-    expect(rig.frames.liveCount, 0);
-    final e = recognised(
-      (answer as VisionDelivered<InspectionRecognition>).result,
-    ).evidence.single;
-    expect(e.text, 'TITLE');
-    expect(e.crop, isNotEmpty);
-    expect(e.fir.value, FirState.yes);
-    expect(e.fir.reason, InspectionFirReason.iconFound);
-    expect(
-      e.fir.searchedRegion,
-      const TitleRegion(x: 12, y: 285, width: 88, height: 55),
-    );
-    expect(e.fir.score, 0.9);
-  });
-
-  test('native FIR failure propagates and releases frame', () async {
+  test('native FIR failure propagates', () async {
     final rig = newRig(
       firFake: true,
       script: const VisionScript(
@@ -545,16 +500,7 @@ void main() {
         failures: [(op: VisionOp.matchBest, call: 0, status: -4)],
       ),
     );
-    final id = rig.frames.createFrame(260, 350, zeros: true);
-    final frame = CaptureFrame(
-      id,
-      frameMetadata(width: 260, height: 350),
-      rig.frames,
-    );
-    frame.withPixels(
-      (bytes) => bytes.setAll(0, firFrame([(20, 10, true)]).bytes),
-    );
-    final answer = await rig.service.submitFrame(frame, targeted);
+    final answer = await rig.run(targeted, image: firFrame([(20, 10, true)]));
     expect(
       answer,
       isA<VisionFailureAnswer<InspectionRecognition>>().having(
@@ -563,8 +509,6 @@ void main() {
         isA<VisionNativeFailure>().having((f) => f.status, 'status', -4),
       ),
     );
-    expect(frame.isReleased, isTrue);
-    expect(rig.frames.liveCount, 0);
   });
 
   test('native FIR template resize failure propagates', () async {
@@ -877,6 +821,9 @@ void main() {
 
     final result = recognised(await rig.recognition(fullClient));
 
+    expect(rig.lastDeadlineTimer, isNotNull);
+    expect(rig.lastDeadlineTimer!.isActive, isFalse);
+    expect(rig.deadlineClock.elapsed, Duration.zero);
     expect(result.evidence, isEmpty);
     // With no peak the best match is asked once, for the score observed.
     expect(result.bestMarkerScore, 0.6);
@@ -1025,7 +972,7 @@ void main() {
   });
 
   test(
-    'evidence crop and text survive frame release and isolate transfer',
+    'evidence crop and text survive caller mutation and isolate transfer',
     () async {
       final rig = newRig(
         script: const VisionScript(
@@ -1034,17 +981,12 @@ void main() {
           patternedThreshold: true,
         ),
       );
-      final frame = CaptureFrame(
-        rig.frames.createFrame(frameWidth, frameHeight),
-        frameMetadata(),
-        rig.frames,
-      );
+      final image = frameImage();
 
-      final answer = await rig.service.submitFrame(frame, targeted);
+      final pending = rig.run(targeted, image: image);
+      image.bytes.fillRange(0, image.bytes.length, 0xaa);
+      final answer = await pending;
 
-      // The worker released the frame before it answered.
-      expect(frame.isReleased, isTrue);
-      expect(rig.frames.liveCount, 0);
       final result = recognised(
         (answer as VisionDelivered<InspectionRecognition>).result,
       );
@@ -1289,16 +1231,9 @@ void main() {
             ocrTexts: ['SHORT'],
           ),
         );
-        final frame = CaptureFrame(
-          rig.frames.createFrame(frameWidth, frameHeight),
-          frameMetadata(),
-          rig.frames,
-        );
 
-        final answer = await rig.service.submitFrame(frame, targeted);
+        final answer = await rig.run(targeted, image: frameImage());
 
-        expect(frame.isReleased, isTrue);
-        expect(rig.frames.liveCount, 0);
         final evidence = recognised(
           (answer as VisionDelivered<InspectionRecognition>).result,
         ).evidence.single;
