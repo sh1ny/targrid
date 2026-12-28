@@ -623,12 +623,12 @@ Subject to the License Terms for the software, you may copy and distribute with 
 The same Visual C++ Runtime Redistributable package is available from Latest supported Visual C++ Redistributable downloads and Download Visual Studio Tools. Distribution of the Visual C++ Runtime Redistributable package, merge modules, and individual binaries obtained from those pages is limited to licensed Visual Studio users and is subject to its license terms.
 ```
 
-<a id="dart-archive-4-7-1"></a>
-### `package:archive` 4.7.1 (development only)
+<a id="dart-archive-4-8-3"></a>
+### `package:archive` 4.8.3 (development only)
 
 - **Use:** a pinned dev dependency of `tool/vision/fetch_runtime.dart`, which uses it to extract the two DLLs from the nupkg. It is not part of the application or the bundle.
-- **Version:** 4.7.1
-- **Source:** <https://pub.dev/packages/archive/versions/4.7.1>
+- **Version:** 4.8.3
+- **Source:** <https://pub.dev/packages/archive/versions/4.8.3>
 - **License:** MIT, verbatim under [Map preparation MIT packages](#map-preparation-mit-packages) below (`package-root:archive/LICENSE`).
 
 <a id="apache-license-2-0"></a>
@@ -1045,7 +1045,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ## Resolved selection
 
-Versions come from the committed `pubspec.lock` and the pinned Flutter 3.50.3 / Dart 3.14.3 toolchain. Some transitive packages supply native build hooks rather than application Dart code; they are included conservatively in this record. Verbatim license texts below were read from the resolved packages through the official Dart tooling.
+Versions come from the committed `pubspec.lock` and the pinned Flutter 3.50.4 / Dart 3.14.4 toolchain. Some transitive packages supply native build hooks rather than application Dart code; they are included conservatively in this record. Verbatim license texts below were read from the resolved packages through the official Dart tooling.
 
 | Input | Resolved version | Use | Source |
 | --- | --- | --- | --- |
@@ -1059,8 +1059,8 @@ Versions come from the committed `pubspec.lock` and the pinned Flutter 3.50.3 / 
 | drift | 2.36.0 | Application dependency or native build hook| [pub.dev](https://pub.dev/packages/drift/versions/2.36.0) |
 | ffi | 2.2.0 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/ffi/versions/2.2.0) |
 | file | 7.0.1 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/file/versions/7.0.1) |
-| flutter | Flutter 3.50.3 | Framework / desktop runtime | [Flutter](https://github.com/flutter/flutter/tree/3.50.3) |
-| flutter_localizations | Flutter 3.50.3 | Flutter SDK localization | [Flutter](https://github.com/flutter/flutter/tree/3.50.3/packages/flutter_localizations) |
+| flutter | Flutter 3.50.4 | Framework / desktop runtime | [Flutter](https://github.com/flutter/flutter/tree/3.50.4) |
+| flutter_localizations | Flutter 3.50.4 | Flutter SDK localization | [Flutter](https://github.com/flutter/flutter/tree/3.50.4/packages/flutter_localizations) |
 | glob | 2.2.0 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/glob/versions/2.2.0) |
 | hooks | 2.2.0 | Application dependency or native build hook| [pub.dev](https://pub.dev/packages/hooks/versions/2.2.0) |
 | http | 1.7.0 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/http/versions/1.7.0) |
@@ -1075,9 +1075,9 @@ Versions come from the committed `pubspec.lock` and the pinned Flutter 3.50.3 / 
 | path | 1.9.1 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/path/versions/1.9.1) |
 | pub_semver | 2.2.1 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/pub_semver/versions/2.2.1) |
 | record_use | 1.1.1 | Application dependency or native build hook| [pub.dev](https://pub.dev/packages/record_use/versions/1.1.1) |
-| sky_engine | Flutter 3.50.3 | Engine / aggregate native notices | [Flutter](https://github.com/flutter/flutter/tree/3.50.3) |
+| sky_engine | Flutter 3.50.4 | Engine / aggregate native notices | [Flutter](https://github.com/flutter/flutter/tree/3.50.4) |
 | source_span | 1.10.2 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/source_span/versions/1.10.2) |
-| sqlite3 | 3.9.3 | Application dependency or native build hook| [pub.dev](https://pub.dev/packages/sqlite3/versions/3.9.3) |
+| sqlite3 | 3.9.4 | Application dependency or native build hook| [pub.dev](https://pub.dev/packages/sqlite3/versions/3.9.4) |
 | stack_trace | 1.12.2 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/stack_trace/versions/1.12.2) |
 | stream_channel | 2.1.4 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/stream_channel/versions/2.1.4) |
 | string_scanner | 1.4.1 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/string_scanner/versions/1.4.1) |
@@ -1086,11 +1086,11 @@ Versions come from the committed `pubspec.lock` and the pinned Flutter 3.50.3 / 
 | unorm_dart | 0.3.4 | Item-title NFKC normalisation | [pub.dev](https://pub.dev/packages/unorm_dart/versions/0.3.4) |
 | vector_graphics | 1.3.2 | Native compiled-vector rendering| [pub.dev](https://pub.dev/packages/vector_graphics/versions/1.3.2) |
 | vector_graphics_codec | 1.2.0 | Compiled-vector decoding | [pub.dev](https://pub.dev/packages/vector_graphics_codec/versions/1.2.0) |
-| vector_graphics_compiler | 1.3.9 | Offline map preparation| [pub.dev](https://pub.dev/packages/vector_graphics_compiler/versions/1.3.9) |
+| vector_graphics_compiler | 1.3.10 | Offline map preparation| [pub.dev](https://pub.dev/packages/vector_graphics_compiler/versions/1.3.10) |
 | xml | 7.0.1 | Offline SVG dependency/style preparation | [pub.dev](https://pub.dev/packages/xml/versions/7.0.1) |
-| image | 4.13.1 | Offline PNG validation| [pub.dev](https://pub.dev/packages/image/versions/4.13.1) |
+| image | 4.15.1 | Offline PNG validation| [pub.dev](https://pub.dev/packages/image/versions/4.15.1) |
 | petitparser | 7.0.2 | Preparation parser dependency | [pub.dev](https://pub.dev/packages/petitparser/versions/7.0.2) |
-| archive | 4.7.1 | Preparation image dependency| [pub.dev](https://pub.dev/packages/archive/versions/4.7.1) |
+| archive | 4.8.3 | Preparation image dependency| [pub.dev](https://pub.dev/packages/archive/versions/4.8.3) |
 | posix | 6.5.2 | Preparation image dependency | [pub.dev](https://pub.dev/packages/posix/versions/6.5.2) |
 | vector_math | 2.4.4 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/vector_math/versions/2.4.4) |
 | web | 1.1.1 | Application dependency or native build hook | [pub.dev](https://pub.dev/packages/web/versions/1.1.1) |
